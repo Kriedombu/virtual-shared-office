@@ -382,6 +382,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/review/devices/{deviceId}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 기기 값 넣기 — 그 기기 값의 숫자 칸을 덮어 곧바로 보고(환경 센서 · 콘센트 등 · 재실 센서는 「방 인원 넣기」로)
+         * @description 관제 화면의 「기준 넘음」을 E2E에서 만든다(판정 표 07 W1-23 · D-026). 다음 주기 보고부터는 그 값에서 다시 조금씩 바뀐다. 끊김 · 침묵 중이면 값만 바꾸고 보고하지 않는다.
+         */
+        post: operations["testSetDeviceValues"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/review/rooms/{roomId}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 방 인원 넣기 — 그 방 재실 센서가 곧바로 보고(null이면 시드 규칙 — 예약 중이면 기본 인원 3 · 아니면 0)
+         * @description 재실 「없음」(인원 0)을 E2E에서 만든다(판정 표 07 W1-21 · 09 W3-20 · W3-27 · W3-29 · D-026).
+         */
+        post: operations["testSetRoomPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -868,6 +908,24 @@ export interface components {
         };
         TestClockNow: {
             now: components["schemas"]["SeoulTime"];
+        };
+        TestDeviceValuesInput: {
+            /** @description 그 기기 값의 숫자 칸만(예 미세먼지 82 — pm25 82) */
+            values: {
+                [key: string]: number;
+            };
+        };
+        TestDeviceValuesResult: {
+            deviceId: string;
+            values: components["schemas"]["DeviceValues"];
+        };
+        TestRoomPeople: {
+            /** @description 사람 수 · null이면 시드 규칙 */
+            count: number | null;
+        };
+        TestRoomPeopleResult: {
+            roomId: string;
+            count: number | null;
         };
         /** @description 목표 상태 — 「무엇으로 둔다」(뒤집기 명령은 없다) */
         Target: {
@@ -1696,6 +1754,64 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
+    testSetDeviceValues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestDeviceValuesInput"];
+            };
+        };
+        responses: {
+            /** @description 넣은 뒤의 값 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestDeviceValuesResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
+    testSetRoomPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRoomPeople"];
+            };
+        };
+        responses: {
+            /** @description 정한 인원 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRoomPeopleResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["TooLarge"];
         };
     };

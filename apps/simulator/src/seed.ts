@@ -3,7 +3,7 @@
 // 시드를 바꾸면 SEED_VERSION을 올린다(README 재현 환경의 「시드 판」)
 import type { Device, DeviceValues, Room } from "@vso/core"
 
-export const SEED_VERSION = "2026-12-17.2"
+export const SEED_VERSION = "2026-12-18.1"
 
 /** 기기 시뮬레이터의 센서 값 변화에 쓰는 고정 시드(장애 주입 시드와 다름) */
 export const SEED_RNG = 20261217
@@ -104,7 +104,7 @@ export function initialValues(device: Device, index: number): DeviceValues {
       return {
         kind: "envSensor",
         temperature: 22 + (index % 4) * 0.5,
-        humidity: 40 + (index % 3) * 2,
+        humidity: 44 + (index % 3) * 2,
         pm25: 10 + (index % 5),
       }
     case "occupancySensor":

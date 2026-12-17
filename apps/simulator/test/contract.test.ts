@@ -756,11 +756,50 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
       ).status
     ).toBe(413)
     expect((await call(server, "POST", "/api/review/reset")).status).toBe(204)
+    // 기기 값 넣기 · 방 인원 넣기(CR-02 — 판정 표 07 W1-23 · W1-21)
+    const values = (deviceId: string, body: unknown) =>
+      call(server, "POST", `/api/review/devices/${deviceId}/values`, { body })
+    const pm = await values("room-a-env", { values: { pm25: 82 } })
+    expect([pm.status, (pm.body.values as { pm25: number }).pm25]).toEqual([
+      200, 82,
+    ])
+    expect((await values("room-a-env", { values: { pm25: "x" } })).status).toBe(
+      400
+    )
+    expect((await values("room-a-env", { values: { power: 1 } })).status).toBe(
+      400
+    )
+    expect((await values("room-a-occ", { values: { count: 1 } })).status).toBe(
+      400
+    )
+    expect((await values("nothing", { values: { pm25: 1 } })).status).toBe(404)
+    expect(
+      (
+        await call(server, "POST", "/api/review/devices/room-a-env/values", {
+          raw: JSON.stringify({ pad: "x".repeat(20_000) }),
+        })
+      ).status
+    ).toBe(413)
+    const people = (roomId: string, body: unknown) =>
+      call(server, "POST", `/api/review/rooms/${roomId}/people`, { body })
+    expect((await people("room-b", { count: 0 })).status).toBe(200)
+    expect((await people("room-b", { count: null })).status).toBe(200)
+    expect((await people("room-b", { count: -1 })).status).toBe(400)
+    expect((await people("nowhere", { count: 1 })).status).toBe(404)
+    expect(
+      (
+        await call(server, "POST", "/api/review/rooms/room-b/people", {
+          raw: JSON.stringify({ pad: "x".repeat(20_000) }),
+        })
+      ).status
+    ).toBe(413)
     // 계약의 x-test-only = rest.ts의 시험 약속(이름까지)
     expect(OPS.filter((o) => o.testOnly).map((o) => o.operationId)).toEqual([
       "testReset",
       "testGetClock",
       "testSetClock",
+      "testSetDeviceValues",
+      "testSetRoomPeople",
     ])
   })
 })

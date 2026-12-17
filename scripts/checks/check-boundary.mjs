@@ -22,7 +22,8 @@ const RULES = [
 
 // 검사가 실제 대상을 갖는지 — 경계 양쪽 진입점이 번들에 들어 있어야 한다
 const MUST = [
-  ["apps/web/dist", API_HOOKS, REALTIME_BROWSER],
+  // 웹 앱 번들에 ui가 들어 있어야 check:single의 kriedombu-ui 한 벌 판정이 ui를 덮는다(판정 표 06 U-12 남은 줄 · 07 W1-15)
+  ["apps/web/dist", API_HOOKS, REALTIME_BROWSER, UI],
   ["apps/mobile/dist-ios", REALTIME_NATIVE, "packages/api/src/index"],
   ["apps/mobile/dist-android", REALTIME_NATIVE, "packages/api/src/index"],
 ]

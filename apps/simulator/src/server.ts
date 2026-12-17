@@ -372,6 +372,7 @@ export async function startServer(
       demo,
       review,
       slow,
+      setPeople,
     }).catch((err: unknown) => {
       log("rest-error", {
         message: err instanceof Error ? err.message : "unknown",

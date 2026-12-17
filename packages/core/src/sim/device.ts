@@ -10,6 +10,7 @@ import {
   type DeviceValues,
   type Target,
 } from "../domain.ts"
+import { exceedOf, type Metric } from "../thresholds.ts"
 import { DEDUP_TTL_MS } from "../values.ts"
 
 /** 기기의 주기 보고 간격 — 대시보드 1초마다 갱신(플랜 3장 7번) */
@@ -177,6 +178,25 @@ export function pruneProcessed(device: SimDevice, now: number): SimDevice {
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 /**
+ * 주기 보고 값이 돌아가는 가운데 — 관제 임계값(thresholds.ts) 안쪽 한가운데쯤(D-027)
+ * 무작위 걸음만 두면 시드와 상관없이 시간이 지나며 임계값 밖으로 흘러 「기본」 화면에 경고가 늘 떠 있었다(습도 1초 ±0.25 → 한 시간 표준편차 약 15%p)
+ */
+const CALM = {
+  temperature: 22.5,
+  humidity: 47,
+  pm25: 12,
+  outletWatts: 60,
+} as const
+/** 가운데로 돌아오는 세기(1초마다 차이의 5%) — 평균 회귀 걸음(Ornstein-Uhlenbeck 이산형). 정상 상태 흔들림은 걸음 폭의 약 0.93배 */
+const PULL = 0.05
+/**
+ * 임계값 안쪽 값은 가운데로 돌아오며 흔들리고, 밖의 값(시험 약속 · 장애로 일부러 넣은 경고 값)은 그대로 둔다 —
+ * 넣은 경고가 저절로 풀리지 않게(되돌리기는 처음 상태로 · 다른 값 넣기)
+ */
+const drift = (metric: Metric, value: number, step: number) =>
+  exceedOf(metric, value) ? value : value + (CALM[metric] - value) * PULL + step
+
+/**
  * 주기 보고의 값 변화 — 센서 값 · 전력 · 실내 온도를 조금씩 움직인다.
  * 난수는 기기마다 한 번만, 언제나 처음에 뽑는다(같은 시드 · 같은 차례면 같은 결과). 재실 센서는 부르는 쪽이 정한 사람 수
  * apps/simulator(서버)와 realtime ./sim(브라우저 안)이 함께 쓴다
@@ -198,16 +218,20 @@ export function evolveValues(
     }
     case "outlet":
       return v.power === "on"
-        ? { ...v, watts: Math.max(5, Math.round(v.watts + noise * 6)) }
+        ? {
+            ...v,
+            watts: Math.max(
+              5,
+              Math.round(drift("outletWatts", v.watts, noise * 6))
+            ),
+          }
         : v
     case "envSensor":
       return {
         ...v,
-        temperature: round1(
-          Math.min(30, Math.max(18, v.temperature + noise * 0.2))
-        ),
-        humidity: round1(Math.min(70, Math.max(25, v.humidity + noise * 0.5))),
-        pm25: Math.max(1, Math.round(v.pm25 + noise * 2)),
+        temperature: round1(drift("temperature", v.temperature, noise * 0.2)),
+        humidity: round1(drift("humidity", v.humidity, noise * 0.5)),
+        pm25: Math.max(1, Math.round(drift("pm25", v.pm25, noise * 2))),
       }
     case "occupancySensor":
       return { kind: "occupancySensor", count: people() }

@@ -324,7 +324,10 @@ describe("B-6 검토 모드의 시험 약속", () => {
     }
     const listed = contractOps()
       .filter((o) => o.testOnly)
-      .map((o) => [o.method, `/api${o.path}`] as const)
+      // 경로 매개변수 자리({deviceId} 등)는 꼴에 맞는 값으로 — check:review-off의 concrete()와 같다
+      .map(
+        (o) => [o.method, `/api${o.path.replace(/\{[^}]+\}/g, "x")}`] as const
+      )
     const routes = testOnlyRoutes()
     expect(routes.length).toBeGreaterThan(0)
     for (const [method, pattern] of routes)

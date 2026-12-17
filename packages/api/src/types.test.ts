@@ -84,8 +84,13 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   CommandRejectionCode: true,
 }
 
-// A-4 — 클라이언트 메서드 = 계약 연산(시험 약속 x-test-only 셋은 검토 도구만 · 클라이언트에 없음)
-type TestOnly = "testReset" | "testGetClock" | "testSetClock"
+// A-4 — 클라이언트 메서드 = 계약 연산(시험 약속 x-test-only 다섯은 검토 도구만 · 클라이언트에 없음 — 기기 값 · 방 인원은 계약 1.1.0)
+type TestOnly =
+  | "testReset"
+  | "testGetClock"
+  | "testSetClock"
+  | "testSetDeviceValues"
+  | "testSetRoomPeople"
 type Method = Exclude<keyof ApiClient, "scope">
 const methods: Same<Method, Exclude<keyof operations, TestOnly>> = true
 

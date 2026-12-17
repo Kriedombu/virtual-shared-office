@@ -47,3 +47,11 @@ export const RECONNECT_JITTER = 0.2
 export const HIDDEN_TAB_RELEASE_MS = 2 * MINUTE
 /** 뒤로 간 앱이 연결을 놓기까지 */
 export const BACKGROUND_APP_RELEASE_MS = 30 * SECOND
+
+// ── 관제 대시보드(apps/web W-1) — 판정 표 07 「사람이 정할 것」 4 · 5번(D-026 「권고대로」) ──
+
+/** 기기 「끊김」 — 마지막 정상 보고에서 이만큼 지나면(보고 주기 1초의 5배 · `drop-and-return` 10초 안에서 끊김과 돌아옴이 둘 다 보임) */
+export const DEVICE_STALE_MS = 5 * SECOND
+/** 1초 갱신의 허용 폭 — 연속 30번 그려진 간격의 중앙값이 이 안(E2E 측정 W1-22) */
+export const REFRESH_MEDIAN_MIN_MS = 800
+export const REFRESH_MEDIAN_MAX_MS = 1200

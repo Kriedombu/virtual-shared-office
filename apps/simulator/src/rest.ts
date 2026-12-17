@@ -51,6 +51,8 @@ export type RestContext = {
   readonly review: ReviewClock | undefined
   /** 명령 응답 늦춤(검토 모드의 MOCK_SLOW_MS) — 일반 실행은 곧바로 */
   readonly slow: () => Promise<void>
+  /** 그 방의 사람 수를 정한다(재실 센서가 곧바로 보고) — undefined면 시드 규칙(예약 중이면 기본 인원)으로 */
+  readonly setPeople: (roomId: string, count: number | undefined) => void
 }
 
 /** 바꾸는 요청의 재전송 키 머리글(backend 계약 `parameters/IdempotencyKey` — 선택) */
@@ -1135,6 +1137,67 @@ route(
       clock.set({ shiftMs: shift as number })
     } else clock.set(undefined)
     return [200, { now: toSeoulIso(clock.now()) }]
+  },
+  true
+)
+
+/** 시험 약속 「기기 값 넣기」 — 검토 모드에서만. 환경 센서 · 콘센트 값을 기준 밖으로 넣어 「기준 넘음」을 본다(판정 표 07 W1-23 · D-026) */
+route(
+  "POST",
+  /^\/api\/review\/devices\/([\w-]+)\/values$/,
+  async (ctx, req, [deviceId]) => {
+    reviewClock(ctx)
+    const body = await readBody(req)
+    const patch = body.values
+    const VALUES =
+      "values는 그 기기 값의 숫자 칸만 담은 객체입니다. 칸 이름과 숫자를 고쳐 다시 보내 주십시오(예: pm25 82)"
+    if (
+      typeof patch !== "object" ||
+      patch === null ||
+      Array.isArray(patch) ||
+      Object.values(patch).some(
+        (v) => typeof v !== "number" || !Number.isFinite(v)
+      )
+    )
+      fail(400, "BAD_REQUEST", VALUES, [{ field: "values", message: VALUES }])
+    const w = ctx.world()
+    if (!w.store.devices.has(deviceId ?? ""))
+      fail(
+        404,
+        "NOT_FOUND",
+        "그 기기가 없습니다. 전체 상태의 기기 ID로 다시 보내 주십시오"
+      )
+    const values = w.sim.setValues(deviceId!, patch as Record<string, number>)
+    if (values === undefined)
+      fail(400, "BAD_REQUEST", VALUES, [{ field: "values", message: VALUES }])
+    return [200, { deviceId, values }]
+  },
+  true
+)
+
+/** 시험 약속 「방 인원 넣기」 — 검토 모드에서만. 재실 센서가 곧바로 보고한다 · null이면 시드 규칙으로(판정 표 07 W1-21 · D-026) */
+route(
+  "POST",
+  /^\/api\/review\/rooms\/([\w-]+)\/people$/,
+  async (ctx, req, [roomId]) => {
+    reviewClock(ctx)
+    const body = await readBody(req)
+    const count = body.count ?? null
+    const COUNT =
+      "count는 0 이상의 정수 또는 null입니다. 값을 고쳐 다시 보내 주십시오"
+    if (
+      count !== null &&
+      (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
+    )
+      fail(400, "BAD_REQUEST", COUNT, [{ field: "count", message: COUNT }])
+    if (!ctx.world().store.rooms.has(roomId ?? ""))
+      fail(
+        404,
+        "NOT_FOUND",
+        "그 방이 없습니다. 전체 상태의 방 ID로 다시 보내 주십시오"
+      )
+    ctx.setPeople(roomId!, count === null ? undefined : (count as number))
+    return [200, { roomId, count }]
   },
   true
 )

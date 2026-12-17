@@ -353,6 +353,39 @@ export class DeviceSim {
       : { source: f.source, remaining: f.steps.length }
   }
 
+  /**
+   * 시험 약속 「기기 값 넣기」(검토 모드 · 판정 표 07 W1-23 · D-026) — 지금 값의 숫자 칸을 덮어 곧바로 보고한다.
+   * 다음 주기 보고부터는 그 값에서 다시 조금씩 바뀐다(core evolveValues). 끊김 · 침묵 중이면 값만 바꾸고 보고하지 않는다.
+   * 그 기기 값에 없는 칸 · 숫자 칸이 아닌 것 · 재실 센서(사람 수는 「방 인원 넣기」)면 undefined
+   */
+  setValues(
+    deviceId: string,
+    patch: Readonly<Record<string, number>>
+  ): DeviceValues | undefined {
+    const sim = this.sims.get(deviceId)
+    if (sim === undefined || sim.values.kind === "occupancySensor")
+      return undefined
+    const keys = Object.keys(patch)
+    const current = sim.values as unknown as Record<string, unknown>
+    if (
+      keys.length === 0 ||
+      keys.some(
+        (k) =>
+          k === "kind" ||
+          typeof current[k] !== "number" ||
+          !Number.isFinite(patch[k])
+      )
+    )
+      return undefined
+    const values = { ...sim.values, ...patch } as DeviceValues
+    const now = this.deps.clock.now()
+    const quiet =
+      this.down.has(deviceId) || (this.silentUntil.get(deviceId) ?? 0) > now
+    if (quiet) this.sims.set(deviceId, { ...sim, values })
+    else this.report(deviceId, values)
+    return values
+  }
+
   // ── 시험 손잡이 ──────────────────────────────────────────────────
 
   sim(deviceId: string): SimDevice | undefined {

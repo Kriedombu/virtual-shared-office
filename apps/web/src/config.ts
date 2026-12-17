@@ -1,0 +1,33 @@
+// 서버 주소 · 테마 설정 — 한 곳
+// 서버: VITE_SERVER_URL(배포 — 다른 출처의 simulator)이 없으면 이 페이지의 출처(개발 · 미리 보기는 vite 프록시가 /api · /mqtt를 simulator로 넘긴다)
+import type { ThemeConfig } from "kriedombu-ui"
+
+const configured = (
+  import.meta.env.VITE_SERVER_URL as string | undefined
+)?.replace(/\/+$/, "")
+
+/** REST 주소(끝 / 없음) */
+export const httpUrl: string = configured ?? location.origin
+/** MQTT over WebSocket 주소 */
+export const wsUrl: string = `${httpUrl.replace(/^http/, "ws")}/mqtt`
+
+/**
+ * 모드 버튼 설정(kriedombu-ui ThemeConfigProvider). colors는 주소창 색 meta에만 쓰이는데 index.html에 그 meta를 두지 않는다 —
+ * 색 값을 코드에 쓰지 않으려고(5-2 4번) 테마 역할 이름을 넣는다
+ */
+export const THEME: ThemeConfig = {
+  storageKey: "vso-web-theme",
+  colors: { light: "var(--surface)", dark: "var(--surface)" },
+}
+
+/** 처음 모드는 라이트(D-024 — web 라이트 기본 + 모드 버튼). 고른 적이 없으면 라이트로 적어 둔다(시스템 모드를 따르지 않음) */
+export function defaultToLight(
+  storage: Pick<Storage, "getItem" | "setItem">
+): void {
+  try {
+    if (storage.getItem(THEME.storageKey) === null)
+      storage.setItem(THEME.storageKey, "light")
+  } catch {
+    // 저장이 막힌 브라우저 — 그 탭에서만 시스템 모드
+  }
+}

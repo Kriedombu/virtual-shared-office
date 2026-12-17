@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 가상 공유오피스 — 모의 기기 서버 REST · MQTT 접수 계약
-  version: 1.0.0
+  version: 1.1.0
   description: |
     가상 공유오피스 IoT 관제 데모의 모의 기기 서버(apps/simulator) 계약이다. 고정 계약 1.0.0(2026-12-17)에서 시작한다 — 바뀐 것은 `contract/CHANGELOG.md`(계약 변경 기록).
     원본은 이 파일 하나다(한 레포라 사본이 없다). 서버(apps/simulator)는 타입을 뽑지 않고 enum을 `src/contract-types.ts`에 `as const` 배열로 옮겨 순서까지 견주고(`test/contract-types.test.ts`),
@@ -690,6 +690,91 @@ paths:
               },
           }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /review/devices/{deviceId}/values:
+    post:
+      tags: [시험]
+      summary: 기기 값 넣기 — 그 기기 값의 숫자 칸을 덮어 곧바로 보고(환경 센서 · 콘센트 등 · 재실 센서는 「방 인원 넣기」로)
+      description: |
+        관제 화면의 「기준 넘음」을 E2E에서 만든다(판정 표 07 W1-23 · D-026). 다음 주기 보고부터는 그 값에서 다시 조금씩 바뀐다. 끊김 · 침묵 중이면 값만 바꾸고 보고하지 않는다.
+      operationId: testSetDeviceValues
+      x-test-only: true
+      security: []
+      parameters:
+        - {
+            name: deviceId,
+            in: path,
+            required: true,
+            schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+          }
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                {
+                  schema:
+                    { $ref: "#/components/schemas/TestDeviceValuesInput" },
+                },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 넣은 뒤의 값,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/TestDeviceValuesResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /review/rooms/{roomId}/people:
+    post:
+      tags: [시험]
+      summary: 방 인원 넣기 — 그 방 재실 센서가 곧바로 보고(null이면 시드 규칙 — 예약 중이면 기본 인원 3 · 아니면 0)
+      description: |
+        재실 「없음」(인원 0)을 E2E에서 만든다(판정 표 07 W1-21 · 09 W3-20 · W3-27 · W3-29 · D-026).
+      operationId: testSetRoomPeople
+      x-test-only: true
+      security: []
+      parameters:
+        - {
+            name: roomId,
+            in: path,
+            required: true,
+            schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+          }
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/TestRoomPeople" } },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 정한 인원,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/TestRoomPeopleResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "413": { $ref: "#/components/responses/TooLarge" }
 components:
   securitySchemes:
@@ -1735,6 +1820,39 @@ components:
       additionalProperties: false
       properties:
         now: { $ref: "#/components/schemas/SeoulTime" }
+    TestDeviceValuesInput:
+      type: object
+      required: [values]
+      properties:
+        values:
+          type: object
+          minProperties: 1
+          additionalProperties: { type: number }
+          description: 그 기기 값의 숫자 칸만(예 미세먼지 82 — pm25 82)
+    TestDeviceValuesResult:
+      type: object
+      required: [deviceId, values]
+      additionalProperties: false
+      properties:
+        deviceId: { type: string }
+        values: { $ref: "#/components/schemas/DeviceValues" }
+    TestRoomPeople:
+      type: object
+      required: [count]
+      properties:
+        count:
+          {
+            type: [integer, "null"],
+            minimum: 0,
+            description: 사람 수 · null이면 시드 규칙,
+          }
+    TestRoomPeopleResult:
+      type: object
+      required: [roomId, count]
+      additionalProperties: false
+      properties:
+        roomId: { type: string }
+        count: { type: [integer, "null"], minimum: 0 }
     # ── 실시간(MQTT) 명령 접수 — 경로 없는 스키마 ──
     Target:
       description: 목표 상태 — 「무엇으로 둔다」(뒤집기 명령은 없다)
