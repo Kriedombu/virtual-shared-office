@@ -138,3 +138,8 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 시드: 회의실 넷 · 기기 60 · 시연용 4 · 데모 계정 셋(관리자 · 운영자 · 일반 사용자) · 단말 둘(체험 단말 포함) · 예약 넷 · 기본 인원 3
 - 시험 전용 서버 옵션: 접수 실패 주입 · 스트림 감싸기 끄기 · 주기 보고 끄기 · 매일 되돌림 끄기 · 인원 바꾸기
 - 의존성: `pnpm install`이 `minimumReleaseAgeExclude`에 `ws@8.23.3`을 더함(첫날 확인 판 — 나온 지 오래되지 않은 판이라 설치 규칙이 막음)
+
+## D-018 먼저 순서 4 판정 표 (사용자 결정 2026-12-17)
+
+- `docs/judgement/04-realtime.md`(R-1부터 R-29까지)를 승인했다 — 사용자 「다음」
+- realtime × simulator 통합 시험은 apps/simulator의 시험에 둔다(packages는 apps를 가져다 쓰지 못한다 — apps → packages만)
