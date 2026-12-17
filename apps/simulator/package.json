@@ -4,17 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run"
+    "test": "TZ=UTC vitest run && TZ=America/Los_Angeles vitest run test/reservation-time.test.ts && TZ=Pacific/Kiritimati vitest run test/reservation-time.test.ts"
   },
   "dependencies": {
-    "@vso/core": "workspace:*"
+    "@vso/core": "workspace:*",
+    "aedes": "catalog:",
+    "ws": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/ws": "catalog:",
     "@vso/config": "workspace:*",
     "eslint": "catalog:",
+    "mqtt": "catalog:",
+    "mqtt-packet": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

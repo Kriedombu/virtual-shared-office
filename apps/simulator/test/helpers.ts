@@ -1,0 +1,290 @@
+// 통합 시험 도우미 — 실제 서버(aedes · ws · REST)를 포트 0(운영체제가 고른 빈 포트)으로 띄우고 mqtt.js로 붙는다.
+// 시계는 가짜(앞으로 감기). 고정 시간 기다리기를 쓰지 않고 사건 · 상태를 기다린다(waitFor · idle)
+import { afterEach } from "vitest"
+import mqtt, { type IClientPublishOptions, type MqttClient } from "mqtt"
+import { seoulInstant } from "@vso/core"
+import type { Clock, TimerId } from "../src/clock.ts"
+import {
+  startServer,
+  type ServerOptions,
+  type SimulatorServer,
+} from "../src/server.ts"
+
+/** 가짜 시계 — advance가 때가 된 타이머를 차례로 돌리고, 하나 돌릴 때마다 서버가 조용해질 때까지 기다린다 */
+export class FakeClock implements Clock {
+  private t: number
+  private seq = 1
+  private readonly timers = new Map<
+    TimerId,
+    { at: number; fn: () => void; order: number }
+  >()
+  server?: SimulatorServer
+
+  constructor(start: number) {
+    this.t = start
+  }
+
+  now = (): number => this.t
+
+  setTimeout = (fn: () => void, ms: number): TimerId => {
+    const id = this.seq++
+    this.timers.set(id, { at: this.t + ms, fn, order: id })
+    return id
+  }
+
+  clearTimeout = (id: TimerId): void => {
+    this.timers.delete(id)
+  }
+
+  async advance(ms: number): Promise<void> {
+    const target = this.t + ms
+    for (;;) {
+      let next:
+        [TimerId, { at: number; fn: () => void; order: number }] | undefined
+      for (const entry of this.timers) {
+        if (entry[1].at > target) continue
+        if (
+          next === undefined ||
+          entry[1].at < next[1].at ||
+          (entry[1].at === next[1].at && entry[1].order < next[1].order)
+        )
+          next = entry
+      }
+      if (next === undefined) break
+      this.timers.delete(next[0])
+      this.t = next[1].at
+      next[1].fn()
+      if (this.server) await this.server.idle()
+    }
+    this.t = target
+    if (this.server) await this.server.idle()
+  }
+}
+
+/** 시험의 기준 때 — 2026-12-17 09:00(Asia/Seoul) */
+export const T0 = seoulInstant("2026-12-17", "09:00")
+
+const servers: SimulatorServer[] = []
+const clients: MqttClient[] = []
+
+afterEach(async () => {
+  for (const c of clients.splice(0)) c.end(true)
+  for (const s of servers.splice(0)) await s.close()
+})
+
+export async function start(
+  opts: ServerOptions & { at?: number } = {}
+): Promise<{ server: SimulatorServer; clock: FakeClock }> {
+  const clock = new FakeClock(opts.at ?? T0)
+  const server = await startServer({ periodicReports: false, ...opts, clock })
+  clock.server = server
+  servers.push(server)
+  await server.idle()
+  return { server, clock }
+}
+
+export type ApiResult = {
+  status: number
+  body: Record<string, unknown> & { error?: string }
+  headers: Headers
+}
+
+export async function api(
+  server: SimulatorServer,
+  path: string,
+  init: { method?: string; token?: string; body?: unknown } = {}
+): Promise<ApiResult> {
+  const res = await fetch(`${server.httpUrl}${path}`, {
+    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+    headers: {
+      ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+      ...(init.body === undefined
+        ? {}
+        : { "content-type": "application/json" }),
+    },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  })
+  const text = await res.text()
+  const body = text ? (JSON.parse(text) as ApiResult["body"]) : {}
+  return { status: res.status, body, headers: res.headers }
+}
+
+export async function login(
+  server: SimulatorServer,
+  userId: string
+): Promise<string> {
+  const r = await api(server, "/api/login", { body: { userId } })
+  if (r.status !== 200) throw new Error(`로그인 실패 ${r.status}`)
+  return r.body.token as string
+}
+
+export async function trialToken(server: SimulatorServer): Promise<string> {
+  const r = await api(server, "/api/terminal/trial", { body: {} })
+  return r.body.token as string
+}
+
+export type Conn = {
+  client: MqttClient
+  /** 서버가 매긴 연결 ID(Assigned Client Identifier) */
+  id: string
+  messages: { topic: string; payload: Record<string, unknown> }[]
+  closed: () => boolean
+  disconnectReason: () => number | undefined
+}
+
+/** 붙는다 — username도 늘 함께(mqtt.js는 password만 주면 보내지 않음 — 첫날 확인) */
+export function connect(
+  server: SimulatorServer,
+  token: string | undefined,
+  opts: mqtt.IClientOptions = {}
+): Promise<Conn> {
+  return new Promise((resolve, reject) => {
+    const client = mqtt.connect(server.wsUrl, {
+      protocolVersion: 5,
+      clientId: "",
+      reconnectPeriod: 0,
+      connectTimeout: 4000,
+      keepalive: 10,
+      ...(token === undefined ? {} : { username: "demo", password: token }),
+      ...opts,
+    })
+    clients.push(client)
+    const messages: Conn["messages"] = []
+    let closed = false
+    let reason: number | undefined
+    client.on("message", (topic, payload) => {
+      let parsed: Record<string, unknown> = {}
+      try {
+        parsed = JSON.parse(payload.toString()) as Record<string, unknown>
+      } catch {
+        parsed = { raw: payload.toString() }
+      }
+      messages.push({ topic, payload: parsed })
+    })
+    client.on("close", () => {
+      closed = true
+    })
+    // 서버가 보낸 DISCONNECT(이유 코드)가 「서버가 끊음」의 사건이다. 받으면 화면 앱처럼 이쪽도 닫는다(MQTT 5 3.14.4).
+    // 소켓 닫힘이 클라이언트 라이브러리에 닿는 때는 늦음에 따라 0.5-10초(Keep Alive)로 흔들려 판정에 쓰지 않는다
+    client.on("disconnect", (p) => {
+      reason = p.reasonCode
+      client.end(true)
+    })
+    client.once("connect", (connack) => {
+      resolve({
+        client,
+        id: connack.properties?.assignedClientIdentifier ?? "",
+        messages,
+        closed: () => closed || reason !== undefined,
+        disconnectReason: () => reason,
+      })
+    })
+    client.once("error", (err) => {
+      client.end(true)
+      reject(err)
+    })
+  })
+}
+
+export async function tryConnect(
+  server: SimulatorServer,
+  token: string | undefined
+): Promise<{ connected: boolean; code?: number }> {
+  try {
+    const c = await connect(server, token)
+    c.client.end(true)
+    return { connected: true }
+  } catch (e) {
+    return { connected: false, code: (e as { code?: number }).code }
+  }
+}
+
+/** 구독 — 받은 QoS(허용) 또는 이유 코드(135 거절) */
+export function sub(c: Conn, topic: string): Promise<number> {
+  return new Promise((resolve, reject) =>
+    c.client.subscribe(topic, { qos: 1 }, (err, granted) => {
+      // mqtt.js 5.18은 SUBACK 거절(135)을 오류로 넘긴다 — 그 패킷의 이유 코드를 돌려준다
+      const suback = (err as { packet?: { granted?: number[] } } | null)?.packet
+      if (suback?.granted?.[0] !== undefined) resolve(suback.granted[0])
+      else if (err) reject(err)
+      else resolve(granted?.[0]?.qos ?? -1)
+    })
+  )
+}
+
+/** 발행 — 성공이면 0, PUBACK 거절이면 이유 코드 */
+export function pub(
+  c: Conn,
+  topic: string,
+  payload: unknown,
+  opts: IClientPublishOptions = {}
+): Promise<number> {
+  return new Promise((resolve) =>
+    c.client.publish(
+      topic,
+      typeof payload === "string" ? payload : JSON.stringify(payload),
+      { qos: 1, ...opts },
+      (err) => resolve(err ? ((err as { code?: number }).code ?? -1) : 0)
+    )
+  )
+}
+
+/** 조건이 참이 될 때까지 기다린다(사건 · 상태 기다리기). 한도를 넘으면 실패 */
+export async function waitFor(
+  cond: () => boolean,
+  what: string,
+  timeoutMs = 4000
+): Promise<void> {
+  const until = performance.now() + timeoutMs
+  while (!cond()) {
+    if (performance.now() > until)
+      throw new Error(`기다리다 한도를 넘음: ${what}`)
+    await new Promise((r) => setTimeout(r, 5))
+  }
+}
+
+/** 명령 하나 발행 */
+export function command(
+  c: Conn,
+  deviceId: string,
+  body: {
+    commandId: string
+    target: unknown
+    generation: string
+    [k: string]: unknown
+  }
+): Promise<number> {
+  return pub(c, `vso/cmd/${deviceId}`, body)
+}
+
+/** 그 명령의 응답 메시지들 */
+export function responses(c: Conn, commandId: string) {
+  return c.messages
+    .filter((m) => m.topic === `vso/resp/${c.id}/${commandId}`)
+    .map((m) => m.payload)
+}
+
+/** 서버 안 토픽에 직접 넣는다(서버 → 기기 구간 · 기기 → 서버 구간의 사건을 만들 때) */
+export function injectInternal(
+  server: SimulatorServer,
+  topic: string,
+  payload: unknown
+): Promise<void> {
+  return new Promise((resolve) =>
+    server.broker.publish(
+      {
+        cmd: "publish",
+        topic,
+        payload: Buffer.from(JSON.stringify(payload)),
+        qos: 0,
+        retain: false,
+        dup: false,
+      },
+      () => resolve()
+    )
+  )
+}
+
+export function generationOf(server: SimulatorServer): string {
+  return server.world().store.generation
+}

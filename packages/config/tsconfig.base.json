@@ -10,6 +10,8 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
+    // Node 타입 지우기로 바로 돌 수 있는 문법만(enum · 매개변수 속성 · 실행 코드가 든 namespace 금지) — [추가] D-016 · 출처: TypeScript erasableSyntaxOnly · Node.js TypeScript 문서
+    "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "types": []

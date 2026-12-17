@@ -1,0 +1,452 @@
+// 상태 저장소 — 플랜 3장 3번 「상태 저장소」 · 설계 초안 5-4
+// 기기별 현재 상태 · 지금 세대의 명령별 기록 · 예약 · 권한 · 단말의 기준이다. 모두 메모리이고 디스크에 남기지 않는다.
+// 받아들일 만한 보고만 반영하고 그때 상태 버전을 올린다(core acceptReport). 한 세대에 한 벌 — 다시 뜨면(처음 상태로 포함) 새로 만든다
+import { randomUUID } from "node:crypto"
+import {
+  acceptOccupancy,
+  acceptReport,
+  disconnectOccupancy,
+  findConflict,
+  checkRange,
+  type CommandRecord,
+  type Device,
+  type DeviceLookup,
+  type DeviceReport,
+  type DeviceState,
+  type OccupancyState,
+  type PermissionContext,
+  type Principal,
+  type Reservation,
+  type Room,
+  type TimeRange,
+} from "@vso/core"
+import {
+  createIntake,
+  pruneIntake,
+  type FaultStep,
+  type IntakeStore,
+} from "@vso/core/sim"
+import {
+  ACCOUNTS,
+  DEVICES,
+  RESERVATIONS,
+  ROOMS,
+  SEED_VERSION,
+  TERMINALS,
+  seedBase,
+} from "./seed.ts"
+
+export type Account = {
+  readonly userId: string
+  role: "admin" | "operator" | "user"
+  zoneIds: string[]
+  readonly label: string
+  readonly name: string
+  readonly contact: string
+  /** 권한 판 — 역할 · 구역이 바뀌면 오른다(옛 판 토큰은 받지 않음) */
+  rev: number
+}
+
+export type Terminal = {
+  readonly terminalId: string
+  readonly name: string
+  readonly roomId: string
+  readonly trial: boolean
+  /** 시드에 있는 단말 */
+  readonly seed: boolean
+  revoked: boolean
+  /** 권한 판 — 폐기 · 다시 내주기마다 오른다 */
+  rev: number
+}
+
+export type StoredReservation = Reservation & {
+  readonly title: string
+  /** 사용자가 만든 예약이면 그 사용자 ID */
+  readonly organizerId?: string
+  readonly organizerName: string
+  readonly organizerContact?: string
+  readonly createdBy: {
+    readonly kind: "user" | "terminal"
+    readonly id: string
+  }
+  /** 키오스크에서 한 연장 수(D-010 5번 — 예약 하나에 2번까지) */
+  readonly kioskExtensions: number
+}
+
+export type AutomationEntry = {
+  readonly at: number
+  readonly generation: string
+  readonly kind: "start" | "end" | "emptyOff"
+  readonly roomId: string
+  readonly reservationId?: string
+  readonly revision?: number
+  /** 실제로 낸 명령 — 비었으면 돌았지만 바꿀 것이 없었음(이미 켜짐 · 다음 예약이 이어져 둠 등) */
+  readonly commands: readonly {
+    readonly deviceId: string
+    readonly commandId: string
+    readonly power: "on" | "off"
+  }[]
+  readonly note: string
+}
+
+export type RejectEntry = {
+  readonly at: number
+  readonly where: "connect" | "publish" | "subscribe" | "intake" | "report"
+  readonly reason: string
+  readonly connectionId?: string
+  readonly commandId?: string
+  readonly deviceId?: string
+  readonly topic?: string
+}
+
+export type FaultSource =
+  | { readonly kind: "scenario"; readonly name: string }
+  | { readonly kind: "random"; readonly seed: number; readonly seeded: boolean }
+
+export type FaultLogEntry = {
+  readonly at: number
+  readonly deviceId: string
+  readonly step: FaultStep
+  readonly source: FaultSource
+  /** 걸린 조건 — 어떤 사건에 걸렸는지(명령 ID · 보고 순번 등) */
+  readonly condition: string
+}
+
+const LOG_LIMIT = 500
+
+function pushBounded<T>(list: T[], item: T): void {
+  list.push(item)
+  if (list.length > LOG_LIMIT) list.splice(0, list.length - LOG_LIMIT)
+}
+
+const MINUTE = 60 * 1000
+
+export class Store {
+  readonly generation = randomUUID()
+  readonly seedVersion = SEED_VERSION
+  readonly devices: ReadonlyMap<string, Device> = new Map(
+    DEVICES.map((d) => [d.id, d])
+  )
+  readonly rooms: ReadonlyMap<string, Room> = new Map(
+    ROOMS.map((r) => [r.id, r])
+  )
+  readonly accounts = new Map<string, Account>()
+  readonly terminals = new Map<string, Terminal>()
+  readonly deviceStates = new Map<string, DeviceState>()
+  readonly occupancy = new Map<string, OccupancyState>()
+  readonly intake: IntakeStore
+  /** 서버 쪽 명령별 기록(core 제어 상태 모델) */
+  readonly commands = new Map<string, CommandRecord>()
+  /** 명령 ID → 그 명령을 지금 가진 연결 ID(응답을 직접 넘길 곳 — 재전송 사본이면 새 연결) */
+  readonly commandOrigin = new Map<string, string>()
+  readonly reservations = new Map<string, StoredReservation>()
+  /** 등록 코드 해시 → 단말 · 만료 */
+  readonly codes = new Map<string, { terminalId: string; expiresAt: number }>()
+  /** 갱신 자격 해시 → 단말 · 만료 */
+  readonly refresh = new Map<
+    string,
+    { terminalId: string; expiresAt: number }
+  >()
+  readonly automationLog: AutomationEntry[] = []
+  /** 손 조작이 앞서는 방 → 그 예약 ID(풀림: 예약 종료 · 취소 · 같은 방 다음 예약 시작) */
+  readonly manualOverride = new Map<string, string>()
+  readonly rejects: RejectEntry[] = []
+  readonly faultLog: FaultLogEntry[] = []
+  private reservationCounter = 0
+  private terminalCounter = 0
+
+  readonly lookup: DeviceLookup = {
+    device: (id) => this.devices.get(id),
+    hasFloor: (floorId) =>
+      [...this.rooms.values()].some((r) => r.floorId === floorId),
+  }
+
+  readonly startedAt: number
+
+  constructor(startedAt: number) {
+    this.startedAt = startedAt
+    this.intake = createIntake(this.generation)
+    for (const a of ACCOUNTS)
+      this.accounts.set(a.userId, { ...a, zoneIds: [...a.zoneIds], rev: 1 })
+    for (const t of TERMINALS)
+      this.terminals.set(t.terminalId, {
+        ...t,
+        seed: true,
+        revoked: false,
+        rev: 1,
+      })
+    const base = seedBase(startedAt)
+    for (const r of RESERVATIONS) {
+      const organizer = this.accounts.get(r.organizerId)
+      this.reservations.set(r.id, {
+        id: r.id,
+        roomId: r.roomId,
+        startAt: base + r.startMin * MINUTE,
+        endAt: base + r.endMin * MINUTE,
+        revision: 1,
+        cancelled: false,
+        title: r.title,
+        organizerId: r.organizerId,
+        organizerName: organizer?.name ?? "",
+        ...(organizer ? { organizerContact: organizer.contact } : {}),
+        createdBy: { kind: "user", id: r.organizerId },
+        kioskExtensions: 0,
+      })
+    }
+  }
+
+  // ── 권한 ──────────────────────────────────────────────────────────
+
+  /** 그때의 사실 — 일반 사용자가 예약한 방(보기) · 지금 예약 중인 방(제어) */
+  permissionContext(p: Principal, now: number): PermissionContext {
+    if (p.role !== "user")
+      return { reservedRoomIds: new Set(), activeRoomIds: new Set() }
+    const reserved = new Set<string>()
+    const active = new Set<string>()
+    for (const r of this.reservations.values()) {
+      if (r.cancelled || r.organizerId !== p.userId || r.endAt <= now) continue
+      reserved.add(r.roomId)
+      if (r.startAt <= now) active.add(r.roomId)
+    }
+    return { reservedRoomIds: reserved, activeRoomIds: active }
+  }
+
+  reject(entry: RejectEntry): void {
+    pushBounded(this.rejects, entry)
+  }
+
+  // ── 기기 보고 ────────────────────────────────────────────────────
+
+  /**
+   * 기기 보고를 받는다 — 세대가 다르거나 순번이 같거나 낮으면 거절(상태 버전 그대로).
+   * 재실 센서면 재실 상태도 함께(core acceptOccupancy)
+   */
+  acceptDeviceReport(
+    report: DeviceReport,
+    now: number
+  ):
+    | { accepted: true; state: DeviceState; occupancyChanged: boolean }
+    | { accepted: false; reason: string } {
+    const device = this.devices.get(report.deviceId)
+    if (device === undefined)
+      return { accepted: false, reason: "unknownDevice" }
+    const verdict = acceptReport(
+      this.deviceStates.get(report.deviceId),
+      report,
+      this.generation,
+      now
+    )
+    if (!verdict.accepted) return { accepted: false, reason: verdict.reason }
+    this.deviceStates.set(report.deviceId, verdict.state)
+    let occupancyChanged = false
+    if (
+      device.kind === "occupancySensor" &&
+      device.roomId !== undefined &&
+      report.values.kind === "occupancySensor"
+    ) {
+      const occ = acceptOccupancy(
+        this.occupancy.get(device.roomId),
+        {
+          roomId: device.roomId,
+          generation: report.generation,
+          reportSeq: report.reportSeq,
+          count: report.values.count,
+          createdAt: report.createdAt,
+        },
+        this.generation,
+        now
+      )
+      if (occ.accepted) {
+        this.occupancy.set(device.roomId, occ.state)
+        occupancyChanged = true
+      }
+    }
+    return { accepted: true, state: verdict.state, occupancyChanged }
+  }
+
+  /** 센서 연결이 끊김 — 그 방의 재실은 「알 수 없음」 */
+  sensorLinkDown(deviceId: string): string | undefined {
+    const device = this.devices.get(deviceId)
+    if (device?.kind !== "occupancySensor" || device.roomId === undefined)
+      return undefined
+    const occ = this.occupancy.get(device.roomId)
+    if (occ === undefined) return undefined
+    this.occupancy.set(device.roomId, disconnectOccupancy(occ))
+    return device.roomId
+  }
+
+  /** 중복 기록을 지운다 — 접수한 지 10분이 지난 것(core pruneIntake) · 같은 명령의 서버 쪽 기록도 */
+  prune(now: number): void {
+    pruneIntake(this.intake, now)
+    for (const id of this.commands.keys()) {
+      if (!this.intake.records.has(id)) {
+        this.commands.delete(id)
+        this.commandOrigin.delete(id)
+      }
+    }
+  }
+
+  // ── 예약 ──────────────────────────────────────────────────────────
+
+  activeReservation(
+    roomId: string,
+    now: number
+  ): StoredReservation | undefined {
+    for (const r of this.reservations.values())
+      if (
+        !r.cancelled &&
+        r.roomId === roomId &&
+        r.startAt <= now &&
+        now < r.endAt
+      )
+        return r
+    return undefined
+  }
+
+  /** 같은 방에서 이 때 뒤로 처음 시작하는 예약 */
+  nextReservation(
+    roomId: string,
+    after: number,
+    exceptId?: string
+  ): StoredReservation | undefined {
+    let best: StoredReservation | undefined
+    for (const r of this.reservations.values()) {
+      if (r.cancelled || r.roomId !== roomId || r.id === exceptId) continue
+      if (r.startAt < after) continue
+      if (best === undefined || r.startAt < best.startAt) best = r
+    }
+    return best
+  }
+
+  /**
+   * 겹침 검사와 만들기를 한 덩어리로 — 기다림 없는 동기 함수(플랜 3장 3번).
+   * 웹 · 모바일 · 키오스크의 예약이 모두 이 길을 탄다
+   */
+  createReservation(input: {
+    roomId: string
+    range: TimeRange
+    title: string
+    organizerId?: string
+    organizerName: string
+    organizerContact?: string
+    createdBy: StoredReservation["createdBy"]
+  }):
+    | { ok: true; reservation: StoredReservation }
+    | { ok: false; reason: "room" | "order" | "conflict" } {
+    if (!this.rooms.has(input.roomId)) return { ok: false, reason: "room" }
+    const range = checkRange(input.range)
+    if (!range.ok) return { ok: false, reason: "order" }
+    if (
+      findConflict(this.reservations.values(), {
+        ...range.range,
+        roomId: input.roomId,
+      })
+    )
+      return { ok: false, reason: "conflict" }
+    this.reservationCounter += 1
+    const reservation: StoredReservation = {
+      id: `rsv-${this.reservationCounter}`,
+      roomId: input.roomId,
+      startAt: range.range.startAt,
+      endAt: range.range.endAt,
+      revision: 1,
+      cancelled: false,
+      title: input.title,
+      ...(input.organizerId === undefined
+        ? {}
+        : { organizerId: input.organizerId }),
+      organizerName: input.organizerName,
+      ...(input.organizerContact === undefined
+        ? {}
+        : { organizerContact: input.organizerContact }),
+      createdBy: input.createdBy,
+      kioskExtensions: 0,
+    }
+    this.reservations.set(reservation.id, reservation)
+    return { ok: true, reservation }
+  }
+
+  /** 시간 변경 · 연장 — 같은 시간 규칙 · 겹침 검사 · 수정 순번 올림(한 덩어리) */
+  retimeReservation(
+    id: string,
+    range: TimeRange,
+    extra: Partial<Pick<StoredReservation, "kioskExtensions">> = {}
+  ):
+    | { ok: true; reservation: StoredReservation }
+    | { ok: false; reason: "notFound" | "cancelled" | "order" | "conflict" } {
+    const current = this.reservations.get(id)
+    if (current === undefined) return { ok: false, reason: "notFound" }
+    if (current.cancelled) return { ok: false, reason: "cancelled" }
+    const checked = checkRange(range)
+    if (!checked.ok) return { ok: false, reason: "order" }
+    if (
+      findConflict(this.reservations.values(), {
+        ...checked.range,
+        roomId: current.roomId,
+        id,
+      })
+    )
+      return { ok: false, reason: "conflict" }
+    const next: StoredReservation = {
+      ...current,
+      ...extra,
+      startAt: checked.range.startAt,
+      endAt: checked.range.endAt,
+      revision: current.revision + 1,
+    }
+    this.reservations.set(id, next)
+    return { ok: true, reservation: next }
+  }
+
+  cancelReservation(
+    id: string
+  ):
+    | { ok: true; reservation: StoredReservation }
+    | { ok: false; reason: "notFound" | "cancelled" } {
+    const current = this.reservations.get(id)
+    if (current === undefined) return { ok: false, reason: "notFound" }
+    if (current.cancelled) return { ok: false, reason: "cancelled" }
+    const next: StoredReservation = {
+      ...current,
+      cancelled: true,
+      revision: current.revision + 1,
+    }
+    this.reservations.set(id, next)
+    if (this.manualOverride.get(current.roomId) === id)
+      this.manualOverride.delete(current.roomId)
+    return { ok: true, reservation: next }
+  }
+
+  logAutomation(entry: AutomationEntry): void {
+    pushBounded(this.automationLog, entry)
+  }
+
+  logFault(entry: FaultLogEntry): void {
+    pushBounded(this.faultLog, entry)
+  }
+
+  // ── 단말 ──────────────────────────────────────────────────────────
+
+  addTerminal(name: string, roomId: string): Terminal {
+    this.terminalCounter += 1
+    const t: Terminal = {
+      terminalId: `kiosk-${this.terminalCounter}`,
+      name,
+      roomId,
+      trial: false,
+      seed: false,
+      revoked: false,
+      rev: 1,
+    }
+    this.terminals.set(t.terminalId, t)
+    return t
+  }
+
+  /** 단말의 등록 코드 · 갱신 자격을 모두 지운다(폐기 · 다시 내주기) */
+  dropTerminalSecrets(terminalId: string): void {
+    for (const [h, v] of this.codes)
+      if (v.terminalId === terminalId) this.codes.delete(h)
+    for (const [h, v] of this.refresh)
+      if (v.terminalId === terminalId) this.refresh.delete(h)
+  }
+}

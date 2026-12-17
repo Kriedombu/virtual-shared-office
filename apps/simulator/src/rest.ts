@@ -1,0 +1,817 @@
+// REST — 같은 포트. 데모 로그인 · 전체 상태 · 예약 · 권한 · 단말 · 처음 상태로 · 장애 주입 스위치
+// 권한은 MQTT와 같은 core 규칙(canViewDevice · canViewRoom)을 쓴다. 경로 · 본문 꼴은 정해진 것이 없어 단순하게 정했다 [추가]
+// 로그에 토큰 · 인증 머리글 · 등록 코드 · 갱신 자격을 찍지 않는다
+import type { IncomingMessage, ServerResponse } from "node:http"
+import {
+  canViewDevice,
+  canViewRoom,
+  occupancyView,
+  readRange,
+  toSeoulIso,
+  topics,
+  type Principal,
+} from "@vso/core"
+import { REASON } from "./broker.ts"
+import type { Bus } from "./bus.ts"
+import type { Clock } from "./clock.ts"
+import { principalKey, type Connections } from "./connections.ts"
+import { isScenarioName, SCENARIOS } from "./faults.ts"
+import { FLOOR, SITE_NAME, ZONES } from "./seed.ts"
+import type { World } from "./server.ts"
+import type { Account, StoredReservation, Terminal } from "./store.ts"
+import {
+  REFRESH_TTL_MS,
+  REGISTRATION_CODE_TTL_MS,
+  TOKEN_TTL_MS,
+  hashSecret,
+  newRefreshCredential,
+  newRegistrationCode,
+} from "./tokens.ts"
+
+export type RestContext = {
+  readonly world: () => World
+  readonly connections: Connections
+  readonly clock: Clock
+  readonly bus: Bus
+  readonly reset: () => Promise<void>
+  /** 시드 없는 무작위 장애의 시드 — 데모 스위치에서만 */
+  readonly randomSeed: () => number
+}
+
+const MAX_BODY = 16 * 1024
+const MINUTE = 60 * 1000
+/** 키오스크 즉시 예약 길이 · 연장(D-010 5번) */
+const KIOSK_DURATIONS = new Set([30, 60])
+const KIOSK_EXTEND_MIN = 30
+const KIOSK_EXTEND_MAX = 2
+
+class HttpError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+const fail = (status: number, code: string, message: string): never => {
+  throw new HttpError(status, code, message)
+}
+
+function send(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    // 전체 상태는 캐시하지 않는다(플랜 3장 3번) — 다른 응답도 같은 머리글
+    "cache-control": "no-store",
+    // 토큰은 Authorization 머리글로만 오가고 쿠키를 쓰지 않는다 — 출처를 묶지 않는다 [추가]
+    "access-control-allow-origin": "*",
+  })
+  res.end(JSON.stringify(body))
+}
+
+async function readBody(
+  req: IncomingMessage
+): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buf = chunk as Buffer
+    size += buf.length
+    if (size > MAX_BODY) fail(413, "too_large", "본문이 너무 큽니다")
+    chunks.push(buf)
+  }
+  if (size === 0) return {}
+  try {
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"))
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+      fail(400, "bad_request", "본문은 JSON 객체여야 합니다")
+    return parsed as Record<string, unknown>
+  } catch (e) {
+    if (e instanceof HttpError) throw e
+    return fail(400, "bad_request", "본문을 JSON으로 읽지 못했습니다")
+  }
+}
+
+const str = (v: unknown): string | undefined =>
+  typeof v === "string" && v.length > 0 ? v : undefined
+
+// ── 보이는 꼴 ──────────────────────────────────────────────────────
+
+/** 이름은 성만(예: 김○○) — 키오스크 자격에 이름 원문을 내지 않는다(D-010 5번) */
+function maskName(name: string): string {
+  const first = [...name][0]
+  return first === undefined ? "" : `${first}○○`
+}
+
+function automationOf(world: World, r: StoredReservation) {
+  return world.store.automationLog
+    .filter((e) => e.reservationId === r.id)
+    .map((e) => ({
+      kind: e.kind,
+      at: toSeoulIso(e.at),
+      revision: e.revision,
+      note: e.note,
+      commands: e.commands,
+    }))
+}
+
+/** 사람 계정이 보는 예약 */
+function fullView(world: World, r: StoredReservation) {
+  return {
+    id: r.id,
+    roomId: r.roomId,
+    startAt: toSeoulIso(r.startAt),
+    endAt: toSeoulIso(r.endAt),
+    title: r.title,
+    revision: r.revision,
+    cancelled: r.cancelled,
+    organizer: {
+      name: r.organizerName,
+      ...(r.organizerContact === undefined
+        ? {}
+        : { contact: r.organizerContact }),
+    },
+    createdBy: r.createdBy,
+    kioskExtensions: r.kioskExtensions,
+    automation: automationOf(world, r),
+  }
+}
+
+/** 키오스크 · 공용 토픽이 보는 예약 — 이름은 성만 · 연락처 칸 없음 */
+function publicView(r: StoredReservation) {
+  return {
+    id: r.id,
+    roomId: r.roomId,
+    startAt: toSeoulIso(r.startAt),
+    endAt: toSeoulIso(r.endAt),
+    title: r.title,
+    revision: r.revision,
+    cancelled: r.cancelled,
+    organizer:
+      r.createdBy.kind === "terminal"
+        ? r.organizerName
+        : maskName(r.organizerName),
+    kioskExtensions: r.kioskExtensions,
+  }
+}
+
+function reservationView(world: World, p: Principal, r: StoredReservation) {
+  if (p.role === "kiosk")
+    return {
+      ...publicView(r),
+      mine: r.createdBy.kind === "terminal" && r.createdBy.id === p.terminalId,
+    }
+  return fullView(world, r)
+}
+
+function accountView(a: Account) {
+  return {
+    userId: a.userId,
+    role: a.role,
+    zoneIds: a.zoneIds,
+    label: a.label,
+    name: a.name,
+  }
+}
+
+function terminalView(t: Terminal) {
+  return {
+    terminalId: t.terminalId,
+    name: t.name,
+    roomId: t.roomId,
+    trial: t.trial,
+    seed: t.seed,
+    revoked: t.revoked,
+  }
+}
+
+// ── 토큰 ──────────────────────────────────────────────────────────
+
+function issueUserToken(ctx: RestContext, a: Account) {
+  const w = ctx.world()
+  const now = ctx.clock.now()
+  const exp = now + TOKEN_TTL_MS
+  const token = w.signer.sign({
+    typ: "user",
+    sub: a.userId,
+    role: a.role,
+    scope: a.role === "operator" ? { zoneIds: [...a.zoneIds] } : {},
+    gen: w.store.generation,
+    rev: a.rev,
+    iat: now,
+    exp,
+  })
+  return { token, expiresAt: toSeoulIso(exp), generation: w.store.generation }
+}
+
+function issueTerminalToken(ctx: RestContext, t: Terminal) {
+  const w = ctx.world()
+  const now = ctx.clock.now()
+  const exp = now + TOKEN_TTL_MS
+  const token = w.signer.sign({
+    typ: "terminal",
+    sub: t.terminalId,
+    role: "kiosk",
+    scope: { roomId: t.roomId },
+    gen: w.store.generation,
+    rev: t.rev,
+    iat: now,
+    exp,
+  })
+  return { token, expiresAt: toSeoulIso(exp), generation: w.store.generation }
+}
+
+function authenticate(ctx: RestContext, req: IncomingMessage): Principal {
+  const header = req.headers.authorization
+  const token =
+    typeof header === "string" && header.startsWith("Bearer ")
+      ? header.slice("Bearer ".length)
+      : undefined
+  const resolved = ctx.connections.resolve(token)
+  if (resolved === undefined)
+    fail(
+      401,
+      "unauthorized",
+      "토큰이 없거나 맞지 않습니다. 다시 로그인해야 합니다"
+    )
+  return resolved!.principal
+}
+
+const forbid = (): never => fail(403, "forbidden", "이 일을 할 권한이 없습니다")
+
+function requireRole(p: Principal, roles: readonly Principal["role"][]): void {
+  if (!roles.includes(p.role)) forbid()
+}
+
+// ── 경로 ──────────────────────────────────────────────────────────
+
+type Route = {
+  readonly method: string
+  readonly pattern: RegExp
+  readonly run: (
+    ctx: RestContext,
+    req: IncomingMessage,
+    params: string[],
+    url: URL
+  ) => Promise<[number, unknown]>
+}
+
+const routes: Route[] = []
+const route = (method: string, pattern: RegExp, run: Route["run"]) =>
+  routes.push({ method, pattern, run })
+
+// 데모 로그인 — 역할 단추(비밀번호 없음)
+route("GET", /^\/api\/demo-accounts$/, async (ctx) => [
+  200,
+  { accounts: [...ctx.world().store.accounts.values()].map(accountView) },
+])
+
+route("POST", /^\/api\/login$/, async (ctx, req) => {
+  const body = await readBody(req)
+  const a = ctx.world().store.accounts.get(str(body.userId) ?? "")
+  if (a === undefined) fail(404, "not_found", "데모 계정을 찾을 수 없습니다")
+  return [200, { ...issueUserToken(ctx, a!), account: accountView(a!) }]
+})
+
+// 전체 상태 — 세대와 기기별 상태 버전을 함께 · 캐시 금지
+route("GET", /^\/api\/state$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  const w = ctx.world()
+  const { store } = w
+  const now = ctx.clock.now()
+  const perm = store.permissionContext(p, now)
+  const devices = [...store.devices.values()]
+    .filter((d) => canViewDevice(p, d, perm))
+    .map((d) => {
+      const s = store.deviceStates.get(d.id)
+      const fault = w.sim.faultState(d.id)
+      return {
+        ...d,
+        state:
+          s === undefined
+            ? null
+            : {
+                values: s.values,
+                stateVersion: s.stateVersion,
+                reportSeq: s.reportSeq,
+                appliedSeq: s.appliedSeq,
+                lastReportAt: toSeoulIso(s.lastReportAt),
+              },
+        fault: fault === undefined ? null : fault,
+      }
+    })
+  const rooms = [...store.rooms.values()]
+    .filter((r) => canViewRoom(p, r.id))
+    .map((r) => {
+      const occ = store.occupancy.get(r.id)
+      const view = occupancyView(occ, now)
+      return {
+        ...r,
+        occupancy: {
+          view,
+          count: view === "unknown" ? null : (occ?.count ?? null),
+          lastOkAt: occ === undefined ? null : toSeoulIso(occ.lastOkAt),
+        },
+      }
+    })
+  const reservations = [...store.reservations.values()]
+    .filter((r) => canViewRoom(p, r.roomId))
+    .map((r) => reservationView(w, p, r))
+  return [
+    200,
+    {
+      generation: store.generation,
+      startedAt: toSeoulIso(store.startedAt),
+      seedVersion: store.seedVersion,
+      site: SITE_NAME,
+      floor: FLOOR,
+      zones: ZONES,
+      devices,
+      rooms,
+      reservations,
+    },
+  ]
+})
+
+// ── 예약 ──
+
+function publishReservation(ctx: RestContext, r: StoredReservation): void {
+  ctx.bus.publish(topics.reservation(r.roomId), {
+    type: "reservation",
+    generation: ctx.world().store.generation,
+    roomId: r.roomId,
+    reservation: publicView(r),
+  })
+}
+
+function rangeFrom(body: Record<string, unknown>) {
+  const v = readRange(str(body.startAt) ?? "", str(body.endAt) ?? "")
+  if (!v.ok)
+    return v.reason === "format"
+      ? fail(400, "bad_time", "시각은 시간대가 적힌 ISO 8601 꼴이어야 합니다")
+      : fail(400, "bad_order", "종료 시각은 시작 시각보다 늦어야 합니다")
+  return v.range
+}
+
+const conflict = (): never =>
+  fail(409, "conflict", "같은 방의 다른 예약과 시간이 겹칩니다")
+
+function retimeFailure(reason: string): never {
+  if (reason === "notFound")
+    return fail(404, "not_found", "예약을 찾을 수 없습니다")
+  if (reason === "cancelled") return fail(409, "cancelled", "취소된 예약입니다")
+  if (reason === "order")
+    return fail(400, "bad_order", "종료 시각은 시작 시각보다 늦어야 합니다")
+  return conflict()
+}
+
+route("GET", /^\/api\/reservations$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  const w = ctx.world()
+  return [
+    200,
+    {
+      generation: w.store.generation,
+      reservations: [...w.store.reservations.values()]
+        .filter((r) => canViewRoom(p, r.roomId))
+        .map((r) => reservationView(w, p, r)),
+    },
+  ]
+})
+
+route("POST", /^\/api\/reservations$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  if (p.role === "kiosk") forbid()
+  const body = await readBody(req)
+  const range = rangeFrom(body)
+  const w = ctx.world()
+  const a = p.role === "kiosk" ? undefined : w.store.accounts.get(p.userId)
+  const roomId = str(body.roomId) ?? ""
+  if (!w.store.rooms.has(roomId))
+    fail(404, "not_found", "회의실을 찾을 수 없습니다")
+  const result = w.store.createReservation({
+    roomId,
+    range,
+    title: str(body.title)?.slice(0, 40) ?? "회의",
+    ...(a === undefined
+      ? { organizerName: "" }
+      : {
+          organizerId: a.userId,
+          organizerName: a.name,
+          organizerContact: a.contact,
+        }),
+    createdBy: { kind: "user", id: p.role === "kiosk" ? "" : p.userId },
+  })
+  if (!result.ok)
+    return result.reason === "conflict"
+      ? conflict()
+      : retimeFailure(result.reason)
+  w.automation.schedule(result.reservation)
+  publishReservation(ctx, result.reservation)
+  return [201, { reservation: fullView(w, result.reservation) }]
+})
+
+/** 사람 계정이 이 예약을 바꿀 수 있는지 — 일반 사용자는 자기 예약만 · 운영자 · 관리자는 모두 [추가] */
+function canEdit(p: Principal, r: StoredReservation): boolean {
+  if (p.role === "admin" || p.role === "operator") return true
+  if (p.role === "user") return r.organizerId === p.userId
+  return false
+}
+
+function findReservation(ctx: RestContext, id: string): StoredReservation {
+  const r = ctx.world().store.reservations.get(id)
+  if (r === undefined) fail(404, "not_found", "예약을 찾을 수 없습니다")
+  return r!
+}
+
+function notEnded(ctx: RestContext, r: StoredReservation): void {
+  if (r.cancelled) fail(409, "cancelled", "취소된 예약입니다")
+  if (r.endAt <= ctx.clock.now()) fail(409, "ended", "끝난 예약입니다")
+}
+
+route("PATCH", /^\/api\/reservations\/([\w-]+)$/, async (ctx, req, [id]) => {
+  const p = authenticate(ctx, req)
+  const r = findReservation(ctx, id!)
+  if (!canEdit(p, r)) forbid()
+  notEnded(ctx, r)
+  const body = await readBody(req)
+  const range = rangeFrom(body)
+  const w = ctx.world()
+  const result = w.store.retimeReservation(r.id, range)
+  if (!result.ok) return retimeFailure(result.reason)
+  w.automation.schedule(result.reservation)
+  publishReservation(ctx, result.reservation)
+  return [200, { reservation: reservationView(w, p, result.reservation) }]
+})
+
+route(
+  "POST",
+  /^\/api\/reservations\/([\w-]+)\/extend$/,
+  async (ctx, req, [id]) => {
+    const p = authenticate(ctx, req)
+    const r = findReservation(ctx, id!)
+    notEnded(ctx, r)
+    const body = await readBody(req)
+    const w = ctx.world()
+    let minutes: number
+    let extra = {}
+    if (p.role === "kiosk") {
+      // 키오스크: 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지(D-010 5번)
+      if (r.roomId !== p.roomId) forbid()
+      minutes = KIOSK_EXTEND_MIN
+      if (body.minutes !== undefined && body.minutes !== KIOSK_EXTEND_MIN)
+        fail(400, "bad_minutes", "키오스크 연장은 한 번에 30분입니다")
+      if (r.kioskExtensions >= KIOSK_EXTEND_MAX)
+        fail(409, "extend_limit", "연장은 예약 하나에 2번까지입니다")
+      extra = { kioskExtensions: r.kioskExtensions + 1 }
+    } else {
+      if (!canEdit(p, r)) forbid()
+      const m = body.minutes
+      if (
+        typeof m !== "number" ||
+        !Number.isInteger(m) ||
+        m <= 0 ||
+        m > 24 * 60
+      )
+        fail(400, "bad_minutes", "연장 분은 1-1440 사이 정수여야 합니다")
+      minutes = m as number
+    }
+    const result = w.store.retimeReservation(
+      r.id,
+      { startAt: r.startAt, endAt: r.endAt + minutes * MINUTE },
+      extra
+    )
+    if (!result.ok) return retimeFailure(result.reason)
+    w.automation.schedule(result.reservation)
+    publishReservation(ctx, result.reservation)
+    return [200, { reservation: reservationView(w, p, result.reservation) }]
+  }
+)
+
+route(
+  "POST",
+  /^\/api\/reservations\/([\w-]+)\/cancel$/,
+  async (ctx, req, [id]) => {
+    const p = authenticate(ctx, req)
+    const r = findReservation(ctx, id!)
+    if (p.role === "kiosk") {
+      // 그 키오스크에서 만든 예약만(D-010 5번)
+      if (r.createdBy.kind !== "terminal" || r.createdBy.id !== p.terminalId)
+        forbid()
+    } else if (!canEdit(p, r)) forbid()
+    notEnded(ctx, r)
+    const w = ctx.world()
+    const result = w.store.cancelReservation(r.id)
+    if (!result.ok) return retimeFailure(result.reason)
+    publishReservation(ctx, result.reservation)
+    return [200, { reservation: reservationView(w, p, result.reservation) }]
+  }
+)
+
+// 키오스크 즉시 예약 — 맡은 방 · 지금부터 30분 또는 60분
+route("POST", /^\/api\/kiosk\/reservations$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  if (p.role !== "kiosk") forbid()
+  const kiosk = p as Extract<Principal, { role: "kiosk" }>
+  const body = await readBody(req)
+  const minutes = body.minutes
+  if (typeof minutes !== "number" || !KIOSK_DURATIONS.has(minutes))
+    fail(400, "bad_minutes", "즉시 예약은 30분 또는 60분입니다")
+  const now = ctx.clock.now()
+  const w = ctx.world()
+  const result = w.store.createReservation({
+    roomId: kiosk.roomId,
+    range: { startAt: now, endAt: now + (minutes as number) * MINUTE },
+    title: str(body.title)?.slice(0, 40) ?? "현장 예약",
+    organizerName: "현장 예약",
+    createdBy: { kind: "terminal", id: kiosk.terminalId },
+  })
+  if (!result.ok)
+    return result.reason === "conflict"
+      ? conflict()
+      : retimeFailure(result.reason)
+  w.automation.schedule(result.reservation)
+  publishReservation(ctx, result.reservation)
+  return [201, { reservation: reservationView(w, p, result.reservation) }]
+})
+
+// ── 단말 ──
+
+function issueRegistration(ctx: RestContext, t: Terminal) {
+  const code = newRegistrationCode()
+  const expiresAt = ctx.clock.now() + REGISTRATION_CODE_TTL_MS
+  ctx
+    .world()
+    .store.codes.set(hashSecret(code), { terminalId: t.terminalId, expiresAt })
+  return { registrationCode: code, codeExpiresAt: toSeoulIso(expiresAt) }
+}
+
+const noTerminal = (): never =>
+  fail(401, "terminal_not_registered", "단말 등록이 없습니다")
+
+route("POST", /^\/api\/terminal\/register$/, async (ctx, req) => {
+  const body = await readBody(req)
+  const store = ctx.world().store
+  const hash = hashSecret(str(body.code) ?? "")
+  const entry = store.codes.get(hash)
+  // 한 번 쓰면 사라진다 — 맞든 만료됐든 지운다
+  store.codes.delete(hash)
+  if (entry === undefined || entry.expiresAt <= ctx.clock.now())
+    fail(401, "bad_code", "등록 코드가 맞지 않거나 만료되었습니다")
+  const t = store.terminals.get(entry!.terminalId)
+  if (t === undefined || t.revoked) return noTerminal()
+  const refresh = newRefreshCredential()
+  const refreshExpiresAt = ctx.clock.now() + REFRESH_TTL_MS
+  store.refresh.set(hashSecret(refresh), {
+    terminalId: t.terminalId,
+    expiresAt: refreshExpiresAt,
+  })
+  return [
+    200,
+    {
+      ...issueTerminalToken(ctx, t),
+      refreshCredential: refresh,
+      refreshExpiresAt: toSeoulIso(refreshExpiresAt),
+      terminal: terminalView(t),
+    },
+  ]
+})
+
+route("POST", /^\/api\/terminal\/refresh$/, async (ctx, req) => {
+  const body = await readBody(req)
+  const store = ctx.world().store
+  const entry = store.refresh.get(hashSecret(str(body.refreshCredential) ?? ""))
+  if (entry === undefined || entry.expiresAt <= ctx.clock.now())
+    return noTerminal()
+  const t = store.terminals.get(entry.terminalId)
+  if (t === undefined || t.revoked) return noTerminal()
+  return [200, { ...issueTerminalToken(ctx, t), terminal: terminalView(t) }]
+})
+
+// 체험 단말 — 시드 체험 단말의 15분 토큰만(갱신 자격 없음)
+route("POST", /^\/api\/terminal\/trial$/, async (ctx) => {
+  const t = [...ctx.world().store.terminals.values()].find(
+    (x) => x.trial && !x.revoked
+  )
+  if (t === undefined) return noTerminal()
+  return [200, { ...issueTerminalToken(ctx, t), terminal: terminalView(t) }]
+})
+
+// ── 관리자: 권한 · 단말 · 처음 상태로 ──
+
+route("GET", /^\/api\/admin\/accounts$/, async (ctx, req) => {
+  requireRole(authenticate(ctx, req), ["admin"])
+  return [
+    200,
+    { accounts: [...ctx.world().store.accounts.values()].map(accountView) },
+  ]
+})
+
+route("PATCH", /^\/api\/admin\/accounts\/([\w-]+)$/, async (ctx, req, [id]) => {
+  requireRole(authenticate(ctx, req), ["admin"])
+  const body = await readBody(req)
+  const a = ctx.world().store.accounts.get(id!)
+  if (a === undefined) return fail(404, "not_found", "계정을 찾을 수 없습니다")
+  const role = body.role ?? a.role
+  if (role !== "admin" && role !== "operator" && role !== "user")
+    fail(400, "bad_role", "역할은 admin · operator · user 가운데 하나입니다")
+  const zoneIds = body.zoneIds ?? a.zoneIds
+  const known = new Set<string>(ZONES.map((z) => z.id))
+  if (
+    !Array.isArray(zoneIds) ||
+    !zoneIds.every((z) => typeof z === "string" && known.has(z))
+  )
+    fail(400, "bad_zone", "구역 ID가 맞지 않습니다")
+  a.role = role as Account["role"]
+  a.zoneIds = role === "operator" ? [...(zoneIds as string[])] : []
+  a.rev += 1
+  // 그 사용자의 열린 연결을 곧바로 끊는다 — 옛 권한으로 붙은 연결이 계속 쓰이지 않게(플랜 3장 3번)
+  const key = principalKey({ role: "user", userId: a.userId })
+  const dropped = ctx.connections.disconnectWhere(
+    (s) => s.key === key,
+    REASON.disconnectAdmin
+  )
+  return [200, { account: accountView(a), disconnected: dropped }]
+})
+
+route("GET", /^\/api\/admin\/terminals$/, async (ctx, req) => {
+  requireRole(authenticate(ctx, req), ["admin"])
+  return [
+    200,
+    { terminals: [...ctx.world().store.terminals.values()].map(terminalView) },
+  ]
+})
+
+route("POST", /^\/api\/admin\/terminals$/, async (ctx, req) => {
+  requireRole(authenticate(ctx, req), ["admin"])
+  const body = await readBody(req)
+  const store = ctx.world().store
+  const roomId = str(body.roomId) ?? ""
+  if (!store.rooms.has(roomId))
+    fail(404, "not_found", "회의실을 찾을 수 없습니다")
+  const t = store.addTerminal(str(body.name)?.slice(0, 40) ?? "새 단말", roomId)
+  return [201, { terminal: terminalView(t), ...issueRegistration(ctx, t) }]
+})
+
+function adminTerminal(ctx: RestContext, id: string): Terminal {
+  const t = ctx.world().store.terminals.get(id)
+  if (t === undefined) return noTerminal()
+  // 체험 단말은 시드에 고정 — 관리자 웹에서 바꾸지 못한다(플랜 3장 11번) [추가: 폐기 · 다시 내주기도 막음]
+  if (t.trial)
+    fail(403, "trial_fixed", "체험 단말은 시드에 고정되어 바꿀 수 없습니다")
+  return t
+}
+
+function dropTerminal(ctx: RestContext, t: Terminal): number {
+  t.rev += 1
+  ctx.world().store.dropTerminalSecrets(t.terminalId)
+  const key = `terminal:${t.terminalId}`
+  return ctx.connections.disconnectWhere(
+    (s) => s.key === key,
+    REASON.disconnectAdmin
+  )
+}
+
+route(
+  "POST",
+  /^\/api\/admin\/terminals\/([\w-]+)\/revoke$/,
+  async (ctx, req, [id]) => {
+    requireRole(authenticate(ctx, req), ["admin"])
+    const t = adminTerminal(ctx, id!)
+    t.revoked = true
+    const dropped = dropTerminal(ctx, t)
+    return [200, { terminal: terminalView(t), disconnected: dropped }]
+  }
+)
+
+route(
+  "POST",
+  /^\/api\/admin\/terminals\/([\w-]+)\/reissue$/,
+  async (ctx, req, [id]) => {
+    requireRole(authenticate(ctx, req), ["admin"])
+    const t = adminTerminal(ctx, id!)
+    t.revoked = false
+    const dropped = dropTerminal(ctx, t)
+    return [
+      200,
+      {
+        terminal: terminalView(t),
+        disconnected: dropped,
+        ...issueRegistration(ctx, t),
+      },
+    ]
+  }
+)
+
+route("POST", /^\/api\/admin\/reset$/, async (ctx, req) => {
+  requireRole(authenticate(ctx, req), ["admin"])
+  await ctx.reset()
+  const store = ctx.world().store
+  return [
+    200,
+    { generation: store.generation, startedAt: toSeoulIso(store.startedAt) },
+  ]
+})
+
+// ── 장애 주입 스위치(데모 화면) — 「시연용」 기기에만 ──
+
+route("GET", /^\/api\/faults$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  if (p.role === "kiosk") forbid()
+  const w = ctx.world()
+  return [
+    200,
+    {
+      scenarios: Object.entries(SCENARIOS).map(([name, s]) => ({
+        name,
+        label: s.label,
+      })),
+      active: [...w.store.devices.values()]
+        .filter((d) => d.demo)
+        .map((d) => ({
+          deviceId: d.id,
+          fault: w.sim.faultState(d.id) ?? null,
+        })),
+      log: w.store.faultLog.map((e) => ({ ...e, at: toSeoulIso(e.at) })),
+    },
+  ]
+})
+
+route("POST", /^\/api\/faults$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  if (p.role === "kiosk") forbid()
+  const body = await readBody(req)
+  const w = ctx.world()
+  if (typeof body.random === "object" && body.random !== null) {
+    const r = body.random as Record<string, unknown>
+    const seeded = typeof r.seed === "number" && Number.isInteger(r.seed)
+    const seed = seeded ? (r.seed as number) : ctx.randomSeed()
+    const count =
+      typeof r.count === "number" &&
+      Number.isInteger(r.count) &&
+      r.count > 0 &&
+      r.count <= 50
+        ? r.count
+        : 8
+    w.sim.injectRandom(seed, seeded, count)
+    return [200, { seed, seeded, count }]
+  }
+  const deviceId = str(body.deviceId) ?? ""
+  const device = w.store.devices.get(deviceId)
+  if (device === undefined) fail(404, "not_found", "기기를 찾을 수 없습니다")
+  const name = body.scenario
+  if (!isScenarioName(name))
+    fail(400, "bad_scenario", "알 수 없는 시나리오입니다")
+  const ok = w.sim.inject(
+    deviceId,
+    SCENARIOS[name as keyof typeof SCENARIOS].steps,
+    {
+      kind: "scenario",
+      name: name as string,
+    }
+  )
+  if (!ok) fail(409, "not_demo", "시연용 기기에만 장애를 넣을 수 있습니다")
+  return [200, { deviceId, scenario: name }]
+})
+
+route("DELETE", /^\/api\/faults$/, async (ctx, req, _params, url) => {
+  const p = authenticate(ctx, req)
+  if (p.role === "kiosk") forbid()
+  ctx.world().sim.clearFaults(url.searchParams.get("deviceId") ?? undefined)
+  return [200, { cleared: true }]
+})
+
+export async function handleRest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: RestContext
+): Promise<void> {
+  const url = new URL(req.url ?? "/", "http://localhost")
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type",
+      "access-control-max-age": "600",
+    })
+    res.end()
+    return
+  }
+  for (const r of routes) {
+    if (r.method !== req.method) continue
+    const m = r.pattern.exec(url.pathname)
+    if (m === null) continue
+    try {
+      const [status, body] = await r.run(ctx, req, m.slice(1), url)
+      send(res, status, body)
+    } catch (e) {
+      if (e instanceof HttpError)
+        send(res, e.status, { error: e.code, message: e.message })
+      else throw e
+    }
+    return
+  }
+  send(res, 404, { error: "not_found", message: "없는 경로입니다" })
+}

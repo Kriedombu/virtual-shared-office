@@ -28,6 +28,13 @@ catalog:
   "@tailwindcss/vite": 4.3.3
   playwright: 1.63.0
   "@types/node": 26.6.12
+  # 출처: 첫날 확인 scratch/mqtt package.json — aedes 2.1.0 · ws 8.23.3 · mqtt 5.18.0을 Node 26.13.1에서 직접 돌림(D-006)
+  # mqtt-packet · @types/ws는 그 설치가 함께 깐 판(mqtt 5.18.0 · aedes 2.1.0의 의존)
+  aedes: 2.1.0
+  ws: 8.23.3
+  "@types/ws": 8.18.2
+  mqtt: 5.18.0
+  mqtt-packet: 10.0.0
 
 # 출처: kriedombu-ui docs/getting-started.md 3장 — react-aria-components를 한 벌로(D-003)
 overrides:
@@ -42,3 +49,4 @@ minimumReleaseAgeExclude:
   - expo-modules-core@58.2.3
   - expo-server@58.1.2
   - expo@58.1.4
+  - ws@8.23.3

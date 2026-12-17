@@ -1,0 +1,182 @@
+// MQTT 브로커 — 전달만 한다. 상태를 판단하지 않는다(설계 초안 5-4)
+// 연결 인증 · 토픽 권한은 훅으로 받아 부른다(판단은 connections.ts가 core 권한 규칙으로 한다)
+// aedes 2.1.0(D-006). 아래 고침과 쓰는 법은 첫날 확인(scratch/mqtt server-aedes.mjs · test-aedes.mjs)에서 직접 돌려 잰 것이다
+import type { IncomingMessage, Server as HttpServer } from "node:http"
+import type { Duplex } from "node:stream"
+import {
+  Aedes,
+  type AedesPublishPacket,
+  type AuthenticateError,
+  type Client,
+  type PublishPacket,
+} from "aedes"
+import { WebSocketServer, createWebSocketStream, type WebSocket } from "ws"
+
+/**
+ * Node 26 고침 — Node 26.0.0부터 `readable.read()`가 버퍼 조각 하나만 돌려준다(nodejs/node#60441).
+ * aedes는 'readable' 한 번에 read(null)을 한 번만 부르므로, 한 틱에 여러 조각이 쌓이면(브라우저 · mqtt.js · ws가 그렇게 보냄)
+ * CONNECT를 끝까지 읽지 못해 붙지 않는다(aedes #1181). 브로커에 넘기는 스트림의 read(null)을 「쌓인 것 전부」로 바꾼다.
+ * 첫날 확인에서 이 감싸기를 빼면 붙지 않고(빨강) 넣으면 붙음(초록)을 잼 — 판정 표 S-43
+ */
+export function drainAllOnRead<T extends Duplex>(stream: T): T {
+  const orig = stream.read.bind(stream)
+  stream.read = (n?: number) =>
+    n == null && stream.readableLength > 0
+      ? orig(stream.readableLength)
+      : orig(n)
+  return stream
+}
+
+/** MQTT 5 이유 코드 — 쓰는 것만 */
+export const REASON = {
+  /** CONNACK 134 Bad User Name or Password — aedes returnCode 4가 이것으로 나감(첫날 확인) */
+  connectBadToken: 4,
+  /** CONNACK 136 Server unavailable — aedes returnCode 3(첫날 확인) */
+  connectLimit: 3,
+  /** DISCONNECT 0x87 Not authorized — 붙어 있는 동안 토큰 만료 */
+  disconnectExpired: 0x87,
+  /** DISCONNECT 0x8B Server shutting down — 처음 상태로(다시 뜸과 같은 길) */
+  disconnectRestart: 0x8b,
+  /** DISCONNECT 0x96 Message rate too high — 빈도 한도 */
+  disconnectRate: 0x96,
+  /** DISCONNECT 0x98 Administrative action — 권한 변경 · 단말 폐기 */
+  disconnectAdmin: 0x98,
+} as const
+
+export type AuthResult =
+  { readonly ok: true } | { readonly ok: false; readonly returnCode: 3 | 4 }
+
+export type BrokerHooks = {
+  /** 붙을 때 토큰 검증 · 연결 수 한도 */
+  readonly authenticate: (
+    client: Client,
+    username: string | undefined,
+    password: string | undefined
+  ) => AuthResult
+  /** 발행 권한 · 빈도 한도 — 거절이면 까닭 */
+  readonly authorizePublish: (
+    client: Client,
+    packet: PublishPacket
+  ) => string | undefined
+  /** 구독 권한 — 거절이면 까닭 */
+  readonly authorizeSubscribe: (
+    client: Client,
+    filter: string
+  ) => string | undefined
+  /** 허락된 화면 발행(명령) — 접수기로 넘긴다 */
+  readonly onClientPublish: (client: Client, packet: AedesPublishPacket) => void
+}
+
+export type BrokerOptions = {
+  readonly hooks: BrokerHooks
+  /** 패킷 크기 한도(D-015 — 16KB) · CONNACK에 알림 */
+  readonly maximumPacketSize: number
+  /** Keep Alive 상한(D-010 2번 — 10초) */
+  readonly keepaliveLimit: number
+}
+
+const RESP_PREFIX = "vso/resp/"
+
+export async function createBroker(opts: BrokerOptions): Promise<Aedes> {
+  const { hooks } = opts
+  const broker = await Aedes.createBroker({
+    maximumPacketSize: opts.maximumPacketSize,
+    keepaliveLimit: opts.keepaliveLimit,
+    // 붙기 전: MQTT 5만 · 화면이 보낸 Client ID를 비워 브로커가 매기게(Assigned Client Identifier — 방식 ①)
+    // · 새 세션 강제(clean start · 세션 만료 0 — 끊긴 동안 쌓인 것을 몰아 주지 않음). 첫날 확인 4 · 10번
+    preConnect(_client, packet, cb) {
+      if (packet.protocolVersion !== 5) {
+        cb(new Error("MQTT 5만 받습니다"), false)
+        return
+      }
+      packet.clientId = ""
+      packet.clean = true
+      packet.properties = { ...packet.properties, sessionExpiryInterval: 0 }
+      cb(null, true)
+    },
+    authenticate(client, username, password, done) {
+      const result = hooks.authenticate(client, username, password?.toString())
+      if (result.ok) {
+        done(null, true)
+        return
+      }
+      const err = new Error("연결을 받지 않았습니다") as AuthenticateError
+      ;(err as { returnCode: number }).returnCode = result.returnCode
+      done(err, false)
+    },
+    authorizePublish(client, packet, cb) {
+      // 서버 안의 발행(broker.publish)은 여기를 지나지 않는다
+      if (client === null) {
+        cb(null)
+        return
+      }
+      const reason = hooks.authorizePublish(client, packet)
+      // QoS 1 거절은 PUBACK 135(첫날 확인 6번)
+      cb(reason === undefined ? null : new Error(reason))
+    },
+    authorizeSubscribe(client, sub, cb) {
+      // cb(err)는 연결을 끊는다. cb(null, null)은 연결을 두고 SUBACK 135만 돌려준다(첫날 확인 debug-sub)
+      const reason = hooks.authorizeSubscribe(client, sub.topic)
+      if (reason !== undefined) cb(null, null)
+      else cb(null, sub)
+    },
+    authorizeForward(client, packet) {
+      // 응답 토픽은 그 연결에만 — 전달 단계에서 한 번 더 막는다(D-010 3번)
+      if (packet.topic.startsWith(RESP_PREFIX)) {
+        const id = packet.topic.slice(RESP_PREFIX.length).split("/")[0]
+        if (id !== client.id) return null
+      }
+      return packet
+    },
+  })
+  broker.on("publish", (packet, client) => {
+    if (client !== null) hooks.onClientPublish(client, packet)
+  })
+  return broker
+}
+
+export type WsOptions = {
+  /** WebSocket 메시지 크기 한도 — MQTT 패킷 한도보다 넉넉히(그 사이는 브로커가 DISCONNECT 149로 끊는다) */
+  readonly maxPayload: number
+  /** Node 26 스트림 감싸기 — 시험의 위반 주입(S-43)에서만 끈다 */
+  readonly streamFix: boolean
+}
+
+/** 같은 포트의 HTTP 서버에 MQTT over WebSocket(`/mqtt`)을 붙인다 */
+export function attachWebSocket(
+  httpServer: HttpServer,
+  broker: Aedes,
+  opts: WsOptions
+): { close: () => Promise<void> } {
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: opts.maxPayload,
+    handleProtocols: (protocols) => (protocols.has("mqtt") ? "mqtt" : false),
+  })
+  const sockets = new Set<WebSocket>()
+  httpServer.on("upgrade", (req: IncomingMessage, socket: Duplex, head) => {
+    const url = new URL(req.url ?? "/", "http://localhost")
+    if (url.pathname !== "/mqtt") {
+      socket.end("HTTP/1.1 404 Not Found\r\n\r\n")
+      return
+    }
+    // 토큰을 주소(쿼리)에 싣지 않는다 — 쿼리가 있으면 업그레이드를 막는다(플랜 3장 3번 · 첫날 확인 1번)
+    if (url.search !== "") {
+      socket.end("HTTP/1.1 400 Bad Request\r\n\r\n")
+      return
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      sockets.add(ws)
+      ws.on("close", () => sockets.delete(ws))
+      const stream = createWebSocketStream(ws)
+      stream.on("error", () => {})
+      broker.handle(opts.streamFix ? drainAllOnRead(stream) : stream, req)
+    })
+  })
+  return {
+    close: async () => {
+      for (const ws of sockets) ws.terminate()
+      await new Promise<void>((resolve) => wss.close(() => resolve()))
+    },
+  }
+}

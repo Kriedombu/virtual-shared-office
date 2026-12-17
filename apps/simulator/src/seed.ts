@@ -1,0 +1,232 @@
+// 시드 — 플랜 3장 「시나리오」: 가상 공유오피스 「모아 워크라운지(가상)」 1개 층 · 회의실 4개 · 기기 약 60대(조명 · 냉난방 · 전원 · 센서)
+// 서버가 뜰 때마다(처음 상태로 · 매일 04:00 포함) 여기서 처음 상태를 만든다. 디스크에 남기지 않는다
+// 시드를 바꾸면 SEED_VERSION을 올린다(README 재현 환경의 「시드 판」)
+import type { Device, DeviceValues, Room } from "@vso/core"
+
+export const SEED_VERSION = "2026-12-17.1"
+
+/** 기기 시뮬레이터의 센서 값 변화에 쓰는 고정 시드(장애 주입 시드와 다름) */
+export const SEED_RNG = 20261217
+
+export const SITE_NAME = "모아 워크라운지(가상)"
+
+export const FLOOR = { id: "f3", name: "3층" } as const
+
+export const ZONES = [
+  { id: "z-east", name: "동쪽 구역" },
+  { id: "z-west", name: "서쪽 구역" },
+] as const
+
+export const ROOMS: readonly Room[] = [
+  { id: "room-a", floorId: FLOOR.id, zoneId: "z-east", name: "회의실 A" },
+  { id: "room-b", floorId: FLOOR.id, zoneId: "z-east", name: "회의실 B" },
+  { id: "room-c", floorId: FLOOR.id, zoneId: "z-west", name: "회의실 C" },
+  { id: "room-d", floorId: FLOOR.id, zoneId: "z-west", name: "회의실 D" },
+]
+
+/** 장애 주입을 걸 수 있는 「시연용」 기기 넷(D-010 9번) — 회의실 A에 모았다 */
+export const DEMO_DEVICE_IDS: readonly string[] = [
+  "room-a-light-1",
+  "room-a-hvac",
+  "room-a-outlet-1",
+  "room-a-occ",
+]
+
+function roomDevices(room: Room): Device[] {
+  const base = {
+    floorId: room.floorId,
+    zoneId: room.zoneId,
+    roomId: room.id,
+    shared: false,
+  }
+  const ids: [string, Device["kind"]][] = [
+    [`${room.id}-light-1`, "light"],
+    [`${room.id}-light-2`, "light"],
+    [`${room.id}-hvac`, "hvac"],
+    [`${room.id}-outlet-1`, "outlet"],
+    [`${room.id}-outlet-2`, "outlet"],
+    [`${room.id}-env`, "envSensor"],
+    [`${room.id}-occ`, "occupancySensor"],
+  ]
+  return ids.map(([id, kind]) => ({
+    ...base,
+    id,
+    kind,
+    demo: DEMO_DEVICE_IDS.includes(id),
+  }))
+}
+
+function loungeDevices(): Device[] {
+  const out: Device[] = []
+  const add = (prefix: string, kind: Device["kind"], count: number) => {
+    for (let i = 1; i <= count; i += 1) {
+      out.push({
+        id: `lounge-${prefix}-${i}`,
+        kind,
+        floorId: FLOOR.id,
+        // 앞 절반은 동쪽 · 뒤 절반은 서쪽
+        zoneId: i <= count / 2 ? "z-east" : "z-west",
+        shared: true,
+        demo: false,
+      })
+    }
+  }
+  add("light", "light", 12)
+  add("hvac", "hvac", 4)
+  add("outlet", "outlet", 12)
+  add("env", "envSensor", 4)
+  return out
+}
+
+/** 기기 60대 — 회의실 넷 × 7대(28) + 라운지 · 업무 공간 공용 32대 */
+export const DEVICES: readonly Device[] = [
+  ...ROOMS.flatMap(roomDevices),
+  ...loungeDevices(),
+]
+
+/** 처음 값 — 기기 종류와 자리마다 정해 둔다 */
+export function initialValues(device: Device, index: number): DeviceValues {
+  switch (device.kind) {
+    case "light":
+      return { kind: "light", power: device.shared ? "on" : "off" }
+    case "hvac":
+      return {
+        kind: "hvac",
+        power: device.shared ? "on" : "off",
+        setpoint: 24,
+        temperature: 22.5 + (index % 3) * 0.5,
+      }
+    case "outlet":
+      return device.shared
+        ? { kind: "outlet", power: "on", watts: 40 + (index % 5) * 15 }
+        : { kind: "outlet", power: "off", watts: 0 }
+    case "envSensor":
+      return {
+        kind: "envSensor",
+        temperature: 22 + (index % 4) * 0.5,
+        humidity: 40 + (index % 3) * 2,
+        pm25: 10 + (index % 5),
+      }
+    case "occupancySensor":
+      return { kind: "occupancySensor", count: 0 }
+  }
+}
+
+export type SeedAccount = {
+  readonly userId: string
+  readonly role: "admin" | "operator" | "user"
+  /** 운영자가 맡는 구역 */
+  readonly zoneIds: readonly string[]
+  /** 로그인 단추에 보일 말 */
+  readonly label: string
+  /** 지어낸 이름 · 내선 — 키오스크 자격에는 이름 원문 · 연락처를 내지 않는다(D-010 5번) */
+  readonly name: string
+  readonly contact: string
+}
+
+/** 데모 계정 — 비밀번호 없이 역할 단추로 토큰을 받는다 */
+export const ACCOUNTS: readonly SeedAccount[] = [
+  {
+    userId: "demo-admin",
+    role: "admin",
+    zoneIds: [],
+    label: "관리자",
+    name: "정하늘",
+    contact: "내선 2101",
+  },
+  {
+    userId: "demo-operator",
+    role: "operator",
+    zoneIds: ["z-east"],
+    label: "운영자",
+    name: "윤서진",
+    contact: "내선 2102",
+  },
+  {
+    userId: "demo-user",
+    role: "user",
+    zoneIds: [],
+    label: "일반 사용자",
+    name: "김민준",
+    contact: "내선 2103",
+  },
+]
+
+export type SeedTerminal = {
+  readonly terminalId: string
+  readonly name: string
+  readonly roomId: string
+  /** 체험 단말 — 「체험 단말로 시작」 단추로 15분 토큰만 받는다 · 방과 범위는 시드에 고정 */
+  readonly trial: boolean
+}
+
+export const TERMINALS: readonly SeedTerminal[] = [
+  {
+    terminalId: "kiosk-room-a",
+    name: "회의실 A 입구",
+    roomId: "room-a",
+    trial: false,
+  },
+  {
+    terminalId: "kiosk-trial",
+    name: "체험 단말(회의실 B 입구)",
+    roomId: "room-b",
+    trial: true,
+  },
+]
+
+export type SeedReservation = {
+  readonly id: string
+  readonly roomId: string
+  readonly organizerId: string
+  readonly title: string
+  /** 뜬 때를 10분 단위로 올린 때에서 몇 분 뒤 */
+  readonly startMin: number
+  readonly endMin: number
+}
+
+/** 시드 예약 — 시각은 뜬 때를 기준으로 다시 계산한다(플랜 3장 3번 표) */
+export const RESERVATIONS: readonly SeedReservation[] = [
+  {
+    id: "rsv-seed-1",
+    roomId: "room-a",
+    organizerId: "demo-user",
+    title: "주간 회의",
+    startMin: 20,
+    endMin: 80,
+  },
+  {
+    // 뜨기 전에 시작한 예약 — 시작 자동화는 돌지 않았다(D-010 4번 안 나)
+    id: "rsv-seed-2",
+    roomId: "room-b",
+    organizerId: "demo-operator",
+    title: "입주 상담",
+    startMin: -30,
+    endMin: 30,
+  },
+  {
+    id: "rsv-seed-3",
+    roomId: "room-c",
+    organizerId: "demo-user",
+    title: "기획 검토",
+    startMin: 120,
+    endMin: 180,
+  },
+  {
+    id: "rsv-seed-4",
+    roomId: "room-d",
+    organizerId: "demo-admin",
+    title: "설비 점검 회의",
+    startMin: 240,
+    endMin: 300,
+  },
+]
+
+/** 시드 예약 시각의 기준 — 뜬 때를 10분 단위로 올림 */
+export function seedBase(bootAt: number): number {
+  const step = 10 * 60 * 1000
+  return Math.ceil(bootAt / step) * step
+}
+
+/** 예약 중인 방의 사람 수(기기 시뮬레이터의 재실 센서 값) */
+export const SEED_ATTENDEES = 3

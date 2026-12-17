@@ -1,0 +1,389 @@
+// 기기 시뮬레이터 — 플랜 3장 3번 「기기 시뮬레이터」 · 설계 초안 5-4 · 5-5 · 5-13
+// 계산은 core ./sim(deliverCommand · reportValues · pruneProcessed · randomFaultPlan)을 그대로 쓴다. 권한은 판단하지 않는다
+// - 기기마다 명령 줄 하나 · 순번대로 하나씩. 실행 직전의 세대 · 순번 확인은 core deliverCommand가 한다
+// - 같은 명령 ID는 두 번 실행하지 않는다(처리 기록 10분 — core)
+// - 보고마다 보고 순번을 올린다. 1초마다 주기 보고(센서 값 변화 — 대시보드 갱신 1초)
+// - 장애 주입은 「시연용」 기기에만
+import {
+  topics,
+  type Device,
+  type DeviceReport,
+  type DeviceValues,
+} from "@vso/core"
+import {
+  canInjectFault,
+  createRng,
+  createSimDevice,
+  deliverCommand,
+  pruneProcessed,
+  randomFaultPlan,
+  reportValues,
+  type DeviceCommand,
+  type FaultStep,
+  type SimDevice,
+} from "@vso/core/sim"
+import type { Bus } from "./bus.ts"
+import type { Clock, TimerGroup } from "./clock.ts"
+import { REORDER_HOLD_MS } from "./faults.ts"
+import { initialValues } from "./seed.ts"
+import type { FaultLogEntry, FaultSource } from "./store.ts"
+
+/** 기기 → 서버(토픽 `vso/dev/report/{기기}`) */
+export type DeviceMessage =
+  | { readonly type: "report"; readonly report: DeviceReport }
+  | {
+      readonly type: "response"
+      readonly response: import("@vso/core/sim").DeviceResponse
+    }
+  | {
+      readonly type: "link"
+      readonly deviceId: string
+      readonly generation: string
+      readonly connected: boolean
+    }
+
+export const REPORT_INTERVAL_MS = 1000
+const PRUNE_INTERVAL_MS = 10_000
+
+type ActiveFault = { source: FaultSource; steps: FaultStep[] }
+
+export type DeviceSimDeps = {
+  readonly bus: Bus
+  readonly clock: Clock
+  readonly timers: TimerGroup
+  readonly generation: string
+  readonly devices: readonly Device[]
+  readonly rngSeed: number
+  /** 그 방의 사람 수(재실 센서 값) */
+  readonly peopleIn: (roomId: string, now: number) => number
+  readonly logFault: (entry: FaultLogEntry) => void
+  /** 1초 주기 보고를 돌릴지(시험에서 끌 수 있음) */
+  readonly periodicReports: boolean
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+export class DeviceSim {
+  private readonly sims = new Map<string, SimDevice>()
+  private readonly meta = new Map<string, Device>()
+  private readonly queues = new Map<string, DeviceCommand[]>()
+  private readonly busy = new Set<string>()
+  private readonly down = new Set<string>()
+  private readonly silentUntil = new Map<string, number>()
+  /** 순서 바꿈에서 뒤 명령을 기다리는 중 → 기다림 한도 타이머 */
+  private readonly holding = new Map<string, number>()
+  private readonly faults = new Map<string, ActiveFault>()
+  private readonly lastReport = new Map<string, DeviceReport>()
+  private readonly rng: () => number
+  /** 처리한 명령 수 — 기기마다(시험의 증거: 같은 명령이 두 번 와도 한 번) */
+  readonly executed = new Map<string, number>()
+
+  private readonly deps: DeviceSimDeps
+
+  constructor(deps: DeviceSimDeps) {
+    this.deps = deps
+    this.rng = createRng(deps.rngSeed)
+    deps.devices.forEach((d, i) => {
+      this.meta.set(d.id, d)
+      this.sims.set(
+        d.id,
+        createSimDevice(d.id, deps.generation, initialValues(d, i))
+      )
+    })
+  }
+
+  /** 처음 보고(순번 1) · 주기 보고 · 처리 기록 지우기 */
+  start(): void {
+    for (const d of this.deps.devices)
+      this.report(d.id, this.sims.get(d.id)!.values)
+    if (this.deps.periodicReports)
+      this.deps.timers.every(REPORT_INTERVAL_MS, () => this.tick())
+    this.deps.timers.every(PRUNE_INTERVAL_MS, () => {
+      const now = this.deps.clock.now()
+      for (const [id, s] of this.sims) this.sims.set(id, pruneProcessed(s, now))
+    })
+  }
+
+  // ── 명령 ──────────────────────────────────────────────────────────
+
+  onCommand(payload: unknown): void {
+    const cmd = payload as DeviceCommand
+    if (typeof cmd?.deviceId !== "string" || !this.sims.has(cmd.deviceId))
+      return
+    const q = this.queues.get(cmd.deviceId) ?? []
+    q.push(cmd)
+    this.queues.set(cmd.deviceId, q)
+    this.pump(cmd.deviceId)
+  }
+
+  private peek(id: string): FaultStep | undefined {
+    return this.faults.get(id)?.steps[0]
+  }
+
+  private consume(id: string, condition: string): void {
+    const f = this.faults.get(id)
+    const step = f?.steps.shift()
+    if (f === undefined || step === undefined) return
+    this.deps.logFault({
+      at: this.deps.clock.now(),
+      deviceId: id,
+      step,
+      source: f.source,
+      condition,
+    })
+    if (f.steps.length === 0) this.faults.delete(id)
+  }
+
+  /** 기기의 명령 줄 — 앞 명령이 끝나야 다음이 돈다 */
+  private pump(id: string): void {
+    for (;;) {
+      if (this.busy.has(id) || this.down.has(id)) return
+      const q = this.queues.get(id) ?? []
+      if (q.length === 0) return
+      const hold = this.holding.get(id)
+      if (hold !== undefined) {
+        if (q.length < 2) return
+        // 뒤 명령이 왔다 — 기다림을 풀고 바꾼다
+        this.deps.timers.cancel(hold)
+        this.holding.delete(id)
+      }
+      if (this.peek(id)?.kind === "reorder") {
+        if (q.length >= 2) {
+          const [a, b] = q as [DeviceCommand, DeviceCommand]
+          q[0] = b
+          q[1] = a
+          this.consume(
+            id,
+            `명령 ${a.commandId}(순번 ${a.seq}) ↔ ${b.commandId}(순번 ${b.seq})`
+          )
+        } else {
+          const timer = this.deps.timers.after(REORDER_HOLD_MS, () => {
+            this.holding.delete(id)
+            if (
+              this.peek(id)?.kind === "reorder" &&
+              (this.queues.get(id)?.length ?? 0) < 2
+            )
+              this.consume(id, "뒤 명령이 오지 않아 바꾸지 않음")
+            this.pump(id)
+          })
+          this.holding.set(id, timer)
+          return
+        }
+      }
+      const cmd = q.shift() as DeviceCommand
+      const step = this.peek(id)
+      if (step?.kind === "delayResponse") {
+        this.consume(
+          id,
+          `명령 ${cmd.commandId}(순번 ${cmd.seq}) ${step.ms}ms 늦춤`
+        )
+        this.busy.add(id)
+        this.deps.timers.after(step.ms, () => {
+          this.busy.delete(id)
+          this.execute(cmd)
+          this.runTimeSteps(id)
+          this.pump(id)
+        })
+        return
+      }
+      this.execute(cmd)
+      this.runTimeSteps(id)
+    }
+  }
+
+  private execute(cmd: DeviceCommand): void {
+    const sim = this.sims.get(cmd.deviceId)
+    if (sim === undefined) return
+    const d = deliverCommand(sim, cmd, this.deps.clock.now())
+    this.sims.set(cmd.deviceId, d.device)
+    if (!d.duplicate && d.response !== undefined)
+      this.executed.set(
+        cmd.deviceId,
+        (this.executed.get(cmd.deviceId) ?? 0) + 1
+      )
+    if (d.response !== undefined) {
+      this.send(cmd.deviceId, { type: "response", response: d.response })
+      if (this.peek(cmd.deviceId)?.kind === "duplicateResponse") {
+        this.consume(
+          cmd.deviceId,
+          `명령 ${cmd.commandId}(순번 ${cmd.seq}) 응답 두 번`
+        )
+        this.send(cmd.deviceId, { type: "response", response: d.response })
+      }
+    }
+    if (d.report !== undefined) this.sendReport(d.report)
+  }
+
+  // ── 보고 ──────────────────────────────────────────────────────────
+
+  private send(deviceId: string, msg: DeviceMessage): void {
+    this.deps.bus.publish(topics.deviceReport(deviceId), msg)
+  }
+
+  private sendReport(report: DeviceReport): void {
+    this.lastReport.set(report.deviceId, report)
+    this.send(report.deviceId, { type: "report", report })
+  }
+
+  private report(id: string, values: DeviceValues): void {
+    const sim = this.sims.get(id)
+    if (sim === undefined) return
+    const r = reportValues(sim, values, this.deps.clock.now())
+    this.sims.set(id, r.device)
+    this.sendReport(r.report)
+  }
+
+  /** 1초 주기 — 값을 조금씩 바꿔 보고한다. 끊김 · 침묵 중인 기기는 보고하지 않는다(난수는 같은 차례로 뽑아 재현성을 지킴) */
+  private tick(): void {
+    const now = this.deps.clock.now()
+    for (const d of this.deps.devices) {
+      const sim = this.sims.get(d.id)
+      if (sim === undefined) continue
+      const values = this.evolve(d, sim.values, now)
+      const quiet =
+        this.down.has(d.id) || (this.silentUntil.get(d.id) ?? 0) > now
+      if (!quiet) this.report(d.id, values)
+    }
+  }
+
+  private evolve(d: Device, v: DeviceValues, now: number): DeviceValues {
+    const noise = this.rng() - 0.5
+    switch (v.kind) {
+      case "light":
+        return v
+      case "hvac": {
+        const goal = v.power === "on" ? v.setpoint : 26
+        const t =
+          v.temperature + Math.sign(goal - v.temperature) * 0.1 + noise * 0.02
+        return { ...v, temperature: round1(t) }
+      }
+      case "outlet":
+        return v.power === "on"
+          ? { ...v, watts: Math.max(5, Math.round(v.watts + noise * 6)) }
+          : v
+      case "envSensor":
+        return {
+          ...v,
+          temperature: round1(
+            Math.min(30, Math.max(18, v.temperature + noise * 0.2))
+          ),
+          humidity: round1(
+            Math.min(70, Math.max(25, v.humidity + noise * 0.5))
+          ),
+          pm25: Math.max(1, Math.round(v.pm25 + noise * 2)),
+        }
+      case "occupancySensor":
+        return {
+          kind: "occupancySensor",
+          count: d.roomId === undefined ? 0 : this.deps.peopleIn(d.roomId, now),
+        }
+    }
+  }
+
+  /** 그 방의 재실 센서가 지금 사람 수를 곧바로 보고한다(사람 수가 바뀌었을 때) */
+  reportOccupancyNow(roomId: string): void {
+    const d = this.deps.devices.find(
+      (x) => x.kind === "occupancySensor" && x.roomId === roomId
+    )
+    if (d === undefined) return
+    const now = this.deps.clock.now()
+    if (this.down.has(d.id) || (this.silentUntil.get(d.id) ?? 0) > now) return
+    this.report(d.id, {
+      kind: "occupancySensor",
+      count: this.deps.peopleIn(roomId, now),
+    })
+  }
+
+  // ── 장애 주입 ────────────────────────────────────────────────────
+
+  /** 시간으로 도는 단계(끊김 · 침묵 · 옛 보고) — 차례가 되면 곧바로 시작하고 끝나면 다음 단계로 */
+  private runTimeSteps(id: string): void {
+    const step = this.peek(id)
+    if (step === undefined) return
+    const now = this.deps.clock.now()
+    if (step.kind === "disconnect") {
+      this.consume(id, `${step.ms}ms 끊김`)
+      this.down.add(id)
+      this.send(id, {
+        type: "link",
+        deviceId: id,
+        generation: this.deps.generation,
+        connected: false,
+      })
+      this.deps.timers.after(step.ms, () => {
+        this.down.delete(id)
+        this.send(id, {
+          type: "link",
+          deviceId: id,
+          generation: this.deps.generation,
+          connected: true,
+        })
+        this.pump(id)
+        this.runTimeSteps(id)
+      })
+    } else if (step.kind === "sensorSilence") {
+      this.consume(id, `${step.ms}ms 보고 멈춤`)
+      this.silentUntil.set(id, now + step.ms)
+      this.deps.timers.after(step.ms, () => {
+        this.silentUntil.delete(id)
+        this.runTimeSteps(id)
+      })
+    } else if (step.kind === "lateOldReport") {
+      const old = this.lastReport.get(id)
+      this.consume(
+        id,
+        `보고 순번 ${old?.reportSeq ?? "없음"}을 ${step.ms}ms 뒤 다시 보냄`
+      )
+      this.deps.timers.after(step.ms, () => {
+        if (old !== undefined) this.send(id, { type: "report", report: old })
+        this.runTimeSteps(id)
+      })
+    }
+  }
+
+  /** 시나리오를 건다 — 「시연용」이 아닌 기기는 거절(false) */
+  inject(
+    deviceId: string,
+    steps: readonly FaultStep[],
+    source: FaultSource
+  ): boolean {
+    const d = this.meta.get(deviceId)
+    if (d === undefined || !canInjectFault(d)) return false
+    this.faults.set(deviceId, { source, steps: [...steps] })
+    this.runTimeSteps(deviceId)
+    return true
+  }
+
+  /** 시드를 고정한 무작위 — 같은 시드면 같은 계획(core randomFaultPlan) */
+  injectRandom(seed: number, seeded: boolean, count: number): void {
+    const plan = randomFaultPlan({ seed, devices: this.deps.devices, count })
+    const byDevice = new Map<string, FaultStep[]>()
+    for (const e of plan) {
+      const list = byDevice.get(e.deviceId) ?? []
+      list.push(e.step)
+      byDevice.set(e.deviceId, list)
+    }
+    for (const [id, steps] of byDevice)
+      this.inject(id, steps, { kind: "random", seed, seeded })
+  }
+
+  clearFaults(deviceId?: string): void {
+    if (deviceId === undefined) this.faults.clear()
+    else this.faults.delete(deviceId)
+  }
+
+  faultState(
+    deviceId: string
+  ): { source: FaultSource; remaining: number } | undefined {
+    const f = this.faults.get(deviceId)
+    return f === undefined
+      ? undefined
+      : { source: f.source, remaining: f.steps.length }
+  }
+
+  // ── 시험 손잡이 ──────────────────────────────────────────────────
+
+  sim(deviceId: string): SimDevice | undefined {
+    return this.sims.get(deviceId)
+  }
+}
