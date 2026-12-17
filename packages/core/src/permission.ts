@@ -19,6 +19,14 @@ export type Principal =
       readonly roomId: string
     }
 
+/**
+ * 주체의 범위 이름 — 사람 계정은 사용자 ID, 키오스크는 단말 ID.
+ * 같은 요청 기록(명령 접수 · REST Idempotency-Key)의 범위와 한 사용자의 연결 수 한도가 함께 쓴다(backend `src/idempotency.ts:2` 「범위」)
+ */
+export function principalScope(p: Principal): string {
+  return p.role === "kiosk" ? `terminal:${p.terminalId}` : `user:${p.userId}`
+}
+
 /** 판단에 필요한 그때의 사실 — 서버 저장소에서 읽어 넘긴다 */
 export type PermissionContext = {
   /** 일반 사용자가 예약한 방(볼 수 있음) */

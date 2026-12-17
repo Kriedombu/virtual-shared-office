@@ -1,5 +1,8 @@
 // 접수기 — 명령 토픽을 받아 권한을 다시 확인하고 다섯 단계를 한 덩어리로 접수한다(core intakeCommand). 응답을 낸 연결에만 넘긴다
 // 하지 않는 일: 기기 상태 바꾸기(설계 초안 5-4)
+// 서버 안(명령 줄 · 기기로 넘기는 명령 · 서버 쪽 기록)은 기록 열쇠(주체 범위 + 명령 ID — core recordKey)로 가린다.
+// 다른 주체가 같은 명령 ID를 써도 섞이지 않는다(판정 표 B-8). 화면에 내는 응답에는 화면이 보낸 명령 ID를 싣는다
+// 검토 모드에서는 화면 명령의 접수 응답(과 그 뒤 기기로 넘기기)을 MOCK_SLOW_MS만큼 늦춘다(B-14) — 자동화 명령은 늦추지 않는다
 import type { AedesPublishPacket } from "aedes"
 import { sendCommand, stepCommand, topics, type Principal } from "@vso/core"
 import {
@@ -55,6 +58,8 @@ export type IntakeDeps = {
   readonly connections: Connections
   /** 시험용 — 접수 단계 사이 실패 주입(S-13). 실제 실행에서는 없다 */
   readonly faultAfterStep: () => IntakeFault | undefined
+  /** 화면 명령의 접수 응답 늦춤(검토 모드의 MOCK_SLOW_MS) — 일반 실행은 곧바로 부른다 */
+  readonly later: (fn: () => void) => void
   readonly log: (event: string, fields?: Record<string, unknown>) => void
 }
 
@@ -101,13 +106,16 @@ export class Intake {
         connectionId: session.connectionId,
         deviceId,
       })
-      this.respond(session.connectionId, {
-        type: "rejected",
-        generation: store.generation,
-        commandId: "invalid",
-        deviceId,
-        reason: "malformed",
-      })
+      const generation = store.generation
+      this.deps.later(() =>
+        this.respond(session.connectionId, {
+          type: "rejected",
+          generation,
+          commandId: "invalid",
+          deviceId,
+          reason: "malformed",
+        })
+      )
       return
     }
     this.submit(
@@ -119,7 +127,8 @@ export class Intake {
 
   /**
    * 접수 — 화면 명령과 예약 자동화가 같은 길을 탄다.
-   * 같은 ID · 같은 내용이면 처음 접수 결과를 그대로(순번 안 오름) · 다른 내용이면 거절 · 세대가 다르면 거절(기기로 넘기지 않음)
+   * 같은 주체 · 같은 ID · 같은 내용이면 처음 결과(접수 · 거절)를 그대로(순번 안 오름) · 다른 내용이면 IDEMPOTENCY_KEY_REUSED · 세대가 다르면 거절(기기로 넘기지 않음)
+   * 응답(과 새 접수의 기기로 넘기기)은 화면 명령(origin 있음)이면 늦춤을 거친다 — 접수 → 응답 차례는 그대로
    */
   submit(
     principal: Principal,
@@ -147,7 +156,10 @@ export class Intake {
       // 다섯 단계 도중의 실패 — core가 아무것도 넣지 않았다(지역 값만 만들고 끝에 한꺼번에 넣음)
       result = { ok: false, reason: "internal" }
     }
+    const later =
+      origin === undefined ? (fn: () => void) => fn() : this.deps.later
     if (!result.ok) {
+      const reason = result.reason
       store.reject({
         at: now,
         where: "intake",
@@ -156,18 +168,21 @@ export class Intake {
         deviceId: req.deviceId,
         ...(origin === undefined ? {} : { connectionId: origin }),
       })
-      this.respond(origin, {
-        type: "rejected",
-        generation: store.generation,
-        commandId: req.commandId,
-        deviceId: req.deviceId,
-        reason: result.reason,
-      })
+      const generation = store.generation
+      later(() =>
+        this.respond(origin, {
+          type: "rejected",
+          generation,
+          commandId: req.commandId,
+          deviceId: req.deviceId,
+          reason,
+        })
+      )
       return result
     }
     const a = result.acceptance
     // 응답은 그 명령 ID를 지금 가진 연결로(재전송 사본이 새 연결로 오면 새 연결 — 0-나 5-7)
-    if (origin !== undefined) store.commandOrigin.set(a.commandId, origin)
+    if (origin !== undefined) store.commandOrigin.set(a.key, origin)
     if (!result.duplicate) {
       const sent = sendCommand({
         commandId: a.commandId,
@@ -177,7 +192,7 @@ export class Intake {
         at: now,
       })
       store.commands.set(
-        a.commandId,
+        a.key,
         stepCommand(sent, {
           type: "accepted",
           at: now,
@@ -188,15 +203,19 @@ export class Intake {
       this.markManual(principal, a.deviceId, now)
     }
     // 접수 결과를 먼저 내보낸 뒤 기기로 넘긴다 — 화면이 접수 → 응답 차례로 받게
-    this.respond(origin, {
-      type: "accepted",
-      generation: a.generation,
-      commandId: a.commandId,
-      deviceId: a.deviceId,
-      seq: a.seq,
-      duplicate: result.duplicate,
+    const duplicate = result.duplicate
+    later(() => {
+      this.respond(origin, {
+        type: "accepted",
+        generation: a.generation,
+        commandId: a.commandId,
+        deviceId: a.deviceId,
+        seq: a.seq,
+        duplicate,
+      })
+      // 늦춘 사이 세대가 바뀌었으면 새 저장소의 줄에는 이 명령이 없다(dispatch는 지금 저장소의 줄만 꺼냄)
+      if (!duplicate) this.dispatch(a.deviceId)
     })
-    if (!result.duplicate) this.dispatch(a.deviceId)
     return result
   }
 
@@ -222,8 +241,9 @@ export class Intake {
     for (;;) {
       const a = takeNext(store.intake, deviceId)
       if (a === undefined) return
+      // 기기로는 기록 열쇠를 명령 이름으로 넘긴다 — 주체가 다르면 같은 명령 ID라도 다른 명령(B-8)
       const cmd: DeviceCommand = {
-        commandId: a.commandId,
+        commandId: a.key,
         deviceId: a.deviceId,
         seq: a.seq,
         generation: a.generation,
@@ -238,6 +258,7 @@ export class Intake {
     const store = this.deps.store()
     if (response.generation !== store.generation) return
     const now = this.deps.clock.now()
+    // response.commandId는 기록 열쇠 — 화면에는 그 명령의 화면 명령 ID로 낸다
     const rec = store.commands.get(response.commandId)
     if (rec !== undefined)
       store.commands.set(
@@ -251,9 +272,11 @@ export class Intake {
           ...(response.reason === undefined ? {} : { reason: response.reason }),
         })
       )
+    if (rec === undefined) return
     this.respond(store.commandOrigin.get(response.commandId), {
       type: "response",
       ...response,
+      commandId: rec.commandId,
     })
   }
 }

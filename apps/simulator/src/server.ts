@@ -1,6 +1,7 @@
 // 모의 기기 서버 — 한 Node 프로세스 · 한 포트: HTTP(REST) + WebSocket 업그레이드(MQTT over WS)
 // 책임: 브로커(broker.ts — 전달만) · 접수기(intake.ts) · 기기 시뮬레이터(devices.ts) · 상태 저장소(store.ts) · REST(rest.ts) · 자동화 시계(automation.ts)
-// 「다시 뜸」 · 관리자 「처음 상태로」 · 매일 04:00(Asia/Seoul) 되돌리기는 모두 같은 길(boot)이다 — 새 세대 · 시드 처음 상태(D-010 9번)
+// 「다시 뜸」 · 관리자 「처음 상태로」 · 매일 04:00(Asia/Seoul) 되돌리기 · 시험 약속 처음 상태로는 모두 같은 길(boot)이다 — 새 세대 · 시드 처음 상태(D-010 9번)
+// 데모 모드 · 검토 모드 · 늦춤의 기본값은 실행 설정(src/config.ts — DEMO_MODE · REVIEW_MODE · MOCK_SLOW_MS)
 import http from "node:http"
 import { randomInt } from "node:crypto"
 import { performance } from "node:perf_hooks"
@@ -18,7 +19,9 @@ import {
 import type { IntakeFault } from "@vso/core/sim"
 import { attachWebSocket, createBroker, REASON } from "./broker.ts"
 import { Bus } from "./bus.ts"
-import { realClock, TimerGroup, type Clock } from "./clock.ts"
+import { realClock, ReviewClock, TimerGroup, type Clock } from "./clock.ts"
+import { loadConfig } from "./config.ts"
+import { isDemo } from "./demo.ts"
 import { Connections, LIMITS, type Limits } from "./connections.ts"
 import { DeviceSim, type DeviceMessage } from "./devices.ts"
 import { Intake } from "./intake.ts"
@@ -58,6 +61,12 @@ export type ServerOptions = {
   readonly intakeFault?: () => IntakeFault | undefined
   /** 로그 — 토큰 · 비밀번호 · 인증 머리글 · 등록 코드는 넘기지 않는다 */
   readonly log?: (event: string, fields?: Record<string, unknown>) => void
+  /** 데모 모드 — 기본은 DEMO_MODE(src/demo.ts isDemo) */
+  readonly demo?: boolean
+  /** 검토 모드(시험 약속 · 시험 시계 · 늦춤) — 기본은 REVIEW_MODE */
+  readonly review?: boolean
+  /** 검토 모드의 명령 응답 늦춤(밀리초) — 기본은 MOCK_SLOW_MS(없으면 600). 검토 모드가 아니면 쓰지 않는다 */
+  readonly slowMs?: number
 }
 
 /** 한 세대의 메모리 전부 — 다시 뜨면 통째로 새로 만든다 */
@@ -86,6 +95,8 @@ export type SimulatorServer = {
   reset: () => Promise<void>
   /** 서버 안 발행이 모두 끝날 때까지 */
   idle: () => Promise<void>
+  /** 검토 모드의 시험 시계 — 일반 실행이면 없다 */
+  readonly review: ReviewClock | undefined
   /** 그 방의 사람 수를 정한다(재실 센서가 곧바로 보고) — 시험 · 손 탐색용 */
   setPeople: (roomId: string, count: number | undefined) => void
   close: () => Promise<void>
@@ -94,7 +105,28 @@ export type SimulatorServer = {
 export async function startServer(
   options: ServerOptions = {}
 ): Promise<SimulatorServer> {
-  const clock = options.clock ?? realClock()
+  const config = loadConfig()
+  const demo = options.demo ?? isDemo()
+  const reviewMode = options.review ?? config.reviewMode
+  if (demo && reviewMode)
+    throw new Error("데모 모드와 검토 모드를 함께 켜지 않습니다")
+  // 바탕 시계(실제 · 시험의 가짜) — 검토 모드면 그 위에 시험 시계를 얹어 서버 전체가 시험 시계를 따른다(B-6)
+  const baseClock = options.clock ?? realClock()
+  const review = reviewMode ? new ReviewClock(baseClock) : undefined
+  const clock = review?.clock ?? baseClock
+  // 늦춤은 바탕 시계로 잰다 — 시험 시계를 고정해도 응답은 나간다(B-14)
+  const slowMs = reviewMode ? Math.max(0, options.slowMs ?? config.slowMs) : 0
+  const slowTimers = new Set<number>()
+  const later = (fn: () => void): void => {
+    if (slowMs === 0) return fn()
+    const id = baseClock.setTimeout(() => {
+      slowTimers.delete(id)
+      fn()
+    }, slowMs)
+    slowTimers.add(id)
+  }
+  const slow = (): Promise<void> =>
+    slowMs === 0 ? Promise.resolve() : new Promise((resolve) => later(resolve))
   const limits: Limits = { ...LIMITS, ...options.limits }
   const log = options.log ?? (() => {})
   let world: World | undefined
@@ -129,6 +161,7 @@ export async function startServer(
     clock,
     connections,
     faultAfterStep: options.intakeFault ?? (() => undefined),
+    later,
     log,
   })
   late.intake = intake
@@ -303,10 +336,20 @@ export async function startServer(
     if (closed) return
     if (resetting !== undefined) return resetting
     resetting = (async () => {
+      const started = performance.now()
       boot()
       // 세대 알림이 붙어 있던 연결에 다 나간 뒤 끊는다 — 앞 세대의 토큰 · 권한은 쓰이지 않는다
       await bus.idle()
-      connections.disconnectWhere(() => true, REASON.disconnectRestart)
+      const disconnected = connections.disconnectWhere(
+        () => true,
+        REASON.disconnectRestart
+      )
+      // 되돌림 한 번의 결과 — 로그 한 줄에 걸린 시간(backend `src/demo-reset.ts:90-95` · 판정 표 B-4)
+      log("reset", {
+        generation: current().store.generation,
+        disconnected,
+        ms: Math.round(performance.now() - started),
+      })
     })()
     try {
       await resetting
@@ -325,6 +368,9 @@ export async function startServer(
       bus,
       reset,
       randomSeed: () => randomInt(0, 2 ** 31),
+      demo,
+      review,
+      slow,
     }).catch((err: unknown) => {
       log("rest-error", {
         message: err instanceof Error ? err.message : "unknown",
@@ -374,11 +420,15 @@ export async function startServer(
     world: current,
     reset,
     idle: () => bus.idle(),
+    review,
     setPeople,
     close: async () => {
       if (closed) return
       closed = true
       world?.timers.clearAll()
+      review?.stop()
+      for (const id of slowTimers) baseClock.clearTimeout(id)
+      slowTimers.clear()
       await ws.close()
       await new Promise<void>((resolve) => broker.close(() => resolve()))
       httpServer.closeAllConnections()

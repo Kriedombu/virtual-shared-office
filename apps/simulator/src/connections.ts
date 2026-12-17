@@ -5,6 +5,7 @@ import type { AedesPublishPacket, Client, PublishPacket } from "aedes"
 import {
   authorizePublish,
   authorizeSubscribe,
+  principalScope,
   type Connection,
   type Principal,
 } from "@vso/core"
@@ -43,8 +44,9 @@ export type Session = {
   rateCount: number
 }
 
+/** 한 사용자의 연결 수 한도 · 고른 연결 끊기의 열쇠 — 같은 요청 기록의 범위와 같은 이름(core principalScope) */
 export function principalKey(p: Principal): string {
-  return p.role === "kiosk" ? `terminal:${p.terminalId}` : `user:${p.userId}`
+  return principalScope(p)
 }
 
 export type ConnectionDeps = {

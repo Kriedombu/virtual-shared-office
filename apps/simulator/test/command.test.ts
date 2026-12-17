@@ -13,6 +13,9 @@ import {
   responses,
   start,
   waitFor,
+  acceptances,
+  hasRecord,
+  keyFor,
 } from "./helpers.ts"
 
 const DEMO_LIGHT = "room-a-light-1" // 시연용 기기
@@ -50,7 +53,7 @@ describe("명령", () => {
     expect(server.world().sim.executed.get(LIGHT)).toBe(1)
   })
 
-  test("S-12 같은 명령 ID · 다른 내용 → 거절", async () => {
+  test("S-12 · B-9 같은 명령 ID · 다른 내용 → 거절(IDEMPOTENCY_KEY_REUSED)", async () => {
     const { server } = await start()
     const gen = generationOf(server)
     const { conn } = await admin(server)
@@ -70,7 +73,7 @@ describe("명령", () => {
     )
     expect(
       responses(conn, "s12").find((m) => m.type === "rejected")
-    ).toMatchObject({ reason: "conflict" })
+    ).toMatchObject({ reason: "IDEMPOTENCY_KEY_REUSED" }) // 판정 표 B-9 — 계약 이름(앞의 conflict)
     await server.idle()
     expect(server.world().store.intake.seqByDevice.get(LIGHT)).toBe(1)
     expect(server.world().store.deviceStates.get(LIGHT)?.values).toMatchObject({
@@ -109,7 +112,7 @@ describe("명령", () => {
       expect({
         step,
         seq: store.intake.seqByDevice.get(LIGHT),
-        record: store.intake.records.has(id),
+        record: hasRecord(server, id),
         queue: store.intake.queues.get(LIGHT) ?? [],
       }).toEqual({
         step,
@@ -117,7 +120,7 @@ describe("명령", () => {
         record: false,
         queue: [],
       })
-      expect(store.commands.has(id)).toBe(false)
+      expect(store.commands.has(keyFor("demo-admin", id))).toBe(false)
       expect(server.world().sim.executed.get(LIGHT)).toBeUndefined()
     }
     // 실패를 빼면 처음 순번(1)으로 접수된다 — 앞에서 아무것도 남지 않았다는 뜻
@@ -155,9 +158,9 @@ describe("명령", () => {
     const after = server.world().store.deviceStates.get(LIGHT)!
     expect(after.stateVersion).toBe(before.stateVersion + 1)
     // 같은 명령을 기기 토픽에 한 번 더 넘긴다(브로커 QoS 1 재전달과 같은 꼴)
-    const acceptance = server.world().store.intake.records.get("s14")!
+    const acceptance = acceptances(server).find((a) => a.commandId === "s14")!
     await injectInternal(server, `vso/dev/cmd/${LIGHT}`, {
-      commandId: "s14",
+      commandId: acceptance.key,
       deviceId: LIGHT,
       seq: acceptance.seq,
       generation: gen,
@@ -295,8 +298,10 @@ describe("명령", () => {
     expect(RESEND_WINDOW_MS).toBeLessThan(DEDUP_TTL_MS)
     await clock.advance(DEDUP_TTL_MS + 10_000)
     expect(clock.now() - sentAt).toBeGreaterThan(RESEND_WINDOW_MS)
-    expect(server.world().store.intake.records.has("s17")).toBe(false)
-    expect(server.world().sim.sim(LIGHT)?.processed.has("s17")).toBe(false)
+    expect(hasRecord(server, "s17")).toBe(false)
+    expect(
+      server.world().sim.sim(LIGHT)?.processed.has(keyFor("demo-admin", "s17"))
+    ).toBe(false)
     // 손으로 같은 명령 ID를 다시 넣음(사람 · 시험만 할 수 있는 일) → 새 명령으로 다뤄진다(순번 2)
     const again = await connect(server, await login(server, "demo-admin"))
     await command(again, LIGHT, body)
@@ -332,7 +337,7 @@ describe("명령", () => {
         reason: "generation",
       },
     ])
-    expect(server.world().store.intake.records.has("s18")).toBe(false)
+    expect(hasRecord(server, "s18")).toBe(false)
     expect(server.world().sim.executed.get(LIGHT)).toBeUndefined()
     // 기기 쪽도 한 번 더 확인 — 세대가 다른 명령을 바로 넣어도 실행하지 않는다
     await injectInternal(server, `vso/dev/cmd/${LIGHT}`, {
@@ -401,7 +406,14 @@ describe("명령", () => {
       ["intake", "malformed", undefined],
       ["intake", "malformed", undefined],
     ])
-    expect(store.intake.records.size).toBe(0)
+    // 접수된 명령은 없다. 명령 ID가 있는 거절 둘은 처음 결과로 기록된다(판정 표 B-10 — 같은 키로 다시 보내면 같은 거절)
+    expect(acceptances(server)).toEqual([])
+    expect(
+      [...store.intake.records.values()].map((r) => [r.commandId, r.result])
+    ).toEqual([
+      ["s19-b", { ok: false, reason: "malformed" }],
+      ["s19-c", { ok: false, reason: "malformed" }],
+    ])
   })
 
   test("S-20 [추가] QoS 1 재전송 사본이 새 연결 ID로 옴 → 처음 접수 결과를 그 명령 ID의 지금 연결로", async () => {

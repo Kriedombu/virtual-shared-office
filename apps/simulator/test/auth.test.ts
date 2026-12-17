@@ -16,6 +16,8 @@ import {
   tryConnect,
   waitFor,
   type Conn,
+  hasRecord,
+  keyFor,
 } from "./helpers.ts"
 import { LIMITS } from "../src/connections.ts"
 
@@ -307,7 +309,9 @@ describe("토큰과 권한", () => {
       "관리자가 응답을 받음"
     )
     expect(user.messages.filter((m) => m.topic.includes("s6b"))).toEqual([])
-    expect(server.world().store.commandOrigin.get("s6b")).toBe(admin.id)
+    expect(
+      server.world().store.commandOrigin.get(keyFor("demo-admin", "s6b"))
+    ).toBe(admin.id)
   })
 
   test("S-7 권한이 바뀐 직후 옛 연결의 발행 · 구독 → 그 연결이 곧바로 끊김 · 다시 붙으면 새 권한", async () => {
@@ -375,7 +379,7 @@ describe("토큰과 권한", () => {
       retained.push(p.topic)
     // 보관은 세대 알림 토픽 하나뿐
     expect(retained).toEqual(["vso/gen"])
-    expect(server.world().store.intake.records.has("s8")).toBe(false)
+    expect(hasRecord(server, "s8")).toBe(false)
   })
 
   test("S-9 [추가] 토큰을 주소 쿼리에 실어 업그레이드 → 400", async () => {
@@ -511,10 +515,10 @@ describe("토큰과 권한", () => {
       await waitFor(() => b.closed(), "다음 창에서도 빈도 한도로 끊김")
       expect(b.disconnectReason()).toBe(150)
       const records = server.world().store.intake.records
-      expect([records.has("a-over"), records.has("b-over")]).toEqual([
-        false,
-        false,
-      ])
+      expect([
+        hasRecord(server, "a-over"),
+        hasRecord(server, "b-over"),
+      ]).toEqual([false, false])
       expect(records.size).toBe(LIMITS.publishPerSecond * 3)
     })
 

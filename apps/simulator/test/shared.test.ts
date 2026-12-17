@@ -20,7 +20,6 @@ import {
   DEVICES,
   initialValues,
   RESERVATIONS,
-  seedBase,
   SEED_VERSION,
   TERMINALS,
 } from "../src/seed.ts"
@@ -248,8 +247,8 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
       zoneIds: ["z-east"],
       rev: 1,
     })
-    // 예약 — 시드만 · 시각은 뜬 때 기준으로 다시 계산
-    const base = seedBase(at("09:25"))
+    // 예약 — 시드만 · 시각은 뜬 때(올림 없음) 기준으로 다시 계산
+    const base = at("09:25")
     expect(
       [...s.reservations.values()].map((r) => [
         r.id,

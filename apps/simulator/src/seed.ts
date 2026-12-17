@@ -3,7 +3,7 @@
 // 시드를 바꾸면 SEED_VERSION을 올린다(README 재현 환경의 「시드 판」)
 import type { Device, DeviceValues, Room } from "@vso/core"
 
-export const SEED_VERSION = "2026-12-17.1"
+export const SEED_VERSION = "2026-12-17.2"
 
 /** 기기 시뮬레이터의 센서 값 변화에 쓰는 고정 시드(장애 주입 시드와 다름) */
 export const SEED_RNG = 20261217
@@ -180,12 +180,12 @@ export type SeedReservation = {
   readonly roomId: string
   readonly organizerId: string
   readonly title: string
-  /** 뜬 때를 10분 단위로 올린 때에서 몇 분 뒤 */
+  /** 뜬 때(올림 없음)에서 몇 분 뒤 */
   readonly startMin: number
   readonly endMin: number
 }
 
-/** 시드 예약 — 시각은 뜬 때를 기준으로 다시 계산한다(플랜 3장 3번 표) */
+/** 시드 예약 — 시각은 뜬 때(t0) + 상대 시각으로 다시 계산한다(플랜 3장 3번 표 · backend `src/seed.ts:2` · 판정 표 B-5) */
 export const RESERVATIONS: readonly SeedReservation[] = [
   {
     id: "rsv-seed-1",
@@ -221,12 +221,6 @@ export const RESERVATIONS: readonly SeedReservation[] = [
     endMin: 300,
   },
 ]
-
-/** 시드 예약 시각의 기준 — 뜬 때를 10분 단위로 올림 */
-export function seedBase(bootAt: number): number {
-  const step = 10 * 60 * 1000
-  return Math.ceil(bootAt / step) * step
-}
 
 /** 예약 중인 방의 사람 수(기기 시뮬레이터의 재실 센서 값) */
 export const SEED_ATTENDEES = 3

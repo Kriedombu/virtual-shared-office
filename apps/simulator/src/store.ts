@@ -33,8 +33,8 @@ import {
   ROOMS,
   SEED_VERSION,
   TERMINALS,
-  seedBase,
 } from "./seed.ts"
+import { IdempotencyStore } from "./idempotency.ts"
 
 export type Account = {
   readonly userId: string
@@ -135,10 +135,12 @@ export class Store {
   readonly deviceStates = new Map<string, DeviceState>()
   readonly occupancy = new Map<string, OccupancyState>()
   readonly intake: IntakeStore
-  /** 서버 쪽 명령별 기록(core 제어 상태 모델) */
+  /** 서버 쪽 명령별 기록(core 제어 상태 모델) — 기록 열쇠(주체 범위 + 명령 ID — core recordKey) → 기록 */
   readonly commands = new Map<string, CommandRecord>()
-  /** 명령 ID → 그 명령을 지금 가진 연결 ID(응답을 직접 넘길 곳 — 재전송 사본이면 새 연결) */
+  /** 기록 열쇠 → 그 명령을 지금 가진 연결 ID(응답을 직접 넘길 곳 — 재전송 사본이면 새 연결) */
   readonly commandOrigin = new Map<string, string>()
+  /** REST 명령의 Idempotency-Key 기록(판정 표 B-12) — 한 세대 안 · 10분 */
+  readonly idempotency = new IdempotencyStore()
   readonly reservations = new Map<string, StoredReservation>()
   /** 등록 코드 해시 → 단말 · 만료 */
   readonly codes = new Map<string, { terminalId: string; expiresAt: number }>()
@@ -175,7 +177,8 @@ export class Store {
         revoked: false,
         rev: 1,
       })
-    const base = seedBase(startedAt)
+    // 시드 예약 시각 = 뜬 때 + 상대 시각(올림 없음 — backend `src/seed.ts:2` · 판정 표 B-5)
+    const base = startedAt
     for (const r of RESERVATIONS) {
       const organizer = this.accounts.get(r.organizerId)
       this.reservations.set(r.id, {
@@ -275,9 +278,10 @@ export class Store {
     return device.roomId
   }
 
-  /** 중복 기록을 지운다 — 접수한 지 10분이 지난 것(core pruneIntake) · 같은 명령의 서버 쪽 기록도 */
+  /** 중복 기록을 지운다 — 접수한 지 10분이 지난 것(core pruneIntake) · 같은 명령의 서버 쪽 기록 · REST 재전송 기록도 */
   prune(now: number): void {
     pruneIntake(this.intake, now)
+    this.idempotency.prune(now)
     for (const id of this.commands.keys()) {
       if (!this.intake.records.has(id)) {
         this.commands.delete(id)

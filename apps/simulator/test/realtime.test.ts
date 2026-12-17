@@ -12,6 +12,7 @@ import {
   responses,
   start,
   waitFor,
+  hasRecord,
 } from "./helpers.ts"
 import { isLive, Proxy, pump, realtime, type Rt } from "./realtime-helpers.ts"
 import type { SimulatorServer } from "../src/server.ts"
@@ -145,7 +146,7 @@ describe("realtime × simulator — 다시 맞추기 두 경우", () => {
       "applied"
     )
     expect(published(id)).toHaveLength(1)
-    expect(server.world().store.intake.records.has(id)).toBe(false)
+    expect(hasRecord(server, id)).toBe(false)
   })
 })
 
@@ -230,7 +231,7 @@ describe("realtime × simulator — 재전송 · 세대", () => {
       reason: "generation",
     })
     await server.idle()
-    expect(server.world().store.intake.records.has(id)).toBe(false)
+    expect(hasRecord(server, id)).toBe(false)
     // 화면은 다시 보내지 않았다 — 처음 발행 하나 + 위에서 일부러 넣은 하나
     expect(published(id).filter((p) => p.client !== replay.id)).toHaveLength(1)
     expect(rt.snap().commands.get(id)?.status).toBe("unknown")
@@ -264,7 +265,7 @@ describe("realtime × simulator — 재전송 · 세대", () => {
     )
     expect(published(earlyId)).toHaveLength(1)
     expect(published(earlyId)[0]?.generation).toBe(oldGen)
-    expect(server.world().store.intake.records.has(earlyId)).toBe(false)
+    expect(hasRecord(server, earlyId)).toBe(false)
     expect(rt.snap().commands.size).toBe(1)
   })
 })
@@ -449,9 +450,7 @@ describe("realtime × simulator — 인증 실패 · 로컬 시뮬레이션", ()
     expect(powerOf(rt, DEMO_LIGHT)).toBe("off")
     expect(powerOf(rt, LOUNGE_LIGHT)).toBe("off")
     // 로컬 명령은 서버에 가지 않았다
-    expect(
-      server.world().store.intake.records.has(local.ok ? local.commandId : "")
-    ).toBe(false)
+    expect(hasRecord(server, local.ok ? local.commandId : "")).toBe(false)
     // 돌아올 때 1단계부터 — 서버 모드 첫 스냅숏은 데이터가 비어 있고(로컬 상태 버림) 맞추는 중
     const back = rt.snaps.findIndex(
       (s, i) =>

@@ -2,7 +2,7 @@
 
 - 역할: 화면 없는 TypeScript. 판정 표 `docs/judgement/02-core.md`(C-1부터 C-11까지)
   - 진입점 `.`: 승인 값(`values.ts` — D-010 · 화면 연결 값 포함) · 도메인 타입과 목표 상태(`domain.ts`) · 명령 상태 일곱과 반영 확인 안 2-b(`command.ts`) · 앞뒤 가리기(`ordering.ts`) · 재실 셋(`occupancy.ts`) · 예약 시간 규칙(`reservation.ts`) · 권한 규칙과 토픽 표(`permission.ts`)
-  - 진입점 `./sim`: 명령 접수 다섯 단계(`sim/intake.ts`) · 기기 쪽 처리 기록과 명령 줄(`sim/device.ts`) · 고정 시드 난수와 장애 계획(`sim/faults.ts`) · 주기 보고의 값 변화(`sim/device.ts` `evolveValues`). apps/simulator와 realtime `./sim`이 함께 쓴다(설계 선택 5-1)
+  - 진입점 `./sim`: 명령 접수 다섯 단계(`sim/intake.ts` — 기록 열쇠 = 주체 범위(`principalScope`) + 명령 ID · 같은 키 다른 내용 `IDEMPOTENCY_KEY_REUSED` · 거절도 기록 · 판정 표 03b B-8-B-11) · 기기 쪽 처리 기록과 명령 줄(`sim/device.ts`) · 고정 시드 난수와 장애 계획(`sim/faults.ts`) · 주기 보고의 값 변화(`sim/device.ts` `evolveValues`). apps/simulator와 realtime `./sim`이 함께 쓴다(설계 선택 5-1)
 - 가져다 써도 되는 것: 없음(다른 workspace 패키지 · React · Node 내장 모듈 금지 — 브라우저 · React Native · Node 모두에서 돈다)
 - 시계 · 타이머 · 난수(`Math.random`)를 함수 안에서 직접 쓰지 않는다 — 때(`now`)와 시드는 부르는 쪽이 넘긴다. 같은 입력이면 같은 결과
 - 시간은 epoch ms와 Asia/Seoul 고정 오프셋으로만 계산한다. `pnpm test`는 시간대 셋에서 돈다

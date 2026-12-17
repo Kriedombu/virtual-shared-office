@@ -3,6 +3,7 @@
 import { afterEach } from "vitest"
 import mqtt, { type IClientPublishOptions, type MqttClient } from "mqtt"
 import { seoulInstant } from "@vso/core"
+import { recordKey } from "@vso/core/sim"
 import type { Clock, TimerId } from "../src/clock.ts"
 import {
   startServer,
@@ -92,11 +93,17 @@ export type ApiResult = {
 export async function api(
   server: SimulatorServer,
   path: string,
-  init: { method?: string; token?: string; body?: unknown } = {}
+  init: {
+    method?: string
+    token?: string
+    body?: unknown
+    headers?: Record<string, string>
+  } = {}
 ): Promise<ApiResult> {
   const res = await fetch(`${server.httpUrl}${path}`, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
     headers: {
+      ...init.headers,
       ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
       ...(init.body === undefined
         ? {}
@@ -282,6 +289,25 @@ export function injectInternal(
       },
       () => resolve()
     )
+  )
+}
+
+/** 서버 안 기록 열쇠(주체 범위 + 명령 ID — core recordKey) — 사람 계정의 명령 */
+export function keyFor(userId: string, commandId: string): string {
+  return recordKey({ role: "user", userId }, commandId)
+}
+
+/** 그 명령 ID의 접수 기록(접수 · 거절)이 있는지 — 주체와 상관없이 */
+export function hasRecord(server: SimulatorServer, commandId: string): boolean {
+  return [...server.world().store.intake.records.values()].some(
+    (r) => r.commandId === commandId
+  )
+}
+
+/** 접수된 명령(거절 기록은 뺌) */
+export function acceptances(server: SimulatorServer) {
+  return [...server.world().store.intake.records.values()].flatMap((r) =>
+    r.result.ok ? [r.result.acceptance] : []
   )
 }
 

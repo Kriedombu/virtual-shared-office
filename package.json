@@ -20,9 +20,11 @@
     "check:kui": "pnpm -r run check:kui",
     "check:render": "node scripts/checks/render.mjs apps/web apps/admin apps/kiosk",
     "check:secrets": "gitleaks dir . --redact --no-banner",
+    "check:review-off": "node scripts/checks/check-review-off.mjs",
+    "check:audit": "pnpm audit --prod",
     "guard:staged": "node scripts/guard/guard.mjs --staged",
     "gate:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "gate": "pnpm gate:fast && pnpm build && pnpm export:mobile && pnpm check:single && pnpm check:boundary && pnpm check:kui && pnpm check:render && pnpm check:secrets"
+    "gate": "pnpm gate:fast && pnpm check:audit && pnpm build && pnpm export:mobile && pnpm check:single && pnpm check:boundary && pnpm check:kui && pnpm check:render && pnpm check:review-off && pnpm check:secrets"
   },
   "devDependencies": {
     "@vso/config": "workspace:*",

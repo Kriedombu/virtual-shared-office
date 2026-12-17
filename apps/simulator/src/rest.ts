@@ -1,11 +1,16 @@
-// REST — 같은 포트. 데모 로그인 · 전체 상태 · 예약 · 권한 · 단말 · 처음 상태로 · 장애 주입 스위치
+// REST — 같은 포트. 데모 로그인 · 전체 상태 · 예약 · 권한 · 단말 · 처음 상태로 · 장애 주입 스위치 · 시험 약속(검토 모드)
 // 권한은 MQTT와 같은 core 규칙(canViewDevice · canViewRoom)을 쓴다. 경로 · 본문 꼴은 정해진 것이 없어 단순하게 정했다 [추가]
+// 바꾸는 요청(명령)은 모두 Idempotency-Key(머리글 · 선택)를 받는다 — 같은 키면 처음 결과 그대로(src/idempotency.ts · 판정 표 B-12)
+// 데모 모드에서 데모 계정 · 체험 단말을 바꾸는 명령은 403 DEMO_LOCKED — 차례는 401 다음 · 다른 403 · 400보다 먼저(src/demo.ts · B-2)
+// 검토 모드에서는 명령 응답을 MOCK_SLOW_MS만큼 늦춘다(B-14). 시험 약속(/api/review/*)은 검토 모드에서만 — 일반 실행은 없는 주소 404(B-6 · B-7)
 // 로그에 토큰 · 인증 머리글 · 등록 코드 · 갱신 자격을 찍지 않는다
 import type { IncomingMessage, ServerResponse } from "node:http"
 import {
   canViewDevice,
   canViewRoom,
   occupancyView,
+  parseInstant,
+  principalScope,
   readRange,
   toSeoulIso,
   topics,
@@ -13,9 +18,11 @@ import {
 } from "@vso/core"
 import { REASON } from "./broker.ts"
 import type { Bus } from "./bus.ts"
-import type { Clock } from "./clock.ts"
+import type { Clock, ReviewClock } from "./clock.ts"
 import { principalKey, type Connections } from "./connections.ts"
+import { isDemoAccount, isDemoTerminal } from "./demo.ts"
 import { isScenarioName, SCENARIOS } from "./faults.ts"
+import { remembered, type Reply } from "./idempotency.ts"
 import { FLOOR, SITE_NAME, ZONES } from "./seed.ts"
 import type { World } from "./server.ts"
 import type { Account, StoredReservation, Terminal } from "./store.ts"
@@ -36,7 +43,16 @@ export type RestContext = {
   readonly reset: () => Promise<void>
   /** 시드 없는 무작위 장애의 시드 — 데모 스위치에서만 */
   readonly randomSeed: () => number
+  /** 데모 모드(DEMO_MODE=1) — 데모 계정 · 체험 단말을 바꾸는 명령을 막는다 */
+  readonly demo: boolean
+  /** 검토 모드의 시험 시계 — 없으면 일반 실행(시험 약속 주소가 404) */
+  readonly review: ReviewClock | undefined
+  /** 명령 응답 늦춤(검토 모드의 MOCK_SLOW_MS) — 일반 실행은 곧바로 */
+  readonly slow: () => Promise<void>
 }
+
+/** 바꾸는 요청의 재전송 키 머리글(backend 계약 `parameters/IdempotencyKey` — 선택) */
+const IDEMPOTENCY_HEADER = "idempotency-key"
 
 const MAX_BODY = 16 * 1024
 const MINUTE = 60 * 1000
@@ -61,6 +77,16 @@ const fail = (status: number, code: string, message: string): never => {
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
+  // 응답 전에 끊긴 요청(B-15) — 처리 결과는 기록에 남았고 보낼 곳이 없다
+  if (res.destroyed || res.writableEnded) return
+  if (status === 204) {
+    res.writeHead(204, {
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*",
+    })
+    res.end()
+    return
+  }
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     // 전체 상태는 캐시하지 않는다(플랜 3장 3번) — 다른 응답도 같은 머리글
@@ -256,11 +282,91 @@ type Route = {
     params: string[],
     url: URL
   ) => Promise<[number, unknown]>
+  /** 시험 약속(계약 `x-test-only`) — 검토 모드에서만 열린다 */
+  readonly testOnly: boolean
+  /** 명령(바꾸는 요청 — Idempotency-Key를 받음) */
+  readonly command: boolean
 }
 
 const routes: Route[] = []
-const route = (method: string, pattern: RegExp, run: Route["run"]) =>
-  routes.push({ method, pattern, run })
+const route = (
+  method: string,
+  pattern: RegExp,
+  run: Route["run"],
+  testOnly = false,
+  isCommand = false
+) => routes.push({ method, pattern, run, testOnly, command: isCommand })
+
+/** 명령 경로 목록 — [메서드, 경로 꼴]. 같은 키 다시 보내기 시험(B-13)이 모두 덮는지 견준다 */
+export function commandRoutes(): [string, RegExp][] {
+  return routes.filter((r) => r.command).map((r) => [r.method, r.pattern])
+}
+
+/** 시험 약속 경로 목록 — [메서드, 경로 꼴]. 일반 실행 404 검사(B-7)가 모두 덮는지 견준다 */
+export function testOnlyRoutes(): [string, RegExp][] {
+  return routes.filter((r) => r.testOnly).map((r) => [r.method, r.pattern])
+}
+
+const demoLocked = (): never =>
+  fail(
+    403,
+    "DEMO_LOCKED",
+    "공개 데모에서는 데모 계정과 체험 단말을 바꿀 수 없습니다. 다른 동작은 그대로 쓸 수 있습니다"
+  )
+
+/**
+ * 명령(바꾸는 요청) — 차례: 인증(401) → 데모 잠금(403 DEMO_LOCKED) → 본문 읽기(400 · 413) → 같은 요청 기록(Idempotency-Key) 안에서 처리 → 늦춤.
+ * 처리의 거절(4xx)도 처음 결과로 기록한다(원문 `remembered`의 Reply). 처리하다 던진 서버 오류는 기록하지 않는다(키 없음 — 원문 `Unremembered`)
+ */
+type CommandRun = (
+  ctx: RestContext,
+  p: Principal,
+  body: Record<string, unknown>,
+  params: string[],
+  url: URL
+) => Promise<[number, unknown]>
+
+const command = (
+  method: string,
+  pattern: RegExp,
+  run: CommandRun,
+  locked?: (ctx: RestContext, params: string[]) => boolean
+) =>
+  route(
+    method,
+    pattern,
+    async (ctx, req, params, url) => {
+      const p = authenticate(ctx, req)
+      if (locked?.(ctx, params) === true) demoLocked()
+      const body = await readBody(req)
+      const header = req.headers[IDEMPOTENCY_HEADER]
+      const key = typeof header === "string" ? header : undefined
+      const reply = await remembered(
+        ctx.world().store.idempotency,
+        principalScope(p),
+        key,
+        [method, url.pathname + url.search, body],
+        () => ctx.clock.now(),
+        async (): Promise<Reply> => {
+          try {
+            const [status, out] = await run(ctx, p, body, params, url)
+            return { status, body: out }
+          } catch (e) {
+            if (e instanceof HttpError)
+              return {
+                status: e.status,
+                body: { error: e.code, message: e.message },
+              }
+            throw e
+          }
+        }
+      )
+      await ctx.slow()
+      return [reply.status, reply.body]
+    },
+    false,
+    true
+  )
 
 // 데모 로그인 — 역할 단추(비밀번호 없음)
 route("GET", /^\/api\/demo-accounts$/, async (ctx) => [
@@ -381,10 +487,8 @@ route("GET", /^\/api\/reservations$/, async (ctx, req) => {
   ]
 })
 
-route("POST", /^\/api\/reservations$/, async (ctx, req) => {
-  const p = authenticate(ctx, req)
+command("POST", /^\/api\/reservations$/, async (ctx, p, body) => {
   if (p.role === "kiosk") forbid()
-  const body = await readBody(req)
   const range = rangeFrom(body)
   const w = ctx.world()
   const a = p.role === "kiosk" ? undefined : w.store.accounts.get(p.userId)
@@ -431,29 +535,29 @@ function notEnded(ctx: RestContext, r: StoredReservation): void {
   if (r.endAt <= ctx.clock.now()) fail(409, "ended", "끝난 예약입니다")
 }
 
-route("PATCH", /^\/api\/reservations\/([\w-]+)$/, async (ctx, req, [id]) => {
-  const p = authenticate(ctx, req)
-  const r = findReservation(ctx, id!)
-  if (!canEdit(p, r)) forbid()
-  notEnded(ctx, r)
-  const body = await readBody(req)
-  const range = rangeFrom(body)
-  const w = ctx.world()
-  const result = w.store.retimeReservation(r.id, range)
-  if (!result.ok) return retimeFailure(result.reason)
-  w.automation.schedule(result.reservation)
-  publishReservation(ctx, result.reservation)
-  return [200, { reservation: reservationView(w, p, result.reservation) }]
-})
+command(
+  "PATCH",
+  /^\/api\/reservations\/([\w-]+)$/,
+  async (ctx, p, body, [id]) => {
+    const r = findReservation(ctx, id!)
+    if (!canEdit(p, r)) forbid()
+    notEnded(ctx, r)
+    const range = rangeFrom(body)
+    const w = ctx.world()
+    const result = w.store.retimeReservation(r.id, range)
+    if (!result.ok) return retimeFailure(result.reason)
+    w.automation.schedule(result.reservation)
+    publishReservation(ctx, result.reservation)
+    return [200, { reservation: reservationView(w, p, result.reservation) }]
+  }
+)
 
-route(
+command(
   "POST",
   /^\/api\/reservations\/([\w-]+)\/extend$/,
-  async (ctx, req, [id]) => {
-    const p = authenticate(ctx, req)
+  async (ctx, p, body, [id]) => {
     const r = findReservation(ctx, id!)
     notEnded(ctx, r)
-    const body = await readBody(req)
     const w = ctx.world()
     let minutes: number
     let extra = {}
@@ -490,11 +594,10 @@ route(
   }
 )
 
-route(
+command(
   "POST",
   /^\/api\/reservations\/([\w-]+)\/cancel$/,
-  async (ctx, req, [id]) => {
-    const p = authenticate(ctx, req)
+  async (ctx, p, _body, [id]) => {
     const r = findReservation(ctx, id!)
     if (p.role === "kiosk") {
       // 그 키오스크에서 만든 예약만(D-010 5번)
@@ -511,11 +614,9 @@ route(
 )
 
 // 키오스크 즉시 예약 — 맡은 방 · 지금부터 30분 또는 60분
-route("POST", /^\/api\/kiosk\/reservations$/, async (ctx, req) => {
-  const p = authenticate(ctx, req)
+command("POST", /^\/api\/kiosk\/reservations$/, async (ctx, p, body) => {
   if (p.role !== "kiosk") forbid()
   const kiosk = p as Extract<Principal, { role: "kiosk" }>
-  const body = await readBody(req)
   const minutes = body.minutes
   if (typeof minutes !== "number" || !KIOSK_DURATIONS.has(minutes))
     fail(400, "bad_minutes", "즉시 예약은 30분 또는 60분입니다")
@@ -609,32 +710,37 @@ route("GET", /^\/api\/admin\/accounts$/, async (ctx, req) => {
   ]
 })
 
-route("PATCH", /^\/api\/admin\/accounts\/([\w-]+)$/, async (ctx, req, [id]) => {
-  requireRole(authenticate(ctx, req), ["admin"])
-  const body = await readBody(req)
-  const a = ctx.world().store.accounts.get(id!)
-  if (a === undefined) return fail(404, "not_found", "계정을 찾을 수 없습니다")
-  const role = body.role ?? a.role
-  if (role !== "admin" && role !== "operator" && role !== "user")
-    fail(400, "bad_role", "역할은 admin · operator · user 가운데 하나입니다")
-  const zoneIds = body.zoneIds ?? a.zoneIds
-  const known = new Set<string>(ZONES.map((z) => z.id))
-  if (
-    !Array.isArray(zoneIds) ||
-    !zoneIds.every((z) => typeof z === "string" && known.has(z))
-  )
-    fail(400, "bad_zone", "구역 ID가 맞지 않습니다")
-  a.role = role as Account["role"]
-  a.zoneIds = role === "operator" ? [...(zoneIds as string[])] : []
-  a.rev += 1
-  // 그 사용자의 열린 연결을 곧바로 끊는다 — 옛 권한으로 붙은 연결이 계속 쓰이지 않게(플랜 3장 3번)
-  const key = principalKey({ role: "user", userId: a.userId })
-  const dropped = ctx.connections.disconnectWhere(
-    (s) => s.key === key,
-    REASON.disconnectAdmin
-  )
-  return [200, { account: accountView(a), disconnected: dropped }]
-})
+command(
+  "PATCH",
+  /^\/api\/admin\/accounts\/([\w-]+)$/,
+  async (ctx, p, body, [id]) => {
+    requireRole(p, ["admin"])
+    const a = ctx.world().store.accounts.get(id!)
+    if (a === undefined)
+      return fail(404, "not_found", "계정을 찾을 수 없습니다")
+    const role = body.role ?? a.role
+    if (role !== "admin" && role !== "operator" && role !== "user")
+      fail(400, "bad_role", "역할은 admin · operator · user 가운데 하나입니다")
+    const zoneIds = body.zoneIds ?? a.zoneIds
+    const known = new Set<string>(ZONES.map((z) => z.id))
+    if (
+      !Array.isArray(zoneIds) ||
+      !zoneIds.every((z) => typeof z === "string" && known.has(z))
+    )
+      fail(400, "bad_zone", "구역 ID가 맞지 않습니다")
+    a.role = role as Account["role"]
+    a.zoneIds = role === "operator" ? [...(zoneIds as string[])] : []
+    a.rev += 1
+    // 그 사용자의 열린 연결을 곧바로 끊는다 — 옛 권한으로 붙은 연결이 계속 쓰이지 않게(플랜 3장 3번)
+    const key = principalKey({ role: "user", userId: a.userId })
+    const dropped = ctx.connections.disconnectWhere(
+      (s) => s.key === key,
+      REASON.disconnectAdmin
+    )
+    return [200, { account: accountView(a), disconnected: dropped }]
+  },
+  (ctx, [id]) => isDemoAccount(ctx.demo, id!)
+)
 
 route("GET", /^\/api\/admin\/terminals$/, async (ctx, req) => {
   requireRole(authenticate(ctx, req), ["admin"])
@@ -644,9 +750,8 @@ route("GET", /^\/api\/admin\/terminals$/, async (ctx, req) => {
   ]
 })
 
-route("POST", /^\/api\/admin\/terminals$/, async (ctx, req) => {
-  requireRole(authenticate(ctx, req), ["admin"])
-  const body = await readBody(req)
+command("POST", /^\/api\/admin\/terminals$/, async (ctx, p, body) => {
+  requireRole(p, ["admin"])
   const store = ctx.world().store
   const roomId = str(body.roomId) ?? ""
   if (!store.rooms.has(roomId))
@@ -658,9 +763,7 @@ route("POST", /^\/api\/admin\/terminals$/, async (ctx, req) => {
 function adminTerminal(ctx: RestContext, id: string): Terminal {
   const t = ctx.world().store.terminals.get(id)
   if (t === undefined) return noTerminal()
-  // 체험 단말은 시드에 고정 — 관리자 웹에서 바꾸지 못한다(플랜 3장 11번) [추가: 폐기 · 다시 내주기도 막음]
-  if (t.trial)
-    fail(403, "trial_fixed", "체험 단말은 시드에 고정되어 바꿀 수 없습니다")
+  // 체험 단말의 폐기 · 다시 내주기는 데모 모드에서만 막는다(명령의 데모 잠금 — B-2 · 앞의 trial_fixed를 DEMO_LOCKED로 합침)
   return t
 }
 
@@ -674,23 +777,28 @@ function dropTerminal(ctx: RestContext, t: Terminal): number {
   )
 }
 
-route(
+/** 데모 모드의 체험 단말 잠금 */
+const trialLocked = (ctx: RestContext, [id]: string[]) =>
+  isDemoTerminal(ctx.demo, ctx.world().store.terminals.get(id!))
+
+command(
   "POST",
   /^\/api\/admin\/terminals\/([\w-]+)\/revoke$/,
-  async (ctx, req, [id]) => {
-    requireRole(authenticate(ctx, req), ["admin"])
+  async (ctx, p, _body, [id]) => {
+    requireRole(p, ["admin"])
     const t = adminTerminal(ctx, id!)
     t.revoked = true
     const dropped = dropTerminal(ctx, t)
     return [200, { terminal: terminalView(t), disconnected: dropped }]
-  }
+  },
+  trialLocked
 )
 
-route(
+command(
   "POST",
   /^\/api\/admin\/terminals\/([\w-]+)\/reissue$/,
-  async (ctx, req, [id]) => {
-    requireRole(authenticate(ctx, req), ["admin"])
+  async (ctx, p, _body, [id]) => {
+    requireRole(p, ["admin"])
     const t = adminTerminal(ctx, id!)
     t.revoked = false
     const dropped = dropTerminal(ctx, t)
@@ -702,11 +810,12 @@ route(
         ...issueRegistration(ctx, t),
       },
     ]
-  }
+  },
+  trialLocked
 )
 
-route("POST", /^\/api\/admin\/reset$/, async (ctx, req) => {
-  requireRole(authenticate(ctx, req), ["admin"])
+command("POST", /^\/api\/admin\/reset$/, async (ctx, p) => {
+  requireRole(p, ["admin"])
   await ctx.reset()
   const store = ctx.world().store
   return [
@@ -739,10 +848,8 @@ route("GET", /^\/api\/faults$/, async (ctx, req) => {
   ]
 })
 
-route("POST", /^\/api\/faults$/, async (ctx, req) => {
-  const p = authenticate(ctx, req)
+command("POST", /^\/api\/faults$/, async (ctx, p, body) => {
   if (p.role === "kiosk") forbid()
-  const body = await readBody(req)
   const w = ctx.world()
   if (typeof body.random === "object" && body.random !== null) {
     const r = body.random as Record<string, unknown>
@@ -776,12 +883,68 @@ route("POST", /^\/api\/faults$/, async (ctx, req) => {
   return [200, { deviceId, scenario: name }]
 })
 
-route("DELETE", /^\/api\/faults$/, async (ctx, req, _params, url) => {
-  const p = authenticate(ctx, req)
+command("DELETE", /^\/api\/faults$/, async (ctx, p, _body, _params, url) => {
   if (p.role === "kiosk") forbid()
   ctx.world().sim.clearFaults(url.searchParams.get("deviceId") ?? undefined)
   return [200, { cleared: true }]
 })
+
+// ── 시험 약속(계약 x-test-only — 검토 모드에서만 · 일반 실행 404) ──
+// backend 계약 `/review/reset` · `/review/clock`(testReset · testGetClock · testSetClock) — 인증 없음(security: [])
+
+function reviewClock(ctx: RestContext): ReviewClock {
+  if (ctx.review === undefined) fail(404, "not_found", "없는 경로입니다")
+  return ctx.review!
+}
+
+/** 처음 상태로(시계도 실제 시각으로) — 204 */
+route(
+  "POST",
+  /^\/api\/review\/reset$/,
+  async (ctx) => {
+    reviewClock(ctx).set(undefined)
+    await ctx.reset()
+    return [204, null]
+  },
+  true
+)
+
+/** 시계 읽기 — 지금 시계와 실제 시각에서 옮긴 ms(고정이면 고정 시각 기준) */
+route(
+  "GET",
+  /^\/api\/review\/clock$/,
+  async (ctx) => {
+    const clock = reviewClock(ctx)
+    return [200, { now: toSeoulIso(clock.now()), shiftMs: clock.shiftMs() }]
+  },
+  true
+)
+
+/** 시계 — 고정하거나(at: 시간대가 적힌 ISO 8601) 실제 시각에서 옮긴다(shiftMs). 둘 다 없거나 null이면 실제 시각 */
+route(
+  "POST",
+  /^\/api\/review\/clock$/,
+  async (ctx, req) => {
+    const clock = reviewClock(ctx)
+    const body = await readBody(req)
+    const at = body.at ?? null
+    const shift = body.shiftMs ?? null
+    if (at !== null && shift !== null)
+      fail(400, "bad_request", "at과 shiftMs 가운데 하나만 보내야 합니다")
+    if (at !== null) {
+      const fixed = typeof at === "string" ? parseInstant(at) : undefined
+      if (fixed === undefined)
+        fail(400, "bad_time", "시각은 시간대가 적힌 ISO 8601 꼴이어야 합니다")
+      clock.set({ fixed: fixed! })
+    } else if (shift !== null) {
+      if (typeof shift !== "number" || !Number.isSafeInteger(shift))
+        fail(400, "bad_request", "shiftMs는 정수(밀리초)여야 합니다")
+      clock.set({ shiftMs: shift as number })
+    } else clock.set(undefined)
+    return [200, { now: toSeoulIso(clock.now()) }]
+  },
+  true
+)
 
 export async function handleRest(
   req: IncomingMessage,
@@ -793,7 +956,8 @@ export async function handleRest(
     res.writeHead(204, {
       "access-control-allow-origin": "*",
       "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
-      "access-control-allow-headers": "authorization, content-type",
+      "access-control-allow-headers":
+        "authorization, content-type, idempotency-key",
       "access-control-max-age": "600",
     })
     res.end()
@@ -801,6 +965,8 @@ export async function handleRest(
   }
   for (const r of routes) {
     if (r.method !== req.method) continue
+    // 시험 약속은 검토 모드에서만 — 일반 실행에서는 없는 주소(아래 404)
+    if (r.testOnly && ctx.review === undefined) continue
     const m = r.pattern.exec(url.pathname)
     if (m === null) continue
     try {

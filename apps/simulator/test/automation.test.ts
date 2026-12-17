@@ -2,7 +2,7 @@
 // 시드 예약 rsv-seed-1: 회의실 A · 09:20-10:20(뜬 때 09:00 기준) · 일반 사용자
 import { describe, expect, test } from "vitest"
 import { seoulInstant } from "@vso/core"
-import { api, generationOf, login, start } from "./helpers.ts"
+import { acceptances, api, generationOf, login, start } from "./helpers.ts"
 import type { SimulatorServer } from "../src/server.ts"
 
 const at = (time: string) => seoulInstant("2026-12-17", time)
@@ -31,9 +31,7 @@ function automation(server: SimulatorServer) {
 }
 
 function roomACommands(server: SimulatorServer) {
-  return [...server.world().store.intake.records.values()].filter((a) =>
-    ROOM_A.includes(a.deviceId)
-  )
+  return acceptances(server).filter((a) => ROOM_A.includes(a.deviceId))
 }
 
 describe("예약의 동시성과 자동화", () => {

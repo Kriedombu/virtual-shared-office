@@ -85,15 +85,7 @@ describe("[추가] 단말 · 키오스크", () => {
       connected: false,
       code: 134,
     })
-    // 체험 단말은 시드에 고정 — 폐기할 수 없다
-    expect(
-      (
-        await api(server, "/api/admin/terminals/kiosk-trial/revoke", {
-          token: admin,
-          body: {},
-        })
-      ).status
-    ).toBe(403)
+    // 체험 단말 잠금은 데모 모드(DEMO_MODE=1)에서만 — 403 DEMO_LOCKED(판정 표 B-1 · B-2 — test/b2b.test.ts)
   })
 
   test("[추가] 키오스크 자격에는 이름 원문 · 연락처 칸이 없음 · 즉시 예약 30/60분 · 연장 30분 2번 · 그 키오스크가 만든 예약만 취소", async () => {

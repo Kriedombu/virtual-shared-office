@@ -39,6 +39,11 @@ catalog:
 # 출처: kriedombu-ui docs/getting-started.md 3장 — react-aria-components를 한 벌로(D-003)
 overrides:
   "@adobe/react-spectrum": 3.47.5
+  # 의존성 고정 — 출처: B2B web pnpm-workspace.yaml 8-14행(같은 minimatch 취약점을 overrides로 고친 판에 묶음 · 공개 뒤 일주일 넘은 판)
+  # expo 58.1.4 → @expo/fingerprint 0.22.0(최신) → minimatch ^10.2.6: pnpm audit --prod 빨강 GHSA-g3hv-75wg-m249(고친 판 11.0.1) · GHSA-c859-jr93-m5j4(고친 판 11.0.8) — 10.x에 고친 판 없음(2026-12-17)
+  # 받는 쪽 범위(^10) 밖이다. @expo/fingerprint는 Minimatch 생성 · pattern · match() · negate만 쓰고, 11.0에서 없어진 makeRe · matchOne · AST는 쓰지 않는다(build/utils/Path.js · minimatch changelog 11.0)
+  # @expo/fingerprint가 고친 판을 받게 되면 이 줄을 지운다
+  "@expo/fingerprint>minimatch": 11.0.10
 
 # pnpm 최소 공개 기간 안의 Expo SDK 58 패키지(첫날 확인 scratch/mono와 같은 목록)
 minimumReleaseAgeExclude:
