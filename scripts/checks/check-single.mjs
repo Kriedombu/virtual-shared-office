@@ -1,4 +1,5 @@
-// 번들마다 React · react-dom · TanStack Query가 한 벌인지 — 두 판이 섞이면 exit 1(D-002 · D-004)
+// 번들마다 React · react-dom · TanStack Query · kriedombu-ui가 한 벌인지 — 두 판이 섞이면 exit 1(D-002 · D-004)
+// kriedombu-ui: Context를 나눠 갖는 패키지라 두 벌이면 테마 · 문구가 갈린다(packages/ui가 peer로 받는다 — 판정 표 06 U-12)
 // 출처: 첫날 확인 scratch/mono/tools/check-single.cjs
 // 사용: node scripts/checks/check-single.mjs [번들 폴더...] (없으면 BUNDLES 전부)
 import { BUNDLES, bundleSources } from "./sourcemaps.mjs"
@@ -9,6 +10,7 @@ const PACKAGES = [
   "@tanstack/react-query",
   "@tanstack/query-core",
   "react-native",
+  "kriedombu-ui",
 ]
 const dirs = process.argv.slice(2).length ? process.argv.slice(2) : BUNDLES
 

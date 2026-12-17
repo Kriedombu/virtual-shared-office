@@ -44,6 +44,8 @@ catalog:
   "@testing-library/react": 16.3.3
   "@testing-library/dom": 10.4.2
   happy-dom: 21.0.4
+  # 부품 견본 쪽 접근성 검사(판정 표 06 U-16) — [추가] Deque 공식 Playwright 통합 · 2026-12-17 npm latest(2026-11-24 공개)
+  "@axe-core/playwright": 4.14.1
 
 # 출처: kriedombu-ui docs/getting-started.md 3장 — react-aria-components를 한 벌로(D-003)
 overrides:

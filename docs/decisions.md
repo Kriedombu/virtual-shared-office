@@ -215,3 +215,14 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 테마 고르기용 개발 전용 쪽(`apps/web/src/dev/` · `/_dev/theme`)은 고르기가 끝나 지웠다
 - 키오스크 큰 글씨: kriedombu-ui 린트가 템플릿 밖의 디스플레이 글자 크기를 막아, 템플릿 없는 키오스크 화면의 방 이름은 패키지가 허용하는 크기까지만 쓴다 — 한계로 README에 적는다(패키지를 바꾸면 두 데모의 공통 규칙 5-2를 함께 고쳐야 한다)
 - `docs/judgement/06-ui.md`(U-1부터 U-16까지)를 승인했다
+
+## D-025 [추가] 먼저 순서 6(packages/ui)에서 판정 표 · 화면 정리에 없어 정한 것 — 승인 대기 (2026-12-17)
+
+- 의존: ui는 core · api · realtime을 `import type`까지 가져오지 않는다(의존 그림의 packages끼리 ui → tokens 한 줄 — 린트가 막음). 상태 → tone 대응 표는 앱마다 `src/status.ts`에서 `toneMap<CommandStatus>({…})`로 만든다(값이 빠지면 형 오류). 오류 꼴(A-7)도 앱이 ui의 형으로 바꿔 넘긴다. 대가: 웹 앱 셋이 표를 각자 갖는다
+- 실시간 수치 카드는 `StatTiles` 위(화면 정리 7-17) — 끊김 · 기준 넘음은 hint 자리의 `StatusBadge`(읽기 전용 타일이 tone을 쓰지 않아서)
+- 도면 위 기기 표시는 SVG 위에 얹은 HTML(foreignObject 아님 — 누르는 크기를 kui `Button`과 같게 지키려고) · 누르는 대상은 kui `Button`(outline) · `Tooltip`
+- `ConnectionNotice`는 라이브 영역이 아니다(남은 초가 바뀔 때마다 낭독이 쏟아지지 않게 — 모드가 바뀌어도 낭독하지 않음) · `retrySeconds`는 올림 · 맞추는 동안 잠금은 `ControlLock` Context와 `useHeldWhileSyncing` · problem code는 `ErrorState` overline에
+- 검사: ESLint `uiParts()`(색 · 크기 숫자 · Tailwind 임의 값 · JSX 한글 글 · 다른 workspace 가져오기를 막음) · ui에 CSS 파일 금지(시험) · `check-single`에 kriedombu-ui 한 벌 · `check-boundary` 모바일 번들에 ui 없음 · `check:ui`(견본 쪽을 360 · 768 · 1280 × 라이트 · 다크로 띄워 가로 스크롤 · 넘침 · axe · 키보드 · 초점 · 간격 대조 — gate에) · axe 대비 「검토 필요」 중 같은 색(1:1)을 실패로 셈(axe가 1:1을 위반이 아닌 검토 필요로 두어 주입이 지나간 구멍 — Deque 문서로 확인) · 간격 대조에서 색도 견줌 · 시험용 `data-part`
+- 견본 쪽은 `packages/ui/sample/`(어느 앱 번들에도 들어가지 않는 자리) · 간격 대조표 `docs/judgement/06-ui-간격.md`(스크립트가 만듦)
+- 의존성: `@axe-core/playwright` 4.14.1(catalog) · ui 개발 의존(heroui · react-aria · vite · playwright · testing-library · happy-dom · lucide-react · pretendard · tailwind)
+- U-12의 「웹 앱 번들에 ui 한 벌」은 앱이 ui를 가져오는 먼저 순서 7에서 판정한다

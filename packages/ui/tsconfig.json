@@ -1,4 +1,8 @@
 {
   "extends": "@vso/config/tsconfig.web.json",
-  "include": ["src"]
+  "compilerOptions": {
+    // 견본 쪽(sample)이 CSS를 가져온다
+    "types": ["vite/client"]
+  },
+  "include": ["src", "sample"]
 }

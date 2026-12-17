@@ -9,4 +9,9 @@ export default [
     files: ["scripts/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
+  {
+    // 부품 쪽 검사는 page.evaluate로 브라우저에서 도는 함수를 함께 둔다
+    files: ["scripts/checks/check-ui.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 ]
