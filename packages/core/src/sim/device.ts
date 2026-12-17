@@ -12,6 +12,9 @@ import {
 } from "../domain.ts"
 import { DEDUP_TTL_MS } from "../values.ts"
 
+/** 기기의 주기 보고 간격 — 대시보드 1초마다 갱신(플랜 3장 7번) */
+export const REPORT_INTERVAL_MS = 1000
+
 export type DeviceCommand = {
   readonly commandId: string
   readonly deviceId: string
@@ -169,4 +172,44 @@ export function pruneProcessed(device: SimDevice, now: number): SimDevice {
   return next.size === device.processed.size
     ? device
     : { ...device, processed: next }
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+/**
+ * 주기 보고의 값 변화 — 센서 값 · 전력 · 실내 온도를 조금씩 움직인다.
+ * 난수는 기기마다 한 번만, 언제나 처음에 뽑는다(같은 시드 · 같은 차례면 같은 결과). 재실 센서는 부르는 쪽이 정한 사람 수
+ * apps/simulator(서버)와 realtime ./sim(브라우저 안)이 함께 쓴다
+ */
+export function evolveValues(
+  v: DeviceValues,
+  rng: () => number,
+  people: () => number
+): DeviceValues {
+  const noise = rng() - 0.5
+  switch (v.kind) {
+    case "light":
+      return v
+    case "hvac": {
+      const goal = v.power === "on" ? v.setpoint : 26
+      const t =
+        v.temperature + Math.sign(goal - v.temperature) * 0.1 + noise * 0.02
+      return { ...v, temperature: round1(t) }
+    }
+    case "outlet":
+      return v.power === "on"
+        ? { ...v, watts: Math.max(5, Math.round(v.watts + noise * 6)) }
+        : v
+    case "envSensor":
+      return {
+        ...v,
+        temperature: round1(
+          Math.min(30, Math.max(18, v.temperature + noise * 0.2))
+        ),
+        humidity: round1(Math.min(70, Math.max(25, v.humidity + noise * 0.5))),
+        pm25: Math.max(1, Math.round(v.pm25 + noise * 2)),
+      }
+    case "occupancySensor":
+      return { kind: "occupancySensor", count: people() }
+  }
 }

@@ -15,8 +15,10 @@ import {
   createRng,
   createSimDevice,
   deliverCommand,
+  evolveValues,
   pruneProcessed,
   randomFaultPlan,
+  REPORT_INTERVAL_MS,
   reportValues,
   type DeviceCommand,
   type FaultStep,
@@ -42,7 +44,6 @@ export type DeviceMessage =
       readonly connected: boolean
     }
 
-export const REPORT_INTERVAL_MS = 1000
 const PRUNE_INTERVAL_MS = 10_000
 
 type ActiveFault = { source: FaultSource; steps: FaultStep[] }
@@ -60,8 +61,6 @@ export type DeviceSimDeps = {
   /** 1초 주기 보고를 돌릴지(시험에서 끌 수 있음) */
   readonly periodicReports: boolean
 }
-
-const round1 = (n: number) => Math.round(n * 10) / 10
 
 export class DeviceSim {
   private readonly sims = new Map<string, SimDevice>()
@@ -246,38 +245,11 @@ export class DeviceSim {
     }
   }
 
+  /** 값 변화 계산은 core ./sim evolveValues — realtime ./sim(브라우저 안 시뮬레이터)과 같은 계산 */
   private evolve(d: Device, v: DeviceValues, now: number): DeviceValues {
-    const noise = this.rng() - 0.5
-    switch (v.kind) {
-      case "light":
-        return v
-      case "hvac": {
-        const goal = v.power === "on" ? v.setpoint : 26
-        const t =
-          v.temperature + Math.sign(goal - v.temperature) * 0.1 + noise * 0.02
-        return { ...v, temperature: round1(t) }
-      }
-      case "outlet":
-        return v.power === "on"
-          ? { ...v, watts: Math.max(5, Math.round(v.watts + noise * 6)) }
-          : v
-      case "envSensor":
-        return {
-          ...v,
-          temperature: round1(
-            Math.min(30, Math.max(18, v.temperature + noise * 0.2))
-          ),
-          humidity: round1(
-            Math.min(70, Math.max(25, v.humidity + noise * 0.5))
-          ),
-          pm25: Math.max(1, Math.round(v.pm25 + noise * 2)),
-        }
-      case "occupancySensor":
-        return {
-          kind: "occupancySensor",
-          count: d.roomId === undefined ? 0 : this.deps.peopleIn(d.roomId, now),
-        }
-    }
+    return evolveValues(v, this.rng, () =>
+      d.roomId === undefined ? 0 : this.deps.peopleIn(d.roomId, now)
+    )
   }
 
   /** 그 방의 재실 센서가 지금 사람 수를 곧바로 보고한다(사람 수가 바뀌었을 때) */

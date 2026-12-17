@@ -1,6 +1,44 @@
 # packages/realtime — 실시간 연결
 
-- 역할: 연결 인터페이스 · 다시 붙기 · 구독 관리 · 다시 맞추기. 어댑터를 진입점으로 나눈다: `./browser`(웹) · `./native`(React Native) · `./sim`(브라우저 안 시뮬레이터). `.`의 조건 순서는 types → react-native → browser → default. 지금은 자리만 있다
-- 가져다 써도 되는 것: packages/core만(React · Node 내장 모듈 금지)
-- 건드리면 안 되는 곳: apps/* · core 밖의 packages/*
-- 웹 번들에 `./native`가 섞이면 `pnpm check:boundary`가 막는다
+- 역할: 연결 인터페이스 · 다시 붙기 · 구독 관리 · 다시 맞추기(1-7단계) · 명령 진행 · 로컬 시뮬레이션 넘어가기. 판정 표 `docs/judgement/04-realtime.md`(R-1-R-29)
+- 가져다 써도 되는 것: packages/core만(React · React Native · Node 내장 모듈 금지 — React Native의 AppState는 앱이 넘긴다)
+- 건드리면 안 되는 곳: apps/\* · core 밖의 packages/\*
+- 서버 프로토콜(토픽 · 메시지 꼴 · REST 경로 · 이유 코드)의 기준은 apps/simulator 코드다
+
+## 진입점
+
+| 진입점      | 무엇                                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `./browser` | `createBrowserRealtime` — 전역 WebSocket · fetch · `document.visibilityState`(숨김 2분이면 놓음 · 키오스크는 끔)             |
+| `./native`  | `createNativeRealtime` — React Native 전역 WebSocket · fetch · 앱이 넘긴 AppState(background 30초 · 뒤에서는 다시 붙기 멈춤) |
+| `./sim`     | `createLocalSimulator` — 브라우저 안 시뮬레이터(로컬 시뮬레이션 엔진). 계산은 core `./sim` 그대로                            |
+| `.`         | 조건 순서 types → react-native → browser → default(`./native` 또는 `./browser`)                                              |
+
+- 웹 번들에 `./native`, 모바일 ios · android 번들에 `./browser`가 섞이면 `pnpm check:boundary`가 막는다
+
+## 모듈
+
+| 파일            | 역할                                                                                                    | 하지 않는 일                  |
+| --------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `client.ts`     | `RealtimeClient` — 불변 스냅숏 + 구독(`getSnapshot` · `subscribe`) · 다시 맞추기 · 명령 · 모드 · 한살이 | 화면 문장(까닭은 코드로 냄)   |
+| `mqtt/codec.ts` | MQTT 5 패킷 쓰기 · 읽기(Uint8Array · 직접 짠 UTF-8)                                                     | Buffer · TextEncoder에 기대기 |
+| `mqtt/link.ts`  | 연결 하나 — CONNECT · 구독 · QoS 1 발행 · Keep Alive · 끊김 판정 · 서버 DISCONNECT 받으면 곧바로 닫기   | 다시 붙기                     |
+| `backoff.ts`    | 다시 붙기 간격(1 · 2 · 4 · 8 · 16 · 30초 · ±20%)                                                        |                               |
+| `resend.ts`     | 재전송 정책(같은 세대 · 1번 · 30초 안)                                                                  |                               |
+| `protocol.ts`   | 서버 메시지 · 전체 상태 꼴과 확인                                                                       |                               |
+| `env.ts`        | 주입 꼴 — 시계 · 소켓 · REST · 한살이                                                                   | DOM · Node 형                 |
+| `adapter.ts`    | 전역 WebSocket · fetch 감싸기(두 어댑터가 함께 씀)                                                      |                               |
+| `testing/`      | 시험용 가짜(시계 · 브로커 · REST · document · AppState) — 진입점에 들지 않는다                          |                               |
+
+## 지킬 것
+
+- 승인 값(Keep Alive 10초 · 다시 붙기 간격 · 숨김 2분 · 앱 30초 · 재전송 1번 30초)은 core `values.ts`에서만 가져온다(D-010)
+- 「한 번에 바꿈」은 `applySync` 동기 함수 하나 · `commit` 한 번(알림 한 번). 그 안에 기다림(await)을 넣지 않는다
+- 늦게 온 비동기 결과는 `linkSeq`(연결 시도) · `round`(맞춤 차례)로 버린다
+- 시계 · 타이머 · 난수 · 소켓 · REST · 한살이는 주입한다. 시험은 가짜 시계로 감고 고정 시간을 기다리지 않는다
+- 화면 문장은 앱의 `src/messages.ts`가 정한다 — 여기서는 까닭 코드(`LocalReason` · `RealtimeError.code` · `LogKind`)만 낸다
+
+## 시험
+
+- 단위: `src/*.test.ts`(Vitest + 가짜 연결 · 가짜 시계 · 가짜 REST). 시험 이름 앞에 R 번호
+- 통합: apps/simulator `test/realtime.test.ts`(실제 서버 포트 0 · Node 26 전역 WebSocket · fetch — D-018)

@@ -18,6 +18,7 @@
     "@types/node": "catalog:",
     "@types/ws": "catalog:",
     "@vso/config": "workspace:*",
+    "@vso/realtime": "workspace:*",
     "eslint": "catalog:",
     "mqtt": "catalog:",
     "mqtt-packet": "catalog:",

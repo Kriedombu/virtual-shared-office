@@ -143,3 +143,14 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 
 - `docs/judgement/04-realtime.md`(R-1부터 R-29까지)를 승인했다 — 사용자 「다음」
 - realtime × simulator 통합 시험은 apps/simulator의 시험에 둔다(packages는 apps를 가져다 쓰지 못한다 — apps → packages만)
+
+## D-019 [추가] 먼저 순서 4(realtime)에서 플랜 · 설계안에 없어 정한 것 — 승인 대기 (2026-12-17)
+
+- **MQTT 5 클라이언트를 직접 짰다(브라우저 · React Native 함께 · mqtt.js 안 씀)**: 표준 WebSocket API 위에 연결 · 구독 · 발행 · Keep Alive · DISCONNECT만. 근거: React Native는 WebSocket을 지원하고(공식 문서 Networking) 이진 프레임을 보낸다 · mqtt.js를 React Native에서 쓰는 데 Metro 묶음 문제가 열려 있다(mqttjs/MQTT.js #2074 · #2090) · mqtt.js의 다시 붙기 · Keep Alive 타이머는 주입할 수 없어 가짜 시계로 시험하지 못한다. 실제 aedes와 통합 시험으로 확인(R-17 · R-19 · R-22)
+- 연결 시간 한도 = Keep Alive 10초 · 서버가 10초 넘게 답하지 않으면 로컬 시뮬레이션으로 넘어감(화면 끊김 판정 값을 다시 씀) · REST 다시 받기 간격도 다시 붙기 간격을 씀
+- 인증 거절로 보는 CONNACK 코드 0x86 · 0x87 · 0x8A · 0x8C(나머지는 일시 장애) · 서버가 보낸 DISCONNECT 0x87 · 0x98이면 자격을 새로 받아 다시 붙음 · MQTT 사용자 이름은 고정 문자열
+- 5단계(적용 직전 세대 다시 확인)는 4단계 뒤 0ms 타이머로 돎(이미 들어온 메시지를 먼저 처리) · 구독 토픽이 늘면 1단계부터 · 재실은 같은 버전이라도 값이 바뀌면 받음 · 예약은 수정 순번으로 앞뒤를 가림
+- 로컬 시뮬레이션: 주체는 관리자 · 세대는 고정 문자열 · 시드 고정 · 시작 데이터는 마지막 서버 데이터(없으면 앱이 준 대체 데이터)
+- 명령 ID는 주입한 난수로 · 오류 뒤 `reconnect()` · 기록은 최근 100개 · 뒤에 있을 때 다시 붙기를 멈추는 것은 앱만
+- 다른 패키지: 센서 값 변화 계산(`evolveValues` · `REPORT_INTERVAL_MS`)을 simulator에서 core `./sim`으로 옮김(서버와 로컬이 같은 계산 — R-28) · core `values.ts`에 화면 연결 값(D-010 2번) · web · mobile 앱의 자리 코드를 바뀐 진입점에 맞춤
+- 단위 시험 자리는 설계 초안 5-15의 `test/`가 아니라 core와 같은 `src/*.test.ts`

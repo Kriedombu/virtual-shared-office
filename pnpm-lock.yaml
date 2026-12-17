@@ -294,6 +294,9 @@ importers:
       '@vso/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@vso/realtime':
+        specifier: workspace:*
+        version: link:../../packages/realtime
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
@@ -7151,7 +7154,7 @@ snapshots:
       socks: 2.8.11
       split2: 4.2.0
       worker-timers: 8.0.36
-      ws: 8.23.2
+      ws: 8.23.3
     transitivePeerDependencies:
       - bufferutil
       - supports-color

@@ -27,3 +27,23 @@ export const NEXT_RESERVATION_KEEP_MS = 15 * MINUTE
 
 /** 시간대 — 서버 운영체제의 기본 시간대에 기대지 않는다 */
 export const TIME_ZONE = "Asia/Seoul"
+
+// ── 화면 연결(realtime) — D-010 2번 ──
+
+/** MQTT Keep Alive — 화면이 보내는 값(초). 0 금지(0이면 클라이언트가 서버 값을 무시해 끊긴다) */
+export const KEEPALIVE_S = 10
+/** 다시 붙기를 시도하는 간격 — 1 · 2 · 4 · 8 · 16 · 30초, 그 뒤 30초마다 */
+export const RECONNECT_STEPS_MS: readonly number[] = [
+  1 * SECOND,
+  2 * SECOND,
+  4 * SECOND,
+  8 * SECOND,
+  16 * SECOND,
+  30 * SECOND,
+]
+/** 다시 붙기 간격의 흔들기 — ±20% */
+export const RECONNECT_JITTER = 0.2
+/** 숨긴 탭이 연결을 놓기까지 */
+export const HIDDEN_TAB_RELEASE_MS = 2 * MINUTE
+/** 뒤로 간 앱이 연결을 놓기까지 */
+export const BACKGROUND_APP_RELEASE_MS = 30 * SECOND
