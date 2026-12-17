@@ -69,5 +69,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # 렌더 검사(kriedombu-ui render)가 앱의 Playwright로 chromium을 연다
       - name: Playwright chromium 설치
-        run: pnpm --filter @vso/web exec playwright install --with-deps chromium
+        run: pnpm --filter @vso/web exec playwright install --with-deps chromium firefox webkit
       - run: pnpm gate
