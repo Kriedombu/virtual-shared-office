@@ -26,7 +26,7 @@ describe("[추가] 단말 · 키오스크", () => {
     expect(reg.status).toBe(200)
     expect(
       await api(server, "/api/terminal/register", { body: { code } })
-    ).toMatchObject({ status: 401, body: { error: "bad_code" } })
+    ).toMatchObject({ status: 401, body: { code: "BAD_CODE" } })
     // 다시 내주기 → 새 코드 · 옛 갱신 자격 무효
     const re = await api(
       server,
@@ -79,7 +79,7 @@ describe("[추가] 단말 · 키오스크", () => {
       })
     ).toMatchObject({
       status: 401,
-      body: { message: "단말 등록이 없습니다" },
+      body: { code: "TERMINAL_NOT_REGISTERED" },
     })
     expect(await tryConnect(server, refreshed.body.token as string)).toEqual({
       connected: false,
@@ -153,7 +153,7 @@ describe("[추가] 단말 · 키오스크", () => {
         token: kiosk,
         body: {},
       })
-    ).toMatchObject({ status: 409, body: { error: "extend_limit" } })
+    ).toMatchObject({ status: 409, body: { code: "EXTEND_LIMIT" } })
     // 실시간 예약 알림에도 연락처 · 이름 원문이 없다
     await waitFor(() => watcher.messages.length >= 2, "예약 알림")
     expect(JSON.stringify(watcher.messages)).not.toContain("내선")

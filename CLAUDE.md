@@ -21,6 +21,8 @@ packages/core · tokens               (React에 기대지 않음)
 개발 의존: packages/config ──> 모든 앱 · 패키지(ESLint · TypeScript · 웹 CSS 순서)
 ```
 
+- `contract/`(레포 루트)는 패키지가 아니라 파일이다 — 모의 기기 서버 계약 `contract/openapi.yaml` · 변경 기록 `CHANGELOG.md` · 잠금 `lock.json`. simulator(서버 — enum 견줌)와 packages/api(프론트 — 타입 뽑기)가 함께 읽고, 의존 규칙(apps → packages)에 걸리지 않는다. 고치는 절차는 `packages/api/CLAUDE.md` 「계약 바꾸기」
+
 - 실행 의존은 apps → packages만. packages끼리는 ui → tokens, realtime → core, api → core만. 앱끼리는 서로 가져다 쓰지 않는다
 - packages/core · realtime · tokens · api(`.` 진입점)는 React와 Node 내장 모듈에 기대지 않는다 — 린트가 막는다(D-004)
 - React 판은 앱마다 자기 것: 웹 앱 셋은 19.2.8(pnpm catalog `web`), 모바일은 Expo SDK 58이 고른 판. 루트 `overrides`로 React를 묶지 않는다. React를 peer로 두는 패키지(api · ui)는 개발 의존에 catalog `web` 판을 둔다(D-002)
@@ -45,11 +47,11 @@ packages/core · tokens               (React에 기대지 않음)
 
 ## 게이트
 
-| 명령                | 무엇                                                                                                                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm gate:fast`    | 형 검사 · 린트(`--max-warnings 0`) · 서식 검사 · 시험(가드 자체 시험 + workspace마다 vitest)                                                                                                           |
-| `pnpm gate`         | gate:fast + 웹 앱 셋 빌드 + 모바일 내보내기(ios · android · web) + 번들 한 벌 검사 + 진입점 경계 검사 + kriedombu-ui `check` · `render` + 일반 실행 시험 약속 404(`check:review-off`) + `gitleaks dir` |
-| `pnpm guard:staged` | 스테이징한 파일에 가드를 돈다(pre-commit 훅과 같음)                                                                                                                                                    |
+| 명령                | 무엇                                                                                                                                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm gate:fast`    | 형 검사 · 린트(`--max-warnings 0`) · 서식 검사 · 시험(가드 자체 시험 + workspace마다 vitest)                                                                                                                                                                             |
+| `pnpm gate`         | gate:fast + 감사 + 계약 타입(`check:contract`) · 판정 표 잠금(`check:lock`) + 웹 앱 셋 빌드 + 모바일 내보내기(ios · android · web) + 번들 한 벌 검사 + 진입점 경계 검사 + kriedombu-ui `check` · `render` + 일반 실행 시험 약속 404(`check:review-off`) + `gitleaks dir` |
+| `pnpm guard:staged` | 스테이징한 파일에 가드를 돈다(pre-commit 훅과 같음)                                                                                                                                                                                                                      |
 
 - 두 단(gate:fast · gate) 꼴의 출처: B2B 데모 backend `package.json`
 - 통과 판정은 원시 종료 코드로 본다. 게이트 초록은 회귀 확인일 뿐이고, 완료 판정은 판정 표 · 독립 검증 · 사람이 한다

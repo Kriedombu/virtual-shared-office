@@ -1,9 +1,33 @@
-// 진입점 ./hooks — TanStack Query 훅(웹 앱 셋만 씀 · 모바일은 가져다 쓰지 않는다)
-// React와 TanStack Query는 peer로만 선언한다(D-002)
-import { useQuery } from "@tanstack/react-query"
-import { apiKeys, describeApi } from "./index.ts"
+// 진입점 ./hooks — TanStack Query 훅(웹 앱 셋만 씀 · 모바일은 가져다 쓰지 않는다 — 플랜 2장 3번 · 판정 표 05 A-10)
+// React와 TanStack Query는 peer로만 선언한다(D-002 · A-9). 불러오기 · 키는 React 없는 진입점(.)의 것을 그대로 쓴다
+// 바꾸는 요청 뒤(성공이든 실패든 — 서버가 처리했을 수 있다) 그 조회 키를 무효로 해 목록이 다시 불린다(A-11)
+// 명령 훅은 submit(새 시도 — 새 키) · retry(마지막 시도 그대로 — 같은 키)를 낸다(A-18)
+import { useCallback, useRef } from "react"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query"
+import {
+  apiKeys,
+  describeApi,
+  newIdempotencyKey,
+  queryKeys,
+  type ApiClient,
+  type ApiError,
+} from "./index.ts"
+import type {
+  AccountPatch,
+  ExtendInput,
+  FaultInput,
+  KioskReservationInput,
+  ReservationInput,
+  ReservationTimes,
+  TerminalInput,
+} from "./types.ts"
 
-/** 자리 — 네트워크 없이 도는 조회 하나(번들 경계 검사의 대상). REST 훅으로 바꾼다 */
+/** 뼈대 자리 — 네트워크 없이 도는 조회 하나(번들 경계 검사의 대상 · 웹 앱이 아직 부름) */
 export function useApiInfo() {
   return useQuery({
     queryKey: apiKeys.info,
@@ -11,3 +35,191 @@ export function useApiInfo() {
     staleTime: Infinity,
   })
 }
+
+// ── 조회 ──────────────────────────────────────────────────────────
+
+export const useDemoAccounts = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.demoAccounts(),
+    queryFn: ({ signal }) => api.listDemoAccounts({ signal }),
+  })
+
+/** 전체 상태 — 캐시 없이 요청(클라이언트가 cache: no-store · A-6) */
+export const useFullState = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.state(api.scope()),
+    queryFn: ({ signal }) => api.getState({ signal }),
+  })
+
+export const useReservations = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.reservations(api.scope()),
+    queryFn: ({ signal }) => api.listReservations({ signal }),
+  })
+
+export const useAdminAccounts = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.adminAccounts(api.scope()),
+    queryFn: ({ signal }) => api.adminListAccounts({ signal }),
+  })
+
+export const useAdminTerminals = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.adminTerminals(api.scope()),
+    queryFn: ({ signal }) => api.adminListTerminals({ signal }),
+  })
+
+export const useFaults = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.faults(api.scope()),
+    queryFn: ({ signal }) => api.listFaults({ signal }),
+  })
+
+// ── 명령 ──────────────────────────────────────────────────────────
+
+type Attempt<I> = { readonly input: I; readonly key: string }
+
+/**
+ * 명령 훅 한 벌 — useMutation + 키 한 시도 · 다시 시도 · 끝나면 무효로 할 조회 키.
+ * submit(input): 새 키로 보낸다 · retry(): 마지막 시도의 입력 · 키 그대로 다시 보낸다
+ */
+function useCommand<I, R>(
+  api: ApiClient,
+  run: (input: I, key: string) => Promise<R>,
+  invalidates: (scope: string) => readonly QueryKey[]
+) {
+  const client = useQueryClient()
+  const last = useRef<Attempt<I> | undefined>(undefined)
+  const mutation = useMutation<R, ApiError, Attempt<I>>({
+    mutationFn: (a) => run(a.input, a.key),
+    onSettled: () =>
+      Promise.all(
+        invalidates(api.scope()).map((queryKey) =>
+          client.invalidateQueries({ queryKey })
+        )
+      ),
+  })
+  const { mutateAsync } = mutation
+  const submit = useCallback(
+    (input: I) => {
+      last.current = { input, key: newIdempotencyKey() }
+      return mutateAsync(last.current)
+    },
+    [mutateAsync]
+  )
+  const retry = useCallback(() => {
+    if (last.current === undefined)
+      return Promise.reject(new Error("다시 시도할 앞 시도가 없습니다"))
+    return mutateAsync(last.current)
+  }, [mutateAsync])
+  return { ...mutation, submit, retry }
+}
+
+const reservationKeys = (scope: string) => [
+  queryKeys.reservations(scope),
+  queryKeys.state(scope),
+]
+
+export const useCreateReservation = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: ReservationInput, key) => api.createReservation(input, key),
+    reservationKeys
+  )
+
+export const useRetimeReservation = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string; readonly times: ReservationTimes }, key) =>
+      api.retimeReservation(input.id, input.times, key),
+    reservationKeys
+  )
+
+export const useExtendReservation = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string } & ExtendInput, key) =>
+      api.extendReservation(
+        input.id,
+        input.minutes === undefined ? {} : { minutes: input.minutes },
+        key
+      ),
+    reservationKeys
+  )
+
+export const useCancelReservation = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string }, key) =>
+      api.cancelReservation(input.id, key),
+    reservationKeys
+  )
+
+export const useCreateKioskReservation = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: KioskReservationInput, key) =>
+      api.createKioskReservation(input, key),
+    reservationKeys
+  )
+
+export const useAdminUpdateAccount = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly userId: string; readonly patch: AccountPatch }, key) =>
+      api.adminUpdateAccount(input.userId, input.patch, key),
+    (scope) => [queryKeys.adminAccounts(scope), queryKeys.demoAccounts()]
+  )
+
+const terminalKeys = (scope: string) => [queryKeys.adminTerminals(scope)]
+
+export const useAdminCreateTerminal = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: TerminalInput, key) => api.adminCreateTerminal(input, key),
+    terminalKeys
+  )
+
+export const useAdminRevokeTerminal = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly terminalId: string }, key) =>
+      api.adminRevokeTerminal(input.terminalId, key),
+    terminalKeys
+  )
+
+export const useAdminReissueTerminal = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly terminalId: string }, key) =>
+      api.adminReissueTerminal(input.terminalId, key),
+    terminalKeys
+  )
+
+/** 처음 상태로 — 그 주체의 조회 모두 · 데모 계정 */
+export const useAdminReset = (api: ApiClient) =>
+  useCommand(
+    api,
+    (_: void, key) => api.adminReset(key),
+    (scope) => [queryKeys.all(scope), queryKeys.demoAccounts()]
+  )
+
+const faultKeys = (scope: string) => [
+  queryKeys.faults(scope),
+  queryKeys.state(scope),
+]
+
+export const useInjectFault = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: FaultInput, key) => api.injectFault(input, key),
+    faultKeys
+  )
+
+export const useClearFaults = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly deviceId?: string }, key) =>
+      api.clearFaults(input.deviceId, key),
+    faultKeys
+  )

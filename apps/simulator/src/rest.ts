@@ -1,5 +1,6 @@
 // REST — 같은 포트. 데모 로그인 · 전체 상태 · 예약 · 권한 · 단말 · 처음 상태로 · 장애 주입 스위치 · 시험 약속(검토 모드)
-// 권한은 MQTT와 같은 core 규칙(canViewDevice · canViewRoom)을 쓴다. 경로 · 본문 꼴은 정해진 것이 없어 단순하게 정했다 [추가]
+// 권한은 MQTT와 같은 core 규칙(canViewDevice · canViewRoom)을 쓴다. 경로 · 본문 · 응답 꼴의 기준은 계약 contract/openapi.yaml(판정 표 05 — 연산마다 operationId)
+// 오류 본문은 모두 problem+json(src/problems.ts · 판정 표 05 A-15) — 코드는 계약 enum(src/contract-types.ts)
 // 바꾸는 요청(명령)은 모두 Idempotency-Key(머리글 · 선택)를 받는다 — 같은 키면 처음 결과 그대로(src/idempotency.ts · 판정 표 B-12)
 // 데모 모드에서 데모 계정 · 체험 단말을 바꾸는 명령은 403 DEMO_LOCKED — 차례는 401 다음 · 다른 403 · 400보다 먼저(src/demo.ts · B-2)
 // 검토 모드에서는 명령 응답을 MOCK_SLOW_MS만큼 늦춘다(B-14). 시험 약속(/api/review/*)은 검토 모드에서만 — 일반 실행은 없는 주소 404(B-6 · B-7)
@@ -23,6 +24,7 @@ import { principalKey, type Connections } from "./connections.ts"
 import { isDemoAccount, isDemoTerminal } from "./demo.ts"
 import { isScenarioName, SCENARIOS } from "./faults.ts"
 import { remembered, type Reply } from "./idempotency.ts"
+import { problem, type FieldError, type ProblemCode } from "./problems.ts"
 import { FLOOR, SITE_NAME, ZONES } from "./seed.ts"
 import type { World } from "./server.ts"
 import type { Account, StoredReservation, Terminal } from "./store.ts"
@@ -63,17 +65,35 @@ const KIOSK_EXTEND_MAX = 2
 
 class HttpError extends Error {
   readonly status: number
-  readonly code: string
+  readonly code: ProblemCode
+  readonly errors: readonly FieldError[] | undefined
 
-  constructor(status: number, code: string, message: string) {
-    super(message)
+  constructor(
+    status: number,
+    code: ProblemCode,
+    detail: string,
+    errors?: readonly FieldError[]
+  ) {
+    super(detail)
     this.status = status
     this.code = code
+    this.errors = errors
+  }
+
+  /** 계약 Problem 본문 */
+  body() {
+    return problem(this.status, this.code, this.message, this.errors)
   }
 }
 
-const fail = (status: number, code: string, message: string): never => {
-  throw new HttpError(status, code, message)
+/** 거절 — detail은 「이유 + 다음에 할 일」(합니다체) · 칸 값 오류는 errors[] */
+const fail = (
+  status: number,
+  code: ProblemCode,
+  detail: string,
+  errors?: readonly FieldError[]
+): never => {
+  throw new HttpError(status, code, detail, errors)
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -88,7 +108,11 @@ function send(res: ServerResponse, status: number, body: unknown): void {
     return
   }
   res.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
+    // 400 이상은 problem+json(backend `src/reply.ts` send)
+    "content-type":
+      status >= 400
+        ? "application/problem+json; charset=utf-8"
+        : "application/json; charset=utf-8",
     // 전체 상태는 캐시하지 않는다(플랜 3장 3번) — 다른 응답도 같은 머리글
     "cache-control": "no-store",
     // 토큰은 Authorization 머리글로만 오가고 쿠키를 쓰지 않는다 — 출처를 묶지 않는다 [추가]
@@ -105,18 +129,31 @@ async function readBody(
   for await (const chunk of req) {
     const buf = chunk as Buffer
     size += buf.length
-    if (size > MAX_BODY) fail(413, "too_large", "본문이 너무 큽니다")
+    if (size > MAX_BODY)
+      fail(
+        413,
+        "TOO_LARGE",
+        "본문이 16KB를 넘습니다. 본문을 줄여 다시 보내 주십시오"
+      )
     chunks.push(buf)
   }
   if (size === 0) return {}
   try {
     const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"))
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-      fail(400, "bad_request", "본문은 JSON 객체여야 합니다")
+      fail(
+        400,
+        "BAD_REQUEST",
+        "본문이 JSON 객체가 아닙니다. JSON 객체로 다시 보내 주십시오"
+      )
     return parsed as Record<string, unknown>
   } catch (e) {
     if (e instanceof HttpError) throw e
-    return fail(400, "bad_request", "본문을 JSON으로 읽지 못했습니다")
+    return fail(
+      400,
+      "BAD_REQUEST",
+      "본문을 JSON으로 읽지 못했습니다. JSON 객체로 다시 보내 주십시오"
+    )
   }
 }
 
@@ -259,13 +296,18 @@ function authenticate(ctx: RestContext, req: IncomingMessage): Principal {
   if (resolved === undefined)
     fail(
       401,
-      "unauthorized",
-      "토큰이 없거나 맞지 않습니다. 다시 로그인해야 합니다"
+      "UNAUTHORIZED",
+      "토큰이 없거나 맞지 않습니다. 다시 로그인해 주십시오"
     )
   return resolved!.principal
 }
 
-const forbid = (): never => fail(403, "forbidden", "이 일을 할 권한이 없습니다")
+const forbid = (): never =>
+  fail(
+    403,
+    "FORBIDDEN",
+    "이 계정에는 이 일을 할 권한이 없습니다. 권한이 있는 계정으로 다시 로그인해 주십시오"
+  )
 
 function requireRole(p: Principal, roles: readonly Principal["role"][]): void {
   if (!roles.includes(p.role)) forbid()
@@ -297,6 +339,11 @@ const route = (
   isCommand = false
 ) => routes.push({ method, pattern, run, testOnly, command: isCommand })
 
+/** 모든 경로 — [메서드, 경로 꼴]. 계약 대조 시험(판정 표 05 A-2)이 계약 연산과 하나씩 맞는지 견준다 */
+export function allRoutes(): [string, RegExp][] {
+  return routes.map((r) => [r.method, r.pattern])
+}
+
 /** 명령 경로 목록 — [메서드, 경로 꼴]. 같은 키 다시 보내기 시험(B-13)이 모두 덮는지 견준다 */
 export function commandRoutes(): [string, RegExp][] {
   return routes.filter((r) => r.command).map((r) => [r.method, r.pattern])
@@ -311,7 +358,7 @@ const demoLocked = (): never =>
   fail(
     403,
     "DEMO_LOCKED",
-    "공개 데모에서는 데모 계정과 체험 단말을 바꿀 수 없습니다. 다른 동작은 그대로 쓸 수 있습니다"
+    "공개 데모에서는 데모 계정과 체험 단말을 바꿀 수 없습니다. 다른 동작은 그대로 쓰십시오"
   )
 
 /**
@@ -353,10 +400,7 @@ const command = (
             return { status, body: out }
           } catch (e) {
             if (e instanceof HttpError)
-              return {
-                status: e.status,
-                body: { error: e.code, message: e.message },
-              }
+              return { status: e.status, body: e.body() }
             throw e
           }
         }
@@ -377,7 +421,12 @@ route("GET", /^\/api\/demo-accounts$/, async (ctx) => [
 route("POST", /^\/api\/login$/, async (ctx, req) => {
   const body = await readBody(req)
   const a = ctx.world().store.accounts.get(str(body.userId) ?? "")
-  if (a === undefined) fail(404, "not_found", "데모 계정을 찾을 수 없습니다")
+  if (a === undefined)
+    fail(
+      404,
+      "NOT_FOUND",
+      "그 데모 계정이 없습니다. 데모 계정 목록에서 다시 골라 주십시오"
+    )
   return [200, { ...issueUserToken(ctx, a!), account: accountView(a!) }]
 })
 
@@ -452,24 +501,75 @@ function publishReservation(ctx: RestContext, r: StoredReservation): void {
   })
 }
 
+const TIME_FORMAT =
+  "시간대가 적힌 ISO 8601 꼴이 아닙니다. 예: 2026-12-17T10:00:00+09:00 꼴로 다시 보내 주십시오"
+const TIME_ORDER =
+  "종료 시각이 시작 시각보다 늦지 않습니다. 종료 시각을 시작 시각 뒤로 고쳐 다시 보내 주십시오"
+
+const KIOSK_MINUTES =
+  "키오스크 연장은 한 번에 30분입니다. minutes를 30으로 보내거나 비워 주십시오"
+const EXTEND_MINUTES =
+  "연장 분이 1-1440 사이 정수가 아닙니다. 1-1440 사이 정수로 다시 보내 주십시오"
+const INSTANT_MINUTES =
+  "즉시 예약은 30분 또는 60분입니다. minutes를 30이나 60으로 보내 주십시오"
+const BAD_ROLE =
+  "역할 값이 admin · operator · user 가운데 하나가 아닙니다. 셋 가운데 하나로 다시 보내 주십시오"
+const BAD_ZONE =
+  "모르는 구역 ID가 있습니다. 전체 상태의 구역 ID로 다시 보내 주십시오"
+const BAD_SCENARIO =
+  "모르는 장애 시나리오입니다. 장애 주입 목록의 시나리오 이름으로 다시 보내 주십시오"
+const SHIFT_MS =
+  "shiftMs가 정수(밀리초)가 아닙니다. 밀리초 정수로 다시 보내 주십시오"
+
+const badOrder = (): never =>
+  fail(400, "BAD_ORDER", TIME_ORDER, [{ field: "endAt", message: TIME_ORDER }])
+
 function rangeFrom(body: Record<string, unknown>) {
-  const v = readRange(str(body.startAt) ?? "", str(body.endAt) ?? "")
-  if (!v.ok)
-    return v.reason === "format"
-      ? fail(400, "bad_time", "시각은 시간대가 적힌 ISO 8601 꼴이어야 합니다")
-      : fail(400, "bad_order", "종료 시각은 시작 시각보다 늦어야 합니다")
+  const startAt = str(body.startAt) ?? ""
+  const endAt = str(body.endAt) ?? ""
+  const v = readRange(startAt, endAt)
+  if (!v.ok) {
+    if (v.reason !== "format") return badOrder()
+    const errors = (["startAt", "endAt"] as const)
+      .filter(
+        (f) => parseInstant(f === "startAt" ? startAt : endAt) === undefined
+      )
+      .map((field) => ({ field, message: TIME_FORMAT }))
+    return fail(
+      400,
+      "BAD_TIME",
+      "시각 꼴이 틀렸습니다. errors[]의 칸을 고쳐 다시 보내 주십시오",
+      errors
+    )
+  }
   return v.range
 }
 
 const conflict = (): never =>
-  fail(409, "conflict", "같은 방의 다른 예약과 시간이 겹칩니다")
+  fail(
+    409,
+    "CONFLICT",
+    "같은 방의 다른 예약과 시간이 겹칩니다. 다른 시간이나 다른 방을 골라 주십시오"
+  )
+
+const reservationNotFound = (): never =>
+  fail(
+    404,
+    "NOT_FOUND",
+    "그 예약이 없습니다. 예약 목록을 새로 불러 다시 골라 주십시오"
+  )
+
+const cancelled = (): never =>
+  fail(
+    409,
+    "CANCELLED",
+    "이미 취소된 예약입니다. 예약 목록을 새로 불러 확인해 주십시오"
+  )
 
 function retimeFailure(reason: string): never {
-  if (reason === "notFound")
-    return fail(404, "not_found", "예약을 찾을 수 없습니다")
-  if (reason === "cancelled") return fail(409, "cancelled", "취소된 예약입니다")
-  if (reason === "order")
-    return fail(400, "bad_order", "종료 시각은 시작 시각보다 늦어야 합니다")
+  if (reason === "notFound") return reservationNotFound()
+  if (reason === "cancelled") return cancelled()
+  if (reason === "order") return badOrder()
   return conflict()
 }
 
@@ -493,8 +593,7 @@ command("POST", /^\/api\/reservations$/, async (ctx, p, body) => {
   const w = ctx.world()
   const a = p.role === "kiosk" ? undefined : w.store.accounts.get(p.userId)
   const roomId = str(body.roomId) ?? ""
-  if (!w.store.rooms.has(roomId))
-    fail(404, "not_found", "회의실을 찾을 수 없습니다")
+  if (!w.store.rooms.has(roomId)) roomNotFound()
   const result = w.store.createReservation({
     roomId,
     range,
@@ -526,13 +625,18 @@ function canEdit(p: Principal, r: StoredReservation): boolean {
 
 function findReservation(ctx: RestContext, id: string): StoredReservation {
   const r = ctx.world().store.reservations.get(id)
-  if (r === undefined) fail(404, "not_found", "예약을 찾을 수 없습니다")
+  if (r === undefined) reservationNotFound()
   return r!
 }
 
 function notEnded(ctx: RestContext, r: StoredReservation): void {
-  if (r.cancelled) fail(409, "cancelled", "취소된 예약입니다")
-  if (r.endAt <= ctx.clock.now()) fail(409, "ended", "끝난 예약입니다")
+  if (r.cancelled) cancelled()
+  if (r.endAt <= ctx.clock.now())
+    fail(
+      409,
+      "ENDED",
+      "이미 끝난 예약은 바꿀 수 없습니다. 새 예약을 만들어 주십시오"
+    )
 }
 
 command(
@@ -566,9 +670,18 @@ command(
       if (r.roomId !== p.roomId) forbid()
       minutes = KIOSK_EXTEND_MIN
       if (body.minutes !== undefined && body.minutes !== KIOSK_EXTEND_MIN)
-        fail(400, "bad_minutes", "키오스크 연장은 한 번에 30분입니다")
+        fail(400, "BAD_MINUTES", KIOSK_MINUTES, [
+          {
+            field: "minutes",
+            message: KIOSK_MINUTES,
+          },
+        ])
       if (r.kioskExtensions >= KIOSK_EXTEND_MAX)
-        fail(409, "extend_limit", "연장은 예약 하나에 2번까지입니다")
+        fail(
+          409,
+          "EXTEND_LIMIT",
+          "키오스크 연장은 예약 하나에 2번까지입니다. 더 쓰려면 새 예약을 만들어 주십시오"
+        )
       extra = { kioskExtensions: r.kioskExtensions + 1 }
     } else {
       if (!canEdit(p, r)) forbid()
@@ -579,7 +692,12 @@ command(
         m <= 0 ||
         m > 24 * 60
       )
-        fail(400, "bad_minutes", "연장 분은 1-1440 사이 정수여야 합니다")
+        fail(400, "BAD_MINUTES", EXTEND_MINUTES, [
+          {
+            field: "minutes",
+            message: EXTEND_MINUTES,
+          },
+        ])
       minutes = m as number
     }
     const result = w.store.retimeReservation(
@@ -619,7 +737,12 @@ command("POST", /^\/api\/kiosk\/reservations$/, async (ctx, p, body) => {
   const kiosk = p as Extract<Principal, { role: "kiosk" }>
   const minutes = body.minutes
   if (typeof minutes !== "number" || !KIOSK_DURATIONS.has(minutes))
-    fail(400, "bad_minutes", "즉시 예약은 30분 또는 60분입니다")
+    fail(400, "BAD_MINUTES", INSTANT_MINUTES, [
+      {
+        field: "minutes",
+        message: INSTANT_MINUTES,
+      },
+    ])
   const now = ctx.clock.now()
   const w = ctx.world()
   const result = w.store.createReservation({
@@ -650,7 +773,18 @@ function issueRegistration(ctx: RestContext, t: Terminal) {
 }
 
 const noTerminal = (): never =>
-  fail(401, "terminal_not_registered", "단말 등록이 없습니다")
+  fail(
+    401,
+    "TERMINAL_NOT_REGISTERED",
+    "이 단말의 등록이 없거나 해지되었습니다. 관리자에게 새 등록 코드를 받아 다시 등록해 주십시오"
+  )
+
+const roomNotFound = (): never =>
+  fail(
+    404,
+    "NOT_FOUND",
+    "그 회의실이 없습니다. 전체 상태를 새로 불러 다시 골라 주십시오"
+  )
 
 route("POST", /^\/api\/terminal\/register$/, async (ctx, req) => {
   const body = await readBody(req)
@@ -660,7 +794,11 @@ route("POST", /^\/api\/terminal\/register$/, async (ctx, req) => {
   // 한 번 쓰면 사라진다 — 맞든 만료됐든 지운다
   store.codes.delete(hash)
   if (entry === undefined || entry.expiresAt <= ctx.clock.now())
-    fail(401, "bad_code", "등록 코드가 맞지 않거나 만료되었습니다")
+    fail(
+      401,
+      "BAD_CODE",
+      "등록 코드가 맞지 않거나 만료되었습니다. 관리자에게 새 등록 코드를 받아 주십시오"
+    )
   const t = store.terminals.get(entry!.terminalId)
   if (t === undefined || t.revoked) return noTerminal()
   const refresh = newRefreshCredential()
@@ -717,17 +855,31 @@ command(
     requireRole(p, ["admin"])
     const a = ctx.world().store.accounts.get(id!)
     if (a === undefined)
-      return fail(404, "not_found", "계정을 찾을 수 없습니다")
+      return fail(
+        404,
+        "NOT_FOUND",
+        "그 계정이 없습니다. 계정 목록을 새로 불러 다시 골라 주십시오"
+      )
     const role = body.role ?? a.role
     if (role !== "admin" && role !== "operator" && role !== "user")
-      fail(400, "bad_role", "역할은 admin · operator · user 가운데 하나입니다")
+      fail(400, "BAD_ROLE", BAD_ROLE, [
+        {
+          field: "role",
+          message: BAD_ROLE,
+        },
+      ])
     const zoneIds = body.zoneIds ?? a.zoneIds
     const known = new Set<string>(ZONES.map((z) => z.id))
     if (
       !Array.isArray(zoneIds) ||
       !zoneIds.every((z) => typeof z === "string" && known.has(z))
     )
-      fail(400, "bad_zone", "구역 ID가 맞지 않습니다")
+      fail(400, "BAD_ZONE", BAD_ZONE, [
+        {
+          field: "zoneIds",
+          message: BAD_ZONE,
+        },
+      ])
     a.role = role as Account["role"]
     a.zoneIds = role === "operator" ? [...(zoneIds as string[])] : []
     a.rev += 1
@@ -754,15 +906,20 @@ command("POST", /^\/api\/admin\/terminals$/, async (ctx, p, body) => {
   requireRole(p, ["admin"])
   const store = ctx.world().store
   const roomId = str(body.roomId) ?? ""
-  if (!store.rooms.has(roomId))
-    fail(404, "not_found", "회의실을 찾을 수 없습니다")
+  if (!store.rooms.has(roomId)) roomNotFound()
   const t = store.addTerminal(str(body.name)?.slice(0, 40) ?? "새 단말", roomId)
   return [201, { terminal: terminalView(t), ...issueRegistration(ctx, t) }]
 })
 
 function adminTerminal(ctx: RestContext, id: string): Terminal {
   const t = ctx.world().store.terminals.get(id)
-  if (t === undefined) return noTerminal()
+  // 없는 단말은 404 — 401은 「토큰이 틀림」으로 읽혀 화면이 다시 로그인으로 가므로 쓰지 않는다(판정 표 05 A-7 · [추가])
+  if (t === undefined)
+    return fail(
+      404,
+      "NOT_FOUND",
+      "그 단말이 없습니다. 단말 목록을 새로 불러 다시 골라 주십시오"
+    )
   // 체험 단말의 폐기 · 다시 내주기는 데모 모드에서만 막는다(명령의 데모 잠금 — B-2 · 앞의 trial_fixed를 DEMO_LOCKED로 합침)
   return t
 }
@@ -867,10 +1024,20 @@ command("POST", /^\/api\/faults$/, async (ctx, p, body) => {
   }
   const deviceId = str(body.deviceId) ?? ""
   const device = w.store.devices.get(deviceId)
-  if (device === undefined) fail(404, "not_found", "기기를 찾을 수 없습니다")
+  if (device === undefined)
+    fail(
+      404,
+      "NOT_FOUND",
+      "그 기기가 없습니다. 장애 주입 목록의 시연용 기기에서 골라 주십시오"
+    )
   const name = body.scenario
   if (!isScenarioName(name))
-    fail(400, "bad_scenario", "알 수 없는 시나리오입니다")
+    fail(400, "BAD_SCENARIO", BAD_SCENARIO, [
+      {
+        field: "scenario",
+        message: BAD_SCENARIO,
+      },
+    ])
   const ok = w.sim.inject(
     deviceId,
     SCENARIOS[name as keyof typeof SCENARIOS].steps,
@@ -879,7 +1046,12 @@ command("POST", /^\/api\/faults$/, async (ctx, p, body) => {
       name: name as string,
     }
   )
-  if (!ok) fail(409, "not_demo", "시연용 기기에만 장애를 넣을 수 있습니다")
+  if (!ok)
+    fail(
+      409,
+      "NOT_DEMO",
+      "장애는 시연용 기기에만 넣을 수 있습니다. 장애 주입 목록의 시연용 기기를 골라 주십시오"
+    )
   return [200, { deviceId, scenario: name }]
 })
 
@@ -892,8 +1064,18 @@ command("DELETE", /^\/api\/faults$/, async (ctx, p, _body, _params, url) => {
 // ── 시험 약속(계약 x-test-only — 검토 모드에서만 · 일반 실행 404) ──
 // backend 계약 `/review/reset` · `/review/clock`(testReset · testGetClock · testSetClock) — 인증 없음(security: [])
 
+/** 계약에 없는 주소(시험 약속은 일반 실행에서 이것) — 자원이 없는 404(NOT_FOUND)와 코드로 가른다(판정 표 05 A-17 · [추가]) */
+const NO_ROUTE = new HttpError(
+  404,
+  "ROUTE_NOT_FOUND",
+  "없는 주소입니다. 주소와 메서드를 계약(contract/openapi.yaml)과 맞춰 주십시오"
+)
+const noRoute = (): never => {
+  throw NO_ROUTE
+}
+
 function reviewClock(ctx: RestContext): ReviewClock {
-  if (ctx.review === undefined) fail(404, "not_found", "없는 경로입니다")
+  if (ctx.review === undefined) noRoute()
   return ctx.review!
 }
 
@@ -930,15 +1112,26 @@ route(
     const at = body.at ?? null
     const shift = body.shiftMs ?? null
     if (at !== null && shift !== null)
-      fail(400, "bad_request", "at과 shiftMs 가운데 하나만 보내야 합니다")
+      fail(
+        400,
+        "BAD_REQUEST",
+        "at과 shiftMs를 함께 보냈습니다. 둘 가운데 하나만 보내 주십시오"
+      )
     if (at !== null) {
       const fixed = typeof at === "string" ? parseInstant(at) : undefined
       if (fixed === undefined)
-        fail(400, "bad_time", "시각은 시간대가 적힌 ISO 8601 꼴이어야 합니다")
+        fail(400, "BAD_TIME", TIME_FORMAT, [
+          { field: "at", message: TIME_FORMAT },
+        ])
       clock.set({ fixed: fixed! })
     } else if (shift !== null) {
       if (typeof shift !== "number" || !Number.isSafeInteger(shift))
-        fail(400, "bad_request", "shiftMs는 정수(밀리초)여야 합니다")
+        fail(400, "BAD_REQUEST", SHIFT_MS, [
+          {
+            field: "shiftMs",
+            message: SHIFT_MS,
+          },
+        ])
       clock.set({ shiftMs: shift as number })
     } else clock.set(undefined)
     return [200, { now: toSeoulIso(clock.now()) }]
@@ -973,11 +1166,10 @@ export async function handleRest(
       const [status, body] = await r.run(ctx, req, m.slice(1), url)
       send(res, status, body)
     } catch (e) {
-      if (e instanceof HttpError)
-        send(res, e.status, { error: e.code, message: e.message })
+      if (e instanceof HttpError) send(res, e.status, e.body())
       else throw e
     }
     return
   }
-  send(res, 404, { error: "not_found", message: "없는 경로입니다" })
+  send(res, 404, NO_ROUTE.body())
 }

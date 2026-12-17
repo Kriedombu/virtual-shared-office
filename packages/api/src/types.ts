@@ -1,0 +1,59 @@
+// 계약(contract/openapi.yaml)에서 만든 타입(schema.d.ts)의 짧은 이름 + 응답 모양
+// 타입을 고치려면 계약을 고치고 `pnpm contract:types` — 이 파일 · schema.d.ts에 모양을 손으로 쓰지 않는다
+// 시험 약속(x-test-only)의 본문 타입(TestClock 등)은 검토 도구 · 게이트만 쓰므로 여기 두지 않는다
+// 출처: web `lib/api/types.ts:1-8`(머리 세 줄 · components["schemas"]에서 꺼냄 · OkBody) — 판정 표 05 A-1c · A-4
+import type { components, operations } from "./schema"
+
+type S = components["schemas"]
+
+export type Problem = S["Problem"]
+export type FieldError = S["FieldError"]
+export type BadRequestCode = S["BadRequestCode"]
+export type ReservationRejectionCode = S["ReservationRejectionCode"]
+export type TerminalRejectionCode = S["TerminalRejectionCode"]
+export type Role = S["Role"]
+export type DeviceKind = S["DeviceKind"]
+export type OccupancyView = S["OccupancyView"]
+export type Account = S["Account"]
+export type LoginRequest = S["LoginRequest"]
+export type FullState = S["FullState"]
+export type DeviceView = S["DeviceView"]
+export type RoomView = S["RoomView"]
+export type Reservation = S["Reservation"]
+export type KioskReservation = S["KioskReservation"]
+export type ReservationView = S["ReservationView"]
+export type ReservationInput = S["ReservationInput"]
+export type ReservationTimes = S["ReservationTimes"]
+export type ExtendInput = S["ExtendInput"]
+export type KioskReservationInput = S["KioskReservationInput"]
+export type Terminal = S["Terminal"]
+export type TerminalInput = S["TerminalInput"]
+export type AccountPatch = S["AccountPatch"]
+export type FaultInput = S["FaultInput"]
+export type FaultBoard = S["FaultBoard"]
+export type CommandRequest = S["CommandRequest"]
+export type CommandAccepted = S["CommandAccepted"]
+export type CommandRejected = S["CommandRejected"]
+export type CommandRejectionCode = S["CommandRejectionCode"]
+
+type Operation = keyof operations
+type JsonOf<R> = R extends { content: { "application/json": infer T } }
+  ? T
+  : never
+
+/** 연산 이름(operationId) */
+export type OperationId = Operation
+
+/** 계약의 성공 응답 본문 — 연산 이름(operationId)과 상태 코드로 꺼낸다 */
+export type OkBody<
+  Op extends Operation,
+  Code extends keyof operations[Op]["responses"] = 200 &
+    keyof operations[Op]["responses"],
+> = JsonOf<operations[Op]["responses"][Code]>
+
+/** 계약의 요청 본문(application/json) */
+export type BodyOf<Op extends Operation> = operations[Op] extends {
+  requestBody?: { content: { "application/json": infer T } }
+}
+  ? T
+  : never

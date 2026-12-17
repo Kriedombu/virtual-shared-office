@@ -61,9 +61,7 @@ test("B-1 node src/main.ts(DEMO_MODE=1)로 떠서 데모 계정 · 전체 상태
       }
     )
     expect(locked.status).toBe(403)
-    expect(((await locked.json()) as { error: string }).error).toBe(
-      "DEMO_LOCKED"
-    )
+    expect(((await locked.json()) as { code: string }).code).toBe("DEMO_LOCKED")
     // 로그에 토큰을 찍지 않는다
     expect(out.includes(token)).toBe(false)
   } finally {

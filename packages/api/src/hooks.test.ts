@@ -1,0 +1,277 @@
+// @vitest-environment happy-dom
+// 판정 표 05 A-11 · A-18(훅) — 바꾸는 요청 뒤 그 조회 키가 무효가 되어 목록이 다시 불림 · submit은 새 키 · retry는 같은 키
+// React 시험 도구: @testing-library/react renderHook([추가] — 판정 표 층 「단위(React 시험 도구)」)
+import { createElement, type ReactNode } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
+import { afterEach, describe, expect, test } from "vitest"
+import * as hooks from "./hooks.ts"
+import {
+  createApiClient,
+  type ApiClient,
+  type FetchLike,
+  type ResponseLike,
+} from "./index.ts"
+
+type Sent = { method: string; path: string; key: string | undefined }
+
+const json = (status: number, body: unknown): ResponseLike => {
+  const text = JSON.stringify(body)
+  return {
+    status,
+    headers: {
+      get: (n) =>
+        n === "content-type"
+          ? status >= 400
+            ? "application/problem+json"
+            : "application/json"
+          : null,
+    },
+    text: () => Promise.resolve(text),
+  }
+}
+
+/** 가짜 서버 — GET은 경로마다 몇 번 불렸는지 세고, 바꾸는 요청은 적어 두고 정한 상태로 답함 */
+function fakeServer(commandStatus = 200) {
+  const gets = new Map<string, number>()
+  const sent: Sent[] = []
+  const fetch: FetchLike = (url, init) => {
+    const path = url.replace(/^http:\/\/sim\.test\/api/, "")
+    if (init.method === "GET") {
+      gets.set(path, (gets.get(path) ?? 0) + 1)
+      return Promise.resolve(json(200, []))
+    }
+    sent.push({
+      method: init.method,
+      path,
+      key: init.headers["idempotency-key"],
+    })
+    return Promise.resolve(
+      commandStatus < 400
+        ? json(commandStatus, {})
+        : json(commandStatus, {
+            type: "/problems/conflict",
+            title: "겹침",
+            status: commandStatus,
+            code: "CONFLICT",
+            detail: "겹칩니다. 다른 시간을 골라 주십시오",
+          })
+    )
+  }
+  const api: ApiClient = createApiClient({
+    baseUrl: "http://sim.test",
+    fetch,
+    token: () => "tok",
+    scope: () => "user:demo-admin",
+  })
+  return { api, sent, count: (path: string) => gets.get(path) ?? 0 }
+}
+
+function wrapper() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children)
+}
+
+afterEach(cleanup)
+
+type ListHook = (api: ApiClient) => { isSuccess: boolean }
+type Cmd = { submit: (input: never) => Promise<unknown> }
+
+// 바꾸는 요청마다 — 무효가 되어야 하는 목록(그 조회의 경로)
+const CASES: {
+  name: string
+  command: (api: ApiClient) => Cmd
+  list: ListHook
+  path: string
+  input: unknown
+}[] = [
+  {
+    name: "예약 만들기",
+    command: hooks.useCreateReservation,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: {
+      roomId: "r",
+      title: "t",
+      startAt: "2026-12-17T10:00:00+09:00",
+      endAt: "2026-12-17T11:00:00+09:00",
+    },
+  },
+  {
+    name: "예약 변경",
+    command: hooks.useRetimeReservation,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: {
+      id: "rsv-1",
+      times: {
+        startAt: "2026-12-17T10:00:00+09:00",
+        endAt: "2026-12-17T11:00:00+09:00",
+      },
+    },
+  },
+  {
+    name: "예약 연장",
+    command: hooks.useExtendReservation,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: { id: "rsv-1", minutes: 30 },
+  },
+  {
+    name: "예약 취소",
+    command: hooks.useCancelReservation,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: { id: "rsv-1" },
+  },
+  {
+    name: "키오스크 예약",
+    command: hooks.useCreateKioskReservation,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: { minutes: 30 },
+  },
+  {
+    name: "예약 만들기 — 전체 상태도",
+    command: hooks.useCreateReservation,
+    list: hooks.useFullState,
+    path: "/state",
+    input: {
+      roomId: "r",
+      title: "t",
+      startAt: "2026-12-17T10:00:00+09:00",
+      endAt: "2026-12-17T11:00:00+09:00",
+    },
+  },
+  {
+    name: "권한",
+    command: hooks.useAdminUpdateAccount,
+    list: hooks.useAdminAccounts,
+    path: "/admin/accounts",
+    input: { userId: "demo-member", patch: { role: "admin" } },
+  },
+  {
+    name: "단말 만들기",
+    command: hooks.useAdminCreateTerminal,
+    list: hooks.useAdminTerminals,
+    path: "/admin/terminals",
+    input: { roomId: "r", label: "단말" },
+  },
+  {
+    name: "단말 회수",
+    command: hooks.useAdminRevokeTerminal,
+    list: hooks.useAdminTerminals,
+    path: "/admin/terminals",
+    input: { terminalId: "t-1" },
+  },
+  {
+    name: "단말 코드 다시 내기",
+    command: hooks.useAdminReissueTerminal,
+    list: hooks.useAdminTerminals,
+    path: "/admin/terminals",
+    input: { terminalId: "t-1" },
+  },
+  {
+    name: "처음 상태로 — 예약 목록",
+    command: hooks.useAdminReset,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: undefined,
+  },
+  {
+    name: "처음 상태로 — 데모 계정",
+    command: hooks.useAdminReset,
+    list: hooks.useDemoAccounts,
+    path: "/demo-accounts",
+    input: undefined,
+  },
+  {
+    name: "장애 주입",
+    command: hooks.useInjectFault,
+    list: hooks.useFaults,
+    path: "/faults",
+    input: { scenario: "offline" },
+  },
+  {
+    name: "장애 풀기",
+    command: hooks.useClearFaults,
+    list: hooks.useFaults,
+    path: "/faults",
+    input: {},
+  },
+]
+
+/** 목록 훅과 명령 훅을 한 트리에 띄우고, 목록이 처음 불린 뒤 명령을 보낸다 */
+async function runCase(
+  c: (typeof CASES)[number],
+  server: ReturnType<typeof fakeServer>
+) {
+  const { result } = renderHook(
+    () => ({ list: c.list(server.api), cmd: c.command(server.api) }),
+    { wrapper: wrapper() }
+  )
+  await waitFor(() => expect(result.current.list.isSuccess).toBe(true))
+  const before = server.count(c.path)
+  expect(before).toBe(1)
+  await act(async () => {
+    await result.current.cmd.submit(c.input as never).catch(() => undefined)
+  })
+  await waitFor(() => expect(server.count(c.path)).toBe(before + 1))
+}
+
+describe("A-11 바꾸는 요청 뒤 그 조회 키가 무효", () => {
+  for (const c of CASES)
+    test(`A-11 ${c.name} 뒤 ${c.path}가 다시 불림`, async () => {
+      await runCase(c, fakeServer())
+    })
+
+  test("A-11 실패한 요청 뒤에도 다시 불림(서버가 처리했을 수 있다)", async () => {
+    await runCase(CASES[0]!, fakeServer(409))
+  })
+})
+
+describe("A-18 훅의 Idempotency-Key", () => {
+  test("A-18 submit은 시도마다 새 키 · retry는 마지막 시도와 같은 키", async () => {
+    const server = fakeServer()
+    const { result } = renderHook(
+      () => hooks.useCancelReservation(server.api),
+      {
+        wrapper: wrapper(),
+      }
+    )
+    await act(async () => {
+      await result.current.submit({ id: "rsv-1" })
+    })
+    await act(async () => {
+      await result.current.retry()
+    })
+    await act(async () => {
+      await result.current.submit({ id: "rsv-1" })
+    })
+    const keys = server.sent.map((s) => s.key)
+    expect(keys).toHaveLength(3)
+    expect(keys.every((k) => typeof k === "string" && k.length > 0)).toBe(true)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+    expect(server.sent.map((s) => s.path)).toEqual([
+      "/reservations/rsv-1/cancel",
+      "/reservations/rsv-1/cancel",
+      "/reservations/rsv-1/cancel",
+    ])
+  })
+
+  test("A-18 앞 시도 없이 retry면 보내지 않고 거절", async () => {
+    const server = fakeServer()
+    const { result } = renderHook(
+      () => hooks.useCancelReservation(server.api),
+      {
+        wrapper: wrapper(),
+      }
+    )
+    await expect(result.current.retry()).rejects.toThrow()
+    expect(server.sent).toHaveLength(0)
+  })
+})

@@ -35,6 +35,15 @@ catalog:
   "@types/ws": 8.18.2
   mqtt: 5.18.0
   mqtt-packet: 10.0.0
+  # 계약 — 출처: B2B web package.json devDependencies(openapi-typescript · ajv · ajv-formats · js-yaml 판 · 판정 표 05 A-1 · A-2)
+  openapi-typescript: 7.13.0
+  ajv: 8.20.0
+  ajv-formats: 3.0.1
+  js-yaml: 4.3.2
+  # 훅 시험(판정 표 05 A-11) — [추가] React 시험 도구 · DOM 흉내(웹 React 19.2.8과 맞는 판 · 2026-12-17 npm 최신)
+  "@testing-library/react": 16.3.3
+  "@testing-library/dom": 10.4.2
+  happy-dom: 21.0.4
 
 # 출처: kriedombu-ui docs/getting-started.md 3장 — react-aria-components를 한 벌로(D-003)
 overrides:

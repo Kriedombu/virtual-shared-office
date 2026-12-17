@@ -16,7 +16,9 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run"
+    "test": "vitest run",
+    "contract:types": "openapi-typescript ../../contract/openapi.yaml -o src/schema.d.ts",
+    "check:contract": "openapi-typescript ../../contract/openapi.yaml -o src/schema.d.ts --check"
   },
   "dependencies": {
     "@vso/core": "workspace:*"
@@ -35,10 +37,16 @@
   },
   "devDependencies": {
     "@tanstack/react-query": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/react": "catalog:web",
+    "@types/react-dom": "catalog:web",
     "@vso/config": "workspace:*",
     "eslint": "catalog:",
+    "happy-dom": "catalog:",
+    "openapi-typescript": "catalog:",
     "react": "catalog:web",
+    "react-dom": "catalog:web",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

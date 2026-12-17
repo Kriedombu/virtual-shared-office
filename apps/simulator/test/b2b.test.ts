@@ -1,8 +1,6 @@
 // 판정 표 03b — 먼저 순서 2 · 3을 B2B 원문에 맞춤(B-1-B-15의 통합 줄 · simulator 쪽 단위 줄)
 // 시계는 가짜(FakeClock). 늦춤(MOCK_SLOW_MS)도 가짜 시계로 잰다. 고정 시간 sleep 대신 사건 · 상태를 기다린다
 import http from "node:http"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vitest"
 import { seoulInstant, toSeoulIso } from "@vso/core"
 import { loadConfig } from "../src/config.ts"
@@ -85,7 +83,7 @@ describe("B-1 · B-2 · B-3 데모 모드", () => {
     const admin = await login(server, "demo-admin")
     const user = await login(server, "demo-user")
     const store = server.world().store
-    const locked = { status: 403, body: { error: "DEMO_LOCKED" } }
+    const locked = { status: 403, body: { code: "DEMO_LOCKED" } }
     // 401이 먼저
     expect(
       (
@@ -116,9 +114,7 @@ describe("B-1 · B-2 · B-3 데모 모드", () => {
       }
     )
     expect(broken.status).toBe(403)
-    expect(((await broken.json()) as { error: string }).error).toBe(
-      "DEMO_LOCKED"
-    )
+    expect(((await broken.json()) as { code: string }).code).toBe("DEMO_LOCKED")
     expect(
       await api(server, "/api/admin/accounts/demo-operator", {
         method: "PATCH",
@@ -250,7 +246,7 @@ describe("B-6 검토 모드의 시험 약속", () => {
           method,
           ...(method === "GET" ? {} : { body: { shiftMs: 60 * MIN } }),
         })
-      ).toMatchObject({ status: 404, body: { error: "not_found" } })
+      ).toMatchObject({ status: 404, body: { code: "ROUTE_NOT_FOUND" } })
     expect(generationOf(server)).toBe(gen)
     expect(server.review).toBeUndefined()
     expect(server.clock.now()).toBe(T0)
@@ -314,24 +310,27 @@ describe("B-6 검토 모드의 시험 약속", () => {
     expect(server.world().store.automationLog).toEqual([])
   })
 
-  test("B-7 일반 실행 404 검사(check:review-off)가 시험 약속 경로를 모두 덮음", () => {
-    const script = readFileSync(
-      fileURLToPath(
-        new URL("../../../scripts/checks/check-review-off.mjs", import.meta.url)
-      ),
-      "utf8"
-    )
-    const listed = [
-      ...script.matchAll(
-        /\["(GET|POST|PATCH|DELETE)", "(\/api\/review\/[^"]*)"\]/g
-      ),
-    ].map((m) => [m[1], m[2]] as const)
+  test("B-7 일반 실행 404 검사(check:review-off)가 시험 약속 경로를 모두 덮음", async () => {
+    // check:review-off는 계약의 x-test-only 연산을 읽는다(판정 표 05 A-17) — 시험 약속 경로마다 그 표시가 있는 연산이 있어야 한다
+    const { contractOps } = (await import(
+      new URL("../../../scripts/lib/contract-ops.mjs", import.meta.url).href
+    )) as {
+      contractOps: () => {
+        method: string
+        testOnly: boolean
+        re: RegExp
+        path: string
+      }[]
+    }
+    const listed = contractOps()
+      .filter((o) => o.testOnly)
+      .map((o) => [o.method, `/api${o.path}`] as const)
     const routes = testOnlyRoutes()
     expect(routes.length).toBeGreaterThan(0)
     for (const [method, pattern] of routes)
       expect({
         route: `${method} ${pattern.source}`,
-        covered: listed.some(([m, p]) => m === method && pattern.test(p!)),
+        covered: listed.some(([m, p]) => m === method && pattern.test(p)),
       }).toEqual({ route: `${method} ${pattern.source}`, covered: true })
   })
 })
@@ -394,12 +393,12 @@ describe("B-8 · B-10 MQTT 접수 — 범위 = 주체 · 거절도 기록", () =
     await command(admin, LIGHT, body)
     await waitFor(() => responses(admin, "b10").length === 1, "처음 거절")
     const recorded = [...records.values()].find((r) => r.commandId === "b10")
-    expect(recorded?.result).toEqual({ ok: false, reason: "malformed" })
+    expect(recorded?.result).toEqual({ ok: false, reason: "INVALID_TARGET" })
     await command(admin, LIGHT, body)
     await waitFor(() => responses(admin, "b10").length === 2, "다시 보낸 거절")
     expect(responses(admin, "b10").map((m) => m.reason)).toEqual([
-      "malformed",
-      "malformed",
+      "INVALID_TARGET",
+      "INVALID_TARGET",
     ])
     // 다시 보낸 것은 처음 기록을 그대로 읽음(새로 기록하지 않음)
     expect([...records.values()].find((r) => r.commandId === "b10")).toBe(
@@ -416,7 +415,7 @@ describe("B-8 · B-10 MQTT 접수 — 범위 = 주체 · 거절도 기록", () =
       generation: "앞-세대",
     })
     await waitFor(() => responses(admin, "b10-gen").length === 1, "세대 거절")
-    expect(responses(admin, "b10-gen")[0]?.reason).toBe("generation")
+    expect(responses(admin, "b10-gen")[0]?.reason).toBe("GENERATION_MISMATCH")
     expect(hasRecord(server, "b10-gen")).toBe(false)
     await command(admin, LIGHT, {
       commandId: "b10-gen",
@@ -570,7 +569,7 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
         body: { ...(sent[0]!.body as object), title: "다른 본문" },
         headers: { "idempotency-key": sent[0]!.key },
       })
-    ).toMatchObject({ status: 422, body: { error: "IDEMPOTENCY_KEY_REUSED" } })
+    ).toMatchObject({ status: 422, body: { code: "IDEMPOTENCY_KEY_REUSED" } })
     expect(store.reservations.size).toBe(before.reservations)
     // 범위는 주체 — 다른 계정이 같은 키 · 같은 본문을 보내면 남의 처음 응답이 아니라 따로 처리(새 예약)
     const operator = await login(server, "demo-operator")

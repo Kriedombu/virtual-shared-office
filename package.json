@@ -24,12 +24,18 @@
     "check:audit": "pnpm audit --prod",
     "guard:staged": "node scripts/guard/guard.mjs --staged",
     "gate:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "gate": "pnpm gate:fast && pnpm check:audit && pnpm build && pnpm export:mobile && pnpm check:single && pnpm check:boundary && pnpm check:kui && pnpm check:render && pnpm check:review-off && pnpm check:secrets"
+    "gate": "pnpm gate:fast && pnpm check:audit && pnpm check:contract && pnpm check:lock && pnpm build && pnpm export:mobile && pnpm check:single && pnpm check:boundary && pnpm check:kui && pnpm check:render && pnpm check:review-off && pnpm check:secrets",
+    "check:contract": "pnpm --filter @vso/api run check:contract",
+    "check:lock": "node scripts/check-lock.mjs",
+    "lock:update": "node scripts/check-lock.mjs --write"
   },
   "devDependencies": {
     "@vso/config": "workspace:*",
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
     "eslint": "catalog:",
     "globals": "catalog:",
+    "js-yaml": "catalog:",
     "prettier": "catalog:"
   }
 }

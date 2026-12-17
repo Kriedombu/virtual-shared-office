@@ -86,7 +86,7 @@ export async function start(
 
 export type ApiResult = {
   status: number
-  body: Record<string, unknown> & { error?: string }
+  body: Record<string, unknown> & { code?: string }
   headers: Headers
 }
 

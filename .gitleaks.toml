@@ -3,3 +3,11 @@
 [extend]
 useDefault = true
 # 운영 문서 gcloud 명령의 Secret Manager 비밀 이름(값 아님) 한 건은 .gitleaksignore에 지문으로 뺀다
+
+# [추가] 판정 표 잠금(contract/lock.json — scripts/check-lock.mjs가 쓰는 파일마다 sha256 값 · 비밀 아님)이 generic-api-key에 걸린다.
+# 값이 잠금을 다시 쓸 때마다 바뀌어 .gitleaksignore 지문으로는 뺄 수 없으므로, 그 규칙 · 그 파일 하나만 좁게 허용한다(판정 표 05 A-13)
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "판정 표 잠금의 파일 해시(sha256) — 비밀 아님"
+paths = ['''(^|/)contract/lock\.json$''']

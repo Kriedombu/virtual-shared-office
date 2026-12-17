@@ -17,6 +17,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/ws": "catalog:",
+    "@vso/api": "workspace:*",
     "@vso/config": "workspace:*",
     "@vso/realtime": "workspace:*",
     "eslint": "catalog:",

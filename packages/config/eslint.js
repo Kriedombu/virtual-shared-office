@@ -22,6 +22,19 @@ export function base() {
     js.configs.recommended,
     ...tseslint.configs.recommended,
     {
+      // [추가] D-022 — 문자열 값 유니언이 string에 묻히는 꼴("a" | string)을 막는다. 형 정보가 필요한 규칙이라 이 규칙만 형 정보로 돈다
+      // 출처: typescript-eslint 규칙 문서 no-redundant-type-constituents · Typed Linting(projectService)
+      files: ["**/*.{ts,tsx}"],
+      languageOptions: {
+        parserOptions: {
+          projectService: true,
+        },
+      },
+      rules: {
+        "@typescript-eslint/no-redundant-type-constituents": "error",
+      },
+    },
+    {
       // 설정 파일(eslint.config.js · vite.config.ts 등)은 Node에서 돈다
       files: ["*.{js,mjs,cjs,ts}"],
       languageOptions: { globals: globals.node },

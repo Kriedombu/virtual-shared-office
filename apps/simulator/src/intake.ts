@@ -15,13 +15,14 @@ import {
 } from "@vso/core/sim"
 import type { Bus } from "./bus.ts"
 import type { Clock } from "./clock.ts"
+import type { CommandRejectReason } from "./contract-types.ts"
 import type { Connections, Session } from "./connections.ts"
 import type { Store } from "./store.ts"
 
 /** 명령 ID 꼴 — 응답 토픽의 한 마디가 되므로 core 토픽 마디 꼴과 같게 */
 const COMMAND_ID = /^[A-Za-z0-9_-]{1,64}$/
 
-/** 화면 → 서버 명령(토픽 `vso/cmd/{기기}`) */
+/** 화면 → 서버 명령(토픽 `vso/cmd/{기기}`) · 계약 `components/schemas/CommandRequest` */
 export type CommandMessage = {
   readonly commandId: string
   readonly target: unknown
@@ -29,7 +30,7 @@ export type CommandMessage = {
   readonly generation: string
 }
 
-/** 서버 → 화면 응답(토픽 `vso/resp/{연결 ID}/{명령 ID}` — 그 연결에만 직접) */
+/** 서버 → 화면 응답(토픽 `vso/resp/{연결 ID}/{명령 ID}` — 그 연결에만 직접) · 계약 `components/schemas/CommandAccepted` · `CommandRejected`(경로 없는 스키마) */
 export type ResponseMessage =
   | {
       readonly type: "accepted"
@@ -44,12 +45,13 @@ export type ResponseMessage =
       readonly generation: string
       readonly commandId: string
       readonly deviceId: string
-      readonly reason: string
+      /** 계약 `CommandRejected.reason` — CommandRejectionCode(순서가 우선순위) 또는 INTERNAL */
+      readonly reason: CommandRejectReason
     }
   | ({ readonly type: "response" } & DeviceResponse)
 
 export type SubmitResult =
-  IntakeResult | { readonly ok: false; readonly reason: "internal" }
+  IntakeResult | { readonly ok: false; readonly reason: "INTERNAL" }
 
 export type IntakeDeps = {
   readonly store: () => Store
@@ -102,7 +104,7 @@ export class Intake {
       store.reject({
         at: this.deps.clock.now(),
         where: "intake",
-        reason: "malformed",
+        reason: "MALFORMED",
         connectionId: session.connectionId,
         deviceId,
       })
@@ -113,7 +115,7 @@ export class Intake {
           generation,
           commandId: "invalid",
           deviceId,
-          reason: "malformed",
+          reason: "MALFORMED",
         })
       )
       return
@@ -154,7 +156,7 @@ export class Intake {
       })
     } catch {
       // 다섯 단계 도중의 실패 — core가 아무것도 넣지 않았다(지역 값만 만들고 끝에 한꺼번에 넣음)
-      result = { ok: false, reason: "internal" }
+      result = { ok: false, reason: "INTERNAL" }
     }
     const later =
       origin === undefined ? (fn: () => void) => fn() : this.deps.later

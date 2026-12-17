@@ -6,6 +6,7 @@
 // - 같은 키가 동시에 오면 둘째는 첫째가 끝날 때까지 기다렸다가 첫째가 남긴 처음 결과를 읽는다(원문은 DB 고유 키가 기다리게 한다)
 // - 기록은 한 세대의 메모리에 두고 10분 뒤 지운다(D-010 2번 — 원문은 만료 없음 · 판정 표 「다름」)
 import { DEDUP_TTL_MS } from "@vso/core"
+import { problem } from "./problems.ts"
 
 export type Reply = { readonly status: number; readonly body: unknown }
 
@@ -35,14 +36,14 @@ export class IdempotencyStore {
   }
 }
 
-/** 같은 키 · 다른 본문 — 계약 공통 응답(backend `src/idempotency.ts:38`) */
+/** 같은 키 · 다른 본문 — 계약 공통 응답 `responses/IdempotencyKeyReused`(backend `src/idempotency.ts:38`) */
 export const KEY_REUSED: Reply = {
   status: 422,
-  body: {
-    error: "IDEMPOTENCY_KEY_REUSED",
-    message:
-      "같은 Idempotency-Key를 다른 요청에 썼습니다. 새 요청은 새 키로 보내야 합니다",
-  },
+  body: problem(
+    422,
+    "IDEMPOTENCY_KEY_REUSED",
+    "같은 Idempotency-Key를 다른 요청에 썼습니다. 새 요청은 새 키로 보내 주십시오"
+  ),
 }
 
 export async function remembered(

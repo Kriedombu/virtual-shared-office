@@ -228,7 +228,7 @@ describe("realtime × simulator — 재전송 · 세대", () => {
     await waitFor(() => responses(replay, id).length > 0, "거절 응답")
     expect(responses(replay, id)[0]).toMatchObject({
       type: "rejected",
-      reason: "generation",
+      reason: "GENERATION_MISMATCH",
     })
     await server.idle()
     expect(hasRecord(server, id)).toBe(false)

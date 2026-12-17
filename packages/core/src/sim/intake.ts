@@ -5,6 +5,8 @@
 // 기록 열쇠는 (주체 범위, 명령 ID) — 다른 주체가 같은 명령 ID를 써도 남의 처음 결과를 받지 않는다(B-8)
 // 지문은 받은 기기 ID와 목표 값을 JSON.stringify한 글 — 키 순서까지 같은 내용만 「같은 내용」(backend `src/idempotency.ts:7`)
 // 처음 결과가 거절이어도 기록한다(B-10). 세대가 다른 요청 · 명령 ID가 없는 요청 · 도중 실패(서버 오류)는 기록하지 않는다(`Unremembered` 꼴)
+// 거절 코드는 계약 `components/schemas/CommandRejectionCode`(순서가 우선순위 — 걸린 사유가 여럿이면 그 순서의 첫째 하나 · 판정 표 05 A-14).
+// 아래 판정 차례가 그 순서다: 명령 ID 꼴 → 세대 → 같은 키 다른 내용 → 기기 → 목표 값 꼴 → 권한
 import { targetFits, type Device, type Target } from "../domain.ts"
 import {
   canControlDevice,
@@ -41,13 +43,20 @@ export type IntakeResult =
     }
   | { readonly ok: false; readonly reason: IntakeRejectReason }
 
-/** 거절 코드 — 같은 키 · 다른 내용은 계약 이름 그대로(backend 계약 `IdempotencyKeyReused` · `src/idempotency.ts:38`) */
+/**
+ * 거절 코드 — 계약 `CommandRejectionCode`와 같은 이름 · 같은 순서(순서가 우선순위). 이름은 원문 관례(대문자 밑줄 — backend `src/contract-types.ts`)
+ * - MALFORMED: 명령 ID가 없거나 꼴이 틀림(기록하지 않음)
+ * - GENERATION_MISMATCH: 화면이 아는 세대가 지금 세대와 다름(기록하지 않음)
+ * - IDEMPOTENCY_KEY_REUSED: 같은 명령 ID를 다른 내용에 씀(backend 계약 `IdempotencyKeyReused` · `src/idempotency.ts:38`)
+ * - UNKNOWN_DEVICE: 없는 기기 · INVALID_TARGET: 그 기기 종류가 받을 수 없는 목표 값 · FORBIDDEN: 그 기기를 조작할 권한 없음
+ */
 export type IntakeRejectReason =
-  | "generation"
-  | "unknownDevice"
-  | "malformed"
-  | "forbidden"
+  | "MALFORMED"
+  | "GENERATION_MISMATCH"
   | "IDEMPOTENCY_KEY_REUSED"
+  | "UNKNOWN_DEVICE"
+  | "INVALID_TARGET"
+  | "FORBIDDEN"
 
 /** 접수 기록 하나 — 처음 결과(접수 또는 거절)와 지문 */
 export type IntakeRecord = {
@@ -62,7 +71,7 @@ export type IntakeRecord = {
         readonly ok: false
         readonly reason: Exclude<
           IntakeRejectReason,
-          "generation" | "IDEMPOTENCY_KEY_REUSED"
+          "MALFORMED" | "GENERATION_MISMATCH" | "IDEMPOTENCY_KEY_REUSED"
         >
       }
 }
@@ -112,11 +121,12 @@ export function intakeCommand(
   req: CommandRequest,
   input: IntakeInput
 ): IntakeResult {
-  // 기록하지 않는 거절 — 세대가 다른 요청(앞 세대의 기록과 섞지 않는다) · 열쇠가 없는 요청
-  if (req.generation !== store.generation)
-    return { ok: false, reason: "generation" }
+  // 기록하지 않는 거절 — 열쇠가 없는 요청 · 세대가 다른 요청(앞 세대의 기록과 섞지 않는다)
+  // 차례는 계약 순서(명령 ID 꼴 먼저 — simulator 접수기가 꼴이 틀린 명령 ID를 세대보다 먼저 거절하는 것과 같게)
   if (typeof req.commandId !== "string" || req.commandId.length === 0)
-    return { ok: false, reason: "malformed" }
+    return { ok: false, reason: "MALFORMED" }
+  if (req.generation !== store.generation)
+    return { ok: false, reason: "GENERATION_MISMATCH" }
   const key = recordKey(input.principal, req.commandId)
   const fingerprint = JSON.stringify([req.deviceId, req.target ?? null])
 
@@ -139,11 +149,11 @@ export function intakeCommand(
   const device = input.device(req.deviceId)
   const rejected =
     device === undefined
-      ? "unknownDevice"
+      ? "UNKNOWN_DEVICE"
       : !targetFits(device.kind, req.target)
-        ? "malformed"
+        ? "INVALID_TARGET"
         : !canControlDevice(input.principal, device, input.permission)
-          ? "forbidden"
+          ? "FORBIDDEN"
           : undefined
   if (rejected !== undefined) {
     store.records.set(key, {

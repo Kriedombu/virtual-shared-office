@@ -53,7 +53,7 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
       token: visitor,
       body: { deviceId: "lounge-light-1", scenario: "very-slow-response" },
     })
-    expect(refused).toMatchObject({ status: 409, body: { error: "not_demo" } })
+    expect(refused).toMatchObject({ status: 409, body: { code: "NOT_DEMO" } })
     const faults = await api(server, "/api/faults", { token: visitor })
     const active = (
       faults.body.active as { deviceId: string; fault: unknown }[]
@@ -289,8 +289,7 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
     ).toMatchObject({
       status: 401,
       body: {
-        error: "terminal_not_registered",
-        message: "단말 등록이 없습니다",
+        code: "TERMINAL_NOT_REGISTERED",
       },
     })
     expect((await tryConnect(server, await trialToken(server))).connected).toBe(

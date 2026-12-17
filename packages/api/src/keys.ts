@@ -1,0 +1,25 @@
+// 조회 키 — TanStack Query 캐시의 이름(판정 표 05 A-12). 같은 입력이면 같은 키 · 다른 입력이면 다른 키
+// 맨 앞은 「vso」 · 둘째는 주체 범위(사람 계정 · 단말 — 주체가 바뀌면 캐시가 섞이지 않게) · 인증이 없는 조회는 「public」
+// React 없음 — 모바일도 이 키로 자기 훅을 만든다(플랜 2장 3번)
+
+const ROOT = "vso"
+
+export const queryKeys = {
+  /** 그 주체의 조회 모두(처음 상태로 뒤 무효) */
+  all: (scope: string) => [ROOT, scope] as const,
+  /** 데모 계정(인증 없음) */
+  demoAccounts: () => [ROOT, "public", "demoAccounts"] as const,
+  /** 전체 상태 */
+  state: (scope: string) => [ROOT, scope, "state"] as const,
+  /** 예약 목록 */
+  reservations: (scope: string) => [ROOT, scope, "reservations"] as const,
+  /** 관리자 — 계정 */
+  adminAccounts: (scope: string) => [ROOT, scope, "admin", "accounts"] as const,
+  /** 관리자 — 단말 */
+  adminTerminals: (scope: string) =>
+    [ROOT, scope, "admin", "terminals"] as const,
+  /** 장애 주입 화면 */
+  faults: (scope: string) => [ROOT, scope, "faults"] as const,
+}
+
+export type QueryKeyName = keyof typeof queryKeys

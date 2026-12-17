@@ -6,3 +6,5 @@ pnpm-lock.yaml
 dist/
 dist-*/
 .expo/
+# 생성 파일(계약에서 만든 타입) — 출처: web .prettierignore:8-9
+packages/api/src/schema.d.ts

@@ -107,22 +107,22 @@ describe("C-7 같은 명령 ID 같은 내용 / 다른 내용", () => {
     const store = createIntake(G)
     expect(
       intakeCommand(store, { ...req("c1"), generation: "gen-old" }, input())
-    ).toEqual({ ok: false, reason: "generation" })
+    ).toEqual({ ok: false, reason: "GENERATION_MISMATCH" })
     expect(
       intakeCommand(store, req("c2", { power: "on" }, "nope"), input())
-    ).toEqual({ ok: false, reason: "unknownDevice" })
+    ).toEqual({ ok: false, reason: "UNKNOWN_DEVICE" })
     expect(intakeCommand(store, req("c3", { toggle: true }), input())).toEqual({
       ok: false,
-      reason: "malformed",
+      reason: "INVALID_TARGET",
     })
     expect(intakeCommand(store, req("c4", { setpoint: 24 }), input())).toEqual({
       ok: false,
-      reason: "malformed",
+      reason: "INVALID_TARGET",
     })
     const kiosk: Principal = { role: "kiosk", terminalId: "t1", roomId: "r1" }
     expect(
       intakeCommand(store, req("c5"), input({ principal: kiosk }))
-    ).toEqual({ ok: false, reason: "forbidden" })
+    ).toEqual({ ok: false, reason: "FORBIDDEN" })
     // 세대가 다른 요청은 기록하지 않고, 나머지 거절은 처음 결과로 기록한다(B-10) — 순번은 오르지 않는다
     expect(store.records.size).toBe(4)
     expect(store.seqByDevice.size).toBe(0)
@@ -154,7 +154,7 @@ describe("B-8-B-11 같은 요청 기록 — backend `src/idempotency.ts` 꼴", (
     // 권한 없는 주체 — 관리자의 접수 결과(duplicate)가 아니라 자기 판정(권한 없음)
     expect(
       intakeCommand(store, req("c1"), input({ principal: operator }))
-    ).toEqual({ ok: false, reason: "forbidden" })
+    ).toEqual({ ok: false, reason: "FORBIDDEN" })
     // 권한 있는 다른 주체 — 따로 접수(순번 2 · 기록 열쇠가 다름)
     const other: Principal = { role: "admin", userId: "u-admin-2" }
     const second = intakeCommand(store, req("c1"), input({ principal: other }))
@@ -196,7 +196,7 @@ describe("B-8-B-11 같은 요청 기록 — backend `src/idempotency.ts` 꼴", (
     expect(intakeCommand(store, req("c1"), input({ principal: user }))).toEqual(
       {
         ok: false,
-        reason: "forbidden",
+        reason: "FORBIDDEN",
       }
     )
     // 그 뒤 예약이 시작돼 제어할 수 있게 됐어도 같은 키는 처음 거절 그대로
@@ -210,7 +210,7 @@ describe("B-8-B-11 같은 요청 기록 — backend `src/idempotency.ts` 꼴", (
         req("c1"),
         input({ principal: user, permission: active })
       )
-    ).toEqual({ ok: false, reason: "forbidden" })
+    ).toEqual({ ok: false, reason: "FORBIDDEN" })
     expect(store.seqByDevice.size).toBe(0)
     // 새 시도는 새 키 — 접수된다
     expect(
@@ -226,7 +226,7 @@ describe("B-8-B-11 같은 요청 기록 — backend `src/idempotency.ts` 꼴", (
     const store = createIntake(G)
     expect(
       intakeCommand(store, { ...req("c1"), generation: "gen-old" }, input())
-    ).toEqual({ ok: false, reason: "generation" })
+    ).toEqual({ ok: false, reason: "GENERATION_MISMATCH" })
     expect(store.records.size).toBe(0)
     // 같은 키를 지금 세대로 보내면 새로 처리
     expect(intakeCommand(store, req("c1"), input())).toMatchObject({

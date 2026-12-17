@@ -159,7 +159,7 @@ describe("브라우저 안 시뮬레이터", () => {
       now: T + 6,
     })
     expect(bad?.events).toEqual([
-      { type: "rejected", at: T + 6, reason: "malformed" },
+      { type: "rejected", at: T + 6, reason: "INVALID_TARGET" },
     ])
     expect(
       sim.command({

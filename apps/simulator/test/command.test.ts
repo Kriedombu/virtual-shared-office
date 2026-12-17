@@ -105,7 +105,7 @@ describe("명령", () => {
             generation: gen,
             commandId: id,
             deviceId: LIGHT,
-            reason: "internal",
+            reason: "INTERNAL",
           },
         ],
       })
@@ -334,7 +334,7 @@ describe("명령", () => {
         generation: gen,
         commandId: "s18",
         deviceId: LIGHT,
-        reason: "generation",
+        reason: "GENERATION_MISMATCH",
       },
     ])
     expect(hasRecord(server, "s18")).toBe(false)
@@ -392,27 +392,27 @@ describe("명령", () => {
     expect(
       conn.messages.map((m) => [m.payload.commandId, m.payload.reason])
     ).toEqual([
-      ["s19-b", "malformed"],
-      ["s19-c", "malformed"],
-      ["invalid", "malformed"],
-      ["invalid", "malformed"],
+      ["s19-b", "INVALID_TARGET"],
+      ["s19-c", "INVALID_TARGET"],
+      ["invalid", "MALFORMED"],
+      ["invalid", "MALFORMED"],
     ])
     expect(
       store.rejects.map((r) => [r.where, r.reason, r.commandId ?? r.topic])
     ).toEqual([
       ["publish", "unknownDevice", "vso/cmd/no-such-device"],
-      ["intake", "malformed", "s19-b"],
-      ["intake", "malformed", "s19-c"],
-      ["intake", "malformed", undefined],
-      ["intake", "malformed", undefined],
+      ["intake", "INVALID_TARGET", "s19-b"],
+      ["intake", "INVALID_TARGET", "s19-c"],
+      ["intake", "MALFORMED", undefined],
+      ["intake", "MALFORMED", undefined],
     ])
     // 접수된 명령은 없다. 명령 ID가 있는 거절 둘은 처음 결과로 기록된다(판정 표 B-10 — 같은 키로 다시 보내면 같은 거절)
     expect(acceptances(server)).toEqual([])
     expect(
       [...store.intake.records.values()].map((r) => [r.commandId, r.result])
     ).toEqual([
-      ["s19-b", { ok: false, reason: "malformed" }],
-      ["s19-c", { ok: false, reason: "malformed" }],
+      ["s19-b", { ok: false, reason: "INVALID_TARGET" }],
+      ["s19-c", { ok: false, reason: "INVALID_TARGET" }],
     ])
   })
 

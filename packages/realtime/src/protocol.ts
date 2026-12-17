@@ -1,6 +1,6 @@
 // 서버와 주고받는 꼴 — 기준은 apps/simulator(server.ts 토픽 발행 · rest.ts /api/state · intake.ts 응답)
 // 화면 쪽에서 기대는 칸만 확인한다. 꼴이 틀린 메시지는 버리고 기록한다
-import type { Device, DeviceValues, Room } from "@vso/core"
+import type { Device, DeviceValues, OccupancyView, Room } from "@vso/core"
 import { utf8Decode } from "./mqtt/codec.ts"
 
 /** 세대 알림(`vso/gen` · 보관 메시지) */
@@ -23,7 +23,8 @@ export type StateMessage = {
   readonly lastReportAt: string
 }
 
-export type OccupancyView = "occupied" | "vacant" | "unknown" | string
+// 재실 보기 값은 core가 정한다(손으로 다시 적지 않는다)
+export type { OccupancyView }
 
 /** 재실(`vso/occupancy/{방}`) — 상태 버전은 그 방 재실 센서의 상태 버전 */
 export type OccupancyMessage = {

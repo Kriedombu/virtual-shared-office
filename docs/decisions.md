@@ -187,3 +187,21 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - `check:review-off`의 주소 목록은 손으로 적고, 시험 B-7이 `rest.ts`의 시험 약속 경로를 모두 덮는지 견준다 — 계약이 생기면(A-17) 원문처럼 `x-test-only`에서 읽는다
 - 시드 판 `2026-12-17.2`(10분 올림을 뺌) · `DEMO_LOCKED` · `IDEMPOTENCY_KEY_REUSED` 오류 문구는 합니다체로 새로 씀
 - 의존성 고정 `"@expo/fingerprint>minimatch": 11.0.10`: 원문 꼴(B2B web `pnpm-workspace.yaml` 8-14행)이나 받는 쪽 범위(^10.2.6) 밖이다. 10.x에 고친 판이 없고, fingerprint가 쓰는 API(Minimatch 생성 · pattern · match · negate)는 11에 그대로이며, 모바일 fingerprint hash가 10.2.6과 같음을 쟀다. @expo/fingerprint가 고친 판을 받게 되면 지운다
+
+## D-022 [추가] 문자열 값 유니언이 string에 묻히는 꼴을 린트로 막음 — 승인 대기 (2026-12-17)
+
+- 경위: 먼저 순서 5 검증 중, packages/realtime `protocol.ts`가 core의 재실 보기 값(`present` · `absent` · `unknown`)을 다른 이름(`occupied` · `vacant`)으로 손으로 다시 적고 `| string`을 붙여, 틀린 값이 형 검사를 지나갔다(실행은 서버 값을 그대로 견줘 영향 없음). 같은 꼴은 레포에 이 한 곳
+- 고침: realtime이 core `OccupancyView`를 가져다 쓴다(손으로 다시 적지 않음)
+- 막기: 공용 ESLint(`packages/config/eslint.js`)에 `@typescript-eslint/no-redundant-type-constituents`를 켜고 이 규칙만 형 정보(`projectService: true`)로 돌린다. 원문(B2B backend `eslint.config.js`)은 형 정보 없는 recommended뿐이라 [추가]. 옛 꼴을 다시 넣으면 린트 1 · 되돌리면 0(확인). 전체 린트 시간 약 6초. 출처: typescript-eslint 규칙 문서 no-redundant-type-constituents · Typed Linting
+
+## D-023 [추가] 먼저 순서 5(계약 · packages/api)에서 원문 · 표에 없어 정한 것 — 승인 대기 (2026-12-17)
+
+- 거절 코드 이름은 원문 관례대로 대문자 밑줄. MQTT 접수 거절은 MALFORMED(명령 ID 꼴) · INVALID_TARGET(목표 값)으로 나누고, core 검사 차례를 명령 ID → 세대로 바꿈(simulator 순서와 맞춤). enum 순서 = 우선순위: MALFORMED → GENERATION_MISMATCH → IDEMPOTENCY_KEY_REUSED → UNKNOWN_DEVICE → INVALID_TARGET → FORBIDDEN(INTERNAL은 순서 밖)
+- 맞는 경로가 없거나 일반 실행에서 시험 약속을 부르면 404 `ROUTE_NOT_FOUND` · 관리자 단말이 없을 때 404(401 아님)
+- 칸 오류는 원문 422가 아니라 400 + `errors[]`(승인된 S 표의 400 기대를 지킴 — 「다름」)
+- 계약 · 대조: `x-demo-locked` 표시(막힌 연산 목록을 계약에서 읽음) · `schemaChecker` 내보내기 · 공통 응답을 연산 응답보다 먼저 받아들임 · 스키마 패턴(`Problem.type` · `SeoulTime` · `KioskReservation.organizer`) · 계약 enum을 줄이 아니라 YAML로 읽음(서식기가 enum을 여러 줄로 바꿔 줄 읽기가 깨짐 — 원문과 「다름」)
+- 클라이언트: 응답 한도 10초 · 조회 키를 주체 범위로 나눔 · 앱이 아직 부르는 자리 함수(`describeApi` 등)는 화면 순서에서 지움
+- 시험 도구: `@testing-library/react` 16.3.3 · `@testing-library/dom` 10.4.2 · `happy-dom` 21.0.4(훅 시험)
+- 변경 기록 번호 꼴 CR-NN(원문 UW-NN)
+- 비밀 검사: `contract/lock.json`의 sha256 값이 `generic-api-key`로 잡혀, `.gitleaks.toml`에 그 규칙 · 그 경로 하나만 허용(값이 잠금을 다시 쓸 때마다 바뀌어 지문 무시로는 뺄 수 없음). 같은 내용의 다른 파일은 여전히 잡힘(확인)
+- `openapi-typescript` 7.13.0의 peer는 typescript ^5인데 레포는 6.0.3 — 경고만, 동작함(`check:contract` 0)

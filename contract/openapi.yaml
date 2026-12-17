@@ -1,0 +1,1805 @@
+openapi: 3.1.0
+info:
+  title: 가상 공유오피스 — 모의 기기 서버 REST · MQTT 접수 계약
+  version: 1.0.0
+  description: |
+    가상 공유오피스 IoT 관제 데모의 모의 기기 서버(apps/simulator) 계약이다. 고정 계약 1.0.0(2026-12-17)에서 시작한다 — 바뀐 것은 `contract/CHANGELOG.md`(계약 변경 기록).
+    원본은 이 파일 하나다(한 레포라 사본이 없다). 서버(apps/simulator)는 타입을 뽑지 않고 enum을 `src/contract-types.ts`에 `as const` 배열로 옮겨 순서까지 견주고(`test/contract-types.test.ts`),
+    프론트(packages/api)는 openapi-typescript로 타입을 뽑는다(`pnpm check:contract`). 바꿀 때는 버전 · 생성 타입 · 판정 표 · **판정 표 잠금**(`contract/lock.json` · `pnpm check:lock`) · 변경 기록을 한 커밋에.
+    - 오류 본문은 RFC 9457 Problem Details(`application/problem+json`)에 `code`를 더한다. `detail`은 「이유 + 다음에 할 일」(합니다체). `type`은 `/problems/<slug>` 상대 주소(코드를 소문자 · 하이픈으로).
+      칸 값 오류(400 `BadRequestCode`의 BAD_TIME 등)는 `errors[]`(칸 · 이유 + 다음에 할 일)를 더한다
+    - 처리하지 못한 서버 오류는 모든 연산에서 500 `ServerError`(problem+json · code `INTERNAL` — 다시 시도해도 된다. 명령은 같은 Idempotency-Key로 다시 보내면 한 번만 처리된다). 연산마다 적지 않는다
+    - 데모 배포(`DEMO_MODE=1`)에서는 여러 방문자가 함께 쓰는 시드 데모 계정 · 체험 단말을 바꾸는 동작만 403 `DEMO_LOCKED`(`components/responses/DemoLocked` — 공통 코드 · 연산마다 적지 않는다)로 거절한다(바뀌지 않음).
+      시드 데모 계정을 대상으로 `adminUpdateAccount` · 체험 단말을 대상으로 `adminRevokeTerminal` · `adminReissueTerminal`(연산에 `x-demo-locked: true`). 차례는 401 다음 · 다른 403 · 400보다 먼저.
+      나머지는 매일 04:00(Asia/Seoul) · 「처음 상태로」 되돌림에 맡긴다. 데모가 아닌 배포에서는 나오지 않는다
+    - 시간은 ISO 8601 · 한국 시간 고정 오프셋 `+09:00`(`SeoulTime`). 받을 때는 시간대가 적힌 ISO 8601이면 어느 오프셋이든 받는다
+    - 명령(바꾸는 요청 — POST · PATCH · DELETE 가운데 `Idempotency-Key` 매개변수가 있는 연산)은 `Idempotency-Key`를 받는다 — 같은 주체가 같은 키로 같은 요청(메서드 · 경로 · 본문)을 다시 보내면 처음 결과(상태 코드 · 본문)를 그대로(두 번 눌러도 한 번).
+      같은 키를 다른 요청에 쓰면 422 `IDEMPOTENCY_KEY_REUSED`(`components/responses/IdempotencyKeyReused` — 공통 코드 · 연산마다 적지 않는다). 기록은 서버 세대 안에서 10분. 명령 차례는 401 → 403 DEMO_LOCKED → 400 · 413(본문) → 처리 → (검토 모드) 늦춤
+    - 거절 enum(`…RejectionCode` · `BadRequestCode`)은 「순서가 우선순위」 — 걸린 사유가 여럿이면 서버는 enum 순서의 첫째 하나를 돌려준다
+    - 확장 필드: `x-test-only: true` = 시험 약속
+      (검토 모드 `REVIEW_MODE=1`에서만 열리고 일반 실행에서는 없는 주소 404 `ROUTE_NOT_FOUND` — `pnpm check:review-off`가 이 표시의 연산을 읽어 본다)
+    - 계약에 없는 주소는 404 `ROUTE_NOT_FOUND`(자원이 없는 404 `NOT_FOUND`와 코드로 가른다)
+    - 인증은 `Authorization: Bearer <토큰>` 머리글로만(주소 쿼리 · 쿠키 없음). 사람 계정 토큰은 데모 로그인 · 단말 토큰은 등록 코드 · 갱신 자격 · 체험 단말이 준다. 토큰은 서버 세대에 묶인다
+    - 응답은 모두 `Cache-Control: no-store`(전체 상태를 캐시하지 않는다)
+    - 키오스크 자격(단말 토큰)이 받는 예약은 `KioskReservation`이다 — 예약한 사람의 이름은 성만(`김○○`) · 연락처 칸이 없다(서버가 내지 않는다)
+    - 실시간(MQTT 5 over WebSocket · 같은 포트 `/mqtt`)은 경로가 없다. 명령 접수의 요청 · 응답과 거절 코드는 `components/schemas`의 `CommandRequest` · `CommandAccepted` · `CommandRejected` · `CommandRejectionCode`(경로 없는 스키마)
+servers:
+  - url: /api
+    description: 모의 기기 서버(apps/simulator) — REST와 MQTT가 같은 포트
+security:
+  - bearer: []
+tags:
+  - { name: 로그인, description: 데모 계정 · 데모 로그인(비밀번호 없음) }
+  - {
+      name: 상태,
+      description: 전체 상태 — 세대 · 기기마다 상태 버전 · 재실 · 예약,
+    }
+  - {
+      name: 예약,
+      description: 회의실 예약 · 변경 · 연장 · 취소 · 키오스크 즉시 예약,
+    }
+  - { name: 단말, description: 키오스크 단말 등록 · 갱신 · 체험 단말 }
+  - { name: 관리자, description: 권한 · 단말 · 처음 상태로(관리자만) }
+  - { name: 장애 주입, description: 시연용 기기의 장애 주입 스위치(사람 계정) }
+  - { name: 시험, description: "x-test-only — 시험 약속(검토 모드에서만)" }
+paths:
+  # ── 로그인 ─────────────────────────────────────────────
+  /demo-accounts:
+    get:
+      tags: [로그인]
+      summary: 데모 계정 목록 — 역할 단추(비밀번호 없음)
+      operationId: listDemoAccounts
+      security: []
+      responses:
+        "200":
+          {
+            description: 데모 계정,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/AccountList" } },
+              },
+          }
+  /login:
+    post:
+      tags: [로그인]
+      summary: 데모 로그인 — 계정 ID로 사람 계정 토큰(15분 · 서버 세대에 묶임)
+      operationId: login
+      security: []
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/LoginRequest" } },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 토큰,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/LoginResult" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  # ── 상태 ───────────────────────────────────────────────
+  /state:
+    get:
+      tags: [상태]
+      summary: 전체 상태 — 세대 · 시작 시각 · 기기마다 상태 버전 · 재실 · 예약(볼 수 있는 것만 · 캐시 없음)
+      description: |
+        권한은 MQTT와 같은 core 규칙(canViewDevice · canViewRoom). 키오스크 자격의 예약은 `KioskReservation`(성만 · 연락처 없음).
+      operationId: getState
+      responses:
+        "200":
+          {
+            description: 전체 상태,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/FullState" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  # ── 예약 ───────────────────────────────────────────────
+  /reservations:
+    get:
+      tags: [예약]
+      summary: 예약 목록(볼 수 있는 방만)
+      operationId: listReservations
+      responses:
+        "200":
+          {
+            description: 예약,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/ReservationList" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [예약]
+      summary: 예약 만들기(사람 계정 — 키오스크는 403) · 겹침 검사와 만들기가 한 덩어리
+      description: 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 409
+      operationId: createReservation
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/ReservationInput" } },
+            },
+        }
+      responses:
+        "201":
+          {
+            description: 만든 예약,
+            content:
+              {
+                application/json:
+                  {
+                    schema: { $ref: "#/components/schemas/ReservationResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /reservations/{reservationId}:
+    patch:
+      tags: [예약]
+      summary: 예약 시간 바꾸기(일반 사용자는 자기 예약만 · 운영자 · 관리자는 모두 · 키오스크는 403)
+      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 끝남) → 400(시각) → 409(겹침)
+      operationId: retimeReservation
+      parameters:
+        [
+          { $ref: "#/components/parameters/ReservationId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/ReservationTimes" } },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 바꾼 예약,
+            content:
+              {
+                application/json:
+                  {
+                    schema: { $ref: "#/components/schemas/ReservationResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /reservations/{reservationId}/extend:
+    post:
+      tags: [예약]
+      summary: 예약 연장 — 사람 계정은 1-1440분 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
+      description: 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 끝남) → 403 → 400(분) → 409(연장 한도 · 겹침)
+      operationId: extendReservation
+      parameters:
+        [
+          { $ref: "#/components/parameters/ReservationId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      requestBody:
+        {
+          required: false,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/ExtendInput" } },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 늘린 예약(키오스크면 KioskReservation),
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/ReservationViewResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /reservations/{reservationId}/cancel:
+    post:
+      tags: [예약]
+      summary: 예약 취소 — 키오스크는 그 키오스크에서 만든 예약만
+      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 끝남)
+      operationId: cancelReservation
+      parameters:
+        [
+          { $ref: "#/components/parameters/ReservationId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 취소한 예약(키오스크면 KioskReservation),
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/ReservationViewResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /kiosk/reservations:
+    post:
+      tags: [예약]
+      summary: 키오스크 즉시 예약 — 맡은 방 · 지금부터 30분 또는 60분(단말 토큰만)
+      description: 차례 401 → 400 · 413(본문) → 403(키오스크 아님) → 400(분) → 409(겹침)
+      operationId: createKioskReservation
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                {
+                  schema:
+                    { $ref: "#/components/schemas/KioskReservationInput" },
+                },
+            },
+        }
+      responses:
+        "201":
+          {
+            description: 만든 예약,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/KioskReservationResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/ReservationRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  # ── 단말 ───────────────────────────────────────────────
+  /terminal/register:
+    post:
+      tags: [단말]
+      summary: 단말 등록 — 일회용 등록 코드(10분) → 단말 토큰(15분) + 갱신 자격(30일)
+      description: 등록 코드는 한 번 쓰면 사라진다(맞든 만료됐든). 차례 400 · 413(본문) → 401 BAD_CODE → 401 TERMINAL_NOT_REGISTERED
+      operationId: registerTerminal
+      security: []
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                {
+                  schema:
+                    { $ref: "#/components/schemas/RegisterTerminalInput" },
+                },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 단말 토큰 · 갱신 자격,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/TerminalRegistration" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TerminalRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /terminal/refresh:
+    post:
+      tags: [단말]
+      summary: 단말 토큰 갱신 — 갱신 자격으로 새 단말 토큰(15분)
+      operationId: refreshTerminal
+      security: []
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                {
+                  schema: { $ref: "#/components/schemas/RefreshTerminalInput" },
+                },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 단말 토큰,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TerminalSession" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/TerminalRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /terminal/trial:
+    post:
+      tags: [단말]
+      summary: 체험 단말로 시작 — 시드 체험 단말의 15분 토큰만(갱신 자격 없음 · 방 · 범위는 시드 고정)
+      operationId: startTrialTerminal
+      security: []
+      responses:
+        "200":
+          {
+            description: 단말 토큰,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TerminalSession" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/TerminalRejected" }
+  # ── 관리자 ─────────────────────────────────────────────
+  /admin/accounts:
+    get:
+      tags: [관리자]
+      summary: 계정 목록(관리자만)
+      operationId: adminListAccounts
+      responses:
+        "200":
+          {
+            description: 계정,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/AccountList" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /admin/accounts/{userId}:
+    patch:
+      tags: [관리자]
+      summary: 역할 · 구역 바꾸기(관리자만) — 그 사용자의 열린 연결을 곧바로 끊는다
+      description: 차례 401 → 403 DEMO_LOCKED → 400 · 413(본문) → 403 → 404 → 400(역할 · 구역)
+      operationId: adminUpdateAccount
+      x-demo-locked: true
+      parameters:
+        [
+          { $ref: "#/components/parameters/UserId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/AccountPatch" } },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 바꾼 계정 · 끊은 연결 수,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/AccountUpdateResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /admin/terminals:
+    get:
+      tags: [관리자]
+      summary: 단말 목록(관리자만)
+      operationId: adminListTerminals
+      responses:
+        "200":
+          {
+            description: 단말,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TerminalList" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [관리자]
+      summary: 단말 만들기(관리자만) — 일회용 등록 코드(10분)를 한 번 보인다
+      operationId: adminCreateTerminal
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/TerminalInput" } },
+            },
+        }
+      responses:
+        "201":
+          {
+            description: 만든 단말 · 등록 코드,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TerminalCreated" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /admin/terminals/{terminalId}/revoke:
+    post:
+      tags: [관리자]
+      summary: 단말 해지(관리자만) — 토큰 · 갱신 자격을 지우고 열린 연결을 끊는다
+      description: 차례 401 → 403 DEMO_LOCKED(체험 단말) → 400 · 413(본문) → 403 → 404
+      operationId: adminRevokeTerminal
+      x-demo-locked: true
+      parameters:
+        [
+          { $ref: "#/components/parameters/TerminalId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 해지한 단말 · 끊은 연결 수,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TerminalRevoked" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /admin/terminals/{terminalId}/reissue:
+    post:
+      tags: [관리자]
+      summary: 단말 다시 내주기(관리자만) — 앞 자격을 지우고 새 등록 코드(10분)
+      description: 차례 401 → 403 DEMO_LOCKED(체험 단말) → 400 · 413(본문) → 403 → 404
+      operationId: adminReissueTerminal
+      x-demo-locked: true
+      parameters:
+        [
+          { $ref: "#/components/parameters/TerminalId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 다시 내준 단말 · 끊은 연결 수 · 새 등록 코드,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TerminalReissued" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /admin/reset:
+    post:
+      tags: [관리자]
+      summary: 처음 상태로(관리자만) — 새 서버 세대 · 시드 처음 상태(모든 토큰 · 연결이 앞 세대가 된다)
+      operationId: adminReset
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      responses:
+        "200":
+          {
+            description: 새 세대,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/ResetResult" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  # ── 장애 주입 ──────────────────────────────────────────
+  /faults:
+    get:
+      tags: [장애 주입]
+      summary: 장애 시나리오 · 시연용 기기의 걸린 장애 · 장애 기록(사람 계정 — 키오스크는 403)
+      operationId: listFaults
+      responses:
+        "200":
+          {
+            description: 장애 주입 화면,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/FaultBoard" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [장애 주입]
+      summary: 장애 넣기 — 이름 붙인 시나리오(시연용 기기 하나) 또는 무작위(시드 · 개수)
+      description: 무작위에서 시드를 주지 않으면 서버가 고른 시드(데모 스위치 — 자동 시험은 시드를 준다)
+      operationId: injectFault
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/FaultInput" } },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 넣은 장애,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/FaultInjected" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/NotDemo" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+    delete:
+      tags: [장애 주입]
+      summary: 장애 지우기 — deviceId가 없으면 모두
+      operationId: clearFaults
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - {
+            name: deviceId,
+            in: query,
+            required: false,
+            schema: { type: string },
+            description: 이 기기의 장애만 지움,
+          }
+      responses:
+        "200":
+          {
+            description: 지움,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/FaultsCleared" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  # ── 시험 약속(x-test-only — 검토 모드에서만 · 일반 실행 404) ─────
+  /review/reset:
+    post:
+      tags: [시험]
+      summary: 처음 상태로(시계도 실제 시각으로)
+      operationId: testReset
+      x-test-only: true
+      security: []
+      responses:
+        "204": { description: 처음으로 }
+  /review/clock:
+    get:
+      tags: [시험]
+      summary: 시계 읽기 — 지금 시계와 실제 시각에서 옮긴 ms(고정이면 고정 시각 기준)
+      operationId: testGetClock
+      x-test-only: true
+      security: []
+      responses:
+        "200":
+          {
+            description: 지금 시계,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TestClockState" } },
+              },
+          }
+    post:
+      tags: [시험]
+      summary: 시계 — 고정하거나(at) 실제 시각에서 옮긴다(shiftMs). 둘 다 없거나 null이면 실제 시각
+      operationId: testSetClock
+      x-test-only: true
+      security: []
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: "#/components/schemas/TestClock" } },
+            },
+        }
+      responses:
+        "200":
+          {
+            description: 지금 시각,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TestClockNow" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: 사람 계정 토큰(데모 로그인) 또는 단말 토큰(등록 · 갱신 · 체험). 15분 · 서버 세대에 묶임. 값의 모양은 계약 밖
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422)
+      schema: { type: string }
+    ReservationId:
+      {
+        name: reservationId,
+        in: path,
+        required: true,
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+      }
+    UserId:
+      {
+        name: userId,
+        in: path,
+        required: true,
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+      }
+    TerminalId:
+      {
+        name: terminalId,
+        in: path,
+        required: true,
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+      }
+  responses:
+    BadRequest:
+      {
+        description: "본문 · 칸 값이 계약과 다름 — code는 BadRequestCode(칸 값 오류는 errors[])",
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/BadRequestProblem" } },
+          },
+      }
+    TooLarge:
+      {
+        description: 본문이 16KB를 넘음 — code TOO_LARGE,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/TooLargeProblem" } },
+          },
+      }
+    Unauthorized:
+      {
+        description: 토큰이 없거나 맞지 않음(만료 · 앞 세대 · 권한 판이 바뀜) — code UNAUTHORIZED,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/UnauthorizedProblem" } },
+          },
+      }
+    TerminalRejected:
+      {
+        description: 단말 자격이 맞지 않음 — code는 TerminalRejectionCode,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/TerminalRejected" } },
+          },
+      }
+    Forbidden:
+      {
+        description: 이 자격으로 할 수 없는 일 — code FORBIDDEN,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/ForbiddenProblem" } },
+          },
+      }
+    NotFound:
+      {
+        description: 자원이 없음 — code NOT_FOUND,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/NotFoundProblem" } },
+          },
+      }
+    ReservationRejected:
+      {
+        description: 예약 거절 — code는 ReservationRejectionCode,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/ReservationRejected" } },
+          },
+      }
+    NotDemo:
+      {
+        description: 시연용이 아닌 기기 — code NOT_DEMO,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/NotDemoProblem" } },
+          },
+      }
+    IdempotencyKeyReused:
+      {
+        description: "같은 Idempotency-Key를 다른 요청에 다시 씀 — code IDEMPOTENCY_KEY_REUSED(공통 코드 · 422). 명령 연산 모두 — 연산마다 적지 않는다(머리 설명)",
+        content:
+          {
+            application/problem+json:
+              {
+                schema:
+                  { $ref: "#/components/schemas/IdempotencyKeyReusedProblem" },
+              },
+          },
+      }
+    ServerError:
+      {
+        description: "처리하지 못한 서버 오류(모든 연산) — code INTERNAL · detail은 「잠시 뒤 다시 시도」. 연산마다 적지 않는다(머리 설명)",
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/ServerErrorProblem" } },
+          },
+      }
+    DemoLocked:
+      {
+        description: "데모 배포의 시드 데모 계정 · 체험 단말에서 막힌 동작 — code DEMO_LOCKED(공통 코드 · 403 · 바뀌지 않음). 연산은 x-demo-locked 표시 — 연산마다 적지 않는다(머리 설명)",
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/DemoLockedProblem" } },
+          },
+      }
+  schemas:
+    # ── 오류 ──
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details + code
+      required: [type, title, status, code]
+      additionalProperties: false
+      properties:
+        type:
+          {
+            type: string,
+            format: uri-reference,
+            pattern: "^/problems/[a-z0-9-]+$",
+          }
+        title: { type: string }
+        status: { type: integer }
+        detail:
+          {
+            type: string,
+            description: 사람이 읽는 이유와 다음에 할 일(합니다체),
+          }
+        code:
+          {
+            type: string,
+            description: "거절 코드(연산별 enum) 또는 공용 코드 — 처리하지 못한 서버 오류는 INTERNAL(500)",
+          }
+        errors:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/FieldError" },
+            description: 칸 값 오류(400 BadRequestCode)에만,
+          }
+    FieldError:
+      type: object
+      required: [field, message]
+      additionalProperties: false
+      properties:
+        field: { type: string, description: 칸 이름(본문의 속성 이름) }
+        message: { type: string, description: 이유 + 다음에 할 일 }
+    BadRequestCode:
+      type: string
+      description: 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오
+      enum:
+        [
+          BAD_REQUEST,
+          BAD_TIME,
+          BAD_ORDER,
+          BAD_MINUTES,
+          BAD_ROLE,
+          BAD_ZONE,
+          BAD_SCENARIO,
+        ]
+    BadRequestProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          properties:
+            code: { $ref: "#/components/schemas/BadRequestCode" }
+            status: { const: 400 }
+    ReservationRejectionCode:
+      type: string
+      description: 순서가 우선순위. CANCELLED 취소된 예약 · ENDED 끝난 예약 · EXTEND_LIMIT 키오스크 연장 한도(예약 하나에 2번) · CONFLICT 같은 방의 다른 예약과 겹침
+      enum: [CANCELLED, ENDED, EXTEND_LIMIT, CONFLICT]
+    ReservationRejected:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          properties:
+            code: { $ref: "#/components/schemas/ReservationRejectionCode" }
+            status: { const: 409 }
+    TerminalRejectionCode:
+      type: string
+      description: 순서가 우선순위. BAD_CODE 등록 코드가 맞지 않거나 만료(한 번 쓰면 사라짐) · TERMINAL_NOT_REGISTERED 단말 등록이 없거나 해지됨 · 갱신 자격이 없거나 만료
+      enum: [BAD_CODE, TERMINAL_NOT_REGISTERED]
+    TerminalRejected:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          properties:
+            code: { $ref: "#/components/schemas/TerminalRejectionCode" }
+            status: { const: 401 }
+    TooLargeProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties: { code: { const: TOO_LARGE }, status: { const: 413 } },
+          },
+        ]
+    UnauthorizedProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties:
+              { code: { const: UNAUTHORIZED }, status: { const: 401 } },
+          },
+        ]
+    ForbiddenProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties: { code: { const: FORBIDDEN }, status: { const: 403 } },
+          },
+        ]
+    NotFoundProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties: { code: { const: NOT_FOUND }, status: { const: 404 } },
+          },
+        ]
+    NotDemoProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties: { code: { const: NOT_DEMO }, status: { const: 409 } },
+          },
+        ]
+    IdempotencyKeyReusedProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties:
+              {
+                code: { const: IDEMPOTENCY_KEY_REUSED },
+                status: { const: 422 },
+              },
+          },
+        ]
+    ServerErrorProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties: { code: { const: INTERNAL }, status: { const: 500 } },
+          },
+        ]
+    DemoLockedProblem:
+      allOf:
+        [
+          { $ref: "#/components/schemas/Problem" },
+          {
+            type: object,
+            properties:
+              { code: { const: DEMO_LOCKED }, status: { const: 403 } },
+          },
+        ]
+    # ── 값 ──
+    SeoulTime:
+      {
+        type: string,
+        format: date-time,
+        pattern: "\\+09:00$",
+        description: ISO 8601 · 한국 시간 고정 오프셋,
+      }
+    Role:
+      type: string
+      description: admin 관리자 · operator 운영자(맡은 구역만) · user 일반 사용자
+      enum: [admin, operator, user]
+    DeviceKind:
+      type: string
+      description: light 조명 · hvac 냉난방 · outlet 전원(콘센트) · envSensor 환경 센서(온습도 · 미세먼지) · occupancySensor 재실 센서
+      enum: [light, hvac, outlet, envSensor, occupancySensor]
+    OccupancyView:
+      type: string
+      description: present 있음 · absent 없음 · unknown 알 수 없음(센서 데이터가 30초보다 오래됨 · 끊김)
+      enum: [present, absent, unknown]
+    Power: { type: string, enum: [on, off] }
+    # ── 로그인 ──
+    Account:
+      type: object
+      required: [userId, role, zoneIds, label, name]
+      additionalProperties: false
+      properties:
+        userId: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        zoneIds:
+          {
+            type: array,
+            items: { type: string },
+            description: 운영자가 맡은 구역(다른 역할은 빈 배열),
+          }
+        label: { type: string, description: 역할 단추 글 }
+        name: { type: string, description: 가상 인물 이름(시드) }
+    AccountList:
+      type: object
+      required: [accounts]
+      additionalProperties: false
+      properties:
+        accounts:
+          { type: array, items: { $ref: "#/components/schemas/Account" } }
+    LoginRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string }
+    TokenFields:
+      type: object
+      required: [token, expiresAt, generation]
+      properties:
+        token: { type: string, description: Authorization Bearer 값(15분) }
+        expiresAt: { $ref: "#/components/schemas/SeoulTime" }
+        generation: { type: string, description: 토큰이 묶인 서버 세대 }
+    LoginResult:
+      allOf:
+        - $ref: "#/components/schemas/TokenFields"
+        - type: object
+          required: [account]
+          properties:
+            account: { $ref: "#/components/schemas/Account" }
+      unevaluatedProperties: false
+    # ── 상태 ──
+    Floor:
+      type: object
+      required: [id, name]
+      additionalProperties: false
+      properties: { id: { type: string }, name: { type: string } }
+    Zone:
+      type: object
+      required: [id, name]
+      additionalProperties: false
+      properties: { id: { type: string }, name: { type: string } }
+    DeviceValues:
+      description: 기기 종류마다 보고하는 값
+      oneOf:
+        - {
+            type: object,
+            required: [kind, power],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: light },
+                power: { $ref: "#/components/schemas/Power" },
+              },
+          }
+        - {
+            type: object,
+            required: [kind, power, setpoint, temperature],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: hvac },
+                power: { $ref: "#/components/schemas/Power" },
+                setpoint: { type: number },
+                temperature: { type: number },
+              },
+          }
+        - {
+            type: object,
+            required: [kind, power, watts],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: outlet },
+                power: { $ref: "#/components/schemas/Power" },
+                watts: { type: number },
+              },
+          }
+        - {
+            type: object,
+            required: [kind, temperature, humidity, pm25],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: envSensor },
+                temperature: { type: number },
+                humidity: { type: number },
+                pm25: { type: number },
+              },
+          }
+        - {
+            type: object,
+            required: [kind, count],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: occupancySensor },
+                count: { type: integer, minimum: 0 },
+              },
+          }
+    DeviceStateView:
+      type: object
+      required: [values, stateVersion, reportSeq, appliedSeq, lastReportAt]
+      additionalProperties: false
+      properties:
+        values: { $ref: "#/components/schemas/DeviceValues" }
+        stateVersion:
+          {
+            type: integer,
+            minimum: 0,
+            description: 받아들일 만한 보고를 반영할 때만 오른다,
+          }
+        reportSeq: { type: integer, minimum: 0, description: 기기 보고 순번 }
+        appliedSeq:
+          {
+            type: integer,
+            minimum: 0,
+            description: 마지막으로 적용한 명령 순번(반영 확인 — D-010 1번),
+          }
+        lastReportAt: { $ref: "#/components/schemas/SeoulTime" }
+    FaultSource:
+      oneOf:
+        - {
+            type: object,
+            required: [kind, name],
+            additionalProperties: false,
+            properties: { kind: { const: scenario }, name: { type: string } },
+          }
+        - {
+            type: object,
+            required: [kind, seed, seeded],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: random },
+                seed: { type: integer },
+                seeded:
+                  {
+                    type: boolean,
+                    description: 시드를 받았는지(거짓이면 서버가 고른 시드),
+                  },
+              },
+          }
+    FaultState:
+      type: object
+      required: [source, remaining]
+      additionalProperties: false
+      properties:
+        source: { $ref: "#/components/schemas/FaultSource" }
+        remaining: { type: integer, minimum: 0, description: 남은 장애 단계 수 }
+    DeviceView:
+      type: object
+      required: [id, kind, floorId, zoneId, shared, demo, state, fault]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        kind: { $ref: "#/components/schemas/DeviceKind" }
+        floorId: { type: string }
+        zoneId: { type: string }
+        roomId:
+          { type: string, description: 방 안의 기기면 방 ID(공용 자리는 없음) }
+        shared:
+          { type: boolean, description: 공용 기기(일반 사용자가 볼 수 있음) }
+        demo: { type: boolean, description: 장애 주입을 걸 수 있는 시연용 기기 }
+        state:
+          {
+            oneOf:
+              [
+                { $ref: "#/components/schemas/DeviceStateView" },
+                { type: "null" },
+              ],
+          }
+        fault:
+          {
+            oneOf:
+              [{ $ref: "#/components/schemas/FaultState" }, { type: "null" }],
+          }
+    Occupancy:
+      type: object
+      required: [view, count, lastOkAt]
+      additionalProperties: false
+      properties:
+        view: { $ref: "#/components/schemas/OccupancyView" }
+        count:
+          {
+            type: [integer, "null"],
+            minimum: 0,
+            description: 알 수 없음이면 null,
+          }
+        lastOkAt:
+          {
+            oneOf:
+              [{ $ref: "#/components/schemas/SeoulTime" }, { type: "null" }],
+            description: 마지막 정상 보고 시각,
+          }
+    RoomView:
+      type: object
+      required: [id, floorId, zoneId, name, occupancy]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        floorId: { type: string }
+        zoneId: { type: string }
+        name: { type: string }
+        occupancy: { $ref: "#/components/schemas/Occupancy" }
+    FullState:
+      type: object
+      required:
+        [
+          generation,
+          startedAt,
+          seedVersion,
+          site,
+          floor,
+          zones,
+          devices,
+          rooms,
+          reservations,
+        ]
+      additionalProperties: false
+      properties:
+        generation:
+          {
+            type: string,
+            description: 지금 서버 세대(다시 뜨거나 처음 상태로 하면 바뀜),
+          }
+        startedAt: { $ref: "#/components/schemas/SeoulTime" }
+        seedVersion: { type: string }
+        site: { type: string }
+        floor: { $ref: "#/components/schemas/Floor" }
+        zones: { type: array, items: { $ref: "#/components/schemas/Zone" } }
+        devices:
+          { type: array, items: { $ref: "#/components/schemas/DeviceView" } }
+        rooms: { type: array, items: { $ref: "#/components/schemas/RoomView" } }
+        reservations:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/ReservationView" },
+          }
+    # ── 예약 ──
+    AutomationRecord:
+      type: object
+      required: [kind, at, note, commands]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [start, end, emptyOff] }
+        at: { $ref: "#/components/schemas/SeoulTime" }
+        revision: { type: integer, description: 그 작업이 본 예약 수정 순번 }
+        note: { type: string }
+        commands:
+          type: array
+          items:
+            {
+              type: object,
+              required: [deviceId, commandId, power],
+              additionalProperties: false,
+              properties:
+                {
+                  deviceId: { type: string },
+                  commandId: { type: string },
+                  power: { $ref: "#/components/schemas/Power" },
+                },
+            }
+    Reservation:
+      type: object
+      description: 사람 계정이 보는 예약
+      required:
+        [
+          id,
+          roomId,
+          startAt,
+          endAt,
+          title,
+          revision,
+          cancelled,
+          organizer,
+          createdBy,
+          kioskExtensions,
+          automation,
+        ]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        roomId: { type: string }
+        startAt: { $ref: "#/components/schemas/SeoulTime" }
+        endAt: { $ref: "#/components/schemas/SeoulTime" }
+        title: { type: string, maxLength: 40 }
+        revision:
+          {
+            type: integer,
+            minimum: 1,
+            description: 수정 순번 — 시간 변경 · 연장 · 취소마다 오른다,
+          }
+        cancelled: { type: boolean }
+        organizer:
+          type: object
+          required: [name]
+          additionalProperties: false
+          properties:
+            name: { type: string }
+            contact: { type: string }
+        createdBy:
+          type: object
+          required: [kind, id]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [user, terminal] }
+            id: { type: string }
+        kioskExtensions: { type: integer, minimum: 0, maximum: 2 }
+        automation:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/AutomationRecord" },
+          }
+    KioskReservation:
+      type: object
+      description: 키오스크 자격(단말 토큰)이 보는 예약 — 예약한 사람의 이름은 성만(`김○○` · 키오스크에서 만든 예약은 「현장 예약」) · 연락처 칸 없음(플랜 3장 11번 · D-010 5번)
+      required:
+        [
+          id,
+          roomId,
+          startAt,
+          endAt,
+          title,
+          revision,
+          cancelled,
+          organizer,
+          kioskExtensions,
+          mine,
+        ]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        roomId: { type: string }
+        startAt: { $ref: "#/components/schemas/SeoulTime" }
+        endAt: { $ref: "#/components/schemas/SeoulTime" }
+        title: { type: string, maxLength: 40 }
+        revision: { type: integer, minimum: 1 }
+        cancelled: { type: boolean }
+        organizer:
+          {
+            type: string,
+            pattern: "^(.○○|현장 예약)?$",
+            description: 성만 가린 이름 · 키오스크에서 만든 예약은 「현장 예약」,
+          }
+        kioskExtensions: { type: integer, minimum: 0, maximum: 2 }
+        mine:
+          { type: boolean, description: 이 단말에서 만든 예약(취소할 수 있음) }
+    ReservationView:
+      oneOf:
+        - $ref: "#/components/schemas/Reservation"
+        - $ref: "#/components/schemas/KioskReservation"
+    ReservationList:
+      type: object
+      required: [generation, reservations]
+      additionalProperties: false
+      properties:
+        generation: { type: string }
+        reservations:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/ReservationView" },
+          }
+    ReservationTimes:
+      type: object
+      required: [startAt, endAt]
+      properties:
+        startAt:
+          {
+            type: string,
+            format: date-time,
+            description: 시간대가 적힌 ISO 8601,
+          }
+        endAt:
+          {
+            type: string,
+            format: date-time,
+            description: 시간대가 적힌 ISO 8601 · 시작보다 늦게,
+          }
+    ReservationInput:
+      allOf:
+        - $ref: "#/components/schemas/ReservationTimes"
+        - type: object
+          required: [roomId]
+          properties:
+            roomId: { type: string }
+            title:
+              {
+                type: string,
+                description: 40자까지(넘으면 자름) · 없으면 「회의」,
+              }
+    ExtendInput:
+      type: object
+      properties:
+        minutes:
+          {
+            type: integer,
+            minimum: 1,
+            maximum: 1440,
+            description: 사람 계정은 필수(1-1440) · 키오스크는 30이거나 비움,
+          }
+    KioskReservationInput:
+      type: object
+      required: [minutes]
+      properties:
+        minutes: { type: integer, enum: [30, 60] }
+        title:
+          {
+            type: string,
+            description: 40자까지(넘으면 자름) · 없으면 「현장 예약」,
+          }
+    ReservationResult:
+      type: object
+      required: [reservation]
+      additionalProperties: false
+      properties:
+        reservation: { $ref: "#/components/schemas/Reservation" }
+    KioskReservationResult:
+      type: object
+      required: [reservation]
+      additionalProperties: false
+      properties:
+        reservation: { $ref: "#/components/schemas/KioskReservation" }
+    ReservationViewResult:
+      type: object
+      required: [reservation]
+      additionalProperties: false
+      properties:
+        reservation: { $ref: "#/components/schemas/ReservationView" }
+    # ── 단말 ──
+    Terminal:
+      type: object
+      required: [terminalId, name, roomId, trial, seed, revoked]
+      additionalProperties: false
+      properties:
+        terminalId: { type: string }
+        name: { type: string }
+        roomId: { type: string, description: 맡은 방 }
+        trial: { type: boolean, description: 체험 단말(방 · 범위 시드 고정) }
+        seed: { type: boolean, description: 시드에 있는 단말 }
+        revoked: { type: boolean }
+    TerminalList:
+      type: object
+      required: [terminals]
+      additionalProperties: false
+      properties:
+        terminals:
+          { type: array, items: { $ref: "#/components/schemas/Terminal" } }
+    RegisterTerminalInput:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, description: 일회용 등록 코드 }
+    RefreshTerminalInput:
+      type: object
+      required: [refreshCredential]
+      properties:
+        refreshCredential: { type: string }
+    TerminalSession:
+      allOf:
+        - $ref: "#/components/schemas/TokenFields"
+        - type: object
+          required: [terminal]
+          properties:
+            terminal: { $ref: "#/components/schemas/Terminal" }
+      unevaluatedProperties: false
+    TerminalRegistration:
+      allOf:
+        - $ref: "#/components/schemas/TokenFields"
+        - type: object
+          required: [terminal, refreshCredential, refreshExpiresAt]
+          properties:
+            terminal: { $ref: "#/components/schemas/Terminal" }
+            refreshCredential:
+              {
+                type: string,
+                description: 갱신 자격(30일 · 서버가 언제든 폐기),
+              }
+            refreshExpiresAt: { $ref: "#/components/schemas/SeoulTime" }
+      unevaluatedProperties: false
+    # ── 관리자 ──
+    AccountPatch:
+      type: object
+      properties:
+        role: { $ref: "#/components/schemas/Role" }
+        zoneIds:
+          {
+            type: array,
+            items: { type: string },
+            description: 운영자에게만 남는다,
+          }
+    AccountUpdateResult:
+      type: object
+      required: [account, disconnected]
+      additionalProperties: false
+      properties:
+        account: { $ref: "#/components/schemas/Account" }
+        disconnected: { type: integer, minimum: 0, description: 끊은 연결 수 }
+    TerminalInput:
+      type: object
+      required: [roomId]
+      properties:
+        roomId: { type: string }
+        name:
+          {
+            type: string,
+            description: 40자까지(넘으면 자름) · 없으면 「새 단말」,
+          }
+    RegistrationCode:
+      type: object
+      required: [registrationCode, codeExpiresAt]
+      properties:
+        registrationCode:
+          { type: string, description: 일회용 등록 코드(한 번만 보인다) }
+        codeExpiresAt: { $ref: "#/components/schemas/SeoulTime" }
+    TerminalCreated:
+      allOf:
+        - $ref: "#/components/schemas/RegistrationCode"
+        - type: object
+          required: [terminal]
+          properties:
+            terminal: { $ref: "#/components/schemas/Terminal" }
+      unevaluatedProperties: false
+    TerminalRevoked:
+      type: object
+      required: [terminal, disconnected]
+      additionalProperties: false
+      properties:
+        terminal: { $ref: "#/components/schemas/Terminal" }
+        disconnected: { type: integer, minimum: 0 }
+    TerminalReissued:
+      allOf:
+        - $ref: "#/components/schemas/RegistrationCode"
+        - type: object
+          required: [terminal, disconnected]
+          properties:
+            terminal: { $ref: "#/components/schemas/Terminal" }
+            disconnected: { type: integer, minimum: 0 }
+      unevaluatedProperties: false
+    ResetResult:
+      type: object
+      required: [generation, startedAt]
+      additionalProperties: false
+      properties:
+        generation: { type: string }
+        startedAt: { $ref: "#/components/schemas/SeoulTime" }
+    # ── 장애 주입 ──
+    FaultStep:
+      oneOf:
+        - {
+            type: object,
+            required: [kind, ms],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: delayResponse },
+                ms: { type: integer, minimum: 0 },
+              },
+          }
+        - {
+            type: object,
+            required: [kind],
+            additionalProperties: false,
+            properties: { kind: { const: duplicateResponse } },
+          }
+        - {
+            type: object,
+            required: [kind],
+            additionalProperties: false,
+            properties: { kind: { const: reorder } },
+          }
+        - {
+            type: object,
+            required: [kind, ms],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: disconnect },
+                ms: { type: integer, minimum: 0 },
+              },
+          }
+        - {
+            type: object,
+            required: [kind, ms],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: lateOldReport },
+                ms: { type: integer, minimum: 0 },
+              },
+          }
+        - {
+            type: object,
+            required: [kind, ms],
+            additionalProperties: false,
+            properties:
+              {
+                kind: { const: sensorSilence },
+                ms: { type: integer, minimum: 0 },
+              },
+          }
+    FaultBoard:
+      type: object
+      required: [scenarios, active, log]
+      additionalProperties: false
+      properties:
+        scenarios:
+          type: array
+          items:
+            {
+              type: object,
+              required: [name, label],
+              additionalProperties: false,
+              properties: { name: { type: string }, label: { type: string } },
+            }
+        active:
+          type: array
+          description: 시연용 기기마다 걸린 장애
+          items:
+            {
+              type: object,
+              required: [deviceId, fault],
+              additionalProperties: false,
+              properties:
+                {
+                  deviceId: { type: string },
+                  fault:
+                    {
+                      oneOf:
+                        [
+                          { $ref: "#/components/schemas/FaultState" },
+                          { type: "null" },
+                        ],
+                    },
+                },
+            }
+        log:
+          type: array
+          items:
+            type: object
+            required: [at, deviceId, step, source, condition]
+            additionalProperties: false
+            properties:
+              at: { $ref: "#/components/schemas/SeoulTime" }
+              deviceId: { type: string }
+              step: { $ref: "#/components/schemas/FaultStep" }
+              source: { $ref: "#/components/schemas/FaultSource" }
+              condition:
+                { type: string, description: 걸린 조건(명령 ID · 보고 순번 등) }
+    FaultInput:
+      type: object
+      description: random이 객체면 무작위(시드 · 개수 1-50 · 기본 8), 아니면 시나리오(deviceId · scenario)
+      properties:
+        deviceId: { type: string }
+        scenario: { type: string, description: "FaultBoard.scenarios[].name" }
+        random:
+          type: object
+          properties:
+            seed: { type: integer }
+            count: { type: integer, minimum: 1, maximum: 50 }
+    FaultInjected:
+      oneOf:
+        - {
+            type: object,
+            required: [seed, seeded, count],
+            additionalProperties: false,
+            properties:
+              {
+                seed: { type: integer },
+                seeded: { type: boolean },
+                count: { type: integer, minimum: 1, maximum: 50 },
+              },
+          }
+        - {
+            type: object,
+            required: [deviceId, scenario],
+            additionalProperties: false,
+            properties:
+              { deviceId: { type: string }, scenario: { type: string } },
+          }
+    FaultsCleared:
+      type: object
+      required: [cleared]
+      additionalProperties: false
+      properties:
+        cleared: { const: true }
+    # ── 시험 약속 ──
+    TestClock:
+      type: object
+      properties:
+        at:
+          {
+            type: [string, "null"],
+            format: date-time,
+            description: 이 시각으로 고정(시간대가 적힌 ISO 8601),
+          }
+        shiftMs:
+          { type: [integer, "null"], description: 실제 시각에서 옮긴 밀리초 }
+    TestClockState:
+      type: object
+      required: [now, shiftMs]
+      additionalProperties: false
+      properties:
+        now: { $ref: "#/components/schemas/SeoulTime" }
+        shiftMs:
+          {
+            type: integer,
+            description: 실제 시각에서 옮긴 ms(고정이면 고정 시각 기준) · 실제 시각이면 0,
+          }
+    TestClockNow:
+      type: object
+      required: [now]
+      additionalProperties: false
+      properties:
+        now: { $ref: "#/components/schemas/SeoulTime" }
+    # ── 실시간(MQTT) 명령 접수 — 경로 없는 스키마 ──
+    Target:
+      description: 목표 상태 — 「무엇으로 둔다」(뒤집기 명령은 없다)
+      oneOf:
+        - {
+            type: object,
+            required: [power],
+            additionalProperties: false,
+            properties: { power: { $ref: "#/components/schemas/Power" } },
+          }
+        - {
+            type: object,
+            required: [setpoint],
+            additionalProperties: false,
+            properties:
+              { setpoint: { type: integer, minimum: 16, maximum: 30 } },
+          }
+    CommandRequest:
+      type: object
+      description: 화면 → 서버 명령(토픽 `vso/cmd/{기기 ID}` · QoS 1). 화면이 실어 보낸 다른 칸(사용자 ID · 연결 ID 등)은 읽지 않는다 — 주체는 서버가 검증한 토큰
+      required: [commandId, target, generation]
+      properties:
+        commandId:
+          {
+            type: string,
+            pattern: "^[A-Za-z0-9_-]{1,64}$",
+            description: 화면이 매긴 명령 ID — 같은 시도는 같은 ID(재전송도),
+          }
+        target: { $ref: "#/components/schemas/Target" }
+        generation: { type: string, description: 화면이 알고 있는 서버 세대 }
+    CommandAccepted:
+      type: object
+      description: 서버 → 그 연결(토픽 `vso/resp/{연결 ID}/{명령 ID}` — 그 연결에만 직접). 같은 주체 · 같은 명령 ID · 같은 내용이면 처음 접수 그대로(duplicate true · 순번 그대로)
+      required: [type, generation, commandId, deviceId, seq, duplicate]
+      additionalProperties: false
+      properties:
+        type: { const: accepted }
+        generation: { type: string }
+        commandId: { type: string }
+        deviceId: { type: string }
+        seq: { type: integer, minimum: 1, description: 그 기기의 명령 순번 }
+        duplicate: { type: boolean }
+    CommandRejectionCode:
+      type: string
+      description: 순서가 우선순위. MALFORMED 명령 ID가 없거나 꼴이 틀림 · 메시지가 JSON이 아님(기록하지 않음) · GENERATION_MISMATCH 화면이 아는 세대가 지금 세대와 다름(기록하지 않음) · IDEMPOTENCY_KEY_REUSED 같은 명령 ID를 다른 내용(기기 · 목표)에 씀 · UNKNOWN_DEVICE 없는 기기 · INVALID_TARGET 그 기기 종류가 받을 수 없는 목표 · FORBIDDEN 그 기기를 조작할 권한 없음. 기록한 거절은 같은 명령 ID · 같은 내용으로 다시 보내면 같은 거절
+      enum:
+        [
+          MALFORMED,
+          GENERATION_MISMATCH,
+          IDEMPOTENCY_KEY_REUSED,
+          UNKNOWN_DEVICE,
+          INVALID_TARGET,
+          FORBIDDEN,
+        ]
+    CommandRejected:
+      type: object
+      description: 서버 → 그 연결(토픽 `vso/resp/{연결 ID}/{명령 ID}`). 명령 ID 꼴이 틀리면 commandId는 「invalid」. reason INTERNAL은 접수 도중 실패(규칙 판정이 아님 — 순서 밖 · 아무것도 남지 않아 같은 ID로 다시 보내면 새로 처리)
+      required: [type, generation, commandId, deviceId, reason]
+      additionalProperties: false
+      properties:
+        type: { const: rejected }
+        generation: { type: string }
+        commandId: { type: string }
+        deviceId: { type: string }
+        reason:
+          anyOf:
+            - $ref: "#/components/schemas/CommandRejectionCode"
+            - const: INTERNAL

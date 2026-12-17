@@ -26,6 +26,7 @@ import { Connections, LIMITS, type Limits } from "./connections.ts"
 import { DeviceSim, type DeviceMessage } from "./devices.ts"
 import { Intake } from "./intake.ts"
 import { Automation } from "./automation.ts"
+import { INTERNAL_PROBLEM } from "./problems.ts"
 import { handleRest } from "./rest.ts"
 import { DEVICES, FLOOR, SEED_ATTENDEES, SEED_RNG } from "./seed.ts"
 import { Store } from "./store.ts"
@@ -375,13 +376,14 @@ export async function startServer(
       log("rest-error", {
         message: err instanceof Error ? err.message : "unknown",
       })
+      // 처리하지 못한 오류 — 모든 연산에서 500 problem+json INTERNAL(계약 `responses/ServerError` · 판정 표 05 A-15)
       if (!res.headersSent) {
         res.writeHead(500, {
-          "content-type": "application/json; charset=utf-8",
+          "content-type": "application/problem+json; charset=utf-8",
+          "cache-control": "no-store",
+          "access-control-allow-origin": "*",
         })
-        res.end(
-          JSON.stringify({ error: "internal", message: "서버 오류가 났습니다" })
-        )
+        res.end(JSON.stringify(INTERNAL_PROBLEM))
       }
     })
   })
