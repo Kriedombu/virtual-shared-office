@@ -1,7 +1,26 @@
 import { expect, test } from "vitest"
-import { packageName } from "./index.ts"
+import * as core from "./index.ts"
+import * as sim from "./sim/index.ts"
 
-// 자리 시험 — 먼저 순서 2의 판정 표(C-1부터 C-11까지) 시험으로 바꾼다
-test("패키지 이름", () => {
-  expect(packageName).toBe("@vso/core")
+// 진입점 둘이 판정 표 C-1부터 C-11까지가 쓰는 함수를 내보내는지
+test("진입점 . · ./sim", () => {
+  expect(core.packageName).toBe("@vso/core")
+  for (const name of [
+    "stepCommand",
+    "acceptReport",
+    "acceptOccupancy",
+    "readRange",
+    "authorizeSubscribe",
+    "authorizePublish",
+  ]) {
+    expect(typeof (core as Record<string, unknown>)[name]).toBe("function")
+  }
+  for (const name of [
+    "intakeCommand",
+    "deliverCommand",
+    "randomFaultPlan",
+    "createRng",
+  ]) {
+    expect(typeof (sim as Record<string, unknown>)[name]).toBe("function")
+  }
 })

@@ -1,0 +1,29 @@
+// 승인된 값 — 근거와 승인은 docs/decisions.md D-010. 값을 바꾸려면 결정 기록부터 고친다
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+
+/** 명령 접수를 기다리는 시간(보냄 → 접수됨) */
+export const ACCEPT_TIMEOUT_MS = 3 * SECOND
+/** 기기 응답을 기다리는 시간(접수됨 → 응답 성공) */
+export const DEVICE_RESPONSE_TIMEOUT_MS = 5 * SECOND
+/** 반영 확인을 기다리는 시간(응답 성공 → 반영 확인) */
+export const APPLY_TIMEOUT_MS = 5 * SECOND
+
+/** 명령 중복 기록(서버 접수 기록 · 기기 처리 기록)을 지우기까지 */
+export const DEDUP_TTL_MS = 10 * MINUTE
+/** 자동 재전송: 같은 세대로 다시 붙었을 때 · 1번 · 처음 발행에서 30초 안 */
+export const RESEND_MAX = 1
+export const RESEND_WINDOW_MS = 30 * SECOND
+
+/** 재실 센서 데이터가 유효한 시간 — 지나면 「알 수 없음」 */
+export const OCCUPANCY_VALID_MS = 30 * SECOND
+/** 늦은 보고의 한도 — 받은 때 − 만든 때가 이것을 넘은 「0명」은 끄기 판단에 쓰지 않는다 */
+export const LATE_REPORT_LIMIT_MS = 30 * SECOND
+/** 재실 0명이 이어지면 끄기까지 */
+export const EMPTY_OFF_AFTER_MS = 10 * MINUTE
+/** 예약 종료 때 다음 예약이 이 안에 이어지면 사람이 켠 방을 둔다 */
+export const NEXT_RESERVATION_KEEP_MS = 15 * MINUTE
+
+/** 시간대 — 서버 운영체제의 기본 시간대에 기대지 않는다 */
+export const TIME_ZONE = "Asia/Seoul"

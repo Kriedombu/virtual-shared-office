@@ -7,12 +7,16 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./sim": {
+      "types": "./src/sim/index.ts",
+      "default": "./src/sim/index.ts"
     }
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run"
+    "test": "TZ=UTC vitest run && TZ=America/Los_Angeles vitest run && TZ=Pacific/Kiritimati vitest run"
   },
   "devDependencies": {
     "@vso/config": "workspace:*",
