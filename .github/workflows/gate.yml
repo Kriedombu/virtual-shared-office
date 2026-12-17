@@ -1,0 +1,73 @@
+# CI — push마다 가드와 게이트를 돈다
+# 출처: B2B backend .github/workflows/gate.yml(읽기 권한만 · checkout · pnpm/action-setup · setup-node 꼴)
+#
+# 이 레포는 외부 PR을 받지 않고 의존성 자동 PR을 켜지 않는다.
+# 포크 PR과 의존성 자동 PR에는 비밀 값(금지어 목록)이 가지 않으므로 그 실행의 가드는 통과가 아니라 실패가 된다.
+# 그래서 pull_request · pull_request_target을 쓰지 않는다 — 믿지 못하는 코드를 비밀 값이 있는 채로 돌리지 않는다.
+# 의존성은 사람이 로컬에서 올리고 가드를 거쳐 커밋한다
+name: gate
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  # 공개 레포 가드 — push의 앞 커밋과 지금 커밋 사이에 더해진 모든 커밋(새 브랜치의 첫 push 포함)
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 모든 커밋과 원격 브랜치 — 새 브랜치의 첫 push에서 다른 브랜치에 이미 있는 커밋을 가른다
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.1"
+      - name: gitleaks 8.30.1 설치(공식 릴리스 · sha256 확인)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: 가드
+        env:
+          GUARD_WORDS: ${{ secrets.GUARD_WORDS }}
+          # 값은 환경 변수로만 넘긴다(브랜치 이름이 셸 명령에 끼지 않게)
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GUARD_WORDS" ]; then
+            echo "금지어 목록 비밀 값(GUARD_WORDS)이 없습니다 — 통과가 아니라 실패입니다"
+            exit 1
+          fi
+          node scripts/guard/guard.mjs --ci --before "$BEFORE" --after "$AFTER" --ref "$REF"
+
+  # 로컬 pnpm gate와 같은 순서
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # 판은 package.json packageManager에서 읽는다
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.1"
+          cache: pnpm
+      - name: gitleaks 8.30.1 설치(공식 릴리스 · sha256 확인)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      # 렌더 검사(kriedombu-ui render)가 앱의 Playwright로 chromium을 연다
+      - name: Playwright chromium 설치
+        run: pnpm --filter @vso/web exec playwright install --with-deps chromium
+      - run: pnpm gate

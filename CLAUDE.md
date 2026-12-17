@@ -1,0 +1,63 @@
+# virtual-shared-office — 레포 규칙
+
+가상 공유오피스 IoT 기기 관제 데모의 pnpm 모노레포다. 지원자 개인 데모이고 공개 레포다.
+결정과 근거는 `docs/decisions.md`, 항목마다의 판정 표는 `docs/judgement/`에 있다.
+
+## 구조와 의존 규칙
+
+```
+apps/web ──┐
+apps/admin ├──> ui · api(. 와 ./hooks) · realtime(./browser · ./sim) · core · kriedombu-ui
+apps/kiosk ┘
+apps/mobile    ──> core · realtime(react-native 조건) · tokens · api(. 만)
+apps/simulator ──> core
+apps/desktop   ──> (패키지 없음 — kiosk 주소를 띄우는 껍데기)
+
+packages/realtime ──> core
+packages/api      ──> core          (react · @tanstack/react-query는 peer — ./hooks만 씀)
+packages/ui       ──> tokens        (react · react-dom · kriedombu-ui는 peer)
+packages/core · tokens               (React에 기대지 않음)
+
+개발 의존: packages/config ──> 모든 앱 · 패키지(ESLint · TypeScript · 웹 CSS 순서)
+```
+
+- 실행 의존은 apps → packages만. packages끼리는 ui → tokens, realtime → core, api → core만. 앱끼리는 서로 가져다 쓰지 않는다
+- packages/core · realtime · tokens · api(`.` 진입점)는 React와 Node 내장 모듈에 기대지 않는다 — 린트가 막는다(D-004)
+- React 판은 앱마다 자기 것: 웹 앱 셋은 19.2.8(pnpm catalog `web`), 모바일은 Expo SDK 58이 고른 판. 루트 `overrides`로 React를 묶지 않는다. React를 peer로 두는 패키지(api · ui)는 개발 의존에 catalog `web` 판을 둔다(D-002)
+- api는 진입점 둘: `.`(React 없는 REST 클라이언트 — 웹 · 모바일) · `./hooks`(TanStack Query 훅 — 웹 앱 셋만). 모바일은 `./hooks`를 가져다 쓰지 않는다 — 번들 검사가 막는다
+- realtime은 어댑터를 진입점으로 나눈다: `./browser` · `./native` · `./sim`. `.`의 조건 순서는 types → react-native → browser → default. 웹 번들에 `./native`가 섞이면 번들 검사가 막는다
+- 여러 패키지에 걸친 변경은 packages를 먼저 고치고 시험을 통과시킨 뒤 apps로 넘어간다
+- 폴더마다 `CLAUDE.md`가 역할 · 가져다 써도 되는 패키지 · 건드리면 안 되는 폴더를 적는다
+
+## 디자인
+
+- 부품 · 색 · 글꼴 · 간격은 kriedombu-ui가 정한다. 앱이 고르는 것은 테마 하나 · 밀도 하나 · 배치뿐이다. 앱 CSS로 패키지 부품을 덮지 않는다
+- 웹 앱 CSS 순서는 `packages/config/web.css`(레이어 → HeroUI → 패키지) 뒤에 테마 → 앱 CSS
+- 화면 문구는 합니다체로 쓰고 앱마다 `src/messages.ts` 한 파일에 모은다. 범위는 하이픈(`1-3`)으로 적는다
+
+## 공개 레포 가드
+
+- 검사 규칙은 `scripts/guard/guard.mjs` 한 벌이다. 훅 셋(`.githooks/`)과 CI가 같은 스크립트를 부르고 입력만 다르다
+- 레포를 받은 뒤 한 번: `git config --local core.hooksPath .githooks` · `git config --local guard.wordlist <레포 밖 금지어 목록 파일>`
+- 금지어 목록은 레포 밖에만 둔다. 목록의 낱말을 레포 파일 · 시험 자료 · 커밋 메시지 · 로그에 옮겨 적지 않는다. 시험은 합성 낱말로 한다
+- 레포 안에 절대 경로(사용자 홈 등) · 이메일 · 전화번호를 쓰지 않는다. 그런 꼴이 필요한 시험 자료는 실행할 때 이어 붙여 만든다
+- 훅을 건너뛰지 않는다(`--no-verify` 금지)
+
+## 게이트
+
+| 명령                | 무엇                                                                                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm gate:fast`    | 형 검사 · 린트(`--max-warnings 0`) · 서식 검사 · 시험(가드 자체 시험 + workspace마다 vitest)                                                             |
+| `pnpm gate`         | gate:fast + 웹 앱 셋 빌드 + 모바일 내보내기(ios · android · web) + 번들 한 벌 검사 + 진입점 경계 검사 + kriedombu-ui `check` · `render` + `gitleaks dir` |
+| `pnpm guard:staged` | 스테이징한 파일에 가드를 돈다(pre-commit 훅과 같음)                                                                                                      |
+
+- 두 단(gate:fast · gate) 꼴의 출처: B2B 데모 backend `package.json`
+- 통과 판정은 원시 종료 코드로 본다. 게이트 초록은 회귀 확인일 뿐이고, 완료 판정은 판정 표 · 독립 검증 · 사람이 한다
+
+## 금지 사항
+
+- 백그라운드 실행 금지. 서버는 스크립트 안에서 띄우고 끝나면 닫는다
+- 비밀 파일(`.env` 등)을 열거나 커밋하지 않는다
+- 외부 PR · 의존성 자동 PR을 켜지 않는다. CI에 `pull_request_target`을 쓰지 않는다
+- 플랜에 없는 기능을 스스로 더하지 않는다
+- 실패는 하나씩 쫓지 않고 원인을 밝혀 한 번에 고친다. 실패한 시험을 다시 돌려 통과로 덮지 않는다

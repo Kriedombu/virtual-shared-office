@@ -1,0 +1,17 @@
+{
+  // 모든 workspace의 TypeScript 기본 — tsc는 형 검사만 하고 내보내지 않는다(번들러 · Node 타입 제거가 실행)
+  // 출처: B2B backend tsconfig.json(strict · noUncheckedIndexedAccess · noEmit · allowImportingTsExtensions · verbatimModuleSyntax · skipLibCheck)
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": []
+  }
+}

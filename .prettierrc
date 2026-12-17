@@ -1,0 +1,7 @@
+# 출처: B2B backend .prettierrc(값 그대로 — 주석을 달려고 YAML로 적음)
+endOfLine: lf
+semi: false
+singleQuote: false
+tabWidth: 2
+trailingComma: es5
+printWidth: 80

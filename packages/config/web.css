@@ -1,0 +1,7 @@
+/* 웹 앱 CSS 앞부분 — 불러오는 순서를 한 곳에 둔다(D-005 · scratch/ui-vite src/css/doc.css에서 직접 돌린 순서)
+   출처: kriedombu-ui docs/getting-started.md 4장 — 캐스케이드 레이어 → HeroUI(Tailwind 포함) → 패키지 → 테마
+   layers.css가 @heroui/styles보다 뒤면 앱 유틸리티가 패키지 규칙에 진다(첫날 확인).
+   테마 CSS와 앱 CSS는 앱이 이 파일 뒤에 이어서 불러온다. tailwindcss는 따로 불러오지 않는다(@heroui/styles가 불러옴) */
+@import "kriedombu-ui/layers.css";
+@import "@heroui/styles";
+@import "kriedombu-ui/styles.css";

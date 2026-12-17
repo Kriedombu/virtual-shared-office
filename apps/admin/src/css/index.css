@@ -1,0 +1,5 @@
+/* 순서: 공통 앞부분(레이어 → HeroUI → 패키지) → 테마 → 앱 CSS(D-005) */
+@import "@vso/config/web.css";
+/* 테마는 「테마 고르기」 전까지 첫날 확인에서 돌린 darren-web을 둔다 */
+@import "kriedombu-ui/theme/darren-web.css";
+@import "./app.css";

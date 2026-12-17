@@ -1,0 +1,8 @@
+{
+  // Node에서 도는 앱(simulator) — Node 내장 모듈 형
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"]
+  }
+}

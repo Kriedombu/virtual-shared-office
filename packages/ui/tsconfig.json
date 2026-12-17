@@ -1,0 +1,4 @@
+{
+  "extends": "@vso/config/tsconfig.web.json",
+  "include": ["src"]
+}

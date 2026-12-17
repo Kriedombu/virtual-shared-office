@@ -1,0 +1,36 @@
+{
+  "name": "@vso/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vso/tokens": "workspace:*"
+  },
+  "peerDependencies": {
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.9.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:web",
+    "@types/react-dom": "catalog:web",
+    "@vso/config": "workspace:*",
+    "eslint": "catalog:",
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.9.1",
+    "react": "catalog:web",
+    "react-dom": "catalog:web",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

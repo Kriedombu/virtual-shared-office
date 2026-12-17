@@ -1,0 +1,44 @@
+packages:
+  - apps/*
+  - packages/*
+
+# 웹 React 판 — 웹 앱 셋과 React를 peer로 두는 패키지(api의 훅 진입점 · ui)의 개발 의존이 같은 판을 쓰게 묶는다(D-002).
+# 모바일은 Expo SDK 58이 고르는 판을 자기 package.json에 둔다 — 루트 overrides로 React를 묶지 않는다
+catalogs:
+  web:
+    react: 19.2.8
+    react-dom: 19.2.8
+    "@types/react": 19.2.7
+    "@types/react-dom": 19.2.3
+
+# 여러 workspace가 함께 쓰는 도구 판 — 한 곳에서 올린다
+catalog:
+  "@tanstack/react-query": 5.108.7
+  typescript: 6.0.3
+  # 출처: B2B backend package.json(eslint · @eslint/js · prettier 판)
+  eslint: 9.39.5
+  "@eslint/js": 9.39.5
+  prettier: 3.9.9
+  typescript-eslint: 8.76.0
+  globals: 17.15.0
+  vitest: 5.1.2
+  vite: 8.4.4
+  "@vitejs/plugin-react": 6.3.1
+  tailwindcss: 4.3.3
+  "@tailwindcss/vite": 4.3.3
+  playwright: 1.63.0
+  "@types/node": 26.6.12
+
+# 출처: kriedombu-ui docs/getting-started.md 3장 — react-aria-components를 한 벌로(D-003)
+overrides:
+  "@adobe/react-spectrum": 3.47.5
+
+# pnpm 최소 공개 기간 안의 Expo SDK 58 패키지(첫날 확인 scratch/mono와 같은 목록)
+minimumReleaseAgeExclude:
+  - "@expo/cli@58.1.26"
+  - "@expo/metro-config@58.0.28"
+  - "@expo/router-server@58.0.28"
+  - babel-preset-expo@58.0.31
+  - expo-modules-core@58.2.3
+  - expo-server@58.1.2
+  - expo@58.1.4

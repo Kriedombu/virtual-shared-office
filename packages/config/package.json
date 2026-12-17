@@ -1,0 +1,36 @@
+{
+  "name": "@vso/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./eslint": "./eslint.js",
+    "./eslint-web": "./eslint-web.js",
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.web.json": "./tsconfig.web.json",
+    "./tsconfig.node.json": "./tsconfig.node.json",
+    "./web.css": "./web.css"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@eslint/js": "catalog:",
+    "globals": "catalog:",
+    "typescript-eslint": "catalog:"
+  },
+  "peerDependencies": {
+    "eslint": "9.39.5"
+  },
+  "devDependencies": {
+    "@heroui/styles": "3.2.6",
+    "@types/react": "catalog:web",
+    "@types/react-dom": "catalog:web",
+    "eslint": "catalog:",
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.9.1",
+    "react": "catalog:web",
+    "react-dom": "catalog:web",
+    "vitest": "catalog:"
+  }
+}

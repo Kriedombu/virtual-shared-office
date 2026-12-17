@@ -1,0 +1,33 @@
+{
+  "name": "virtual-shared-office",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.1",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "eslint . --max-warnings 0 && pnpm -r run lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test scripts/guard/guard.test.mjs && pnpm -r run test",
+    "build": "pnpm -r run build",
+    "export:mobile": "pnpm --filter @vso/mobile run export",
+    "check:single": "node scripts/checks/check-single.mjs",
+    "check:boundary": "node scripts/checks/check-boundary.mjs",
+    "check:kui": "pnpm -r run check:kui",
+    "check:render": "node scripts/checks/render.mjs apps/web apps/admin apps/kiosk",
+    "check:secrets": "gitleaks dir . --redact --no-banner",
+    "guard:staged": "node scripts/guard/guard.mjs --staged",
+    "gate:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+    "gate": "pnpm gate:fast && pnpm build && pnpm export:mobile && pnpm check:single && pnpm check:boundary && pnpm check:kui && pnpm check:render && pnpm check:secrets"
+  },
+  "devDependencies": {
+    "@vso/config": "workspace:*",
+    "eslint": "catalog:",
+    "globals": "catalog:",
+    "prettier": "catalog:"
+  }
+}

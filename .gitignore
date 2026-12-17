@@ -1,0 +1,33 @@
+# 의존성
+node_modules/
+
+# 빌드 출력 — Tailwind가 빌드 출력을 훑지 않게(첫날 확인 · 0-나 6절 1번)
+dist/
+dist-*/
+*.tsbuildinfo
+
+# 출처: B2B backend .gitignore — 환경 변수 · 시험 기록 · macOS
+.env
+.env.*
+coverage/
+*.log
+.DS_Store
+
+# 출처: create-expo-app blank-typescript@sdk-58 템플릿 .gitignore — Expo · 생성되는 네이티브 폴더
+.expo/
+web-build/
+expo-env.d.ts
+.kotlin/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.metro-health-check*
+*.pem
+apps/mobile/ios/
+apps/mobile/android/
+
+# Playwright 기록
+test-results/
+playwright-report/

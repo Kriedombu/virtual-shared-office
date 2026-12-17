@@ -1,0 +1,3 @@
+#!/bin/sh
+# 공개 레포 가드 — 브랜치 이름과 밀어 올릴 커밋들(표준 입력의 ref 줄을 그대로 넘긴다 · scripts/guard/guard.mjs)
+exec node scripts/guard/guard.mjs --push "$1" "$2"

@@ -1,0 +1,40 @@
+{
+  "name": "@vso/realtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/browser.ts",
+      "react-native": "./src/native.ts",
+      "browser": "./src/browser.ts",
+      "default": "./src/browser.ts"
+    },
+    "./browser": {
+      "types": "./src/browser.ts",
+      "default": "./src/browser.ts"
+    },
+    "./native": {
+      "types": "./src/native.ts",
+      "default": "./src/native.ts"
+    },
+    "./sim": {
+      "types": "./src/sim.ts",
+      "default": "./src/sim.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vso/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@vso/config": "workspace:*",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

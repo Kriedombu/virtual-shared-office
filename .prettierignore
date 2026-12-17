@@ -1,0 +1,8 @@
+# 출처: B2B backend .prettierignore 첫 세 줄
+node_modules/
+coverage/
+pnpm-lock.yaml
+# 빌드 출력
+dist/
+dist-*/
+.expo/
