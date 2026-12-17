@@ -8,3 +8,5 @@ dist-*/
 .expo/
 # 생성 파일(계약에서 만든 타입) — 출처: web .prettierignore:8-9
 packages/api/src/schema.d.ts
+# 생성 파일(시드에서 만든 테마 CSS — pnpm theme:css · D-024)
+packages/config/theme.css

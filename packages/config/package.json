@@ -9,7 +9,9 @@
     "./tsconfig.base.json": "./tsconfig.base.json",
     "./tsconfig.web.json": "./tsconfig.web.json",
     "./tsconfig.node.json": "./tsconfig.node.json",
-    "./web.css": "./web.css"
+    "./web.css": "./web.css",
+    "./theme.css": "./theme.css",
+    "./theme.json": "./theme.json"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",

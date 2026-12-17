@@ -1,0 +1,4 @@
+{
+  "seed": "#2d76c5",
+  "note": "테마 시드 색 하나 — 웹 앱 셋의 theme.css와 packages/tokens(먼저 순서 14)가 함께 읽는다. 바꾸면 pnpm theme:css (D-024)"
+}

@@ -1,6 +1,0 @@
-/* 개발 전용 — 테마 고르기 쪽만 불러온다(main.tsx의 import.meta.env.DEV 갈래 안 동적 import).
-   앱 CSS 순서(index.css: 공통 앞부분 → darren-web → 앱 CSS) 뒤에 붙는다. 같은 레이어(kriedombu.theme)이고
-   선택자가 :root[data-preset="…"]라 <html data-preset>이 고른 테마가 기본 darren-web을 이긴다 */
-@import "./themes/darren-admin.css";
-@import "./themes/darren-web.css";
-@import "./themes/seed-blue.css";

@@ -171,7 +171,7 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 접수 대기 3초(D-010 2번)와 재전송(D-010 8번)이 부딪치는 것은 그대로 두고 README에 적는다 — 플랜이 「시간 초과는 정한 시간 안에 반영 확인에 이르지 못했다」로 뜻을 정했다. 끊긴 동안 접수 대기 시계를 멈추지 않으므로 재전송은 접수 대기 안의 짧은 끊김에서만 돈다
 - 원문과 달라도 되는 것(까닭과 함께 판정 표에 적음): 되돌림 주기(D-010) · 시드 단위 분 · 시각 표기 `+09:00` · 토큰(세션 · 쿠키 · 비밀번호 대신) · 같은 요청 기록 10분 · 바이트 사본 검사 없음
 
-## D-021 [추가] B2B 원문 맞춤(판정 표 03b)에서 원문 · 표에 없어 정한 것 — 승인 대기 (2026-12-17)
+## D-021 [추가] B2B 원문 맞춤(판정 표 03b)에서 원문 · 표에 없어 정한 것 — 승인됨 (사용자 결정 2026-12-17 — 「권고대로해」)
 
 - 서버 안 명령 이름 = 기록 열쇠(주체 범위 + 명령 ID): 기기로 넘기는 명령 · 서버 쪽 기록 · 응답 갈 곳 · 기기 처리 기록이 모두 이것을 쓴다(다른 주체가 같은 ID를 써도 기기 중복 처리 · 응답이 섞이지 않게). 장애 기록 문구에 열쇠(데모 계정 ID — 공개 값)가 보인다
 - MQTT 접수 지문 = 기기 ID + 목표(세대는 넣지 않음 — 세대마다 기록이 새로 시작). 브로커 발행 권한에서 막힌 명령은 접수 전이라 기록이 없다
@@ -188,13 +188,13 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 시드 판 `2026-12-17.2`(10분 올림을 뺌) · `DEMO_LOCKED` · `IDEMPOTENCY_KEY_REUSED` 오류 문구는 합니다체로 새로 씀
 - 의존성 고정 `"@expo/fingerprint>minimatch": 11.0.10`: 원문 꼴(B2B web `pnpm-workspace.yaml` 8-14행)이나 받는 쪽 범위(^10.2.6) 밖이다. 10.x에 고친 판이 없고, fingerprint가 쓰는 API(Minimatch 생성 · pattern · match · negate)는 11에 그대로이며, 모바일 fingerprint hash가 10.2.6과 같음을 쟀다. @expo/fingerprint가 고친 판을 받게 되면 지운다
 
-## D-022 [추가] 문자열 값 유니언이 string에 묻히는 꼴을 린트로 막음 — 승인 대기 (2026-12-17)
+## D-022 [추가] 문자열 값 유니언이 string에 묻히는 꼴을 린트로 막음 — 승인됨 (사용자 결정 2026-12-17 — 「권고대로해」)
 
 - 경위: 먼저 순서 5 검증 중, packages/realtime `protocol.ts`가 core의 재실 보기 값(`present` · `absent` · `unknown`)을 다른 이름(`occupied` · `vacant`)으로 손으로 다시 적고 `| string`을 붙여, 틀린 값이 형 검사를 지나갔다(실행은 서버 값을 그대로 견줘 영향 없음). 같은 꼴은 레포에 이 한 곳
 - 고침: realtime이 core `OccupancyView`를 가져다 쓴다(손으로 다시 적지 않음)
 - 막기: 공용 ESLint(`packages/config/eslint.js`)에 `@typescript-eslint/no-redundant-type-constituents`를 켜고 이 규칙만 형 정보(`projectService: true`)로 돌린다. 원문(B2B backend `eslint.config.js`)은 형 정보 없는 recommended뿐이라 [추가]. 옛 꼴을 다시 넣으면 린트 1 · 되돌리면 0(확인). 전체 린트 시간 약 6초. 출처: typescript-eslint 규칙 문서 no-redundant-type-constituents · Typed Linting
 
-## D-023 [추가] 먼저 순서 5(계약 · packages/api)에서 원문 · 표에 없어 정한 것 — 승인 대기 (2026-12-17)
+## D-023 [추가] 먼저 순서 5(계약 · packages/api)에서 원문 · 표에 없어 정한 것 — 승인됨 (사용자 결정 2026-12-17 — 「권고대로해」)
 
 - 거절 코드 이름은 원문 관례대로 대문자 밑줄. MQTT 접수 거절은 MALFORMED(명령 ID 꼴) · INVALID_TARGET(목표 값)으로 나누고, core 검사 차례를 명령 ID → 세대로 바꿈(simulator 순서와 맞춤). enum 순서 = 우선순위: MALFORMED → GENERATION_MISMATCH → IDEMPOTENCY_KEY_REUSED → UNKNOWN_DEVICE → INVALID_TARGET → FORBIDDEN(INTERNAL은 순서 밖)
 - 맞는 경로가 없거나 일반 실행에서 시험 약속을 부르면 404 `ROUTE_NOT_FOUND` · 관리자 단말이 없을 때 404(401 아님)
@@ -205,3 +205,13 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 변경 기록 번호 꼴 CR-NN(원문 UW-NN)
 - 비밀 검사: `contract/lock.json`의 sha256 값이 `generic-api-key`로 잡혀, `.gitleaks.toml`에 그 규칙 · 그 경로 하나만 허용(값이 잠금을 다시 쓸 때마다 바뀌어 지문 무시로는 뺄 수 없음). 같은 내용의 다른 파일은 여전히 잡힘(확인)
 - `openapi-typescript` 7.13.0의 peer는 typescript ^5인데 레포는 6.0.3 — 경고만, 동작함(`check:contract` 0)
+
+## D-024 화면 정리 · 테마 · 먼저 순서 6 판정 표 (사용자 결정 2026-12-17 — 「권고대로해」)
+
+- 플랜 2장 7번 「화면 정리 확인 한 번, 테마 고르기 한 번」을 마쳤다. 화면 정리는 `docs/화면-정리.md`(화면 19 · 템플릿 11 · 템플릿 없음 8 · 상태 명세 · 근거 캡처 21장의 출처) — 7절 열아홉 가지를 모두 권고대로
+- **테마: 웹 앱 셋 모두 시드 파랑 `#2d76c5`**(kriedombu-ui `theme --seed` — docs/theming.md 「Create your theme」). 까닭: 프리셋 `darren-admin` · `darren-web`은 강조색이 초록이라 단추 · 링크와 「정상」(success 초록) 배지가 같은 계열로 보이고 다크에서 더 가까워진다(테마 고르기 쪽 캡처로 잼). 시드 파랑은 단추 · 링크가 파랑이고 「정상」만 초록이라 역할이 갈린다
+- 밀도: web · admin `compact` · kiosk `roomy` · radius `up`(시드 테마는 radius 값이 없어 앱 값) · 다크: web · admin 라이트 기본 + 모드 버튼 · kiosk 라이트 고정
+- [추가] 시드는 `packages/config/theme.json` 한 곳(먼저 순서 14 packages/tokens도 이 값을 읽는다) · 만든 CSS `packages/config/theme.css`를 세 앱이 불러온다 · `pnpm theme:css`로 만들고 `pnpm check:theme`(gate)가 다시 만들어 같은지 본다(한 글자 바꿈 → 1 · 되돌림 0 확인)
+- 테마 고르기용 개발 전용 쪽(`apps/web/src/dev/` · `/_dev/theme`)은 고르기가 끝나 지웠다
+- 키오스크 큰 글씨: kriedombu-ui 린트가 템플릿 밖의 디스플레이 글자 크기를 막아, 템플릿 없는 키오스크 화면의 방 이름은 패키지가 허용하는 크기까지만 쓴다 — 한계로 README에 적는다(패키지를 바꾸면 두 데모의 공통 규칙 5-2를 함께 고쳐야 한다)
+- `docs/judgement/06-ui.md`(U-1부터 U-16까지)를 승인했다
