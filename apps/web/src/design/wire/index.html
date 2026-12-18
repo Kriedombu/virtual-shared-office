@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>와이어프레임 — 기준 화면 아홉</title>
+    <!-- 개발 서버 전용(S4a 와이어프레임 · 납품 전 지움) — 빌드 입력에 들어가지 않는다 -->
+    <style>
+      :root {
+        --ink: #2b2b2b;
+        --mute: #6b6b6b;
+        --line: #9a9a9a;
+        --box: #e4e4e4;
+        --box2: #d2d2d2;
+        --bg: #f6f6f6;
+        --mark: #fff3b0;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Apple SD Gothic Neo",
+          "Noto Sans KR",
+          sans-serif;
+        color: var(--ink);
+        background: #fff;
+      }
+      body {
+        margin: 0;
+        padding: 32px 24px 80px;
+      }
+      main {
+        max-width: 1240px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0 0 8px;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 56px 0 4px;
+        padding-top: 16px;
+        border-top: 2px solid var(--ink);
+      }
+      h3 {
+        font-size: 15px;
+        margin: 20px 0 6px;
+      }
+      p,
+      li {
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      .why {
+        color: var(--mute);
+        font-size: 13px;
+        margin: 0 0 12px;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 13px;
+        width: 100%;
+      }
+      th,
+      td {
+        border: 1px solid var(--box2);
+        padding: 6px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--bg);
+      }
+      .row {
+        display: flex;
+        gap: 28px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+      /* 틀 아래 설명 글이 칸을 틀보다 넓히지 않게 — 칸 폭 = 틀 폭 */
+      .row > div {
+        width: min-content;
+      }
+      .cap {
+        font-size: 12px;
+        color: var(--mute);
+        margin: 6px 0 0;
+      }
+      /* 틀: 1280 × 800 을 0.7배(896 × 560) · 360 × 760 을 0.7배(252 × 532) — 방향은 .h · .v가 정한다 */
+      .f1280 {
+        width: 896px;
+        height: 560px;
+      }
+      .f360 {
+        width: 252px;
+        height: 532px;
+      }
+      .frame {
+        border: 2px solid var(--ink);
+        background: #fff;
+        display: flex;
+        overflow: hidden;
+        position: relative;
+        flex: none;
+      }
+      .b {
+        background: var(--box);
+        border: 1px dashed var(--line);
+        font-size: 11px;
+        line-height: 1.35;
+        color: var(--ink);
+        padding: 4px 6px;
+        box-sizing: border-box;
+        overflow: hidden;
+      }
+      .b.d {
+        background: var(--box2);
+      }
+      .b.w {
+        background: #fff;
+      }
+      .b.m {
+        background: var(--mark);
+      }
+      .b b {
+        font-weight: 600;
+      }
+      .h {
+        display: flex;
+        gap: 6px;
+      }
+      .v {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .g {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+      .pad {
+        padding: 8px;
+        gap: 6px;
+      }
+      .gray {
+        background: var(--bg);
+      }
+      .pick {
+        border: 2px solid var(--ink);
+        padding: 2px 6px;
+        font-size: 12px;
+        font-weight: 600;
+        display: inline-block;
+        margin-right: 6px;
+      }
+      .rec {
+        background: var(--ink);
+        color: #fff;
+      }
+      .tag {
+        font-size: 10px;
+        color: var(--mute);
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .cells {
+        display: grid;
+        gap: 2px;
+      }
+      .cells > div {
+        background: var(--box);
+        border: 1px dashed var(--line);
+        min-height: 14px;
+      }
+      .cells > .on {
+        background: var(--box2);
+      }
+      .cells > .y {
+        background: var(--mark);
+      }
+      .cells > .lbl {
+        background: #fff;
+        font-size: 10px;
+        padding: 1px 3px;
+      }
+      ol.q li {
+        margin-bottom: 6px;
+      }
+      .thin {
+        font-size: 12px;
+        color: var(--mute);
+        border-left: 3px solid var(--box2);
+        padding-left: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>와이어프레임 — 기준 화면 아홉(1280 · 360)</h1>
+      <p class="why">
+        S4a(사이클 워크플로). 회색 상자 = 영역, 상자 안 글 = 들어갈 것. n/N =
+        출시 제품 실제 화면에서 그 배치를 쓴 수(시안 · 콘셉트 0). 모양 · 색 ·
+        글꼴은 정하지 않는다(S4b 시안 대장 · S5 시안에서). 노란 상자 = 「체크인
+        전」처럼 상태 색이 들어갈 자리. 근거 표 · 캡처는 레포 밖(빈도 표 셋),
+        요약은 <code>docs/와이어프레임.md</code>.
+      </p>
+
+      <h2>먼저 고를 것 — 여섯</h2>
+      <p class="why">
+        검은 칸이 권고입니다. 「권고대로」로 답할 수 있습니다. 나머지 배치는
+        빈도의 과반을 따랐습니다.
+      </p>
+      <table>
+        <tr>
+          <th>#</th>
+          <th>무엇</th>
+          <th>권고</th>
+          <th>다른 안</th>
+          <th>근거</th>
+        </tr>
+        <tr>
+          <td>1</td>
+          <td>웹(관제 · 도면 · 예약) 셸</td>
+          <td>
+            <span class="pick rec">A</span>왼쪽 사이드 내비 + 얇은 상단 바 ·
+            바닥글 없음(kriedombu-ui <code>AdminFrame</code>)
+          </td>
+          <td>
+            <span class="pick">B</span>지금의 위 메뉴 헤더 + 바닥글을 본문 폭에
+            맞춤(<code>SiteFrame</code>)
+          </td>
+          <td>
+            왼쪽 사이드: 관제 대시보드 8/11 · 예약 웹 8/14 · 관리자 16/16.
+            바닥글 없음: 대시보드 3/3 · 도면 8/8 · 예약 12/12 · 관리자 5/5. A면
+            지적 6(바닥글 선)이 사라지고, 지적 7(헤더가 줄며 덜컹)은
+            <code>SiteFrame</code> 헤더의 일이라 웹에서 생기지 않음. 쓰는 사람이
+            운영자(업무 도구)라 어드민 셸과 성격이 맞음. 웹 위 밴드(「지원자
+            개인 데모」)는 G-1 안내 카드로 옮김
+          </td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>도면에서 기기를 누르면</td>
+          <td>
+            <span class="pick rec">A</span>도면 위에 떠 있는 팝오버(이름 · 상태
+            · 제어 단추)
+          </td>
+          <td><span class="pick">B</span>오른쪽 고정 패널(지금)</td>
+          <td>
+            팝오버 5/10 · 오른쪽 패널 3/10. 도면 폭 79%(중앙값) — 고정 패널이
+            빠지면 도면이 넓어지고 스크롤이 줄어듦(지적 2)
+          </td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>예약 웹 주 보기</td>
+          <td>
+            <span class="pick rec">A</span>시간표 격자(세로 방 × 가로 시간) ·
+            도면은 옆 탭
+          </td>
+          <td><span class="pick">B</span>도면이 주 보기 + 방 목록</td>
+          <td>
+            격자 7 : 도면 7로 갈림. 격자 안에서는 세로 방 × 가로 시간 5/7,
+            격자를 쓰는 곳은 도면을 따로 탭에 둠 4/4. 방이 넷뿐이라 격자 한 장에
+            다 들어감
+          </td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>문 앞 패널의 상태 색 면적</td>
+          <td><span class="pick rec">A</span>위 띠(상태 글 줄 전체)</td>
+          <td><span class="pick">B</span>화면 전체 바탕</td>
+          <td>
+            큰 면 6 · 띠 6 · 장치 LED만 5 · 글자만 3으로 갈림. 데모 단말은 LED가
+            없어 화면 안에 색이 있어야 함(15/21). 띠는 테마 · 다크와 부딪침이
+            적음
+          </td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td>층 입구 안내 본문</td>
+          <td><span class="pick rec">A</span>층 도면 칠하기 + 옆 방 목록</td>
+          <td><span class="pick">B</span>방 칸 격자(방 넷)</td>
+          <td>
+            도면 들어감 5/10 · 도면 아닌 꼴 5/10로 반반. 「층 입구 안내」는 길
+            찾기 용도라 도면 꼴이 맞고, 도면 부품을 함께 씀. 옆 목록이 칸 꼴의
+            「지금 어느 방이 비었나」를 맡음
+          </td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td>데모 안내(G-1) 자리</td>
+          <td>
+            <span class="pick rec">A</span>첫 화면 본문 맨 위 카드 · 첫 방문
+            펼침 · 접기
+          </td>
+          <td><span class="pick">B</span>오른쪽 아래 구석 위젯</td>
+          <td>
+            화면 안 카드 6 · 구석 위젯 5 · 위 띠 4 / 17. 관제 쪽 6곳은 모두 화면
+            안 카드(대화상자 · 투어 0). 첫 방문 펼침 12/13
+          </td>
+        </tr>
+      </table>
+      <p class="thin">
+        빈도와 이미 정한 것이 어긋나는 곳(고르지 않고 알림): 업계 대조 D3(제목
+        아래 설명 한 줄 — 포함으로 판정됨)은 출시 화면에서 대시보드 0/12 · 도면
+        0/8 · 관리자 3/20입니다. 판정대로 넣어 그렸습니다.
+      </p>
+
+      <!-- ============ W-1 ============ -->
+      <h2>① W-1 관제 대시보드(웹)</h2>
+      <p class="why">
+        아이콘 사이드 8/11(폭 ≈51) · 헤더 10/11(≈53) · 제목 줄 오른쪽 위 기간
+        6/8 · 수치 카드 줄 5/12 · 차트 2열 · 회색 바탕 위 흰 카드 8/12 · 폭 꽉
+        참 12/12 · 이상 목록을 펼친 곳 2/12 → 접음(지적 5) · 바닥글 0/3
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 40px">
+              사이드<br />아이콘<br />(≈51)
+            </div>
+            <div class="v g gray" style="gap: 0">
+              <div class="b w" style="height: 40px">
+                상단 바 — 지금 위치 · 연결 상태 · 모드 · 계정(역할 · 로그아웃)
+              </div>
+              <div class="v g pad">
+                <div class="b m" style="height: 44px">
+                  <b>G-1 데모 안내 카드</b>(첫 방문 펼침 · 접기 ▴) — 해 볼 것 셋
+                  · 확인할 것 · 「함께 쓰는 데모 · n분마다 처음 상태」
+                </div>
+                <div class="h" style="height: 40px">
+                  <div class="b w g">
+                    <b>제목</b> 관제 대시보드 · 설명 한 줄(D3)
+                  </div>
+                  <div class="b w" style="width: 220px">
+                    기간 고르기 · 마지막 갱신 시각
+                  </div>
+                </div>
+                <div class="h" style="height: 56px">
+                  <div class="b w g">전력 합계</div>
+                  <div class="b w g">연결 n/n</div>
+                  <div class="b w g">온 · 습도</div>
+                  <div class="b w g">미세먼지</div>
+                  <div class="b w g">재실 방 수</div>
+                </div>
+                <div class="grid2" style="flex: 1">
+                  <div class="b w"><b>전력 추이</b> 차트(1초)</div>
+                  <div class="v">
+                    <div class="b w" style="height: 34px">
+                      <b>이상 n건 ▾</b>(접힘 — 펼치면 이 칸 안에서 스크롤)
+                    </div>
+                    <div class="b w" style="height: 34px">
+                      <b>기준 ▾</b>(접힘 — 임계값 넷)
+                    </div>
+                    <div class="b w g">온 · 습도 · 미세먼지 차트</div>
+                  </div>
+                  <div class="b w">
+                    회의실 A 카드(재실 · 지금 예약 · 기기 수)
+                  </div>
+                  <div class="b w">회의실 B 카드</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 — 접은 이상 목록 · 기준이 전력 추이와 같은 줄 높이 안에
+            들어감(지적 5). 바닥글 없음(지적 6 · 고를 것 1)
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">
+              ☰ 제목 · 연결 상태 · 계정
+            </div>
+            <div class="v g pad gray">
+              <div class="b m" style="height: 40px">G-1 안내(접힘 한 줄 ▾)</div>
+              <div class="b w" style="height: 30px">기간 · 갱신 시각</div>
+              <div class="grid2" style="height: 90px">
+                <div class="b w">전력</div>
+                <div class="b w">연결</div>
+                <div class="b w">온습도</div>
+                <div class="b w">미세먼지 · 재실</div>
+              </div>
+              <div class="b w" style="height: 110px">전력 추이</div>
+              <div class="b w" style="height: 28px">이상 n건 ▾</div>
+              <div class="b w" style="height: 28px">기준 ▾</div>
+              <div class="b w g">회의실 카드 한 열 …</div>
+            </div>
+          </div>
+          <p class="cap">360 — 사이드는 서랍(☰). 표본 0 — 근거 얇음</p>
+        </div>
+      </div>
+
+      <!-- ============ W-2 ============ -->
+      <h2>② W-2 도면 원격 제어(웹)</h2>
+      <p class="why">
+        층 고르기 위 왼쪽 5/9 · 레이어 위 오른쪽 3/5 · 도면 폭 79%(43-100) ·
+        확대 단추 도면 위 9/9 · 요약 수치 줄 0/8(지금 있음 → 뺌) · 누르면 팝오버
+        5 : 패널 3 · 결과 안 제어 단추 6/10 · 구역 칠 7/14 · 제목 아래 설명 0/8
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 40px">사이드</div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 40px">상단 바</div>
+              <div class="v g pad">
+                <div class="h" style="height: 36px">
+                  <div class="b w g">
+                    <b>제목</b> 도면 제어 · 설명 한 줄(D3) · 층 고르기 ▾
+                  </div>
+                  <div class="b w" style="width: 240px">
+                    레이어: 상태 · 전력 · 재실 | 도면 ↔ 표 보기
+                  </div>
+                </div>
+                <div class="b g" style="position: relative">
+                  <b>도면</b>(본문 폭 꽉 참 · 높이는 화면 안 — 스크롤 없이) · 방
+                  칠하기(재실) · 기기 표식(상태 점 + 장애 주입 표시)
+                  <div
+                    class="b w"
+                    style="
+                      position: absolute;
+                      right: 8px;
+                      top: 8px;
+                      width: 34px;
+                      height: 70px;
+                    "
+                  >
+                    ＋<br />－<br />맞춤
+                  </div>
+                  <div
+                    class="b w"
+                    style="
+                      position: absolute;
+                      left: 300px;
+                      top: 150px;
+                      width: 200px;
+                      height: 130px;
+                    "
+                  >
+                    <b>팝오버</b>(고를 것 2-A)<br />기기 이름 · 방<br />상태 ·
+                    마지막 보고 시각<br />켜기 · 끄기 · 값 단추<br />명령
+                    진행(접수 → 응답 → 반영)
+                  </div>
+                  <div
+                    class="b w"
+                    style="
+                      position: absolute;
+                      left: 8px;
+                      bottom: 8px;
+                      width: 260px;
+                      height: 26px;
+                    "
+                  >
+                    방 단위 모두 끄기 · 켜기(I2) — 방을 누르면
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 — 지금 있는 위 요약 줄을 빼고 도면을 화면 높이에 맞춤(지적 2).
+            고를 것 2-B면 도면 오른쪽에 폭 ≈220 패널
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">☰ 도면 제어 · 층 ▾</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 28px">레이어 · 도면 ↔ 표</div>
+              <div class="b g">
+                <b>도면</b>(폭 꽉 참 · 끌어 옮기기 · 두 손가락 확대) · 누르는
+                대상 24px 이상
+              </div>
+              <div class="b w" style="height: 150px">
+                <b>아래 시트</b> — 누른 기기 이름 · 상태 · 제어 단추(팝오버
+                대신)
+              </div>
+            </div>
+          </div>
+          <p class="cap">360 — 표본 2(앱). 표 보기가 키보드 · 좁은 폭 대체</p>
+        </div>
+      </div>
+
+      <!-- ============ W-3 ============ -->
+      <h2>③ W-3 회의실 예약 · 재실(웹)</h2>
+      <p class="why">
+        왼쪽 내비 8/14 · 「‹ 오늘 ›」 날짜 본문 위 왼쪽 9/17 · 필터 본문 위
+        10/16(날짜와 같은 줄) · 폭 꽉 참 14/14 · 바닥글 0/12 · 격자에서 고르면
+        대화상자 4/5 · 「체크인 전」 노랑 9/13
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 40px">사이드</div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 40px">상단 바</div>
+              <div class="v g pad">
+                <div class="h" style="height: 36px">
+                  <div class="b w g">
+                    <b>제목</b> 회의실 예약 · 설명 한 줄(D3) | 탭: 시간표 ·
+                    도면(고를 것 3)
+                  </div>
+                  <div class="b w" style="width: 120px">
+                    <b>예약하기</b> 주 단추
+                  </div>
+                </div>
+                <div class="h" style="height: 30px">
+                  <div class="b w" style="width: 200px">
+                    ‹ 오늘 › 12월 18일(목)
+                  </div>
+                  <div class="b w g">필터: 인원 · 설비 · 빈 방만</div>
+                </div>
+                <div class="b w g">
+                  <b>시간표 격자</b> — 세로 방 넷 × 가로 시간(15분 칸 · R2)
+                  <div
+                    class="cells"
+                    style="
+                      grid-template-columns: 110px repeat(16, 1fr);
+                      margin-top: 6px;
+                    "
+                  >
+                    <div class="lbl">시각 →</div>
+                    <div class="lbl">9</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">10</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">11</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">12</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">13</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">14</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">15</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">16</div>
+                    <div class="lbl"></div>
+                    <div class="lbl">A · 재실 있음</div>
+                    <div></div>
+                    <div></div>
+                    <div class="on"></div>
+                    <div class="on"></div>
+                    <div class="on"></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div class="lbl">B · 재실 없음</div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div class="y"></div>
+                    <div class="y"></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div class="lbl">C · 알 수 없음</div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div class="on"></div>
+                    <div class="on"></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div class="lbl">D · 재실 없음</div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                  </div>
+                  <p class="tag" style="margin: 6px 0 0">
+                    짙은 칸 = 예약 · 노란 칸 = 체크인 전(n분 뒤 풀림 · B4-B6) ·
+                    지금 시각 세로선 · 빈 칸을 끌면 예약 대화상자 · 예약을
+                    누르면 바꾸기 · 취소 · 지금 끝내기(B7)
+                  </p>
+                </div>
+                <div class="b w" style="height: 70px">
+                  <b>내 예약</b>(오늘) — 체크인 · 지금 끝내기 · 취소 · 변경 사례
+                  표시
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 — 지금의 「방 목록 표 + 옆 하루」를 격자 한 장으로. 도면 탭은
+            W-2 도면을 보기만 · 빈 방 칠하기(B10)
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">☰ 회의실 예약</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 28px">‹ 오늘 › · 필터 ▾</div>
+              <div class="b w" style="height: 66px">
+                <b>내 예약</b> 카드 · 체크인
+              </div>
+              <div class="b w" style="height: 58px">
+                방 A · 재실 · 가용 시간 막대
+              </div>
+              <div class="b m" style="height: 58px">
+                방 B · 체크인 전 · 막대
+              </div>
+              <div class="b w" style="height: 58px">방 C · 막대</div>
+              <div class="b w" style="height: 58px">방 D · 막대</div>
+              <div class="b d" style="height: 40px">
+                <b>예약하기</b>(아래 고정 · 폭 꽉 참)
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            360 — 격자가 방 카드 + 가용 시간 막대로 접힘(모바일 웹 표본 3 · 근거
+            얇음)
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ 관리자 ============ -->
+      <h2>④ 관리자 목록 — A-2 사용자 · A-3 단말 · A-8 제어 기록(admin)</h2>
+      <p class="why">
+        왼쪽 사이드 16/16(펼침 ≈210) · 헤더 13/16(≈43) · 주 단추 제목 줄 오른쪽
+        6/10 · 필터 17/21 · 표 20/21(4-5열 · 행 ≈51) · 상태 알약 0/11(평문 · 점
+        + 글) · 쪽 나눔 5/8 · 바닥글 0/5 · 기록은 기간 고르기 · 시간 첫 열 ·
+        오른쪽 서랍 4/6 · 추가 단추 0
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 158px">
+              사이드(펼침 ≈210)<br />서버 상태<br />오늘 회의실 사용(A-7)<br />사용자
+              · 권한<br />단말<br />제어 기록(A-8)<br />자동화 규칙<br />제안<br /><br />사용자
+              메뉴
+            </div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 34px">상단 바 — 위치 · 모드</div>
+              <div class="v g pad">
+                <div class="b m" style="height: 30px">
+                  G-1 안내 카드(접힘 한 줄)
+                </div>
+                <div class="h" style="height: 36px">
+                  <div class="b w g"><b>제목</b> 단말 · 설명 한 줄(D3)</div>
+                  <div class="b w" style="width: 130px">
+                    <b>등록 코드 만들기</b>
+                  </div>
+                </div>
+                <div class="h" style="height: 30px">
+                  <div class="b w" style="width: 220px">검색</div>
+                  <div class="b w g">필터: 상태 · 세대</div>
+                  <div class="b w" style="width: 90px">n대</div>
+                </div>
+                <div class="b w g">
+                  <b>표</b> — 단말 이름 | 상태(점 + 글) | 마지막 연결 | 세대 |
+                  동작(폐기)<br />행 ≈51 · 행을 누르면 상세 화면
+                </div>
+                <div class="b w" style="height: 28px">쪽 나눔 · 쪽당 행 수</div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 A-3. A-2는 첫 열 이름 · 역할 · 같은 꼴. A-8 제어 기록은 주 단추
+            대신 기간 고르기 · 첫 열 시각 · 행을 누르면 오른쪽 서랍 · 최근 100건
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">☰ 단말 · 등록 코드 ＋</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 28px">검색 · 필터 ▾</div>
+              <div class="b w" style="height: 60px">
+                단말 행 카드(이름 · 상태 · 연결)
+              </div>
+              <div class="b w" style="height: 60px">단말 행 카드</div>
+              <div class="b w" style="height: 60px">단말 행 카드</div>
+              <div class="b w g">…</div>
+              <div class="b w" style="height: 28px">쪽 나눔</div>
+            </div>
+          </div>
+          <p class="cap">360 — 표가 행 카드로. 표본 0 — 근거 얇음</p>
+        </div>
+      </div>
+
+      <!-- ============ K-2 ============ -->
+      <h2>⑤ K-2 회의실 문 앞 패널(키오스크 · 가로)</h2>
+      <p class="why">
+        가로 21/21 · 방 이름 위 왼쪽 11/21 · 시계 위 오른쪽 11/21 · 상태 글
+        18/20(「n시까지 비어 있음」) · 단추 1-2개 13/19 · 하루 일정 오른쪽 칸
+        9/16(폭 26-31%) · 체크인 전 = 노랑 + 체크인 단추 · 화면 제목 0/21 · QR
+        0/18
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h pad">
+            <div class="v g">
+              <div class="h" style="height: 46px">
+                <div class="b w g"><b>회의실 A</b>(가장 큰 글 중 하나)</div>
+                <div class="b w" style="width: 160px">14:05 · 12월 18일</div>
+              </div>
+              <div class="b d" style="height: 80px">
+                <b>상태 띠</b>(고를 것 4-A) — 「15:00까지 비어 있음」 큰 글 ·
+                재실 없음
+              </div>
+              <div class="b w" style="height: 120px">
+                지금 예약: 제목 · 14:00-15:00(이름 · 연락처 안 보임 — 470행)
+              </div>
+              <div class="h" style="height: 70px">
+                <div class="b d g"><b>지금 예약</b>(30 · 60분)</div>
+                <div class="b d g"><b>연장</b>(30분 · 2번까지)</div>
+              </div>
+              <div class="b w g">연결 상태 · 손대지 않으면 처음 화면</div>
+            </div>
+            <div class="b w" style="width: 250px">
+              <b>오늘 일정</b>(폭 ≈28%)<br />세로 시간축<br />첫 줄 = 다음
+              예약<br />…<br />지금 시각 선
+            </div>
+          </div>
+          <p class="cap">1280 × 800 — 「비어 있음」</p>
+        </div>
+        <div>
+          <div class="frame f1280 h pad" style="height: 300px; width: 480px">
+            <div class="v g">
+              <div class="h" style="height: 24px">
+                <div class="b w g">회의실 B</div>
+                <div class="b w" style="width: 80px">시계</div>
+              </div>
+              <div class="b m" style="height: 50px">
+                <b>체크인 전</b> — 「n분 뒤 풀림」(B4-B6)
+              </div>
+              <div class="b w g">지금 예약 제목 · 시간</div>
+              <div class="h" style="height: 40px">
+                <div class="b d g"><b>체크인</b></div>
+                <div class="b d g">취소</div>
+              </div>
+            </div>
+            <div class="b w" style="width: 130px">오늘 일정</div>
+          </div>
+          <p class="cap">
+            같은 틀 「체크인 전」(반 크기). 사용 중이면 띠가 「사용 중 ·
+            n시까지」 · 단추는 연장 · 지금 끝내기
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ K-4 ============ -->
+      <h2>⑥ K-4 층 입구 안내(키오스크 · 가로)</h2>
+      <p class="why">
+        가로 10/10 · 제목줄 시계 7/10(위 오른쪽) · 도면 꼴 5 : 칸 · 목록 꼴 5 ·
+        도면 꼴은 범례 3/5 · 터치 예약 표시 4/6 · 칸에 방 이름 · 지금 예약 ·
+        「n시까지」
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 v pad">
+            <div class="h" style="height: 46px">
+              <div class="b w g"><b>3층</b> · 「지금 여기」</div>
+              <div class="b w" style="width: 160px">시계 · 날짜</div>
+            </div>
+            <div class="h g">
+              <div class="b g">
+                <b>층 도면</b>(고를 것 5-A) — 방 칠하기(빔 · 사용 중 · 체크인
+                전) · 「지금 여기」 표식 · 범례 아래
+              </div>
+              <div class="v" style="width: 300px">
+                <div class="b w g">방 A · 사용 중 · 15:00까지</div>
+                <div class="b w g">방 B · 빔 · 16:00까지</div>
+                <div class="b m g">방 C · 체크인 전</div>
+                <div class="b w g">방 D · 빔</div>
+                <div class="b w" style="height: 30px">
+                  「방을 누르면 그 방 패널」
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">1280 × 800. 고를 것 5-B면 도면 없이 방 칸 넷(2 × 2)</p>
+        </div>
+      </div>
+
+      <!-- ============ M-1 · M-2 ============ -->
+      <h2>⑦ M-1 기기 제어 · M-2 이상 알림(모바일)</h2>
+      <p class="why">
+        앱 바 왼쪽 공간 고르기 ▾ 10/15 · 행동 아이콘 2 · 알림 종 4/15(국내 3/3)
+        · 2열 카드 10/15 · 카드 = 아이콘 + 이름 + 방 · 상태 · 카드에서 바로 켜고
+        끄기 11/15 · 아래 탭 이름표 8/8 · FAB 0 / 알림: 날짜 구역 5/6 · 필터 4/6
+        · 행 = 아이콘 · 제목 · 기기 · 시각 6/6
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 40px">회의실 A ▾ · 🔔 · 계정</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 26px">
+                칩: 전체 · 조명 · 콘센트 · 센서
+              </div>
+              <div class="b m" style="height: 26px">
+                연결 상태 · 장애 주입 켜짐 띠
+              </div>
+              <div class="grid2">
+                <div class="b w" style="height: 70px">
+                  아이콘 · 조명 1<br />켜짐 ⏻
+                </div>
+                <div class="b w" style="height: 70px">조명 2<br />꺼짐 ⏻</div>
+                <div class="b w" style="height: 70px">콘센트<br />120W ⏻</div>
+                <div class="b w" style="height: 70px">공조<br />24° −/+</div>
+                <div class="b w" style="height: 70px">온습도 센서</div>
+                <div class="b w" style="height: 70px">재실 센서</div>
+              </div>
+              <div class="b w g">카드를 누르면 상세(값 · 명령 진행)</div>
+            </div>
+            <div class="b d" style="height: 50px">
+              아래 탭: 기기 · 알림 · 예약 · 내 정보
+            </div>
+          </div>
+          <p class="cap">M-1 · 360</p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 40px">‹ 알림 · 모두 확인</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 26px">
+                필터 칩: 전체 · 진행 중 · 해소됨
+              </div>
+              <div class="b w" style="height: 18px">오늘</div>
+              <div class="b w" style="height: 56px">
+                심각도 · 미세먼지 높음 · 방 A 센서 · 14:02 · 확인 단추(I8)
+              </div>
+              <div class="b w" style="height: 56px">
+                연결 끊김 · 방 C 조명 · 13:40 · ×3 묶음(I10)
+              </div>
+              <div class="b w" style="height: 18px">오늘 해소됨(I9)</div>
+              <div class="b w" style="height: 56px">습도 범위 밖 · 해소</div>
+              <div class="b w g"></div>
+            </div>
+            <div class="b d" style="height: 50px">아래 탭</div>
+          </div>
+          <p class="cap">M-2 · 360</p>
+        </div>
+      </div>
+
+      <!-- ============ M-3 ============ -->
+      <h2>⑧ M-3 회의실 예약 · QR 입장권(모바일)</h2>
+      <p class="why">
+        앱 바 왼쪽 지점 ▾ 8/15 · 첫 화면에 내 예약 10/15 · 방 카드 목록
+        9/15(사진 — 우리는 사진 없음 → 가용 시간 막대 3/15) · 아래 시트 7/15 ·
+        확정 단추 아래 붙음 6/15 · QR 입장권 화면 1/15 — 근거 얇음
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 40px">3층 ▾ · 계정</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 18px">내 예약</div>
+              <div class="b m" style="height: 74px">
+                방 B · 14:00-15:00 · 체크인 전<br /><b>체크인</b> · <b>QR</b> ·
+                취소
+              </div>
+              <div class="b w" style="height: 26px">‹ 오늘 › · 필터</div>
+              <div class="b w" style="height: 58px">
+                방 A · 재실 · 시간 막대
+              </div>
+              <div class="b w" style="height: 58px">방 C · 시간 막대</div>
+              <div class="b w" style="height: 58px">방 D · 시간 막대</div>
+              <div class="b w g"></div>
+            </div>
+            <div class="b d" style="height: 50px">
+              아래 탭: 기기 · 알림 · 예약 · 내 정보
+            </div>
+          </div>
+          <p class="cap">첫 화면</p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 40px">(흐린 첫 화면)</div>
+            <div class="g"></div>
+            <div class="v pad b w" style="height: 300px">
+              <div class="b" style="height: 20px">아래 시트 — 방 A</div>
+              <div class="b" style="height: 40px">
+                날짜 · 시작 · 끝(15분 · 4시간까지)
+              </div>
+              <div class="b" style="height: 40px">제목</div>
+              <div class="b" style="height: 60px">겹침 · 범위 안내</div>
+              <div class="b d g"><b>예약하기</b>(폭 꽉 참)</div>
+            </div>
+          </div>
+          <p class="cap">예약 — 아래 시트</p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 40px">‹ 입장권</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 50px">
+                방 B · 14:00-15:00 · 상태
+              </div>
+              <div class="b d" style="height: 200px; margin: 0 24px">
+                <b>QR</b>(폭 ≈3/4)
+              </div>
+              <div class="b w" style="height: 26px">
+                남은 시간 막대 · 갱신까지 n초
+              </div>
+              <div class="b w g">「단말에 비추면 체크인」</div>
+            </div>
+          </div>
+          <p class="cap">QR — 표본 1곳 꼴. 근거 얇음(사람이 찍어 더할 몫)</p>
+        </div>
+      </div>
+
+      <!-- ============ G-1 ============ -->
+      <h2>⑨ G-1 데모 안내(웹 · admin)</h2>
+      <p class="why">
+        화면 안 카드 6/17(관제 쪽 6/6) · 첫 방문 펼침 12/13 · 데모 표시 9 · 해
+        볼 것 목록 4 · 초기화 안내 3 · 역할 고르기 2 · 대화상자 · 투어 0(관제)
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame v pad" style="width: 896px; height: 220px">
+            <div class="h" style="height: 30px">
+              <div class="b w g">
+                <b>지원자 개인 데모</b> · 함께 쓰는 한 공간 · n분마다 처음
+                상태로
+              </div>
+              <div class="b w" style="width: 110px">접기 ▴</div>
+            </div>
+            <div class="h g">
+              <div class="b w g">
+                <b>해 볼 것 1</b> 원격 제어<br />도면에서 조명 켜기 → 접수 ·
+                응답 · 반영<br />확인할 것: …<br />판정 표 링크
+              </div>
+              <div class="b w g">
+                <b>해 볼 것 2</b> 장애 · 끊김<br />…<br />판정 표 링크
+              </div>
+              <div class="b w g">
+                <b>해 볼 것 3</b> 예약 · 체크인<br />…<br />판정 표 링크
+              </div>
+              <div class="b w" style="width: 180px">
+                지금 역할: 운영자<br />역할 바꾸기(데모 로그인)
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 펼침 — 대시보드 본문 맨 위(고를 것 6-A). 접으면 한 줄. 360은 해
+            볼 것이 한 열 · 첫 방문에도 한 줄 접힘(모바일은 줄임 — 표본 1)
+          </p>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
