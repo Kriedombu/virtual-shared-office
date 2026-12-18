@@ -10,3 +10,5 @@ dist-*/
 packages/api/src/schema.d.ts
 # 생성 파일(시드에서 만든 테마 CSS — pnpm theme:css · D-024)
 packages/config/theme.css
+# 생성 파일(시안 고르기 프리셋 — node apps/web/src/design/pick/presets.mjs)
+apps/web/src/design/pick/presets.css

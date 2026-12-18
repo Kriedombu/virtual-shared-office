@@ -1,0 +1,1573 @@
+{
+  "state": {
+    "generation": "0d3da8a0-bd05-4e8d-86b4-41ca9761ad6f",
+    "startedAt": "2026-12-18T21:10:34+09:00",
+    "seedVersion": "2026-12-18.1",
+    "site": "모아 워크라운지(가상)",
+    "floor": {
+      "id": "f3",
+      "name": "3층"
+    },
+    "zones": [
+      {
+        "id": "z-east",
+        "name": "동쪽 구역"
+      },
+      {
+        "id": "z-west",
+        "name": "서쪽 구역"
+      }
+    ],
+    "devices": [
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-a",
+        "shared": false,
+        "id": "room-a-light-1",
+        "kind": "light",
+        "demo": true,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-a",
+        "shared": false,
+        "id": "room-a-light-2",
+        "kind": "light",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-a",
+        "shared": false,
+        "id": "room-a-hvac",
+        "kind": "hvac",
+        "demo": true,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "off",
+            "setpoint": 24,
+            "temperature": 24
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-a",
+        "shared": false,
+        "id": "room-a-outlet-1",
+        "kind": "outlet",
+        "demo": true,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-a",
+        "shared": false,
+        "id": "room-a-outlet-2",
+        "kind": "outlet",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 1480
+          },
+          "stateVersion": 7,
+          "reportSeq": 7,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-a",
+        "shared": false,
+        "id": "room-a-env",
+        "kind": "envSensor",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 22.2,
+            "humidity": 47.1,
+            "pm25": 8
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-a",
+        "shared": false,
+        "id": "room-a-occ",
+        "kind": "occupancySensor",
+        "demo": true,
+        "state": {
+          "values": {
+            "kind": "occupancySensor",
+            "count": 4
+          },
+          "stateVersion": 7,
+          "reportSeq": 7,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-b",
+        "shared": false,
+        "id": "room-b-light-1",
+        "kind": "light",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-b",
+        "shared": false,
+        "id": "room-b-light-2",
+        "kind": "light",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-b",
+        "shared": false,
+        "id": "room-b-hvac",
+        "kind": "hvac",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "off",
+            "setpoint": 24,
+            "temperature": 23
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-b",
+        "shared": false,
+        "id": "room-b-outlet-1",
+        "kind": "outlet",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-b",
+        "shared": false,
+        "id": "room-b-outlet-2",
+        "kind": "outlet",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-b",
+        "shared": false,
+        "id": "room-b-env",
+        "kind": "envSensor",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 22.1,
+            "humidity": 44.7,
+            "pm25": 12
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "roomId": "room-b",
+        "shared": false,
+        "id": "room-b-occ",
+        "kind": "occupancySensor",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "occupancySensor",
+            "count": 3
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-c",
+        "shared": false,
+        "id": "room-c-light-1",
+        "kind": "light",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-c",
+        "shared": false,
+        "id": "room-c-light-2",
+        "kind": "light",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-c",
+        "shared": false,
+        "id": "room-c-hvac",
+        "kind": "hvac",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "off",
+            "setpoint": 24,
+            "temperature": 23.5
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-c",
+        "shared": false,
+        "id": "room-c-outlet-1",
+        "kind": "outlet",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-c",
+        "shared": false,
+        "id": "room-c-outlet-2",
+        "kind": "outlet",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-c",
+        "shared": false,
+        "id": "room-c-env",
+        "kind": "envSensor",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 29.4,
+            "humidity": 45.9,
+            "pm25": 11
+          },
+          "stateVersion": 7,
+          "reportSeq": 7,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-c",
+        "shared": false,
+        "id": "room-c-occ",
+        "kind": "occupancySensor",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "occupancySensor",
+            "count": 2
+          },
+          "stateVersion": 7,
+          "reportSeq": 7,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-d",
+        "shared": false,
+        "id": "room-d-light-1",
+        "kind": "light",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-d",
+        "shared": false,
+        "id": "room-d-light-2",
+        "kind": "light",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "off"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-d",
+        "shared": false,
+        "id": "room-d-hvac",
+        "kind": "hvac",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "off",
+            "setpoint": 24,
+            "temperature": 24
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-d",
+        "shared": false,
+        "id": "room-d-outlet-1",
+        "kind": "outlet",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-d",
+        "shared": false,
+        "id": "room-d-outlet-2",
+        "kind": "outlet",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "off",
+            "watts": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-d",
+        "shared": false,
+        "id": "room-d-env",
+        "kind": "envSensor",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 22.7,
+            "humidity": 47.5,
+            "pm25": 10
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "roomId": "room-d",
+        "shared": false,
+        "id": "room-d-occ",
+        "kind": "occupancySensor",
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "occupancySensor",
+            "count": 0
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-1",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-2",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-3",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-4",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-5",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-6",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-7",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-8",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-9",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-10",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-11",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-light-12",
+        "kind": "light",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "light",
+            "power": "on"
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-hvac-1",
+        "kind": "hvac",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "on",
+            "setpoint": 24,
+            "temperature": 23.5
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-hvac-2",
+        "kind": "hvac",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "on",
+            "setpoint": 24,
+            "temperature": 24
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-hvac-3",
+        "kind": "hvac",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "on",
+            "setpoint": 24,
+            "temperature": 23
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-hvac-4",
+        "kind": "hvac",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "hvac",
+            "power": "on",
+            "setpoint": 24,
+            "temperature": 23.5
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-1",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 92
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-2",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 38
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-3",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 51
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-4",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 65
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-5",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 77
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-6",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 95
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-7",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 51
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-8",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 52
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-9",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 66
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-10",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 83
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-11",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 93
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-outlet-12",
+        "kind": "outlet",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "outlet",
+            "power": "on",
+            "watts": 39
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-env-1",
+        "kind": "envSensor",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 22.2,
+            "humidity": 47.9,
+            "pm25": 12
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-env-2",
+        "kind": "envSensor",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 22.3,
+            "humidity": 44.3,
+            "pm25": 10
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-env-3",
+        "kind": "envSensor",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 22.6,
+            "humidity": 45.8,
+            "pm25": 12
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      },
+      {
+        "id": "lounge-env-4",
+        "kind": "envSensor",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "shared": true,
+        "demo": false,
+        "state": {
+          "values": {
+            "kind": "envSensor",
+            "temperature": 23.1,
+            "humidity": 47.5,
+            "pm25": 13
+          },
+          "stateVersion": 6,
+          "reportSeq": 6,
+          "appliedSeq": 0,
+          "lastReportAt": "2026-12-18T21:10:39+09:00"
+        },
+        "fault": null
+      }
+    ],
+    "rooms": [
+      {
+        "id": "room-a",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "name": "회의실 A",
+        "occupancy": {
+          "view": "present",
+          "count": 4,
+          "lastOkAt": "2026-12-18T21:10:39+09:00"
+        }
+      },
+      {
+        "id": "room-b",
+        "floorId": "f3",
+        "zoneId": "z-east",
+        "name": "회의실 B",
+        "occupancy": {
+          "view": "present",
+          "count": 3,
+          "lastOkAt": "2026-12-18T21:10:39+09:00"
+        }
+      },
+      {
+        "id": "room-c",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "name": "회의실 C",
+        "occupancy": {
+          "view": "present",
+          "count": 2,
+          "lastOkAt": "2026-12-18T21:10:39+09:00"
+        }
+      },
+      {
+        "id": "room-d",
+        "floorId": "f3",
+        "zoneId": "z-west",
+        "name": "회의실 D",
+        "occupancy": {
+          "view": "absent",
+          "count": 0,
+          "lastOkAt": "2026-12-18T21:10:39+09:00"
+        }
+      }
+    ],
+    "reservations": [
+      {
+        "id": "rsv-seed-1",
+        "roomId": "room-a",
+        "startAt": "2026-12-18T21:30:34+09:00",
+        "endAt": "2026-12-18T22:30:34+09:00",
+        "title": "주간 회의",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "김민준",
+          "contact": "내선 2103"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-user"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      },
+      {
+        "id": "rsv-seed-2",
+        "roomId": "room-b",
+        "startAt": "2026-12-18T20:40:34+09:00",
+        "endAt": "2026-12-18T21:40:34+09:00",
+        "title": "입주 상담",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "윤서진",
+          "contact": "내선 2102"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-operator"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      },
+      {
+        "id": "rsv-seed-3",
+        "roomId": "room-c",
+        "startAt": "2026-12-18T23:10:34+09:00",
+        "endAt": "2026-12-19T00:10:34+09:00",
+        "title": "기획 검토",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "김민준",
+          "contact": "내선 2103"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-user"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      },
+      {
+        "id": "rsv-seed-4",
+        "roomId": "room-d",
+        "startAt": "2026-12-19T01:10:34+09:00",
+        "endAt": "2026-12-19T02:10:34+09:00",
+        "title": "설비 점검 회의",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "정하늘",
+          "contact": "내선 2101"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-admin"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      }
+    ]
+  },
+  "reservations": {
+    "generation": "0d3da8a0-bd05-4e8d-86b4-41ca9761ad6f",
+    "reservations": [
+      {
+        "id": "rsv-seed-1",
+        "roomId": "room-a",
+        "startAt": "2026-12-18T21:30:34+09:00",
+        "endAt": "2026-12-18T22:30:34+09:00",
+        "title": "주간 회의",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "김민준",
+          "contact": "내선 2103"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-user"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      },
+      {
+        "id": "rsv-seed-2",
+        "roomId": "room-b",
+        "startAt": "2026-12-18T20:40:34+09:00",
+        "endAt": "2026-12-18T21:40:34+09:00",
+        "title": "입주 상담",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "윤서진",
+          "contact": "내선 2102"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-operator"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      },
+      {
+        "id": "rsv-seed-3",
+        "roomId": "room-c",
+        "startAt": "2026-12-18T23:10:34+09:00",
+        "endAt": "2026-12-19T00:10:34+09:00",
+        "title": "기획 검토",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "김민준",
+          "contact": "내선 2103"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-user"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      },
+      {
+        "id": "rsv-seed-4",
+        "roomId": "room-d",
+        "startAt": "2026-12-19T01:10:34+09:00",
+        "endAt": "2026-12-19T02:10:34+09:00",
+        "title": "설비 점검 회의",
+        "revision": 1,
+        "cancelled": false,
+        "organizer": {
+          "name": "정하늘",
+          "contact": "내선 2101"
+        },
+        "createdBy": {
+          "kind": "user",
+          "id": "demo-admin"
+        },
+        "kioskExtensions": 0,
+        "automation": [],
+        "manualOverride": false
+      }
+    ]
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "userId": "demo-admin",
+        "role": "admin",
+        "zoneIds": [],
+        "label": "관리자",
+        "name": "정하늘"
+      },
+      {
+        "userId": "demo-operator",
+        "role": "operator",
+        "zoneIds": ["z-east"],
+        "label": "운영자",
+        "name": "윤서진"
+      },
+      {
+        "userId": "demo-user",
+        "role": "user",
+        "zoneIds": [],
+        "label": "일반 사용자",
+        "name": "김민준"
+      }
+    ]
+  },
+  "terminals": {
+    "terminals": [
+      {
+        "terminalId": "kiosk-room-a",
+        "name": "회의실 A 입구",
+        "roomId": "room-a",
+        "trial": false,
+        "seed": true,
+        "revoked": false
+      },
+      {
+        "terminalId": "kiosk-trial",
+        "name": "체험 단말(회의실 B 입구)",
+        "roomId": "room-b",
+        "trial": true,
+        "seed": true,
+        "revoked": false
+      }
+    ]
+  },
+  "faults": {
+    "scenarios": [
+      {
+        "name": "slow-response",
+        "label": "다음 응답 3초 늦춤"
+      },
+      {
+        "name": "very-slow-response",
+        "label": "다음 응답 8초 늦춤(시간 초과)"
+      },
+      {
+        "name": "double-response",
+        "label": "다음 응답 두 번"
+      },
+      {
+        "name": "reorder",
+        "label": "다음 명령 둘의 순서 바꿈"
+      },
+      {
+        "name": "drop-and-return",
+        "label": "10초 끊겼다 돌아옴"
+      },
+      {
+        "name": "late-old-report",
+        "label": "지금 보고를 5초 뒤 다시 보냄(옛 보고의 늦은 도착)"
+      },
+      {
+        "name": "sensor-silence",
+        "label": "60초 보고 멈춤"
+      },
+      {
+        "name": "long-sensor-silence",
+        "label": "15분 보고 멈춤(재실 0명 끄기 10분보다 김)"
+      },
+      {
+        "name": "double-delivery",
+        "label": "다음 명령을 기기에 두 번 넘김"
+      },
+      {
+        "name": "ack-no-apply",
+        "label": "다음 명령에 응답만 먼저 하고 적용 · 보고를 8초 미룸"
+      },
+      {
+        "name": "fail-response",
+        "label": "다음 명령에 실패로 답하고 적용하지 않음"
+      },
+      {
+        "name": "late-zero",
+        "label": "0명 보고를 35초 늦춰 보냄(늦은 보고 한도 30초 넘음)"
+      }
+    ],
+    "active": [
+      {
+        "deviceId": "room-a-light-1",
+        "fault": null
+      },
+      {
+        "deviceId": "room-a-hvac",
+        "fault": null
+      },
+      {
+        "deviceId": "room-a-outlet-1",
+        "fault": null
+      },
+      {
+        "deviceId": "room-a-occ",
+        "fault": null
+      }
+    ],
+    "log": []
+  }
+}

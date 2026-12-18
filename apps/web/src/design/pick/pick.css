@@ -1,0 +1,14 @@
+/* 시안 고르기 쪽의 틀 크기 — 기준 폭 1280 × 800 · 360 × 760(와이어프레임과 같은 틀). 패키지 부품을 덮지 않는다 */
+.pick-frame {
+  display: block;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.pick-frame[data-w="wide"] {
+  width: 1280px;
+  height: 800px;
+}
+.pick-frame[data-w="narrow"] {
+  width: 360px;
+  height: 760px;
+}
