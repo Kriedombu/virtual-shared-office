@@ -7,7 +7,7 @@ export const page = {
     "판정된 시안(D-031 — 회색 위 흰 카드 · 빽빽 · 강조에만 · 글자 펼침 · 칠한 구역 · 모서리 작게)에 팔레트를 칠해 봅니다. 모두 브랜드 청록에서 나왔고 대비 · 면 검사를 통과했습니다.",
   decideTitle: "정할 것 — 팔레트 하나",
   decide:
-    "팔레트 하나를 고릅니다. 권고를 미리 골라 두었습니다. 아래 견본은 실제 부품을 그 팔레트로 칠한 것이고, 맨 아래 틀은 고른 팔레트로 칠한 시안 화면입니다.",
+    "팔레트 하나를 고릅니다. 권고를 미리 골라 두었습니다. 이 칸은 화면을 내려도 따라옵니다. 오른쪽 위 틀은 고른 팔레트로 칠한 시안 화면(창 폭에 맞춰 줄임)이고, 그 아래 견본은 팔레트마다 실제 부품을 칠한 것입니다.",
   answerLabel: "보낼 줄",
   answer: (id: string) => `팔레트 판정: ${id}`,
   reset: "권고로",
@@ -17,6 +17,7 @@ export const page = {
   modeLabel: "모드",
   modes: { light: "라이트", dark: "다크" },
   screenLabel: "화면",
+  widthLabel: "화면 폭",
   frameLabel: (screen: string, width: string) => `${screen} · ${width}`,
   sample: {
     primary: "예약 만들기",

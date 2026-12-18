@@ -12,3 +12,26 @@
   width: 360px;
   height: 760px;
 }
+
+/* 팔레트 쪽 — 왼쪽 칸은 화면을 내려도 따라온다(앱이 가진 div) */
+.pick-side {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+}
+/* 틀을 칸 폭에 맞춰 줄인다 — 비율 --pick-zoom은 palette.tsx가 잰다 */
+.pick-stage {
+  --pick-zoom: 1;
+  overflow: hidden;
+}
+.pick-stage > .pick-frame {
+  transform: scale(var(--pick-zoom));
+  transform-origin: top left;
+}
+.pick-stage[data-w="wide"] {
+  height: calc(800px * var(--pick-zoom));
+}
+.pick-stage[data-w="narrow"] {
+  height: calc(760px * var(--pick-zoom));
+}
