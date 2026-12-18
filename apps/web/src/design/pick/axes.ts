@@ -17,6 +17,9 @@ export const RECOMMENDED = {
 
 export type Choice = { [A in AxisId]: string }
 
+/** 시안 판정(D-031 · 2026-12-18 「시안 판정: 1① 2① 3① 4① 5① 6① 7①」) — 팔레트 판정 쪽이 이 값으로 그린다 */
+export const JUDGED: Choice = { ...RECOMMENDED, density: "compact" }
+
 export const AXIS_IDS = Object.keys(RECOMMENDED) as AxisId[]
 export const SCREEN_IDS = Object.keys(screens) as ScreenId[]
 

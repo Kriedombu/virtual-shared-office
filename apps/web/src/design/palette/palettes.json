@@ -1,0 +1,119 @@
+{
+  "p1": {
+    "seed": "#28b8c5",
+    "accent": "#00818b",
+    "action": "#00818b",
+    "info": "#246ebc",
+    "page": "#edf1f2",
+    "foreground": "#1a2223",
+    "darkAccent": "#3ecfdd"
+  },
+  "p2": {
+    "seed": "#28b8c5",
+    "accent": "#00818b",
+    "action": "#00818b",
+    "info": "#246ebc",
+    "page": "#f0f0f0",
+    "foreground": "#2c2c2c",
+    "darkAccent": "#3ecfdd"
+  },
+  "p3": {
+    "seed": "#28b8c5",
+    "accent": "#00818b",
+    "action": "#1a2223",
+    "info": "#246ebc",
+    "page": "#edf1f2",
+    "foreground": "#1a2223",
+    "darkAccent": "#3ecfdd"
+  },
+  "p4": {
+    "seed": "#28b8c5",
+    "accent": "#00818b",
+    "action": "#2c2c2c",
+    "info": "#246ebc",
+    "page": "#f0f0f0",
+    "foreground": "#2c2c2c",
+    "darkAccent": "#3ecfdd"
+  },
+  "p5": {
+    "seed": "#30bbaf",
+    "accent": "#00837a",
+    "action": "#00837a",
+    "info": "#246ebc",
+    "page": "#edf1f1",
+    "foreground": "#1a2221",
+    "darkAccent": "#47d4c7"
+  },
+  "p6": {
+    "seed": "#37b4d4",
+    "accent": "#00809a",
+    "action": "#00809a",
+    "info": "#0c768e",
+    "page": "#edf1f3",
+    "foreground": "#1b2124",
+    "darkAccent": "#55cbea"
+  },
+  "p7": {
+    "seed": "#50afe1",
+    "accent": "#007dab",
+    "action": "#007dab",
+    "info": "#0d749e",
+    "page": "#edf1f3",
+    "foreground": "#1b2125",
+    "darkAccent": "#6fc7f4"
+  },
+  "p8": {
+    "seed": "#6eb1b8",
+    "accent": "#3a7f86",
+    "action": "#3a7f86",
+    "info": "#246ebc",
+    "page": "#edf1f2",
+    "foreground": "#1a2223",
+    "darkAccent": "#61ccd7"
+  },
+  "p9": {
+    "seed": "#28b8c5",
+    "accent": "#00818b",
+    "action": "#00818b",
+    "info": "#0b7780",
+    "page": "#edf1f2",
+    "foreground": "#1a2223",
+    "darkAccent": "#3ecfdd"
+  },
+  "p10": {
+    "seed": "#28b8c5",
+    "accent": "#00818b",
+    "action": "#00818b",
+    "info": "#1e5a9e",
+    "page": "#edf1f2",
+    "foreground": "#1a2223",
+    "darkAccent": "#3ecfdd"
+  },
+  "p11": {
+    "seed": "#37b4d4",
+    "accent": "#00809a",
+    "action": "#00809a",
+    "info": "#0c768e",
+    "page": "#f0f0f0",
+    "foreground": "#2c2c2c",
+    "darkAccent": "#55cbea"
+  },
+  "p12": {
+    "seed": "#6eb1b8",
+    "accent": "#3a7f86",
+    "action": "#3a7f86",
+    "info": "#246ebc",
+    "page": "#f0f0f0",
+    "foreground": "#2c2c2c",
+    "darkAccent": "#61ccd7"
+  },
+  "p13": {
+    "seed": "#28b8c5",
+    "accent": "#006973",
+    "action": "#006973",
+    "info": "#246ebc",
+    "page": "#edf1f2",
+    "foreground": "#1a2223",
+    "darkAccent": "#3ecfdd"
+  }
+}
