@@ -46,7 +46,7 @@
   - 모듈마다 앞에서 시험 약속 리셋 · 시계는 시험 시계 건너뛰기 · 기기 값 · 방 인원은 시험 약속 · 장애는 이름 붙인 시나리오
   - 고정 시간 sleep 대신 `ctx.waitFor`(조건이 참이 될 때까지) · 페이지 전체 `ariaSnapshot()`은 쓰지 않는다(14초 동안 페이지 JS를 막아 Keep Alive가 끊김)
   - axe 도우미는 앞에서 마우스를 치우고 툴팁이 닫힐 때까지 기다리며, React Aria 알림 상자는 범위 밖이다 · 10초면 끝나는 상태(끊김 · 다시 맞추는 중)의 폭 셋 + axe는 `ctx.wideWhile`(걸음마다 상태 확인 · 끝났으면 다시 만들어 남은 걸음만)
-  - 실제 시각이 03:00-04:00(한국 시간)이면 리셋이 시험 시계를 04:00:30으로 옮겨 매일 되돌림을 먼저 지나게 한다(시계를 옮기는 모듈의 결과가 하루 중 때에 따라 바뀌지 않게)
+  - 리셋이 실제 시각에 따라 시험 시계를 옮긴다(`scripts/lib/flow-helpers.mjs` `dailyResetShift` 한 곳): 03:00-04:00(한국 시간)이면 04:00:30으로(매일 되돌림을 먼저 지나게) · 뜬 때 + 가장 늦은 시드 예약 끝이 자정을 넘는 저녁이면 다음 04:00:30으로(시드를 「오늘」로 가정한 W-3 시험이 저녁에 갈리지 않게 — 검증기록 10 §13). 하루 모든 분 시험 `scripts/lib/flow-helpers.test.mjs`가 막는다 · 모듈에서 「오늘」은 실제 시각이 아니라 `ctx.serverNow`로
   - 실행 설정이 다른 모듈은 `export const simEnv = { MOCK_SLOW_MS: "2000" }` — 실행기가 그 쌍의 simulator를 같은 포트로 다시 띄운다(24 · 25 · 31 · 34)
   - 그림 기록(`ctx.watchControl` — rAF마다 명령 진행 · 기기 표시)은 `ctx.watched()`로만 읽는다(읽는 때 지금 화면을 한 줄 더 적음 — 실행기가 `__w2` 직접 읽기를 막음)
   - 메뉴로 옮긴 화면은 `ctx.waitScreen(page, 주소)`로 기다린다(주소 → 표지 표 `SCREEN_MARK` 한 곳 — 자리 화면이 실제 화면이 되면 그 줄만 고침 · 실행기가 `pending-screen` 곧바로 기다리기를 막음)
@@ -57,6 +57,6 @@
   - W-2 카드를 Esc로 닫기 전에는 `ctx.restPointer`(포인터를 치우고 툴팁이 닫힐 때까지 — 기기 표시 툴팁이 열려 있으면 Esc는 툴팁만 닫음) · 카드 안을 누르기 전에는 `ctx.cardSettled`(열리고 닫히는 움직임이 끝날 때까지 — 움직임 중 누름이 문서를 스크롤해 비모달 카드가 닫힘). 움직임을 기다리는 곳은 도우미 `animationsDone` 하나(끝없이 도는 스피너를 뺌 — 실행기가 다른 곳의 `getAnimations`를 막음)
   - 누름 · 올림(Locator `click` · `dblclick` · `hover` · `tap` · `check` · `uncheck`)은 실행기가 한 번 감싸 누르기 전에 과녁을 보이게 두고 자리가 멈추기를 기다린다(`installSteadyClick` — 웹킷이 Playwright의 누름 안 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · D-041). 페이지 · 프레임 누름(`page.click("…")`) · ElementHandle은 실행기가 막는다
   - ResizeObserver 알림: 한 페이지 20번을 넘으면 고리로 실패 · 웹킷이 내는 페이지 오류 한 번(react-aria 패널 위치 잡기)은 받고 시험 기록에 적는다(D-036)
-  - W-2 모듈은 `e2e/22-…`-`34-…` · `54-…`-`56-…`. `34-control-measure.mjs`는 측정(W2-41-W2-43) — 게이트는 20개 × 1회, 승인된 측정은 `MEASURE_COMMANDS=200 MEASURE_ROUNDS=3 MODULE_TIMEOUT_MS=900000`
+  - W-2 모듈은 `e2e/22-…`-`34-…` · `54-…`-`56-…`. `34-control-measure.mjs`는 측정(W2-41-W2-43) — 게이트는 20개 × 1회, 승인된 측정은 `MEASURE_COMMANDS=200 MEASURE_ROUNDS=3 MODULE_TIMEOUT_MS=900000` · 받는 firefox의 타이머 늦음 p95가 200ms를 넘는 회차는 「기계 바쁨 — 무효」로 다시 잰다(`MEASURE_RETRIES` 기본 2 · D-044)
   - 사용: `pnpm --filter @vso/web build` 뒤 루트에서 `pnpm check:flow`(엔진 셋) · `ENGINES=chromium ONLY=05-dashboard-values.mjs node scripts/check-flow-engines.mjs` · 부하 `REPEAT=10 WORKERS=n`
 - 게이트: 빌드 · 번들 한 벌(`check:single`) · 진입점 경계(`check:boundary`) · `kriedombu-ui check` · `render`(빌드 결과를 띄워서) · 화면 흐름 E2E(`pnpm gate`에만 — `gate:fast`에는 없음)

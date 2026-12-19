@@ -4,6 +4,9 @@
 // W2-41 한 기계 · 같은 브라우저(chromium)의 다른 탭 W-1 · W-2 — 서버 쪽 셋은 서버 단조 시계 · 화면 쪽은 performance.timeOrigin + performance.now()를 그대로 맞댄다
 // W2-42 다른 엔진(chromium이 냄 → firefox W-2가 그림) — 서버를 기준으로 NTP 방식 표본 15회 · 가장 짧은 왕복의 offset · 오차 상한 = 그 왕복의 절반(냄 · 그림 두 브라우저의 합)
 //   오차 상한이 기준의 10%(p95 2초면 200ms)를 넘으면 그 측정은 무효로 적는다
+//   기계 바쁨도 무효(협업 요청 C-1 권고안 · D-031 승인 대기): 회차 동안 firefox 페이지의 50ms 간격 타이머가 늦게 깬 값의 p95가 200ms를 넘으면
+//   「기계 바쁨 — 무효」로 적고 그 회차를 다시 잰다(최대 MEASURE_RETRIES · 기본 2번). 잰 값: 조용할 때 58-86ms · 부하 128-454ms(검증기록 08 7절)
+//   — 오차 상한은 시계 맞춤만 보고, 받는 엔진이 바빠 늦게 그린 꼬리(게이트 p95 2910.8ms)는 가르지 못했다
 // W2-43 끝에서 끝까지 p50 · p95 · 구간마다 · 조건(서버 연결 모드 · 장애 주입 끔 · 같은 서버 처음 상태 · 반복 횟수)을 기록 · 기준 p95 2초는 잠정(D-010 6번)
 // 반복: MEASURE_COMMANDS(기본 20) × MEASURE_ROUNDS(기본 1) — 게이트는 기본값, 승인된 측정(200 × 3)은 `MEASURE_COMMANDS=200 MEASURE_ROUNDS=3 MODULE_TIMEOUT_MS=900000`로 따로 돌린다
 // 맥이 잠들면 무효 — 명령 하나가 10초를 넘으면(잠듦 · 멈춤) 그 회차를 무효로 적는다
@@ -18,6 +21,28 @@ const LIMIT_P95 = 2_000
 const ERROR_LIMIT = LIMIT_P95 * 0.1
 const SAMPLES = 15
 const STALL_MS = 10_000
+const RETRIES = Number(process.env.MEASURE_RETRIES ?? 2)
+const BUSY_LIMIT = LIMIT_P95 * 0.1
+const TICK_MS = 50
+
+/** 받는 엔진이 얼마나 바쁜가 — TICK_MS 간격 타이머가 늦게 깬 값(ms)을 모은다(회차 끝에 busyStop) */
+const busyStart = (page) =>
+  page.evaluate((tick) => {
+    window.__late = []
+    let due = performance.now() + tick
+    const step = () => {
+      const now = performance.now()
+      window.__late.push(Math.max(0, now - due))
+      due = now + tick
+      window.__lateTimer = setTimeout(step, tick)
+    }
+    window.__lateTimer = setTimeout(step, tick)
+  }, TICK_MS)
+const busyStop = (page) =>
+  page.evaluate(() => {
+    clearTimeout(window.__lateTimer)
+    return window.__late
+  })
 
 /** 내는 탭 — MQTT PUBLISH(vso/cmd/…)를 보내는 순간을 명령 ID와 적는다(페이지 시계 timeOrigin + now) */
 function recordPublishes() {
@@ -110,10 +135,13 @@ export async function run(ctx) {
 
     const all = []
     const rounds = []
+    let attempts = 0
     for (let round = 1; round <= ROUNDS; round++) {
+      attempts++
       // 시계 맞춤(회차마다) — 같은 기계 셋은 기록만, firefox는 W2-42 오차 상한
       const syncSender = await syncClock(sender.page)
       const syncFf = await syncClock(ffPage)
+      await busyStart(ffPage)
       const errorFf = syncSender.error + syncFf.error
       const base = (await ctx.deviceNow(ctx.api, DEVICE)).state.appliedSeq
       let power = (await ctx.deviceNow(ctx.api, DEVICE)).state.values.power
@@ -170,6 +198,9 @@ export async function run(ctx) {
         r.applied = at(r.commandId, "applied")
         r.emitted = at(r.commandId, "emitted")
       }
+      const late = await busyStop(ffPage)
+      const busyP95 = pct(late, 95)
+      const busy = !(busyP95 <= BUSY_LIMIT)
       const finalSeq = (await ctx.deviceNow(ctx.api, DEVICE)).state.appliedSeq
       const complete = rows.every(
         (r) =>
@@ -195,9 +226,13 @@ export async function run(ctx) {
         syncFf,
         errorFf,
         stalled,
-        valid42: errorFf <= ERROR_LIMIT && !stalled,
+        busyP95,
+        busy,
+        valid42: errorFf <= ERROR_LIMIT && !stalled && !busy,
       })
       all.push(...rows)
+      // 기계 바쁨 회차는 다시 잰다(같은 회차 번호 · 기록은 남김)
+      if (busy && attempts - round < RETRIES) round--
     }
 
     // ── 기록 · 판정 ──
@@ -214,7 +249,7 @@ export async function run(ctx) {
     const e2eW1 = pick(rows41, (r) => r.a - r.publish)
     const e2eW2 = pick(rows41, (r) => r.b - r.publish)
     ctx.note(
-      `W2-43 조건 — 서버 연결 모드 · 서버 깨어 있음(명령 하나 ${STALL_MS / 1000}초 넘으면 무효) · 장애 주입 끔 · 모듈 앞 처음 상태로 한 번 · MOCK_SLOW_MS 0 · 기기 ${DEVICE} · ${COMMANDS}개 × ${ROUNDS}회 · 무효 회차 ${rounds.filter((r) => r.stalled).length}`
+      `W2-43 조건 — 서버 연결 모드 · 서버 깨어 있음(명령 하나 ${STALL_MS / 1000}초 넘으면 무효) · 장애 주입 끔 · 모듈 앞 처음 상태로 한 번 · MOCK_SLOW_MS 0 · 기기 ${DEVICE} · ${COMMANDS}개 × ${ROUNDS}회(다시 잰 것 포함 ${rounds.length}번) · 잠듦 무효 ${rounds.filter((r) => r.stalled).length} · 기계 바쁨 무효 ${rounds.filter((r) => r.busy).length}`
     )
     ctx.note(
       `W2-41 같은 브라우저 다른 탭(chromium · 직접 맞댐) 끝에서 끝 W-1 ${fmt(e2eW1)} · W-2 ${fmt(e2eW2)}ms · 구간 ${Object.entries(
@@ -225,7 +260,7 @@ export async function run(ctx) {
     )
     for (const r of rounds)
       ctx.note(
-        `W2-42 ${r.round}회 시계 맞춤(서버 기준 NTP ${SAMPLES}회) — chromium offset ${r.syncSender.offset.toFixed(1)} ± ${r.syncSender.error.toFixed(1)}ms · firefox offset ${r.syncFf.offset.toFixed(1)} ± ${r.syncFf.error.toFixed(1)}ms · 오차 상한 합 ${r.errorFf.toFixed(1)}ms(한도 ${ERROR_LIMIT}) → ${r.valid42 ? "유효" : "무효"}`
+        `W2-42 ${r.round}회 시계 맞춤(서버 기준 NTP ${SAMPLES}회) — chromium offset ${r.syncSender.offset.toFixed(1)} ± ${r.syncSender.error.toFixed(1)}ms · firefox offset ${r.syncFf.offset.toFixed(1)} ± ${r.syncFf.error.toFixed(1)}ms · 오차 상한 합 ${r.errorFf.toFixed(1)}ms(한도 ${ERROR_LIMIT}) · firefox 타이머 늦음 p95 ${r.busyP95.toFixed(1)}ms(한도 ${BUSY_LIMIT}) → ${r.valid42 ? "유효" : r.busy ? "무효(기계 바쁨)" : "무효"}`
       )
     const rows42 = rounds
       .filter((r) => r.valid42)
@@ -252,7 +287,7 @@ export async function run(ctx) {
     )
     ctx.check(
       rows42.length > 0,
-      "W2-42 유효한 회차가 없음(오차 상한이 기준의 10%를 넘거나 잠듦)"
+      "W2-42 유효한 회차가 없음(오차 상한이 기준의 10%를 넘거나 잠듦 · 기계 바쁨 — 다시 재기)"
     )
     ctx.check(
       rows42.length === 0 || pct(e2eFf, 95) <= LIMIT_P95,
