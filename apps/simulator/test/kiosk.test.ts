@@ -3,6 +3,7 @@
 // 층 입구는 그 층 방 모두의 재실 · 예약을 읽기만 · 문 앞은 맡은 방 환경 센서 한 대 보기(「사람이 정할 것」 1번) ·
 // 키오스크 체크인은 맡은 방의 예약이면 누가 만들었든(KI-76) · 지금 끝내기는 취소와 같은 범위(KI-77)
 // 서버의 두 층(REST · MQTT)이 서로 기대지 않음은 판정 표 10 AD-57 꼴(시험 안에서 한 층을 빼고 다른 층을 봄)
+import { readFileSync } from "node:fs"
 import { describe, expect, test } from "vitest"
 import { toSeoulIso } from "@vso/core"
 import type { SimulatorServer } from "../src/server.ts"
@@ -428,5 +429,118 @@ describe("두 층이 서로 기대지 않음 — 통합+ 몫(판정 표 10 AD-57
       got.push(`${path} ${(await api(server, path, { token, body })).status}`)
     expect(got).toEqual(floorWrites(ids).map(([path]) => `${path} 403`))
     expect(snapshot(server)).toBe(before)
+  })
+})
+
+// KI-20 — 단말 토큰으로 닿는 연산 표(docs/키오스크-자격.md 1절)를 읽어 계약의 모든 연산을 부른다
+// 표가 기대의 출처다: 계약에 표에 없는 연산이 생기거나 표에 계약에 없는 연산이 남으면 빨강
+const ROOT = new URL("../../../", import.meta.url)
+const { contractOps } = (await import(
+  new URL("scripts/lib/contract-ops.mjs", ROOT).href
+)) as {
+  contractOps: () => { method: string; path: string; operationId: string }[]
+}
+type Rule = "됨" | "403" | "규칙" | "토큰 무관" | "시험 약속"
+const RULES: readonly Rule[] = ["됨", "403", "규칙", "토큰 무관", "시험 약속"]
+
+/** 표 1절의 줄 — 연산 → [문 앞, 층 입구] */
+function kioskTable(): Map<string, [Rule, Rule]> {
+  const text = readFileSync(new URL("docs/키오스크-자격.md", ROOT), "utf8")
+  const part = text.slice(text.indexOf("## 1."), text.indexOf("## 2."))
+  const rows = new Map<string, [Rule, Rule]>()
+  for (const line of part.split("\n")) {
+    const m = /^\|\s*`(\w+)`\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/.exec(line)
+    const [, id, door, floor] = m ?? []
+    if (id === undefined || door === undefined || floor === undefined) continue
+    for (const r of [door, floor])
+      if (!RULES.includes(r as Rule))
+        throw new Error(`표 낱말이 아님: ${id} ${r}`)
+    rows.set(id, [door as Rule, floor as Rule])
+  }
+  return rows
+}
+
+describe("닿지 못하는 API 목록 — 표대로(판정 표 11 KI-20 · docs/키오스크-자격.md)", () => {
+  test("KI-20 표와 계약 연산이 하나씩 맞음 — 표에 없는 연산 · 계약에 없는 줄 0", () => {
+    const table = kioskTable()
+    const ops = contractOps().map((o) => o.operationId)
+    expect({
+      표에_없는_연산: ops.filter((id) => !table.has(id)),
+      계약에_없는_줄: [...table.keys()].filter((id) => !ops.includes(id)),
+    }).toEqual({ 표에_없는_연산: [], 계약에_없는_줄: [] })
+  })
+
+  test("KI-20 문 앞 · 층 입구 단말 토큰으로 계약의 모든 연산 → 표대로(일반 실행)", async () => {
+    const { server } = await start()
+    const table = kioskTable()
+    const tokens = {
+      door: await trialToken(server, "door"),
+      floor: await trialToken(server, "floor"),
+    }
+    const doorRoom = (
+      server.world().store.terminals.get("kiosk-trial") as { roomId: string }
+    ).roomId
+    // 문 앞 단말이 맡지 않은 방의 예약 — 「규칙」 줄의 문 앞은 이 예약에 403
+    const other = [...server.world().store.reservations.values()].find(
+      (r) => r.roomId !== doorRoom
+    )
+    expect(other, "맡지 않은 방의 시드 예약").toBeDefined()
+    const call = (
+      op: { method: string; path: string },
+      token: string | undefined,
+      body: unknown = {}
+    ) =>
+      api(
+        server,
+        "/api" +
+          op.path
+            .replace("{reservationId}", other!.id)
+            .replace("{terminalId}", "kiosk-trial")
+            .replace("{userId}", "demo-user")
+            .replace("{anomalyId}", "anm-none")
+            .replace("{deviceId}", "room-a-env")
+            .replace("{roomId}", "room-a"),
+        {
+          method: op.method,
+          token,
+          body: op.method === "GET" ? undefined : body,
+        }
+      )
+    const got: string[] = []
+    const want: string[] = []
+    for (const op of contractOps()) {
+      const rules = table.get(op.operationId)!
+      for (const [i, kind] of (["door", "floor"] as const).entries()) {
+        const rule = rules[i]
+        const before = snapshot(server)
+        // 즉시 예약의 문 앞은 틀린 길이로 부른다 — 권한을 지나 본문 검사(400)에서 멈추면 「규칙」(상태 그대로)
+        const body =
+          op.operationId === "createKioskReservation" ? { minutes: 15 } : {}
+        const r = await call(op, tokens[kind], body)
+        const label = `${op.operationId} ${kind}`
+        if (rule === "됨") {
+          got.push(`${label} ${r.status}`)
+          want.push(`${label} 200`)
+        } else if (rule === "403" || (rule === "규칙" && kind === "floor")) {
+          got.push(
+            `${label} ${r.status} ${r.body.code} ${snapshot(server) === before}`
+          )
+          want.push(`${label} 403 FORBIDDEN true`)
+        } else if (rule === "규칙") {
+          const expected =
+            op.operationId === "createKioskReservation" ? 400 : 403
+          got.push(`${label} ${r.status} ${snapshot(server) === before}`)
+          want.push(`${label} ${expected} true`)
+        } else if (rule === "토큰 무관") {
+          const bare = await call(op, undefined, body)
+          got.push(`${label} ${r.status}`)
+          want.push(`${label} ${bare.status}`)
+        } else {
+          got.push(`${label} ${r.status} ${r.body.code}`)
+          want.push(`${label} 404 ROUTE_NOT_FOUND`)
+        }
+      }
+    }
+    expect(got).toEqual(want)
   })
 })

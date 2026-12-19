@@ -18,7 +18,7 @@
 
 ## 계약 바꾸기
 
-계약을 고치면 한 커밋에: `contract/openapi.yaml`(판 `info.version`) · `pnpm --filter @vso/api contract:types` · `contract/CHANGELOG.md`에 `| CR-NN |` 줄 · `pnpm lock:update`. `pnpm check:contract`(생성 타입이 계약과 같음) · `pnpm check:lock`(잠금)이 게이트에서 본다. 서식은 레포 루트에서 돌린다 — 이 폴더에서 `prettier`를 돌리면 루트 `.prettierignore`를 읽지 않아 `schema.d.ts`를 고친다
+계약을 고치면 한 커밋에: `contract/openapi.yaml`(판 `info.version`) · `pnpm --filter @vso/api contract:types` · `contract/CHANGELOG.md`에 `| CR-NN |` 줄 · `pnpm lock:update` · 연산을 더하거나 빼면 `docs/키오스크-자격.md` 1절 표에 그 연산의 문 앞 · 층 입구 줄(simulator `kiosk.test.ts` KI-20이 표에 없는 연산을 빨강으로 막음). `pnpm check:contract`(생성 타입이 계약과 같음) · `pnpm check:lock`(잠금)이 게이트에서 본다. 서식은 레포 루트에서 돌린다 — 이 폴더에서 `prettier`를 돌리면 루트 `.prettierignore`를 읽지 않아 `schema.d.ts`를 고친다
 
 ## 시험
 
