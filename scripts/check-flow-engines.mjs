@@ -1,11 +1,13 @@
 // 화면 흐름 E2E(판정 표 07 「E2E 공통 꼴」) — apps/web/e2e/*.mjs 흐름 모듈을 chromium · firefox · webkit으로 그대로 돌린다
+// APP=admin이면 apps/admin/e2e/*.mjs(판정 표 10 — admin 빌드 둘 · 다른 문맥용 web 빌드를 같은 simulator에 붙인 쌍). 정적 검사는 APP과 관계없이 두 폴더 모두 본다
 // 꼴의 출처: B2B web `scripts/check-flow-engines.mjs`(모듈 모양 run(ctx) · 모듈마다 앞에서 시험 약속 리셋 · ENGINES · ONLY · PART · 실패를 모아 끝에 한 번)
 // - 실제 simulator(REVIEW_MODE=1 · 빈 포트)와 web 빌드 결과(vite preview — /api · /mqtt 프록시) 한 쌍을 이 스크립트 안에서 띄우고 끝에 닫는다(백그라운드 없음)
 // - 엔진과 무관한 서버 판정이 중심인 모듈은 `export const only = "chromium"`(B2B 머리 「크롬만」) — 다른 엔진에서는 건너뛰고 끝 줄에 적는다
 // - 시험 기록: 모듈이 ctx.note()로 시드 · 시나리오 · 걸린 조건(늦춤 · 끊은 때 · 잰 값)을 남긴다(플랜 182행 · W1-49) — 끝에 모아 찍는다
 // - 실행 설정이 다른 모듈(`export const simEnv = { MOCK_SLOW_MS: "2000" }`)은 그 쌍의 simulator를 같은 포트로 다시 띄운다(판정 표 08)
 // - 부하(새 시험 10번): REPEAT=n(모듈마다 n번) · WORKERS=n(한 쌍씩 n개를 함께 — 쌍마다 simulator 포트가 달라 서로 겹치지 않음 · 사람이 정할 것 11번)
-// 사용: pnpm build 뒤 `node scripts/check-flow-engines.mjs` · ENGINES=chromium · ONLY=01-login.mjs,… · PART=1/3
+// - 데모 모드 모듈(`simEnv`에 `DEMO_MODE: "1"` · `REVIEW_MODE: "0"` — 판정 표 10 AD-34 · AD-48)은 시험 약속이 없으므로 리셋 대신 simulator를 다시 띄워 처음 상태로 시작한다
+// 사용: pnpm build 뒤 `node scripts/check-flow-engines.mjs` · APP=admin · ENGINES=chromium · ONLY=01-login.mjs,… · PART=1/3
 //   브라우저가 없으면 `pnpm --filter @vso/web exec playwright install chromium firefox webkit`
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -13,9 +15,30 @@ import { pathToFileURL } from "node:url"
 
 import { fileURLToPath } from "node:url"
 import * as helpers from "./lib/flow-helpers.mjs"
-import { load, startPair, WEB } from "./lib/flow-env.mjs"
+import * as adminHelpers from "./lib/flow-admin.mjs"
+import { ADMIN, load, startPair, WEB } from "./lib/flow-env.mjs"
 
-const MODULES = join(WEB, "e2e")
+const APP = process.env.APP ?? "web"
+const APP_ROOTS = { web: WEB, admin: ADMIN }
+if (!APP_ROOTS[APP]) {
+  console.error(`APP은 web · admin 중에서 — 받은 값 ${APP}`)
+  process.exit(2)
+}
+const MODULES = join(APP_ROOTS[APP], "e2e")
+// 정적 검사는 두 앱의 흐름 모듈 모두(한쪽만 돌릴 때도 다른 쪽에 막을 꼴이 새로 들어오지 않게)
+const MODULE_DIRS = [join(WEB, "e2e"), join(ADMIN, "e2e")].filter((d) =>
+  existsSync(d)
+)
+/** 정적 검사 대상 — [보일 이름, 경로] */
+const moduleFiles = (except = new Set()) =>
+  MODULE_DIRS.flatMap((dir) =>
+    readdirSync(dir)
+      .filter((f) => f.endsWith(".mjs") && !except.has(f))
+      .map((f) => [
+        `${dir === MODULES ? "" : `${dir.split("/").slice(-2).join("/")}/`}${f}`,
+        join(dir, f),
+      ])
+  )
 const ENGINES = (process.env.ENGINES ?? "chromium,firefox,webkit")
   .split(",")
   .map((e) => e.trim())
@@ -39,11 +62,20 @@ if (!existsSync(join(WEB, "dist/index.html"))) {
   )
   process.exit(2)
 }
+if (
+  APP === "admin" &&
+  !["dist", "dist-demo"].every((d) => existsSync(join(ADMIN, d, "index.html")))
+) {
+  console.error(
+    "apps/admin/dist · dist-demo가 없습니다 — pnpm --filter @vso/admin build 뒤에 돕니다"
+  )
+  process.exit(2)
+}
 
 // 그림 기록(window.__w2)은 ctx.watched()로만 읽는다 — 곧바로 읽으면 기록이 화면보다 한 그림 늦어 돌릴 때마다 결과가 바뀐다(판정 표 08 검증기록)
-const rawReads = readdirSync(MODULES)
-  .filter((f) => f.endsWith(".mjs"))
-  .filter((f) => readFileSync(join(MODULES, f), "utf8").includes("__w2"))
+const rawReads = moduleFiles()
+  .filter(([, path]) => readFileSync(path, "utf8").includes("__w2"))
+  .map(([f]) => f)
 if (rawReads.length) {
   console.error(
     `그림 기록을 곧바로 읽는 모듈 — ctx.watched()로 바꿉니다: ${rawReads.join(" · ")}`
@@ -52,13 +84,11 @@ if (rawReads.length) {
 }
 
 // 자리 화면은 ctx.waitScreen(주소)로만 기다린다 — 자리가 실제 화면으로 바뀌면 표 한 줄만 고치게(판정 표 08 검증기록)
-const placeholderWaits = readdirSync(MODULES)
-  .filter((f) => f.endsWith(".mjs"))
-  .filter((f) =>
-    /pending-screen"\]'\)\s*\.waitFor/.test(
-      readFileSync(join(MODULES, f), "utf8")
-    )
+const placeholderWaits = moduleFiles()
+  .filter(([, path]) =>
+    /pending-screen"\]'\)\s*\.waitFor/.test(readFileSync(path, "utf8"))
   )
+  .map(([f]) => f)
 if (placeholderWaits.length) {
   console.error(
     `자리 화면을 곧바로 기다리는 모듈 — ctx.waitScreen(page, 주소)로 바꿉니다: ${placeholderWaits.join(" · ")}`
@@ -69,11 +99,9 @@ if (placeholderWaits.length) {
 // 움직임이 끝나기를 기다리는 곳은 공용 술어 animationsDone(flow-helpers) 하나로만 — 끝없이 도는 스피너를 빼지 않은 기다림이 명령 진행 중인
 // 카드에서 명령 시간 초과(5초)까지 걸려 짧은 상태를 놓쳤다(판정 표 08 W2-32 · 26). 20-a11y-motion은 도는 움직임을 세는 시험이라 기다림이 아니다
 const MOTION_COUNT = new Set(["20-a11y-motion.mjs"])
-const motionWaits = readdirSync(MODULES)
-  .filter((f) => f.endsWith(".mjs") && !MOTION_COUNT.has(f))
-  .filter((f) =>
-    readFileSync(join(MODULES, f), "utf8").includes("getAnimations(")
-  )
+const motionWaits = moduleFiles(MOTION_COUNT)
+  .filter(([, path]) => readFileSync(path, "utf8").includes("getAnimations("))
+  .map(([f]) => f)
 const helperMotion = readFileSync(
   fileURLToPath(new URL("./lib/flow-helpers.mjs", import.meta.url)),
   "utf8"
@@ -92,10 +120,12 @@ const HELPERS = fileURLToPath(
   new URL("./lib/flow-helpers.mjs", import.meta.url)
 )
 const flowSources = [
-  ...readdirSync(MODULES)
-    .filter((f) => f.endsWith(".mjs"))
-    .map((f) => [f, join(MODULES, f)]),
+  ...moduleFiles(),
   ["scripts/lib/flow-helpers.mjs", HELPERS],
+  [
+    "scripts/lib/flow-admin.mjs",
+    fileURLToPath(new URL("./lib/flow-admin.mjs", import.meta.url)),
+  ],
 ]
 const optionClicks = flowSources
   .filter(([, path]) =>
@@ -140,15 +170,33 @@ if (
   process.exit(2)
 }
 
+// admin 도우미는 flow-helpers 위에 얹으므로 이름이 겹치면 web 도우미를 덮는다 — 겹치지 않게(판정 표 10)
+const shadowed = Object.keys(adminHelpers).filter((k) => k in helpers)
+if (shadowed.length) {
+  console.error(
+    `scripts/lib/flow-admin.mjs가 flow-helpers와 같은 이름을 낸다: ${shadowed.join(" · ")}`
+  )
+  process.exit(2)
+}
+// admin 저장 키(세션 · 화면 모드)가 앱과 같은지 — 다르면 AD-3 · AD-58 · AD-59(저장소에 넣는 시험)가 아무것도 넣지 않은 채 돈다
+for (const [file, key] of [
+  ["src/session.ts", adminHelpers.ADMIN_KEYS.session],
+  ["src/config.ts", adminHelpers.ADMIN_KEYS.theme],
+])
+  if (!readFileSync(join(ADMIN, file), "utf8").includes(`"${key}"`)) {
+    console.error(
+      `admin 저장 키 ${key}가 apps/admin/${file}에 없습니다 — scripts/lib/flow-admin.mjs ADMIN_KEYS를 맞춥니다`
+    )
+    process.exit(2)
+  }
+
 // 토스트는 ctx.holdToast(page, 곳, 글)로만 붙잡는다 — 모듈이 토스트에 곧바로 초점을 주면 뜬 뒤 다른 단계를 거친 다음이 되기 쉬워
 // 닫히는 3초 시계가 부하 아래에서 먼저 끝났다(47 W3-50 — 주입: 초점 앞 2.9초 늦춤 → 같은 실패 · holdToast 뒤 같은 늦춤 → 통과)
-const toastFocus = readdirSync(MODULES)
-  .filter((f) => f.endsWith(".mjs"))
-  .filter((f) =>
-    /data-slot="toast"[^\n]*\)\s*\.focus\(/.test(
-      readFileSync(join(MODULES, f), "utf8")
-    )
+const toastFocus = moduleFiles()
+  .filter(([, path]) =>
+    /data-slot="toast"[^\n]*\)\s*\.focus\(/.test(readFileSync(path, "utf8"))
   )
+  .map(([f]) => f)
 if (toastFocus.length) {
   console.error(
     `토스트에 곧바로 초점을 주는 모듈 — 뜬 직후 ctx.holdToast(page, 곳, 글)로 바꿉니다: ${toastFocus.join(" · ")}`
@@ -255,18 +303,23 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     )
   if (!pair.running) await pair.startSim()
   const api = helpers.simApi(pair.simUrl)
-  const r0 = await api.reset()
+  // 데모 모드(시험 약속 없음)는 다시 띄워 처음 상태로 — 앞 모듈 · 앞 회차가 바꾼 것이 남지 않게
+  const demoMode = pair.env.DEMO_MODE === "1"
+  if (demoMode) await pair.restartSim()
+  const r0 = demoMode ? { movedPastDailyReset: false } : await api.reset()
   if (r0.movedPastDailyReset)
     notes.push(
-      `${where} — 실제 시각이 04:00 되돌림 한 시간 앞이라 시험 시계를 04:00:30으로 옮기고 시작`
+      `${where} — 실제 시각이 ${r0.why}이라 시험 시계를 다음 04:00:30(한국 시간)으로 옮기고 시작`
     )
   const contexts = []
   const errors = []
   const ctx = {
     ...helpers,
+    ...(APP === "admin" ? adminHelpers : {}),
     engine,
     browser,
     base: pair.base,
+    bases: pair.bases,
     sim: pair,
     api,
     AxeBuilder,
@@ -313,6 +366,12 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       const page = await context.newPage()
       // 누르기 전 자리 잡기(flow-helpers installSteadyClick — 웹킷이 Playwright의 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · 47 W3-80)
       helpers.installSteadyClick(page)
+      // 파이어폭스 unroute 경합(flow-helpers keepInterception) — 같은 문맥에서 모듈이 연 다른 페이지도
+      await helpers.keepInterception(page, engine)
+      context.on(
+        "page",
+        (p) => void helpers.keepInterception(p, engine).catch(() => {})
+      )
       // 페이지 오류 — 첫 줄 + 스택 첫 자리(어느 코드가 던졌는지 · 검증기록 W2)
       page.on("pageerror", (e) => {
         // 웹킷은 ResizeObserver 알림이 남으면 페이지 오류를 한 번 낸다 — 번들 안 react-aria 패널 위치 잡기(Select 96칸 목록)가
@@ -355,7 +414,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
 
 const pairs = []
 try {
-  for (let i = 0; i < WORKERS; i++) pairs.push(await startPair())
+  for (let i = 0; i < WORKERS; i++) pairs.push(await startPair({ app: APP }))
   for (const engine of ENGINES) {
     const start = Date.now()
     // 쌍(워커)마다 브라우저 하나 — Playwright Test의 워커 꼴(워커 프로세스마다 자기 브라우저). 한 브라우저를 함께 쓰면
@@ -404,7 +463,7 @@ try {
 }
 
 const secs = Math.round((Date.now() - started) / 1000)
-const head = `흐름 엔진 셋 — apps/web/e2e ${files.length}개 · 반복 ${REPEAT} · 동시 쌍 ${WORKERS} · ${secs}초`
+const head = `흐름 엔진 셋 — apps/${APP}/e2e ${files.length}개 · 반복 ${REPEAT} · 동시 쌍 ${WORKERS} · ${secs}초`
 if (notes.length) console.log(`시험 기록\n- ${notes.join("\n- ")}`)
 // 끝 코드는 exitCode로 — process.exit()는 파이프로 넘기는 중인 출력을 버린다(Node 문서 process.exit · 부하 10번 기록 끝이 잘린 적 있음)
 if (failures.length) {

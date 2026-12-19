@@ -13,6 +13,7 @@ const RULES = [
   // 웹 번들에 React Native 어댑터 없음
   ["apps/web/dist", REALTIME_NATIVE],
   ["apps/admin/dist", REALTIME_NATIVE],
+  ["apps/admin/dist-demo", REALTIME_NATIVE],
   ["apps/kiosk/dist", REALTIME_NATIVE],
   // 모바일 번들에 api 훅 진입점 · 웹 부품(packages/ui) 없음(React 판이 다르다) · ios/android에는 브라우저 어댑터도 없음
   ["apps/mobile/dist-ios", API_HOOKS, REALTIME_BROWSER, UI],
@@ -24,6 +25,9 @@ const RULES = [
 const MUST = [
   // 웹 앱 번들에 ui가 들어 있어야 check:single의 kriedombu-ui 한 벌 판정이 ui를 덮는다(판정 표 06 U-12 남은 줄 · 07 W1-15)
   ["apps/web/dist", API_HOOKS, REALTIME_BROWSER, UI],
+  // admin도 같은 판정이 ui · 훅 · 브라우저 어댑터를 덮는다(판정 표 10 AD-11)
+  ["apps/admin/dist", API_HOOKS, REALTIME_BROWSER, UI],
+  ["apps/admin/dist-demo", API_HOOKS, REALTIME_BROWSER, UI],
   ["apps/mobile/dist-ios", REALTIME_NATIVE, "packages/api/src/index"],
   ["apps/mobile/dist-android", REALTIME_NATIVE, "packages/api/src/index"],
 ]

@@ -476,7 +476,11 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
       <>
         <SharedDemoPanel t={{ text: t.text, reset }} />
         <SharedDemoStrip t={t} />
-        <SharedDemoAlert title={t.shortText} description={t.text} />
+        <SharedDemoAlert
+          title={t.label}
+          description={t.text}
+          shortDescription={t.shortText}
+        />
       </>
     )
     expect(container.textContent).toContain("함께 쓰는")
@@ -521,6 +525,69 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
       text: string
     }>().not.toExtend<SharedDemoText>()
     expectTypeOf<{ text: string }>().not.toExtend<SharedDemoPanelText>()
+  })
+
+  test("U-9 admin 얼럿은 부모 폭이 640 이하면 짧은 설명 · 넘으면 넓은 설명만 그린다(kiosk 띠와 같은 기준)", () => {
+    // happy-dom은 배치를 하지 않는다 — 감싼 상자의 폭(offsetWidth)과 ResizeObserver 알림을 흉내 낸다
+    let width = 1280
+    const boxes: { cb: ResizeObserverCallback; el: Element }[] = []
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
+      () => width
+    )
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly cb: ResizeObserverCallback
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = cb
+        }
+        observe(el: Element) {
+          boxes.push({ cb: this.cb, el })
+        }
+        disconnect() {}
+        unobserve() {}
+      }
+    )
+    try {
+      const { container } = render(
+        <SharedDemoAlert
+          title={t.label}
+          description={t.text}
+          shortDescription={t.shortText}
+        />
+      )
+      const alert = () =>
+        container.querySelector('[data-part="shared-demo"]')?.textContent ?? ""
+      expect(alert()).toContain(t.text)
+      expect(alert()).not.toContain(t.shortText)
+      // 좁아짐(640 — 경계 포함) → 짧은 설명만
+      width = 640
+      act(() => {
+        for (const b of boxes)
+          b.cb(
+            [
+              {
+                target: b.el,
+                contentRect: { width } as DOMRectReadOnly,
+              } as ResizeObserverEntry,
+            ],
+            {} as ResizeObserver
+          )
+      })
+      expect(alert()).toContain(t.shortText)
+      expect(alert()).not.toContain(t.text)
+      expect(alert()).toContain(t.label)
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test("U-9 admin 얼럿의 짧은 설명은 반드시 준다(형 · tsc가 판정)", () => {
+    expectTypeOf<{
+      title: string
+      description: string
+    }>().not.toExtend<Parameters<typeof SharedDemoAlert>[0]>()
   })
 })
 

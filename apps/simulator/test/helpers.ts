@@ -125,6 +125,20 @@ export async function login(
   return r.body.token as string
 }
 
+/**
+ * 서명이 맞지 않는 토큰 — 서명(마지막 `.` 뒤 base64url) 가운데 한 글자를 바꾼다(scripts/lib/flow-admin.mjs `tamperToken`과 같은 꼴).
+ * 끝 글자는 바꾸지 않는다: 32바이트 서명의 base64url 끝 글자는 낮은 2비트를 쓰지 않아(`A` ↔ `B` · `C` · `D`는 같은 바이트로 풀림)
+ * 끝 두 글자를 바꾸던 옛 꼴은 서명이 「…BA」로 끝나면 같은 바이트가 되어 서버가 받아들였다(약 1/1,024 — auth.test.ts S-1 꼴 시험)
+ */
+export function tamperSignature(token: string): string {
+  const dot = token.lastIndexOf(".")
+  if (dot < 0 || token.length - dot < 8) throw new Error("서명이 짧은 토큰")
+  const at = dot + 1 + Math.floor((token.length - dot - 1) / 2)
+  return (
+    token.slice(0, at) + (token[at] === "A" ? "B" : "A") + token.slice(at + 1)
+  )
+}
+
 export async function trialToken(server: SimulatorServer): Promise<string> {
   const r = await api(server, "/api/terminal/trial", { body: {} })
   return r.body.token as string

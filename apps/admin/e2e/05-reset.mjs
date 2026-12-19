@@ -1,0 +1,245 @@
+// 판정 표 10 AD-15 · AD-16 · AD-17 · AD-24(처음 상태로 500) · AD-25 — 「처음 상태로」(엔진 셋 +3폭 · AD-16 · AD-17 · AD-25는 크롬)
+// AD-15 확인 대화상자 → POST /api/admin/reset 한 번 → 「다시 맞추는 중」을 거쳐 새 세대 타일 · 「데모를 처음 상태로 돌렸습니다. 새 세대 7c1d…」 ·
+//   다른 브라우저 문맥 web W-1이 「데모가 처음 상태로 돌아갔습니다…」 · web W-2의 끝나지 않은 명령은 「알 수 없음」
+// AD-25 web 문맥 둘이 붙은 채 → 「붙어 있던 화면 n개가 다시 맞추고 있습니다」 · n = 누를 때 「열린 연결」 타일(AD-21과 같은 값)
+// AD-16 확인 단추 두 번 → 요청 하나 · 세대 한 번 / 응답만 끊김 → 다시 시도 → 앞 세대 토큰은 401 → 새 토큰 · 세대가 바뀐 것을 보고 성공(오류로 끝나지 않음 — 사람이 정할 것 7)
+// AD-17 운영자 — 단추는 보이되 잠김 + 「처음 상태로 돌리기는 관리자만 할 수 있습니다」
+// AD-24 POST /api/admin/reset 500 → 「처음 상태로 돌리지 못했습니다」 · 세대 그대로
+export const name = "AD-15 - AD-17 · AD-24 · AD-25 처음 상태로"
+
+const LIGHT = "room-a-light-1"
+
+/** 「처음 상태로」 → 확인 대화상자의 실행 단추 */
+async function openReset(ctx, page) {
+  await ctx.resetButton(page).click()
+  // 확인 대화상자는 alertdialog(kriedombu-ui ConfirmDialog — Esc로 닫히지 않음 · 「닫기」로)
+  const dialog = page.locator('[data-part="reset-dialog"]')
+  await dialog.waitFor()
+  return dialog
+}
+
+async function generationOf(ctx) {
+  return (await ctx.api.state(await ctx.tokenOf(ctx.api, "admin"))).generation
+}
+
+export async function run(ctx) {
+  const { page } = await ctx.open()
+  const posts = []
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/admin/reset") && r.method() === "POST")
+      posts.push(r.headers()["idempotency-key"])
+  })
+  await ctx.adminSignIn(page, ctx.base, "admin")
+
+  // ── AD-24 500 → 실패 글 · 세대 그대로 ──
+  {
+    const gen0 = await generationOf(ctx)
+    await page.route("**/api/admin/reset", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/problem+json",
+        body: JSON.stringify({
+          type: "/problems/internal",
+          title: "서버 오류",
+          status: 500,
+          code: "INTERNAL",
+        }),
+      })
+    )
+    const dialog = await openReset(ctx, page)
+    await dialog.getByRole("button", { name: "처음 상태로 돌리기" }).click()
+    await ctx.waitFor("AD-24 실패 글", async () =>
+      (await dialog.innerText()).includes("처음 상태로 돌리지 못했습니다")
+    )
+    ctx.check(
+      (await dialog.innerText()).includes("세대는 그대로입니다"),
+      "AD-24 「세대는 그대로입니다」 없음"
+    )
+    ctx.check((await generationOf(ctx)) === gen0, "AD-24 500인데 세대가 바뀜")
+    await ctx.wide(ctx, page, "AD-24 처음 상태로 실패")
+    await page.unroute("**/api/admin/reset")
+    await dialog.getByRole("button", { name: "닫기", exact: true }).click()
+    await dialog.waitFor({ state: "detached" })
+    posts.length = 0
+  }
+
+  // ── 다른 문맥 둘: web W-1(일반 사용자) · web W-2(관리자 — 끝나지 않은 명령 하나) ──
+  const { page: w1 } = await ctx.open()
+  await ctx.signIn(w1, ctx.bases.web, "user")
+  const { page: w2 } = await ctx.open()
+  await ctx.signIn(w2, ctx.bases.web, "admin")
+  await ctx.openControl(w2, ctx.bases.web, LIGHT)
+  await ctx.injectFault(ctx.api, LIGHT, "slow-response")
+  const pending = await ctx.pressFor(w2, "turn-on", "accepted")
+
+  // ── AD-15 · AD-25 ──
+  const admin = await ctx.tokenOf(ctx.api, "admin")
+  const n = (await ctx.adminStatus(ctx.sim.simUrl, admin)).connections
+  await ctx.waitFor("AD-25 열린 연결 타일 = 서버 목록", async () =>
+    (await ctx.statusTile(page, "열린 연결"))?.includes(`${n}`)
+  )
+  const gen0 = await generationOf(ctx)
+  const hold = await ctx.holdRoute(page, "**/api/state")
+  const dialog = await openReset(ctx, page)
+  await ctx.wide(ctx, page, "AD-15 확인 대화상자")
+  await dialog.getByRole("button", { name: "처음 상태로 돌리기" }).click()
+  await page
+    .locator('[data-part="syncing"]')
+    .waitFor({ timeout: 20_000 })
+    .catch(() => {
+      throw new Error("AD-15 다시 맞추는 중을 거치지 않음")
+    })
+  ctx.check(
+    await ctx.isLocked(ctx.resetButton(page)),
+    "AD-15 다시 맞추는 동안 「처음 상태로」가 열림"
+  )
+  await hold.release()
+  const done = page.locator('[data-part="reset-done"]')
+  await done.waitFor({ timeout: 20_000 })
+  const gen1 = await generationOf(ctx)
+  ctx.check(gen1 !== gen0, "AD-15 세대가 그대로")
+  ctx.check(
+    posts.length === 1,
+    `AD-15 처음 상태로 요청 ${posts.length}번(기대 1)`
+  )
+  ctx.check(
+    (await done.innerText()).includes(
+      `데모를 처음 상태로 돌렸습니다. 새 세대 ${gen1.slice(0, 4)}…`
+    ),
+    `AD-15 결과 글 — ${await done.innerText()}`
+  )
+  await ctx.waitAdmin(page)
+  ctx.check(
+    (await ctx.statusTile(page, "지금 세대")) ===
+      `지금 세대 ${gen1.slice(0, 4)}…`,
+    "AD-15 새 세대 타일 아님"
+  )
+  // 다른 문맥 — web W-1 안내 · web W-2 끝나지 않은 명령은 알 수 없음
+  const w1Notice = w1.locator('[data-part="generation-changed"]')
+  await w1Notice.waitFor({ timeout: 20_000 })
+  ctx.check(
+    (await w1Notice.innerText()).includes("데모가 처음 상태로 돌아갔습니다"),
+    "AD-15 web W-1 안내 글"
+  )
+  const unknown = await ctx.waitFor(
+    "AD-15 web W-2 끝나지 않은 명령 알 수 없음",
+    async () => {
+      const l = await ctx.latestCommand(w2)
+      return l?.commandId === pending.commandId && l.status === "unknown"
+        ? l
+        : false
+    },
+    { timeout: 30_000 }
+  )
+  if (ctx.engine === "chromium") {
+    const warn = page.locator('[data-part="reset-warn"]')
+    await warn.waitFor()
+    ctx.check(
+      (await warn.innerText()).includes(
+        `처음 상태로 돌렸습니다. 붙어 있던 화면 ${n}개가 다시 맞추고 있습니다`
+      ),
+      `AD-25 n = ${n} 글 — ${await warn.innerText()}`
+    )
+  }
+  await ctx.wide(ctx, page, "AD-15 처음 상태로 뒤")
+  ctx.note(
+    `AD-15 세대 ${gen0.slice(0, 8)} → ${gen1.slice(0, 8)} · 요청 ${posts.length}번 · /api/state를 붙잡아 다시 맞추는 중을 봄 · web W-2 ${unknown.text} · AD-25 누를 때 열린 연결 ${n}`
+  )
+
+  if (ctx.engine !== "chromium") return
+
+  // ── AD-16 확인 단추 두 번 → 요청 하나 · 세대 한 번 ──
+  {
+    posts.length = 0
+    const before = await generationOf(ctx)
+    const d = await openReset(ctx, page)
+    await d.getByRole("button", { name: "처음 상태로 돌리기" }).dblclick()
+    // 결과 얼럿은 앞 되돌림(AD-15)의 것이 남아 있다 — 서버 세대가 바뀐 뒤 그 세대를 보일 때까지
+    const after = await ctx.waitFor("AD-16 세대 바뀜", async () => {
+      const g = await generationOf(ctx)
+      return g !== before ? g : false
+    })
+    await ctx.waitFor("AD-16 결과 글이 새 세대", async () =>
+      (await page.locator('[data-part="reset-done"]').innerText()).includes(
+        `새 세대 ${after.slice(0, 4)}…`
+      )
+    )
+    await ctx.waitAdmin(page)
+    ctx.check(
+      posts.length === 1,
+      `AD-16 두 번 눌러 요청 ${posts.length}번(기대 1)`
+    )
+    ctx.check((await generationOf(ctx)) === after, "AD-16 세대가 두 번 바뀜")
+  }
+
+  // ── AD-16 응답만 끊김 → 다시 시도 → 성공으로(오류로 끝나지 않음) ──
+  {
+    posts.length = 0
+    const before = await generationOf(ctx)
+    let cut = 0
+    await page.route("**/api/admin/reset", async (route) => {
+      cut += 1
+      if (cut === 1) {
+        await route.fetch() // 서버는 처리함
+        await route.abort("connectionreset") // 응답만 끊김
+      } else await route.fallback()
+    })
+    const states = []
+    page.on("response", (r) => {
+      if (/\/api\/state$/.test(new URL(r.url()).pathname))
+        states.push(r.status())
+    })
+    const d = await openReset(ctx, page)
+    await d.getByRole("button", { name: "처음 상태로 돌리기" }).click()
+    await ctx.waitFor("AD-16 끊긴 응답 → 실패 글 · 다시 시도", async () =>
+      (await d.innerText()).includes("처음 상태로 돌리지 못했습니다")
+    )
+    const changed = await generationOf(ctx)
+    ctx.check(changed !== before, "AD-16 서버가 처리하지 않음(주입 실패)")
+    // 실시간 연결이 새 세대 토큰을 받아 둔 뒤에 다시 시도한다(reset.ts 머리의 위험한 차례) — 앞 세대 토큰이 남은 채 누르면
+    // 401 길로 성공해 「세대를 먼저 보는 다시 시도」를 빼도 초록이었다(위반 주입 2026-12-19)
+    await ctx.waitFor("AD-16 다시 시도 전 세션이 새 세대 토큰", async () =>
+      page.evaluate(
+        ([key, g]) =>
+          JSON.parse(sessionStorage.getItem(key) ?? "{}").generation === g,
+        [ctx.ADMIN_KEYS.session, changed]
+      )
+    )
+    await d.getByRole("button", { name: "다시 시도" }).click()
+    const ok = page.locator('[data-part="reset-done"]')
+    // 결과 얼럿은 앞 되돌림(두 번 누름)의 것이 남아 있다 — 그 세대 글이 바뀔 때까지 기다린 뒤 어느 세대인지 가른다
+    await ctx.waitFor("AD-16 다시 시도 → 결과 글", async () => {
+      const t = await ok.innerText()
+      return (
+        t.includes("새 세대") && !t.includes(`새 세대 ${before.slice(0, 4)}…`)
+      )
+    })
+    ctx.check(
+      (await generationOf(ctx)) === changed,
+      "AD-16 다시 시도가 한 번 더 되돌림(세대가 또 바뀜)"
+    )
+    ctx.check(
+      (await ok.innerText()).includes(`새 세대 ${changed.slice(0, 4)}…`),
+      `AD-16 다시 시도 결과 글이 처리된 세대가 아님 — ${await ok.innerText()}`
+    )
+    await page.unroute("**/api/admin/reset")
+    ctx.note(
+      `AD-16 응답만 끊음 → 다시 시도: 처음 상태로 요청 ${posts.length}번 · /api/state 응답 ${states.join(" · ")}(앞 세대 토큰 401 → 새 토큰) → 세대 ${changed.slice(0, 8)} 한 번만 바뀜`
+    )
+  }
+
+  // ── AD-17 운영자 — 단추 잠김 + 까닭 ──
+  {
+    const { page: op } = await ctx.open()
+    await ctx.adminSignIn(op, ctx.base, "operator")
+    const b = ctx.resetButton(op)
+    ctx.check(await b.isVisible(), "AD-17 운영자에게 단추가 보이지 않음")
+    ctx.check(await ctx.isLocked(b), "AD-17 운영자 단추가 열림")
+    ctx.check(
+      (await ctx.bodyText(op)).includes(
+        "처음 상태로 돌리기는 관리자만 할 수 있습니다"
+      ),
+      "AD-17 까닭 글 없음"
+    )
+  }
+}

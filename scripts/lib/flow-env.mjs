@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url"
 
 export const ROOT = resolve(import.meta.dirname, "../..")
 export const WEB = join(ROOT, "apps/web")
+export const ADMIN = join(ROOT, "apps/admin")
 const SIM = join(ROOT, "apps/simulator")
 
 // 도구는 apps/web의 것을 쓴다(루트에는 vite · playwright가 없다)
@@ -32,14 +33,16 @@ for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
  * stop()은 SIGTERM 뒤 끝날 때까지 기다린다
  */
 export async function startSimulator(port = 0, extraEnv = {}) {
+  // 물려받은 DEMO_MODE만 지운다 — 모듈이 실행 설정으로 준 DEMO_MODE(데모 모드 시험 — 판정 표 10 AD-34 · AD-48)는 남긴다
+  const inherited = { ...process.env }
+  delete inherited.DEMO_MODE
   const env = {
-    ...process.env,
+    ...inherited,
     PORT: String(port),
     HOST: "127.0.0.1",
     REVIEW_MODE: "1",
     ...extraEnv,
   }
-  delete env.DEMO_MODE
   const child = spawn(process.execPath, ["src/main.ts"], { cwd: SIM, env })
   children.add(child)
   let out = ""
@@ -76,15 +79,19 @@ export async function startSimulator(port = 0, extraEnv = {}) {
   }
 }
 
-/** web 빌드 결과를 미리 보기로 — /api · /mqtt를 target으로 넘긴다 */
-export async function startPreview(target) {
+/**
+ * 빌드 결과를 미리 보기로 — /api · /mqtt를 target으로 넘긴다.
+ * root · outDir를 주지 않으면 web 빌드(apps/web/dist) · admin은 `{ root: ADMIN }`(dist) · `{ root: ADMIN, outDir: "dist-demo" }`(데모 배포 빌드)
+ */
+export async function startPreview(target, { root = WEB, outDir } = {}) {
   const preview = await load("vite", "preview")
   const proxy = {
     "/api": { target, changeOrigin: true },
     "/mqtt": { target, ws: true, changeOrigin: true },
   }
   const server = await preview({
-    root: WEB,
+    root,
+    ...(outDir === undefined ? {} : { build: { outDir } }),
     logLevel: "silent",
     preview: { port: 0, host: "127.0.0.1", strictPort: false, proxy },
   })
@@ -99,11 +106,26 @@ export async function startPreview(target) {
  * 실행 설정(`MOCK_SLOW_MS` 등 — 뜰 때만 읽음)이 다른 모듈은 `useEnv(env)`로 같은 포트에 다시 띄운다(판정 표 08 W2-11 · W2-12 · W2-13).
  * 다음 모듈이 설정을 주지 않으면 실행기가 기본 설정({})으로 되돌린다. 끝나면 close()
  */
-export async function startPair() {
+export async function startPair({ app = "web" } = {}) {
   let env = {}
   let sim = await startSimulator(0, env)
   const port = sim.port
-  const preview = await startPreview(sim.url)
+  // admin 흐름은 admin 빌드 둘(검토 빌드 · 데모 배포 빌드)과 다른 문맥으로 쓰는 web 빌드를 같은 simulator에 붙인다(판정 표 10 AD-15 · AD-25 · AD-33 · AD-48)
+  const previews =
+    app === "admin"
+      ? {
+          admin: await startPreview(sim.url, { root: ADMIN }),
+          adminDemo: await startPreview(sim.url, {
+            root: ADMIN,
+            outDir: "dist-demo",
+          }),
+          web: await startPreview(sim.url),
+        }
+      : { web: await startPreview(sim.url) }
+  const preview = previews[app]
+  const bases = Object.fromEntries(
+    Object.entries(previews).map(([k, v]) => [k, v.url])
+  )
   let running = true
   // 멈췄다 다시 띄울 때 넘길 시험 시계 옮김(ms) — 멈추기 전 시계(`/api/review/clock` shiftMs). 옮기지 않았으면 0이라 넘기지 않음(판정 표 09 W3-81 · 사람이 정할 것 11번)
   let carry = 0
@@ -112,6 +134,7 @@ export async function startPair() {
     JSON.stringify(Object.entries(b).sort())
   const pair = {
     base: preview.url,
+    bases,
     simUrl: sim.url,
     get running() {
       return running
@@ -137,6 +160,15 @@ export async function startPair() {
       carry = 0
       running = true
     },
+    /** 같은 설정으로 같은 포트에 다시 띄운다 — 시험 약속(/api/review/reset)이 없는 데모 모드 모듈 앞에서 처음 상태를 만든다 */
+    async restartSim() {
+      if (running) {
+        await sim.stop()
+        running = false
+      }
+      carry = 0
+      await pair.startSim()
+    },
     /** 실행 설정이 다르면 같은 포트로 다시 띄운다(같으면 그대로) */
     async useEnv(next) {
       if (same(env, next) && running) return false
@@ -153,7 +185,7 @@ export async function startPair() {
     async close() {
       await sim.stop().catch(() => {})
       running = false
-      await preview.stop()
+      for (const p of Object.values(previews)) await p.stop()
     },
   }
   return pair

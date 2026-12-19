@@ -20,6 +20,7 @@ import {
   start,
   sub,
   T0,
+  tamperSignature,
   trialToken,
   tryConnect,
   waitFor,
@@ -122,9 +123,6 @@ function snapshot(server: SimulatorServer): string {
   })
 }
 
-/** 한 글자 바꾼 토큰(서명이 맞지 않음) */
-const tamper = (t: string) => t.slice(0, -2) + (t.endsWith("A") ? "BB" : "AA")
-
 const sessionsOf = (server: SimulatorServer, key: string): Session[] =>
   [...server.connections.sessions.values()].filter((s) => s.key === key)
 
@@ -161,7 +159,7 @@ describe("권한 시험 셋 — REST(판정 표 10 AD-55 · 사람이 정할 것
       ["user", await login(server, "demo-user"), 403],
       ["kiosk", await trialToken(server), 403],
       ["none", undefined, 401],
-      ["wrong", tamper(admin), 401],
+      ["wrong", tamperSignature(admin), 401],
       ["previous", previous, 401],
     ]
     const before = snapshot(server)

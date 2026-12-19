@@ -11,7 +11,11 @@ export default [
   },
   {
     // 부품 쪽 검사 · 화면 흐름 E2E 도우미는 page.evaluate로 브라우저에서 도는 함수를 함께 둔다
-    files: ["scripts/checks/check-ui.mjs", "scripts/lib/flow-helpers.mjs"],
+    files: [
+      "scripts/checks/check-ui.mjs",
+      "scripts/lib/flow-helpers.mjs",
+      "scripts/lib/flow-admin.mjs",
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ]

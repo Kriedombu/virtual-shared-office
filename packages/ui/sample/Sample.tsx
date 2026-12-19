@@ -129,6 +129,7 @@ export function Sample() {
           <SharedDemoAlert
             title={m.sharedAlertTitle}
             description={m.sharedText}
+            shortDescription={m.sharedShort}
           />
         </Section>
 

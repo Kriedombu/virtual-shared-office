@@ -217,9 +217,11 @@ export function Control({
   const { snap } = state
   const offline = isDisconnected(snap)
   const now = useNow(offline)
+  // 붙잡은 값의 출처(연결 모드)가 바뀌면 내지 않는다 — 로컬에서 서버로 돌아와 맞추는 동안 로컬 값이 서버 값처럼 보이지 않게(U-6)
   const data = useHeldWhileSyncing<OfficeData | undefined>(
     snap.data,
-    snap.syncing && !offline
+    snap.syncing && !offline,
+    snap.mode.kind
   )
   // W2-41 그린 때 — 이 화면이 「다른 화면」일 때(반영 순번이 바뀐 기기를 그린 뒤 · W-1과 같은 기록)
   usePaintedMarks(data, state.appliedAt, state.receivedAt)

@@ -150,9 +150,11 @@ export function Rooms({
   const { snap } = state
   const offline = isDisconnected(snap)
   const tick = useNow(offline)
+  // 붙잡은 값의 출처(연결 모드)가 바뀌면 내지 않는다 — 로컬에서 서버로 돌아와 맞추는 동안 로컬 값이 서버 값처럼 보이지 않게(U-6)
   const data = useHeldWhileSyncing<OfficeData | undefined>(
     snap.data,
-    snap.syncing && !offline
+    snap.syncing && !offline,
+    snap.mode.kind
   )
   const now = useServerNow(data)
   const reservations = useReservationList(api, snap, data)

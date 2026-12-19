@@ -1,14 +1,116 @@
-import { FocusPage, PlainFrame } from "kriedombu-ui"
-import { messages } from "./messages.ts"
+// 앱 — 주소마다 화면 하나(web `App.tsx` 꼴). 세션(데모 로그인 토큰)이 있으면 실시간 연결 하나를 세션 동안 살린다(화면을 옮겨도 다시 붙지 않음)
+// - 「/」 데모 로그인(S-1) · 「/status」 서버 상태(A-1) · 「/users」 사용자 · 권한(A-2) · 「/terminals」 단말(A-3)
+// - 세션 없이 안쪽 주소면 「/」로(로그아웃 뒤 뒤로 가기로 A-1이 보이지 않음 — AD-5) · 세션이 있는데 「/」면 A-1로(새로고침 — AD-5)
+// - 저장소에 관리자 · 운영자가 아닌 토큰이 있으면(다른 앱의 세션 · 단말 세션) 거절 — 화면 A-1 - A-3를 그리지 않고 실시간에 붙지 않는다(AD-3)
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { createApiClient } from "@vso/api"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { httpUrl, wsUrl } from "./config.ts"
+import { Live, renewToken } from "./live.ts"
+import { Login } from "./login/Login.tsx"
+import { renewing } from "./renewing.ts"
+import { navigate, paths, usePathname } from "./router.ts"
+import { Status } from "./screens/Status.tsx"
+import { Terminals } from "./screens/Terminals.tsx"
+import { Users } from "./screens/Users.tsx"
+import {
+  browserSessionStore,
+  type Session,
+  type SessionStore,
+} from "./session.ts"
+import { Shell } from "./shell/Shell.tsx"
 
-export function App() {
+// 데모 계정 목록은 다시 시도 단추로 다시 받는다 — 저절로 되풀이하지 않는다(오류를 바로 보인다 — AD-2)
+// 관리자 명령은 브라우저가 오프라인이라고 해도 보낸다(networkMode "always") — 끊김을 오류 + 「다시 시도」(같은 키)로 보인다
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, refetchOnWindowFocus: false },
+    mutations: { networkMode: "always" },
+  },
+})
+const api = createApiClient({ baseUrl: httpUrl })
+
+const INSIDE: readonly string[] = [paths.status, paths.users, paths.terminals]
+
+/** 세션 하나에 연결 하나 — 세션(사용자)이 바뀌면 새로. 토큰만 바뀐 것(다시 로그인)은 그대로 */
+function useLive(
+  sessions: SessionStore,
+  session: Session | undefined
+): Live | undefined {
+  const userId = session?.account.userId
+  const [live, setLive] = useState<Live | undefined>(undefined)
+  useEffect(() => {
+    if (userId === undefined) return
+    const l = new Live({ httpUrl, wsUrl, sessions })
+    l.start()
+    setLive(l)
+    return () => {
+      l.stop()
+      setLive(undefined)
+    }
+  }, [sessions, userId])
+  return userId === undefined ? undefined : live
+}
+
+export function App({ sessions }: { readonly sessions?: SessionStore }) {
+  const [store] = useState(() => sessions ?? browserSessionStore())
+  const session = useSyncExternalStore(store.subscribe, store.get)
+  const rejected = useSyncExternalStore(store.subscribe, store.rejected)
+  const pathname = usePathname()
+  const live = useLive(store, session)
+  // 로그인한 주체의 REST — 토큰은 부를 때마다 세션에서(다시 로그인하면 새 토큰)
+  const authed = useMemo(
+    () =>
+      createApiClient({
+        baseUrl: httpUrl,
+        token: () => store.get()?.token,
+        scope: () => store.get()?.account.userId ?? "anon",
+      }),
+    [store]
+  )
+  const renew = useMemo(() => () => renewToken(api, store), [store])
+  // 관리자 REST — 401이면 같은 데모 계정으로 새 토큰을 받아 한 번 다시(AD-5 점검 9 · AD-41 점검 9)
+  const renewedApi = useMemo(() => renewing(authed, renew), [authed, renew])
+
+  const inside = INSIDE.includes(pathname)
+  useEffect(() => {
+    if (session === undefined && pathname !== paths.login)
+      navigate(paths.login, { replace: true })
+    if (session !== undefined && !inside)
+      navigate(paths.status, { replace: true })
+  }, [session, inside, pathname])
+
+  if (session === undefined || !inside)
+    return (
+      <QueryClientProvider client={queryClient}>
+        {session === undefined ? (
+          <Login api={api} sessions={store} rejected={rejected} />
+        ) : null}
+      </QueryClientProvider>
+    )
+
+  const signOut = () => {
+    live?.stop()
+    store.signOut()
+    navigate(paths.login, { replace: true })
+  }
+  const screen =
+    live === undefined ? null : pathname === paths.users ? (
+      <Users live={live} sessions={store} api={renewedApi} />
+    ) : pathname === paths.terminals ? (
+      <Terminals live={live} sessions={store} api={renewedApi} />
+    ) : (
+      <Status
+        live={live}
+        sessions={store}
+        api={renewedApi}
+        raw={authed}
+        renew={renew}
+      />
+    )
   return (
-    <PlainFrame>
-      <FocusPage
-        header={{ title: messages.appName, description: messages.demoNotice }}
-      >
-        {null}
-      </FocusPage>
-    </PlainFrame>
+    <Shell account={session.account} onSignOut={signOut}>
+      <QueryClientProvider client={queryClient}>{screen}</QueryClientProvider>
+    </Shell>
   )
 }

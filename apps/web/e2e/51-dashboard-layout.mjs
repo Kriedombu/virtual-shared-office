@@ -169,11 +169,13 @@ async function layoutAt(ctx, page, width, where) {
 }
 
 /** 이상 기록 n건(바꿔치기) — 「지금」에 열린 줄 n개(보이는 기기 · 같은 세대) */
-async function routeAnomalies(page, n) {
+async function routeAnomalies(ctx, page, n) {
+  // 서버 시각(시험 시계를 옮겨 시작해도 화면의 「오늘」과 같은 날 — 리셋 도우미 `dailyResetShift`)
+  const now = await ctx.serverNow(ctx.api)
   await page.route("**/api/anomalies", async (route) => {
     const res = await route.fetch()
     const body = await res.json()
-    const at = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 19)
+    const at = new Date(now + 9 * 3_600_000).toISOString().slice(0, 19)
     await route.fulfill({
       response: res,
       json: {
@@ -248,7 +250,7 @@ export async function run(ctx) {
 
   // ── W1-54 배치 · W1-55 기준 ──
   const { page } = await ctx.open()
-  await routeAnomalies(page, 30)
+  await routeAnomalies(ctx, page, 30)
   await ctx.signIn(page, ctx.base, "admin")
   const fold = (part) =>
     page.locator(`[data-part="${part}"]`).getByRole("button").first()

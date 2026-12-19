@@ -6,6 +6,7 @@ import {
   DEVICE_STALE_MS,
   THRESHOLDS,
 } from "../../packages/core/src/index.ts"
+import { RESERVATIONS } from "../../apps/simulator/src/seed.ts"
 
 export { ANOMALY_RESOLVE_WAIT_MS, DEVICE_STALE_MS, THRESHOLDS }
 
@@ -40,6 +41,28 @@ export function check(ok, message) {
 /** 한국 시간 = UTC + 9시간(일광 절약 없음) */
 const SEOUL = 9 * 3_600_000
 
+/** 가장 늦은 시드 예약 끝(뜬 때에서 ms) — simulator 시드에서 읽는다(시드를 바꾸면 따라감) */
+export const SEED_SPAN_MS =
+  Math.max(...RESERVATIONS.map((r) => r.endMin)) * 60_000
+
+/**
+ * 처음 상태로 뒤 시계를 다음 04:00:30(한국 시간)으로 옮길지 — 옮길 때만 { to, why }.
+ * (가) 03:00-04:00 · (나) 뜬 때 + 가장 늦은 시드 끝이 자정을 넘음(리셋 도우미 `reset` 머리 주석)
+ */
+export function dailyResetShift(now) {
+  const day = Math.floor((now + SEOUL) / 86_400_000) * 86_400_000 - SEOUL
+  const four = day + 4 * 3_600_000
+  if (now >= four - 3_600_000 && now < four)
+    return { to: four + 30_000, why: "04:00 되돌림 한 시간 앞" }
+  const midnight = day + 86_400_000
+  if (now + SEED_SPAN_MS >= midnight)
+    return {
+      to: midnight + 4 * 3_600_000 + 30_000,
+      why: "시드 예약이 자정을 넘는 저녁",
+    }
+  return undefined
+}
+
 export function simApi(simUrl) {
   const call = async (method, path, { token, body } = {}) => {
     const r = await fetch(`${simUrl}/api${path}`, {
@@ -65,22 +88,23 @@ export function simApi(simUrl) {
   }
   return {
     /**
-     * 처음 상태로 — 실제 시각이 매일 04:00(한국 시간) 되돌림 한 시간 앞(03:00-04:00)이면 시험 시계를 04:00:30으로 옮겨
-     * 되돌림을 먼저 지나게 한다(그 뒤 시드는 옮긴 시각 기준). 모듈이 시계를 +15분 · +21분 옮기다 04:00을 넘으면
-     * 세대가 바뀌어 시드 예약 · 재실이 달라졌다(03:51에 05가 10번 모두 빨강 — 검증기록 7 · W1-49 같은 입력 같은 결과)
+     * 처음 상태로 — 시드 예약(뜬 때 + 상대 분)이 한 날 안에 들도록 시험 시계를 매일 04:00(한국 시간) 되돌림 뒤 04:00:30으로
+     * 옮겨 시작하는 때가 둘이다(그 뒤 시드는 옮긴 시각 기준 — 되돌림이 다시 놓음). 화면 · 시험은 오늘을 서버 시각으로 정한다
+     * (W-3 `clockOffset` · W-1 가장 늦은 보고 · 시험 `serverNow`) — 시계를 옮겨도 날이 엇갈리지 않는다.
+     * (가) 되돌림 한 시간 앞(03:00-04:00): 모듈이 시계를 +15분 · +21분 옮기다 04:00을 넘으면 세대가 바뀌어 시드 예약 · 재실이
+     *     달라졌다(03:51에 05가 10번 모두 빨강 — 07 검증기록 7 · W1-49 같은 입력 같은 결과)
+     * (나) 시드가 한국 시간 자정을 넘는 저녁(자정 − 가장 늦은 시드 끝 이후): 시드를 「오늘」로 가정한 시험이 시각에 따라 갈렸다
+     *     (21:27에 58 W3-70이 매번 빨강 — 시드 C +120분을 30분 옮기면 다음 날 00:00 · 10 검증기록). 옮김은 몇 ms(10시간 3ms 잼)
      */
     reset: async () => {
       await call("POST", "/review/reset")
       const now = Date.parse((await call("GET", "/review/clock")).now)
-      const day = Math.floor((now + SEOUL) / 86_400_000) * 86_400_000 - SEOUL
-      const four = day + 4 * 3_600_000
-      if (now >= four - 3_600_000 && now < four) {
-        await call("POST", "/review/clock", {
-          body: { shiftMs: four + 30_000 - now },
-        })
-        return { movedPastDailyReset: true }
-      }
-      return { movedPastDailyReset: false }
+      const why = dailyResetShift(now)
+      if (why === undefined) return { movedPastDailyReset: false }
+      await call("POST", "/review/clock", {
+        body: { shiftMs: why.to - now },
+      })
+      return { movedPastDailyReset: true, why: why.why }
     },
     clock: () => call("GET", "/review/clock"),
     shift: async (ms) => {
@@ -503,6 +527,18 @@ export async function tileText(page, label) {
 }
 
 /**
+ * 파이어폭스 가로채기를 페이지가 사는 동안 켜 둔다 — 아무 주소에도 맞지 않는 route 하나.
+ * 마지막 route를 걷으면 Playwright가 가로채기를 끄며(Network.setRequestInterception false) 가로챈 채 끊기는 중인 요청을 되돌리다
+ * `NS_BINDING_ABORTED [nsIInterceptedChannel.resetInterceptionWithURI]`로 `unroute`가 던진다(판정 표 10 AD-31 부하 반복 2/10번 —
+ * 재현: 요청을 끊는 route를 300-1,500번 걷음 → 옛 꼴 오류 338/1,500 · 이 route를 둔 꼴 0/1,500). 크로뮴 · 웹킷에서는 나지 않아 파이어폭스만
+ */
+export const NEVER_URL = /^vso-never:/
+export async function keepInterception(page, engine) {
+  if (engine !== "firefox") return
+  await page.route(NEVER_URL, (route) => route.fallback())
+}
+
+/**
  * 응답을 붙잡아 두는 route — release()까지 요청을 서버로 넘기지 않는다(로딩 · 처리 중 · 다시 맞추는 중을 보려고).
  * 풀면 붙잡힌 요청 · 그 뒤 요청 모두 서버로(fallback) · route를 걷는다. 걷은 뒤 이미 처리된 route의 오류는 무시한다(풀림과 걷음의 순서 경합)
  */
@@ -748,6 +784,9 @@ export async function restPointer(page, where) {
  * 움직임을 기다리는 곳은 모두 이것을 쓴다(실행기가 다른 곳의 getAnimations를 막음) — cardSettled가 스피너를 빼지 않아 명령 진행 중인
  * 카드에서 5초(명령 시간 초과까지)를 기다렸고, 그 사이 「응답 성공(반영 전)」 상태가 끝나 26 W2-32가 360 걸음을 마치지 못했다
  */
+// 그려지지 않는 요소(checkVisibility 거짓 — display none · content-visibility hidden 안)의 움직임도 뺀다: 사람이 볼 수 없고 누를 수도 없다.
+// 파이어폭스는 그런 요소의 전환(접힌 칸 안 스위치 손잡이 margin-left)을 pending · startTime null로 끝없이 두어 W2-35 32가 카드 움직임 끝 5초를
+// 넘겼다(고치기 전 코드로 부하 3쌍 2/5 · 3/5 · 0/3 통과 — 2026-12-19 탐침: pending=true t=0 vis=false). 크로뮴 · 웹킷은 그런 전환을 두지 않음
 function animationsDone(within = null) {
   return document
     .getAnimations()
@@ -756,6 +795,8 @@ function animationsDone(within = null) {
         a.playState !== "running" ||
         a.effect?.getTiming().iterations === Infinity ||
         a.effect?.getTiming().duration === "auto" ||
+        (a.effect?.target instanceof Element &&
+          !a.effect.target.checkVisibility()) ||
         (within !== null &&
           !(
             a.effect?.target instanceof Element &&

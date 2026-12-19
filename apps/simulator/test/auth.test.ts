@@ -19,20 +19,53 @@ import {
   type Conn,
   hasRecord,
   keyFor,
+  tamperSignature,
 } from "./helpers.ts"
 import { LIMITS } from "../src/connections.ts"
+import { TokenSigner, type TokenClaims } from "../src/tokens.ts"
 
 const ALLOW = 1 // 구독 허용 — 받은 QoS
 const DENY = 135 // SUBACK · PUBACK 거절(Not authorized)
 
 describe("토큰과 권한", () => {
+  test("S-1 틀린 서명 시험 꼴 — 서명 끝 글자는 낮은 2비트가 쓰이지 않아 바꿔도 같은 바이트로 풀릴 수 있으니 가운데 글자를 바꾼다(tamperSignature)", () => {
+    // 합성 값: 무작위 열쇠 서명기로 서명이 「…BA」로 끝나는 토큰을 찾는다(약 1/1,024 — 2만 번 안에 못 찾을 확률은 e^-19쯤)
+    const signer = new TokenSigner()
+    const claims = (n: number): TokenClaims => ({
+      typ: "user",
+      sub: "demo-admin",
+      role: "admin",
+      scope: {},
+      gen: "g-synthetic",
+      rev: 0,
+      iat: n,
+      exp: n + 1,
+    })
+    let token: string | undefined
+    for (let n = 0; n < 20_000 && token === undefined; n++) {
+      const t = signer.sign(claims(n))
+      if (t.endsWith("BA")) token = t
+    }
+    expect(token).toBeDefined()
+    const t = token!
+    // 옛 꼴(끝 두 글자를 「BB」로) — 「B」는 그대로 · 끝 「A」→「B」는 쓰지 않는 2비트만 바뀜 → 같은 서명으로 받아들여짐
+    const oldTamper = t.slice(0, -2) + (t.endsWith("A") ? "BB" : "AA")
+    expect(oldTamper).not.toBe(t)
+    expect(signer.verify(oldTamper)).toBeDefined()
+    // 지금 꼴 — 가운데 글자를 바꿔 서명 바이트가 늘 달라짐 → 받지 않음
+    const tampered = tamperSignature(t)
+    expect(tampered).not.toBe(t)
+    expect(signer.verify(t)).toBeDefined()
+    expect(signer.verify(tampered)).toBeUndefined()
+  })
+
   test("S-1 틀린 토큰 · 만료된 토큰 · 앞 세대의 토큰 · 토큰 없음 → CONNACK 134 · 연결 안 됨", async () => {
     const { server, clock } = await start()
     const good = await login(server, "demo-admin")
     expect((await tryConnect(server, good)).connected).toBe(true)
 
-    // 틀린 토큰: 서명 한 글자 바꿈 · 꾸민 본문
-    const tampered = good.slice(0, -2) + (good.endsWith("A") ? "BB" : "AA")
+    // 틀린 토큰: 서명 한 글자 바꿈(가운데 — tamperSignature) · 꾸민 본문
+    const tampered = tamperSignature(good)
     const forged =
       Buffer.from(JSON.stringify({ typ: "user", sub: "demo-admin" })).toString(
         "base64url"

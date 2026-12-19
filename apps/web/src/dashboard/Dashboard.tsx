@@ -100,9 +100,11 @@ export function Dashboard({
   const offline = isDisconnected(snap)
   const now = useNow(offline)
   // 맞추는 동안(끊김 뒤 다시 붙어 전체 상태를 받는 중)은 맞추기 전 값을 그대로 — 한 번에 바뀐다(U-6 · W1-38)
+  // 붙잡은 값의 출처(연결 모드)가 바뀌면 내지 않는다 — 로컬에서 서버로 돌아와 맞추는 동안 로컬 값이 서버 값처럼 보이지 않게(U-6)
   const data = useHeldWhileSyncing<OfficeData | undefined>(
     snap.data,
-    snap.syncing && !offline
+    snap.syncing && !offline,
+    snap.mode.kind
   )
   const board = useMemo(
     () => (data === undefined ? undefined : buildDashboard(data)),

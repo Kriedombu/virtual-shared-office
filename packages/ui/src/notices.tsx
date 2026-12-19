@@ -10,7 +10,13 @@ import {
   StatusBadge,
   StatusLine,
 } from "kriedombu-ui"
-import type { ReactNode } from "react"
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import type { Tone } from "./tone.ts"
 
 // ── U-4 연결 모드 표시 ─────────────────────────────────────────
@@ -264,20 +270,71 @@ export function SharedDemoStrip({ t }: { readonly t: SharedDemoText }) {
   )
 }
 
-/** admin — AdminFrame에 밴드가 없어 페이지 notice 자리의 안내 얼럿 */
+/**
+ * 좁은 폭의 경계 — kiosk 띠(kriedombu-ui Banner strip)의 「부모 640 이하」와 같은 값(그 부품은 컨테이너 질의 `max-width: 640px`).
+ * 폭을 재어 글을 고르는 데만 쓴다 — 모양(크기)에 쓰지 않는다
+ */
+const SHARED_DEMO_NARROW_MAX = 640
+
+/**
+ * 상자의 폭이 「함께 쓰는 데모」 좁은 폭(640 이하 — kiosk 띠와 같은 기준)인가 — 그려지기 전(layout effect)에 한 번 읽고 ResizeObserver로 따라간다.
+ * 앱 CSS · 미디어 질의로 부품을 덮지 않고 글만 고르려고 쓴다(판정 표 10 AD-7 「좁은 폭은 짧은 글」).
+ * 앱이 페이지 뿌리(예: ListDetailPage `ref`)를 잴 때는 그 페이지를 그리는 컴포넌트에서 부른다 — 자식의 layout effect는 조상의 ref가 붙기 전에 돈다
+ */
+export function useSharedDemoNarrow(
+  ref: RefObject<HTMLElement | null>
+): boolean {
+  const [narrow, setNarrow] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el === null) return
+    const apply = (width: number) => setNarrow(width <= SHARED_DEMO_NARROW_MAX)
+    apply(el.offsetWidth)
+    if (typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver((entries) => {
+      const last = entries.at(-1)
+      if (last !== undefined) apply(last.contentRect.width)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return narrow
+}
+
+/**
+ * admin — AdminFrame에 밴드가 없어 페이지 notice 자리의 안내 얼럿.
+ * 좁은 폭(부모 640 이하 — kiosk 띠와 같은 기준)에서는 짧은 설명만 그린다(판정 표 10 AD-7).
+ * 페이지 notice 자리가 없는 템플릿(ListDetailPage)에서 목록 열 안에 둘 때는 앱이 페이지 폭으로 잰 값을 `narrow`로 넘긴다
+ */
 export function SharedDemoAlert({
   title,
   description,
+  shortDescription,
+  narrow: given,
 }: {
   readonly title: string
+  /** 넓은 설명 — 함께 쓰는 한 공간 · 매일 04:00(Asia/Seoul) 처음 상태로 · 관리자의 처음 상태로 단추 */
   readonly description: string
+  /** 좁은 폭(부모 640 이하)의 짧은 설명 — 반드시 준다 */
+  readonly shortDescription: string
+  /** 앱이 잰 페이지 폭의 좁음(useSharedDemoNarrow) — 없으면 이 얼럿을 감싼 상자(부모 폭)를 잰다 */
+  readonly narrow?: boolean
 }) {
+  const box = useRef<HTMLDivElement>(null)
+  const own = useSharedDemoNarrow(box)
+  const narrow = given ?? own
   return (
-    <Alert
-      tone="info"
-      title={title}
-      description={description}
-      data-part="shared-demo"
-    />
+    <div
+      ref={box}
+      data-part="shared-demo-box"
+      data-narrow={narrow ? "" : undefined}
+    >
+      <Alert
+        tone="info"
+        title={title}
+        description={narrow ? shortDescription : description}
+        data-part="shared-demo"
+      />
+    </div>
   )
 }

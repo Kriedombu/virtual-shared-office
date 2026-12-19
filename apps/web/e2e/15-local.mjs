@@ -1,8 +1,34 @@
 // 판정 표 07 W1-37 · W1-41 — 로컬 시뮬레이션 넘어감과 돌아옴 · simulator를 멈췄다 다시 띄움(엔진 셋 +3폭)
 // W1-37 simulator를 멈추고 10초 넘게 답이 없으면 「로컬 시뮬레이션 — 까닭: …」 · 「다른 화면과 맞춰지지 않습니다」 · 서버 다시 붙기는 뒤에서 계속
-//   다시 띄우면 로컬 값을 모두 버리고 다시 맞춤(타일 = 그때의 /api/state)
+//   다시 띄우면 로컬 값을 모두 버리고 다시 맞춤(타일 = 그때의 /api/state) · 맞추는 동안(/api/state를 붙잡음) 로컬 값이 보이지 않음(불러오는 중)
 // W1-41 다시 붙으면 새 세대 · 시드 값 · 새 토큰(같은 데모 계정으로 /api/login — 사람이 정할 것 8번) · 세대 바뀜 안내
 export const name = "W1-37 · W1-41 로컬 시뮬레이션 · 다시 띄움"
+
+/**
+ * 다시 맞추는 동안(/api/state를 붙잡음) 로컬 값이 서버 값처럼 보이지 않음 — 서버로 돌아온 뒤 화면은 불러오는 중(U-6 · 판정 표 10 AD-28에서 찾은 같은 결함 2026-12-19).
+ * back: 서버로 돌아가게 하는 일(simulator 다시 띄움 · 막기 풂) · loading: 그 화면의 불러오는 중 표지
+ */
+async function noLocalWhileSyncing(ctx, page, where, back, loading) {
+  const hold = await ctx.holdRoute(page, "**/api/state")
+  try {
+    const asked = page.waitForRequest(
+      (r) => new URL(r.url()).pathname === "/api/state",
+      { timeout: 45_000 }
+    )
+    await back()
+    await asked
+    await ctx.waitFor(
+      `${where} 서버로 돌아옴(맞추는 중)`,
+      async () => (await ctx.modeOf(page)) === "server"
+    )
+    ctx.check(
+      (await page.locator(`[data-part="${loading}"]`).count()) === 1,
+      `${where} 다시 맞추는 동안 로컬 값이 보임(불러오는 중이 아님)`
+    )
+  } finally {
+    await hold.release()
+  }
+}
 
 export async function run(ctx) {
   const { page } = await ctx.open()
@@ -43,8 +69,14 @@ export async function run(ctx) {
 
   // ── 다시 띄움 → 서버로 돌아와 다시 맞춤(로컬 값을 버림) ──
   const n0 = logins.length
-  await ctx.sim.startSim()
   const startedAt = Date.now()
+  await noLocalWhileSyncing(
+    ctx,
+    page,
+    "W1-37",
+    () => ctx.sim.startSim(),
+    "dashboard-loading"
+  )
   await ctx.waitLive(page, 45_000)
   const back = Date.now() - startedAt
   const token = await ctx.tokenOf(ctx.api, "admin")

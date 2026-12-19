@@ -29,6 +29,8 @@ export function bundleSources(dir) {
 export const BUNDLES = [
   "apps/web/dist",
   "apps/admin/dist",
+  // admin 공개 데모 배포 빌드(vite --mode demo — 판정 표 10 AD-48 화면 잠금)
+  "apps/admin/dist-demo",
   "apps/kiosk/dist",
   "apps/mobile/dist-ios",
   "apps/mobile/dist-android",

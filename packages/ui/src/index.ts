@@ -30,6 +30,7 @@ export {
   SharedDemoStrip,
   SignInRequired,
   retrySeconds,
+  useSharedDemoNarrow,
   type ActionDeniedProps,
   type CommandProgressProps,
   type ConnectionView,

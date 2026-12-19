@@ -203,6 +203,8 @@ export async function run(ctx) {
   )
   await ctx.sim.startSim()
   await ctx.waitLive(page, 45_000)
+  // 서버로 돌아와 맞추는 동안은 로컬 값을 버리고 불러오는 중을 거쳐 다시 그린다(U-6 · W1-37 — 2026-12-19) — 그래서 펼쳐 둔 이상 목록이 접힌 채로 돌아온다
+  await ctx.openAnomalies(page)
   await ctx.waitFor("W1-60 돌아오면 로컬 줄을 버림", async () => {
     const ids = await part(page, "anomalies-now")
       .locator("[data-anomaly]")
