@@ -16,7 +16,11 @@ import {
 } from "kriedombu-ui"
 import { useState, useSyncExternalStore, type FormEvent } from "react"
 import { messages } from "../messages.ts"
-import type { Rejection, TerminalStore } from "../terminal.ts"
+import {
+  storesInDesktop,
+  type Rejection,
+  type TerminalStore,
+} from "../terminal.ts"
 
 const t = messages.start
 
@@ -155,7 +159,7 @@ export function Start({ terminals }: { readonly terminals: TerminalStore }) {
             />
           </FormFrame>
           <Prose data-part="start-notes">
-            <p>{t.tabNote}</p>
+            <p>{storesInDesktop() ? t.desktopNote : t.tabNote}</p>
             <p>{t.trialNote}</p>
           </Prose>
         </Stack>

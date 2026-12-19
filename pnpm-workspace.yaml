@@ -66,3 +66,8 @@ minimumReleaseAgeExclude:
   - expo-server@58.1.2
   - expo@58.1.4
   - ws@8.23.3
+
+# 설치 스크립트를 허용하는 의존 — pnpm 11은 기본으로 막는다. electron만(apps/desktop — 설치 때 운영체제에 맞는 실행 파일을 받음 · 판정 표 12 DT-26)
+# 꼴의 출처: 첫날 확인 scratch/electron pnpm-workspace.yaml(레포 밖 첫날 확인 자료)
+allowBuilds:
+  electron: true

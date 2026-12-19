@@ -1,5 +1,6 @@
 // 단말 자격 — 받기(등록 코드 · 체험 단말) · 새로고침에서 잇기 · 갱신 · 거절(판정 표 11 KI-10-KI-31 · D-010 5번)
 // - 단말 토큰 · 단말 정보는 메모리에만. 갱신 자격은 sessionStorage(REFRESH_KEY)에 글 하나 — 탭을 닫으면 사라진다(KI-23 · KI-25)
+//   Electron(apps/desktop) 안이면 preload의 vsoDesktop으로 운영체제 보안 저장소에(D-010 5번 · 판정 표 12 DT-30 · DT-31) — 고르는 곳은 credentialStore() 하나
 // - 체험 단말은 갱신 자격이 없다 — 갱신 = /api/terminal/trial을 같은 꼴로 다시 부름(사람이 정할 것 4번 권고)
 // - 갱신은 한 번에 하나(실시간 연결 · REST 401 · 만료 2분 전이 함께 기다림)
 // - 거절: 갱신 401이면 시드 단말은 「다시 등록」 글 · 그 밖은 「단말 등록이 없습니다」(사람이 정할 것 3번) · 폐기(DISCONNECT 0x98)는 폐기 글 — 모두 갱신 자격을 지운다
@@ -43,15 +44,99 @@ export type TerminalState =
       readonly trialStarted: boolean
     }
 
-type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">
+/** 갱신 자격을 두는 곳 하나 — 꺼내기 · 두기 · 지우기(실패해도 던지지 않음 — 못 두면 새로고침 · 다시 띄울 때 다시 등록) */
+export type CredentialStore = {
+  readonly read: () => Promise<string | undefined>
+  readonly write: (value: string) => Promise<void>
+  readonly remove: () => Promise<void>
+}
 
-/** 브라우저 sessionStorage — 막힌 브라우저면 없음(그 탭에서만 메모리) */
-export function browserSessionStorage(): Store | undefined {
-  try {
-    return sessionStorage
-  } catch {
-    return undefined
+/** Electron preload가 내보내는 이름 하나 · 함수 셋(apps/desktop src/preload.cjs — 판정 표 12 DT-17a) */
+type DesktopBridge = {
+  readonly saveCredential: (value: string) => Promise<boolean>
+  readonly loadCredential: () => Promise<string | null>
+  readonly clearCredential: () => Promise<boolean>
+}
+
+function desktopBridge(): DesktopBridge | undefined {
+  const b = (globalThis as { vsoDesktop?: Partial<DesktopBridge> }).vsoDesktop
+  return typeof b?.saveCredential === "function" &&
+    typeof b.loadCredential === "function" &&
+    typeof b.clearCredential === "function"
+    ? (b as DesktopBridge)
+    : undefined
+}
+
+/** Electron — 운영체제 보안 저장소(메인 프로세스의 safeStorage · D-010 5번 · 판정 표 12 DT-30). 렌더러 저장소에는 두지 않는다(DT-31) */
+function desktopStore(b: DesktopBridge): CredentialStore {
+  return {
+    read: async () => {
+      try {
+        return (await b.loadCredential()) ?? undefined
+      } catch {
+        return undefined
+      }
+    },
+    write: async (v) => {
+      try {
+        await b.saveCredential(v)
+      } catch {
+        // 메인이 거절 — 다시 띄우면 다시 등록
+      }
+    },
+    remove: async () => {
+      try {
+        await b.clearCredential()
+      } catch {
+        // 메인이 거절
+      }
+    },
   }
+}
+
+/** 브라우저 — sessionStorage 한 칸(KI-23 · KI-25). 막힌 브라우저면 그 탭에서만 메모리(아무것도 두지 않음) */
+function sessionStore(): CredentialStore {
+  const s = (() => {
+    try {
+      return sessionStorage
+    } catch {
+      return undefined
+    }
+  })()
+  return {
+    read: async () => {
+      try {
+        return s?.getItem(REFRESH_KEY) ?? undefined
+      } catch {
+        return undefined
+      }
+    },
+    write: async (v) => {
+      try {
+        s?.setItem(REFRESH_KEY, v)
+      } catch {
+        // 저장이 막힌 브라우저 — 새로고침하면 다시 등록
+      }
+    },
+    remove: async () => {
+      try {
+        s?.removeItem(REFRESH_KEY)
+      } catch {
+        // 저장이 막힌 브라우저
+      }
+    },
+  }
+}
+
+/** 갱신 자격을 Electron 보안 저장소에 두는가 — K-1 안내 글을 고른다(탭 안내는 Electron 안에서 사실이 아님) */
+export function storesInDesktop(): boolean {
+  return desktopBridge() !== undefined
+}
+
+/** 갱신 자격을 둘 곳을 고르는 한 곳 — Electron preload가 있으면 운영체제 보안 저장소 · 없으면 sessionStorage(D-010 5번 · 판정 표 12 정할 것 5번 아래) */
+export function credentialStore(): CredentialStore {
+  const b = desktopBridge()
+  return b === undefined ? sessionStore() : desktopStore(b)
 }
 
 type Issued = {
@@ -71,7 +156,7 @@ const isUnreachable = (e: unknown) =>
 
 export class TerminalStore {
   private readonly api: ApiClient
-  private readonly storage: Store | undefined
+  private readonly store: CredentialStore
   private readonly now: () => number
   private state: TerminalState = { kind: "none" }
   private readonly listeners = new Set<() => void>()
@@ -81,11 +166,12 @@ export class TerminalStore {
 
   constructor(opts: {
     readonly api: ApiClient
-    readonly storage?: Store | undefined
+    /** 갱신 자격을 둘 곳 — 없으면 credentialStore()가 고른다 */
+    readonly store?: CredentialStore
     readonly now?: () => number
   }) {
     this.api = opts.api
-    this.storage = opts.storage
+    this.store = opts.store ?? credentialStore()
     this.now = opts.now ?? Date.now
   }
 
@@ -100,16 +186,11 @@ export class TerminalStore {
   token = (): string | undefined =>
     this.state.kind === "ready" ? this.state.session.token : undefined
 
-  /** 갱신 자격이 저장돼 있는가(새로고침 — KI-36 2) */
-  hasStored(): boolean {
-    return this.read() !== undefined
-  }
-
-  /** 새로고침 — 저장된 갱신 자격으로 새 토큰(KI-36 2). 없으면 아무것도 하지 않음 */
+  /** 새로고침 · 다시 띄움 — 저장된 갱신 자격으로 새 토큰(KI-36 2 · 판정 표 12 DT-30a). 없으면 아무것도 하지 않음 */
   async restore(): Promise<void> {
-    const credential = this.read()
-    if (credential === undefined) return
     const epoch = ++this.epoch
+    const credential = await this.store.read()
+    if (credential === undefined || epoch !== this.epoch) return
     this.set({ kind: "none", busy: "restore" })
     try {
       const r = await this.api.refreshTerminal(credential)
@@ -134,7 +215,8 @@ export class TerminalStore {
     try {
       const r = await this.api.registerTerminal(code)
       if (epoch !== this.epoch) return
-      this.write(r.refreshCredential)
+      await this.store.write(r.refreshCredential)
+      if (epoch !== this.epoch) return
       this.ready(r, false)
     } catch (e) {
       if (epoch !== this.epoch) return
@@ -157,7 +239,8 @@ export class TerminalStore {
     try {
       const r = await this.api.startTrialTerminal(kind)
       if (epoch !== this.epoch) return
-      this.remove()
+      await this.store.remove()
+      if (epoch !== this.epoch) return
       this.ready(r, true)
     } catch (e) {
       if (epoch !== this.epoch) return
@@ -189,7 +272,7 @@ export class TerminalStore {
     try {
       const r = t.trial
         ? await this.api.startTrialTerminal(t.kind)
-        : await this.api.refreshTerminal(this.read() ?? "")
+        : await this.api.refreshTerminal((await this.store.read()) ?? "")
       if (epoch !== this.epoch || this.state.kind !== "ready")
         throw new Error("superseded")
       const session = this.sessionOf(r)
@@ -205,7 +288,7 @@ export class TerminalStore {
   /** 거절 — K-1로 · 갱신 자격 지움(KI-14 · KI-17 · KI-18 · KI-7) */
   reject(rejection: Rejection): void {
     this.epoch += 1
-    this.remove()
+    void this.store.remove()
     this.set({ kind: "none", rejection })
   }
 
@@ -238,29 +321,5 @@ export class TerminalStore {
   private set(next: TerminalState): void {
     this.state = next
     for (const l of [...this.listeners]) l()
-  }
-
-  private read(): string | undefined {
-    try {
-      return this.storage?.getItem(REFRESH_KEY) ?? undefined
-    } catch {
-      return undefined
-    }
-  }
-
-  private write(v: string): void {
-    try {
-      this.storage?.setItem(REFRESH_KEY, v)
-    } catch {
-      // 저장이 막힌 브라우저 — 새로고침하면 다시 등록
-    }
-  }
-
-  private remove(): void {
-    try {
-      this.storage?.removeItem(REFRESH_KEY)
-    } catch {
-      // 저장이 막힌 브라우저
-    }
   }
 }

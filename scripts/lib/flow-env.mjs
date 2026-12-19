@@ -83,8 +83,9 @@ export async function startSimulator(port = 0, extraEnv = {}) {
 /**
  * 빌드 결과를 미리 보기로 — /api · /mqtt를 target으로 넘긴다.
  * root · outDir를 주지 않으면 web 빌드(apps/web/dist) · admin은 `{ root: ADMIN }`(dist) · `{ root: ADMIN, outDir: "dist-demo" }`(데모 배포 빌드)
+ * port를 주면 그 포트에만(비어 있지 않으면 실패) — 처음엔 닿지 않던 주소가 뒤에 살아나는 시험(판정 표 12 DT-11a)
  */
-export async function startPreview(target, { root = WEB, outDir } = {}) {
+export async function startPreview(target, { root = WEB, outDir, port } = {}) {
   const preview = await load("vite", "preview")
   const proxy = {
     "/api": { target, changeOrigin: true },
@@ -94,7 +95,12 @@ export async function startPreview(target, { root = WEB, outDir } = {}) {
     root,
     ...(outDir === undefined ? {} : { build: { outDir } }),
     logLevel: "silent",
-    preview: { port: 0, host: "127.0.0.1", strictPort: false, proxy },
+    preview: {
+      port: port ?? 0,
+      host: "127.0.0.1",
+      strictPort: port !== undefined,
+      proxy,
+    },
   })
   return {
     url: server.resolvedUrls.local[0].replace(/\/$/, ""),

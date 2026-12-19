@@ -1,0 +1,11 @@
+{
+  // Electron 메인 · preload · 단위 시험은 JS(JSDoc 형) — Electron이 곧바로 돌리고 묶을 때 옮겨 적을 것이 없다. 형 검사만 한다(checkJs)
+  // 개발 실행 시험(test/*.mjs — Playwright 실행기)은 루트 scripts/*.mjs처럼 형 검사 밖(린트는 함)
+  "extends": "@vso/config/tsconfig.node.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["src", "test/**/*.test.js", "eslint.config.js"]
+}

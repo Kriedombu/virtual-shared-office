@@ -109,6 +109,9 @@ export const messages = {
     register: "등록",
     pending: "단말 자격을 받는 중입니다",
     tabNote: "탭을 닫으면 다시 등록해야 합니다",
+    // Electron(apps/desktop) 안 — 갱신 자격을 운영체제 보안 저장소에 둔다(판정 표 12 DT-30 · DT-33 · 쓸 수 없으면 메모리에만)
+    desktopNote:
+      "등록은 이 기계의 보안 저장소에 둡니다. 저장소를 쓸 수 없으면 앱을 다시 띄울 때 다시 등록해야 합니다",
     trialNote:
       "체험 단말은 데모용 입구입니다. 실제 단말은 관리자 웹이 내준 등록 코드로 등록합니다",
     unreachableTitle: "서버에 닿지 않습니다",

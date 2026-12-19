@@ -1,5 +1,38 @@
 # apps/desktop — 키오스크를 감싸는 Electron 껍데기
 
-- 역할: kiosk 주소를 띄우는 Electron 껍데기. 지금은 `package.json`과 이 글만 있다(Electron은 먼저 순서 12에서)
-- 가져다 써도 되는 것: 없음(workspace 패키지를 쓰지 않는다)
-- 건드리면 안 되는 곳: 다른 apps/* · packages/*
+- 역할: 허용한 kiosk 주소 하나를 전체 화면 · 키오스크 모드로 띄우는 Electron 껍데기. 판정 표 `docs/judgement/12-desktop.md`(DT-1-DT-42) · 검증 기록 `docs/judgement/12-desktop-검증기록.md`
+  - Electron 45.8.2(패치 판까지 고정 — DT-26 · 사람이 정할 것 1번). 우선 지원 운영체제는 macOS(DT-3)
+  - 화면은 kiosk 앱이 그린다. 이 앱이 그리는 화면은 안내 쪽 하나(K-1 「서버에 닿지 않음」의 데스크톱 판 — 앱 안 사용자 프로토콜 `vso-desktop://notice/`)
+- 가져다 써도 되는 것: 없음(workspace 패키지 · kriedombu-ui를 쓰지 않는다 — 린트가 막는다 · DT-1). 개발 의존 `@vso/config`(ESLint · TypeScript)만
+- 건드리면 안 되는 곳: 다른 apps/\* · packages/\*. kiosk 쪽 짝(CSP 머리글 · 갱신 자격을 둘 곳 고르기)은 `apps/kiosk/src/csp.ts` · `terminal.ts` `credentialStore`
+- 보안 기본값을 바꾸지 않는다: `nodeIntegration` 끔 · `contextIsolation` · `sandbox` 켬 · `webSecurity` 켬 · `webviewTag` 끔 · `shell.openExternal` 안 씀(린트 `desktopRestrictions` — DT-14 · DT-22 · DT-25)
+- 화면 문구는 `src/messages.js` 한 파일에 합니다체로. 안내 쪽 색은 kiosk 테마 값을 출처 주석과 함께 옮긴 것(`src/notice.js`)
+
+## 파일
+
+| 파일                | 역할                                                                                                                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.js`       | 창 하나(키오스크 · 전체 화면) · 허용 출처 밖 옮기기 · 리다이렉트 · 새 창 · 웹뷰 막기 · 권한 모두 거절 · CSP 머리글 없는 kiosk 문서 거절 · 안내 쪽 · 다시 붙기 · 렌더러 죽음 · 멈춤 다시 띄우기 · 창 닫기 막기 · IPC 셋 |
+| `src/policy.js`     | 판단만 하는 함수(Electron을 가져오지 않음) — 허용 출처 · 주소 견주기 · 기록할 주소 꼴 · 다시 붙기 간격 · IPC 검사 · CSP 있음 · 앱 메뉴 틀                                                                              |
+| `src/values.js`     | 승인 값(다시 붙기 간격 · 멈춤 10초 · 갱신 자격 길이 · 채널 이름) — 근거 D-010 · 사람이 정할 것                                                                                                                         |
+| `src/credential.js` | 갱신 자격 보관 — `safeStorage` 비동기 API로 암호문만 앱 데이터 폴더에 · 쓸 수 없으면 메인 프로세스 메모리에만(DT-30-DT-33)                                                                                             |
+| `src/preload.cjs`   | 샌드박스 preload — `vsoDesktop` 아래 함수 셋(`saveCredential` · `loadCredential` · `clearCredential`)만                                                                                                                |
+| `src/notice.js`     | 안내 쪽(HTML · CSS · 남은 초를 세는 스크립트 · 자기 CSP)                                                                                                                                                               |
+| `src/messages.js`   | 앱 이름 · 메뉴 · 안내 쪽 문구                                                                                                                                                                                          |
+| `build-config.json` | (없음 — ② 묶음 몫) 묶은 앱이 읽는 허용 주소 `kioskUrl`. 개발 실행은 환경 변수 `VSO_KIOSK_URL`                                                                                                                          |
+
+## 실행
+
+- 개발 실행: kiosk 미리 보기(CSP 머리글이 실린 응답)를 띄운 뒤 `VSO_KIOSK_URL=<kiosk 출처> pnpm --filter @vso/desktop start`. 출처 꼴만 받고 이 기계(loopback)의 http · https만 허용한다(정할 것 2번). 주소가 없거나 틀리면 안내 쪽(설정)을 보인다
+- 앱 데이터 폴더는 개발 실행에서만 `VSO_DESKTOP_USER_DATA`로 바꿀 수 있다(시험이 앱마다 새 폴더를 줌)
+- 메인 기록은 표준 출력에 JSON 한 줄씩(`{"desktop": 사건, …}`) — 주소는 출처만, 갱신 자격 원문은 찍지 않는다
+
+## 시험
+
+- 단위(vitest — `pnpm --filter @vso/desktop test`): `test/policy.test.js`(판단 함수 · preload 채널) · `test/credential.test.js`(가짜 safeStorage) · `test/lint-rules.test.js`(위험 꼴마다 린트 빨강 · 의존)
+- 개발 실행 시험(루트 `pnpm check:desktop` = `node apps/desktop/test/run.mjs` — `pnpm gate`에만, `gate:fast`에는 없음 · 정할 것 9번): Playwright `_electron`으로 소스의 main을 띄운다. simulator · kiosk 미리 보기를 스크립트 안에서 띄우고 끝에 닫는다
+  - 먼저 `pnpm --filter @vso/kiosk build`(dist가 없으면 종료 코드 2) · macOS에서만 돈다(그 밖은 종료 코드 2)
+  - `ONLY=<사례 ID 조각>,…`로 좁히고 `REPEAT=n`으로 되풀이(새 시험 · 고친 시험 10번). 키오스크 창이 화면 전체를 덮으므로 동시에 돌리지 않는다 · 같은 포트를 쓰는 검사와 함께 돌리지 않는다
+  - 사례: `test/cases-shell.mjs`(DT-1 · 5a · 6a · 7a · 14a-22a) · `test/cases-life.mjs`(DT-8a · 10a · 11a · 23a · 30a-33) · `test/cases-kiosk.mjs`(DT-4a · DT-27) · 도구 `test/harness.mjs`
+  - 알아 둘 것(검증 기록 §4-§7): Electron이 막은 이동 뒤에는 Playwright Locator 누름이 멈춘다(`page.evaluate`로 누름) · 렌더러가 죽은 뒤에는 Playwright page를 다시 쓸 수 없다(`a.view`로 읽음) · DevTools가 붙으면 Chromium이 멈춤(`unresponsive`)을 알리지 않는다 · 키는 `webContents.sendInputEvent`로 보내야 메인의 입력 길(before-input-event)을 거친다 · 오프라인 흉내는 웹소켓에 닿지 않는다
+- 묶은 앱 시험(`check:desktop:packed` · DT-\*b 줄)은 ② 몫 — Forge 묶음 · Fuses와 함께

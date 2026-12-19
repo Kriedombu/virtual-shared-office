@@ -1,5 +1,25 @@
 {
   "name": "@vso/desktop",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "type": "module",
+  "productName": "VsoKiosk",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "check:dev": "node test/run.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vso/config": "workspace:*",
+    "electron": "45.8.2",
+    "eslint": "catalog:",
+    "globals": "catalog:",
+    "playwright": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
 }
