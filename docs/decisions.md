@@ -431,3 +431,4 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 만드는 법: `packages/config/theme.json` 역할 규칙에 「기운 주기」 꼴을 더함(`{ from, chroma }` — 그 역할의 명도 그대로 · 채도만 · 색상은 그 모드의 강조 색상 · `scripts/checks/check-theme.mjs`). 생성기 대비 · 면 검사를 그대로 거친다(`pnpm theme:css` · `check:theme` 0). D-038에서 되돌린 선택 칸 · 눌림은 생성기 값 그대로
 - 내용 칸 흰 바탕: 앱이 만든 칸 가운데 W-3 시간표 격자 감싸개(`.vso-w3-scroll`)만 바탕이 없어 본문 기운이 비쳤다 → `surface`를 줌. 같은 꼴을 막는 검사: 폭 셋 검사(`layout3`)가 폭마다 「카드 꼴(카드 모서리 + 테두리)인데 바탕이 투명한 본문 안 칸」을 찾는다(`seeThroughCards` — 주입: 격자 바탕 뺌 → 35 빨강 「div.vso-w3-scroll」)
 - 영향: `theme.json` · `theme.css` · 판정 표 07 W1-12 · W1-54 셸 색 글귀 · 06 간격 표 머리(`check-ui.mjs`) · 팔레트 판정 쪽(`apps/web/src/design/palette/` — 2차 15개 · 납품 전 지움)
+- 디자인 확인 3차(사용자 2026-12-19 「권고대로」): 라이트 기운 채도 0.018 그대로 · 다크는 사이드 · 상단 바에만 기운 그대로
