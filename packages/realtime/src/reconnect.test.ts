@@ -402,3 +402,55 @@ describe("인증 실패(단위 보조 — 실제 서버의 /api/state는 403을 
     }
   })
 })
+
+describe("새 토큰으로 곧바로 다시 붙기(판정 표 11 사람이 정할 것 5번 — 키오스크 갱신)", () => {
+  test("R-19 · KI-12 renewLink — 옛 연결을 닫고 기다림 없이 새 토큰으로 CONNECT · 데이터 그대로 · 기다림(waiting) 없음 · 다시 맞춤", async () => {
+    let n = 0
+    const h = harness({
+      credentials: async () => ({ token: `tok-${++n}` }),
+      local: createLocalSimulator(),
+    })
+    await goLive(h)
+    const before = h.snap().data
+    expect(before).toBeDefined()
+    const first = h.broker.last
+    h.snaps.length = 0
+    h.client.renewLink()
+    await h.clock.advance(0)
+    expect(first.closedByClient).toBe(true)
+    expect(h.broker.sockets).toHaveLength(2)
+    const connect = h.broker.last.sent.find((p) => p.type === "connect")
+    expect(connect).toMatchObject({ type: "connect", password: "tok-2" })
+    expect(h.snap().phase).toBe("live")
+    expect(h.snap().mode).toEqual({ kind: "server" })
+    // 사이 스냅숏에 기다림 · 데이터 없음 · 로컬이 없음(끊김으로 치지 않음)
+    expect(h.snaps.some((s) => s.phase === "waiting")).toBe(false)
+    expect(h.snaps.every((s) => s.data !== undefined)).toBe(true)
+    expect(h.snaps.some((s) => s.syncing)).toBe(true)
+    expect(h.snaps.every((s) => s.mode.kind === "server")).toBe(true)
+    // 옛 연결이 늦게 닫혀도(서버 끊음) 아무 일 없음
+    first.drop()
+    await h.clock.advance(60_000)
+    expect(h.broker.sockets).toHaveLength(2)
+    expect(h.snap().phase).toBe("live")
+  })
+
+  test("R-19 · KI-12 renewLink — 붙어 있지 않으면(오류) reconnect와 같음 · 멈춘 뒤에는 아무것도 하지 않음", async () => {
+    const h = harness()
+    h.serve("g1")
+    h.broker.connackCode = 0x87
+    h.client.start()
+    await h.clock.advance(0)
+    expect(h.snap().phase).toBe("error")
+    h.broker.connackCode = 0
+    h.client.renewLink()
+    await h.clock.advance(0)
+    expect(h.snap().phase).toBe("live")
+    expect(h.snap().error).toBeUndefined()
+    h.client.stop()
+    h.client.renewLink()
+    await h.clock.advance(0)
+    expect(h.broker.sockets).toHaveLength(2)
+    expect(h.snap().phase).toBe("stopped")
+  })
+})

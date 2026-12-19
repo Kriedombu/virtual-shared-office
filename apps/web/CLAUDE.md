@@ -44,6 +44,7 @@
 - 화면 흐름 E2E: `e2e/NN-*.mjs` 흐름 모듈(`export async function run(ctx)` · 크롬만이면 `export const only = "chromium"`). 실행기는 레포 루트 `scripts/check-flow-engines.mjs`(B2B 꼴)
   - 빌드 결과(`dist`)를 vite preview로 띄우고 실제 simulator(`REVIEW_MODE=1` · 빈 포트)에 `/api` · `/mqtt`를 넘긴다 — 둘 다 스크립트 안에서 띄우고 끝에 닫는다
   - 모듈마다 앞에서 시험 약속 리셋 · 시계는 시험 시계 건너뛰기 · 기기 값 · 방 인원은 시험 약속 · 장애는 이름 붙인 시나리오
+  - 모듈 시간 초과(`MODULE_TIMEOUT_MS` 기본 240초)가 나면 그 모듈의 `ctx` 도우미 · `ctx.api` 부름이 곧바로 던지고, 실행기는 모듈이 정말 끝나기를 `FENCE_GRACE_MS`(기본 30초) 기다린다 — 끝나지 않으면 그 쌍의 남은 모듈은 「돌리지 않음」으로 실패(`scripts/lib/flow-fence.mjs` · 시간 초과 뒤에도 돌던 모듈이 다음 모듈의 서버를 바꾼 사고 — 검증기록 11 §7-2)
   - 고정 시간 sleep 대신 `ctx.waitFor`(조건이 참이 될 때까지) · 페이지 전체 `ariaSnapshot()`은 쓰지 않는다(14초 동안 페이지 JS를 막아 Keep Alive가 끊김)
   - axe 도우미는 앞에서 마우스를 치우고 툴팁이 닫힐 때까지 기다리며, React Aria 알림 상자는 범위 밖이다 · 10초면 끝나는 상태(끊김 · 다시 맞추는 중)의 폭 셋 + axe는 `ctx.wideWhile`(걸음마다 상태 확인 · 끝났으면 다시 만들어 남은 걸음만)
   - 리셋이 실제 시각에 따라 시험 시계를 옮긴다(`scripts/lib/flow-helpers.mjs` `dailyResetShift` 한 곳): 03:00-04:00(한국 시간)이면 04:00:30으로(매일 되돌림을 먼저 지나게) · 뜬 때 + 가장 늦은 시드 예약 끝이 자정을 넘는 저녁이면 다음 04:00:30으로(시드를 「오늘」로 가정한 W-3 시험이 저녁에 갈리지 않게 — 검증기록 10 §13). 하루 모든 분 시험 `scripts/lib/flow-helpers.test.mjs`가 막는다 · 모듈에서 「오늘」은 실제 시각이 아니라 `ctx.serverNow`로

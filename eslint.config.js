@@ -15,6 +15,7 @@ export default [
       "scripts/checks/check-ui.mjs",
       "scripts/lib/flow-helpers.mjs",
       "scripts/lib/flow-admin.mjs",
+      "scripts/lib/flow-kiosk.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

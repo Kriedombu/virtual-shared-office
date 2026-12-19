@@ -1,0 +1,11 @@
+// 앱이 쓰는 형 — core · realtime · api의 형을 한 곳에서 다시 내보낸다(형을 손으로 다시 적지 않는다 — D-022)
+export type { OccupancyView, ReservationStatus } from "@vso/core"
+export type {
+  DeviceEntry,
+  LocalReason,
+  OfficeData,
+  RealtimeSnapshot,
+  ReservationEntry,
+  RoomEntry,
+} from "@vso/realtime/browser"
+export type { KioskReservation, Terminal } from "@vso/api"

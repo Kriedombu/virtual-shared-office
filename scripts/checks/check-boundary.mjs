@@ -28,6 +28,8 @@ const MUST = [
   // admin도 같은 판정이 ui · 훅 · 브라우저 어댑터를 덮는다(판정 표 10 AD-11)
   ["apps/admin/dist", API_HOOKS, REALTIME_BROWSER, UI],
   ["apps/admin/dist-demo", API_HOOKS, REALTIME_BROWSER, UI],
+  // kiosk도 같은 판정이 ui · 브라우저 어댑터를 덮는다(판정 표 11 KI-4 — api는 `.`만 써서 훅은 없음)
+  ["apps/kiosk/dist", REALTIME_BROWSER, UI],
   ["apps/mobile/dist-ios", REALTIME_NATIVE, "packages/api/src/index"],
   ["apps/mobile/dist-android", REALTIME_NATIVE, "packages/api/src/index"],
 ]

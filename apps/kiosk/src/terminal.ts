@@ -1,0 +1,266 @@
+// 단말 자격 — 받기(등록 코드 · 체험 단말) · 새로고침에서 잇기 · 갱신 · 거절(판정 표 11 KI-10-KI-31 · D-010 5번)
+// - 단말 토큰 · 단말 정보는 메모리에만. 갱신 자격은 sessionStorage(REFRESH_KEY)에 글 하나 — 탭을 닫으면 사라진다(KI-23 · KI-25)
+// - 체험 단말은 갱신 자격이 없다 — 갱신 = /api/terminal/trial을 같은 꼴로 다시 부름(사람이 정할 것 4번 권고)
+// - 갱신은 한 번에 하나(실시간 연결 · REST 401 · 만료 2분 전이 함께 기다림)
+// - 거절: 갱신 401이면 시드 단말은 「다시 등록」 글 · 그 밖은 「단말 등록이 없습니다」(사람이 정할 것 3번) · 폐기(DISCONNECT 0x98)는 폐기 글 — 모두 갱신 자격을 지운다
+import { isApiError, type ApiClient, type Terminal } from "@vso/api"
+import { REFRESH_KEY } from "./config.ts"
+import { TOKEN_TTL_MS } from "./values.ts"
+
+/** K-1에 보일 거절 · 실패 */
+export type Rejection =
+  | "notRegistered"
+  | "revoked"
+  | "seedReset"
+  | "badCode"
+  | "unreachable"
+  | "failed"
+
+export type TerminalKind = Terminal["kind"]
+
+export type Session = {
+  readonly token: string
+  /** 만료(서버 시각 ms) */
+  readonly expiresAt: number
+  readonly generation: string
+  readonly terminal: Terminal
+  /** 받은 때의 서버 시각(만료 − 15분) · 그때의 브라우저 시각 — 서버 시각 어림(live.ts) */
+  readonly issuedAt: number
+  readonly receivedWall: number
+}
+
+export type TerminalState =
+  | {
+      readonly kind: "none"
+      readonly rejection?: Rejection
+      /** 무엇을 하는 중인가 — 단추 안 처리 중(KI-33) */
+      readonly busy?: "door" | "floor" | "code" | "restore"
+    }
+  | {
+      readonly kind: "ready"
+      readonly session: Session
+      /** 방금 체험 단말로 시작함 — K-2 「성공 + 경고」(KI-28) */
+      readonly trialStarted: boolean
+    }
+
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">
+
+/** 브라우저 sessionStorage — 막힌 브라우저면 없음(그 탭에서만 메모리) */
+export function browserSessionStorage(): Store | undefined {
+  try {
+    return sessionStorage
+  } catch {
+    return undefined
+  }
+}
+
+type Issued = {
+  readonly token: string
+  readonly expiresAt: string
+  readonly generation: string
+  readonly terminal: Terminal
+}
+
+const isAuth = (e: unknown) => isApiError(e) && e.failure.kind === "auth"
+const isUnreachable = (e: unknown) =>
+  isApiError(e) &&
+  (e.failure.kind === "network" ||
+    e.failure.kind === "timeout" ||
+    (e.failure.kind === "problem" && e.failure.status >= 500) ||
+    (e.failure.kind === "unexpected" && e.failure.status >= 500))
+
+export class TerminalStore {
+  private readonly api: ApiClient
+  private readonly storage: Store | undefined
+  private readonly now: () => number
+  private state: TerminalState = { kind: "none" }
+  private readonly listeners = new Set<() => void>()
+  private renewal: Promise<Session> | undefined
+  /** 하는 일의 차례 — 늦게 온 앞 응답(폐기 뒤 갱신 응답 등)을 버린다 */
+  private epoch = 0
+
+  constructor(opts: {
+    readonly api: ApiClient
+    readonly storage?: Store | undefined
+    readonly now?: () => number
+  }) {
+    this.api = opts.api
+    this.storage = opts.storage
+    this.now = opts.now ?? Date.now
+  }
+
+  get = (): TerminalState => this.state
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  /** 지금 단말 토큰(없으면 undefined) — REST Bearer · MQTT password */
+  token = (): string | undefined =>
+    this.state.kind === "ready" ? this.state.session.token : undefined
+
+  /** 갱신 자격이 저장돼 있는가(새로고침 — KI-36 2) */
+  hasStored(): boolean {
+    return this.read() !== undefined
+  }
+
+  /** 새로고침 — 저장된 갱신 자격으로 새 토큰(KI-36 2). 없으면 아무것도 하지 않음 */
+  async restore(): Promise<void> {
+    const credential = this.read()
+    if (credential === undefined) return
+    const epoch = ++this.epoch
+    this.set({ kind: "none", busy: "restore" })
+    try {
+      const r = await this.api.refreshTerminal(credential)
+      if (epoch !== this.epoch) return
+      this.ready(r, false)
+    } catch (e) {
+      if (epoch !== this.epoch) return
+      if (isAuth(e)) this.reject("notRegistered")
+      else
+        this.set({
+          kind: "none",
+          rejection: isUnreachable(e) ? "unreachable" : "failed",
+        })
+    }
+  }
+
+  /** 등록 코드 → 단말 토큰 + 갱신 자격(KI-10 · KI-11) */
+  async register(code: string): Promise<void> {
+    if (this.busy()) return
+    const epoch = ++this.epoch
+    this.set({ kind: "none", busy: "code" })
+    try {
+      const r = await this.api.registerTerminal(code)
+      if (epoch !== this.epoch) return
+      this.write(r.refreshCredential)
+      this.ready(r, false)
+    } catch (e) {
+      if (epoch !== this.epoch) return
+      this.set({
+        kind: "none",
+        rejection: isAuth(e)
+          ? "badCode"
+          : isUnreachable(e)
+            ? "unreachable"
+            : "failed",
+      })
+    }
+  }
+
+  /** 체험 단말 — 비밀 없이 그 꼴의 시드 체험 단말 15분 토큰만(KI-28) · 두 번 눌러도 요청 하나(KI-36 6) */
+  async startTrial(kind: TerminalKind): Promise<void> {
+    if (this.busy()) return
+    const epoch = ++this.epoch
+    this.set({ kind: "none", busy: kind })
+    try {
+      const r = await this.api.startTrialTerminal(kind)
+      if (epoch !== this.epoch) return
+      this.remove()
+      this.ready(r, true)
+    } catch (e) {
+      if (epoch !== this.epoch) return
+      this.set({
+        kind: "none",
+        rejection: isUnreachable(e) ? "unreachable" : "failed",
+      })
+    }
+  }
+
+  /**
+   * 새 토큰 — 한 번에 하나. 등록 단말은 갱신 자격으로 · 체험 단말은 같은 꼴 체험 토큰을 다시.
+   * 401이면 거절(시드 단말 · 그 밖)로 바꾸고 던진다 · 연결 장애는 상태를 그대로 두고 던진다(다시 붙기 간격으로 다시 — KI-13)
+   */
+  renew(): Promise<Session> {
+    if (this.renewal !== undefined) return this.renewal
+    const p = this.renewOnce().finally(() => {
+      this.renewal = undefined
+    })
+    this.renewal = p
+    return p
+  }
+
+  private async renewOnce(): Promise<Session> {
+    const s = this.state
+    if (s.kind !== "ready") throw new Error("no terminal")
+    const epoch = this.epoch
+    const t = s.session.terminal
+    try {
+      const r = t.trial
+        ? await this.api.startTrialTerminal(t.kind)
+        : await this.api.refreshTerminal(this.read() ?? "")
+      if (epoch !== this.epoch || this.state.kind !== "ready")
+        throw new Error("superseded")
+      const session = this.sessionOf(r)
+      this.set({ kind: "ready", session, trialStarted: false })
+      return session
+    } catch (e) {
+      if (isAuth(e) && epoch === this.epoch)
+        this.reject(t.seed && !t.trial ? "seedReset" : "notRegistered")
+      throw e
+    }
+  }
+
+  /** 거절 — K-1로 · 갱신 자격 지움(KI-14 · KI-17 · KI-18 · KI-7) */
+  reject(rejection: Rejection): void {
+    this.epoch += 1
+    this.remove()
+    this.set({ kind: "none", rejection })
+  }
+
+  /** K-2 「체험 단말로 시작했습니다」를 내린다(손대지 않은 60초 — 처음 화면) */
+  settle(): void {
+    if (this.state.kind === "ready" && this.state.trialStarted)
+      this.set({ ...this.state, trialStarted: false })
+  }
+
+  private busy(): boolean {
+    return this.state.kind === "none" && this.state.busy !== undefined
+  }
+
+  private ready(r: Issued, trialStarted: boolean): void {
+    this.set({ kind: "ready", session: this.sessionOf(r), trialStarted })
+  }
+
+  private sessionOf(r: Issued): Session {
+    const expiresAt = Date.parse(r.expiresAt)
+    return {
+      token: r.token,
+      expiresAt,
+      generation: r.generation,
+      terminal: r.terminal,
+      issuedAt: expiresAt - TOKEN_TTL_MS,
+      receivedWall: this.now(),
+    }
+  }
+
+  private set(next: TerminalState): void {
+    this.state = next
+    for (const l of [...this.listeners]) l()
+  }
+
+  private read(): string | undefined {
+    try {
+      return this.storage?.getItem(REFRESH_KEY) ?? undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private write(v: string): void {
+    try {
+      this.storage?.setItem(REFRESH_KEY, v)
+    } catch {
+      // 저장이 막힌 브라우저 — 새로고침하면 다시 등록
+    }
+  }
+
+  private remove(): void {
+    try {
+      this.storage?.removeItem(REFRESH_KEY)
+    } catch {
+      // 저장이 막힌 브라우저
+    }
+  }
+}

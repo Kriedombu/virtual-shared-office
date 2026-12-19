@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url"
 export const ROOT = resolve(import.meta.dirname, "../..")
 export const WEB = join(ROOT, "apps/web")
 export const ADMIN = join(ROOT, "apps/admin")
+export const KIOSK = join(ROOT, "apps/kiosk")
 const SIM = join(ROOT, "apps/simulator")
 
 // 도구는 apps/web의 것을 쓴다(루트에는 vite · playwright가 없다)
@@ -111,6 +112,7 @@ export async function startPair({ app = "web" } = {}) {
   let sim = await startSimulator(0, env)
   const port = sim.port
   // admin 흐름은 admin 빌드 둘(검토 빌드 · 데모 배포 빌드)과 다른 문맥으로 쓰는 web 빌드를 같은 simulator에 붙인다(판정 표 10 AD-15 · AD-25 · AD-33 · AD-48)
+  // kiosk 흐름은 kiosk 빌드와 앱을 잇는 흐름용 web · admin 빌드를 같은 simulator에 붙인다(판정 표 11 KI-10 · KI-38 · KI-48 · KI-68)
   const previews =
     app === "admin"
       ? {
@@ -121,7 +123,13 @@ export async function startPair({ app = "web" } = {}) {
           }),
           web: await startPreview(sim.url),
         }
-      : { web: await startPreview(sim.url) }
+      : app === "kiosk"
+        ? {
+            kiosk: await startPreview(sim.url, { root: KIOSK }),
+            web: await startPreview(sim.url),
+            admin: await startPreview(sim.url, { root: ADMIN }),
+          }
+        : { web: await startPreview(sim.url) }
   const preview = previews[app]
   const bases = Object.fromEntries(
     Object.entries(previews).map(([k, v]) => [k, v.url])

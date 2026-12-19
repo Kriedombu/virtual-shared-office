@@ -1,5 +1,7 @@
 // 화면 흐름 E2E(판정 표 07 「E2E 공통 꼴」) — apps/web/e2e/*.mjs 흐름 모듈을 chromium · firefox · webkit으로 그대로 돌린다
-// APP=admin이면 apps/admin/e2e/*.mjs(판정 표 10 — admin 빌드 둘 · 다른 문맥용 web 빌드를 같은 simulator에 붙인 쌍). 정적 검사는 APP과 관계없이 두 폴더 모두 본다
+// APP=admin이면 apps/admin/e2e/*.mjs(판정 표 10 — admin 빌드 둘 · 다른 문맥용 web 빌드를 같은 simulator에 붙인 쌍)
+// APP=kiosk이면 apps/kiosk/e2e/*.mjs(판정 표 11 — kiosk 빌드 · 단말 내주기 · 다른 화면 확인용 web · admin 빌드를 같은 simulator에 붙인 쌍 ·
+//   ctx에 scripts/lib/flow-kiosk.mjs를 더 얹음). 정적 검사는 APP과 관계없이 세 폴더 모두 본다
 // 꼴의 출처: B2B web `scripts/check-flow-engines.mjs`(모듈 모양 run(ctx) · 모듈마다 앞에서 시험 약속 리셋 · ENGINES · ONLY · PART · 실패를 모아 끝에 한 번)
 // - 실제 simulator(REVIEW_MODE=1 · 빈 포트)와 web 빌드 결과(vite preview — /api · /mqtt 프록시) 한 쌍을 이 스크립트 안에서 띄우고 끝에 닫는다(백그라운드 없음)
 // - 엔진과 무관한 서버 판정이 중심인 모듈은 `export const only = "chromium"`(B2B 머리 「크롬만」) — 다른 엔진에서는 건너뛰고 끝 줄에 적는다
@@ -7,7 +9,7 @@
 // - 실행 설정이 다른 모듈(`export const simEnv = { MOCK_SLOW_MS: "2000" }`)은 그 쌍의 simulator를 같은 포트로 다시 띄운다(판정 표 08)
 // - 부하(새 시험 10번): REPEAT=n(모듈마다 n번) · WORKERS=n(한 쌍씩 n개를 함께 — 쌍마다 simulator 포트가 달라 서로 겹치지 않음 · 사람이 정할 것 11번)
 // - 데모 모드 모듈(`simEnv`에 `DEMO_MODE: "1"` · `REVIEW_MODE: "0"` — 판정 표 10 AD-34 · AD-48)은 시험 약속이 없으므로 리셋 대신 simulator를 다시 띄워 처음 상태로 시작한다
-// 사용: pnpm build 뒤 `node scripts/check-flow-engines.mjs` · APP=admin · ENGINES=chromium · ONLY=01-login.mjs,… · PART=1/3
+// 사용: pnpm build 뒤 `node scripts/check-flow-engines.mjs` · APP=admin|kiosk · ENGINES=chromium · ONLY=01-login.mjs,… · PART=1/3
 //   브라우저가 없으면 `pnpm --filter @vso/web exec playwright install chromium firefox webkit`
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -16,19 +18,23 @@ import { pathToFileURL } from "node:url"
 import { fileURLToPath } from "node:url"
 import * as helpers from "./lib/flow-helpers.mjs"
 import * as adminHelpers from "./lib/flow-admin.mjs"
-import { ADMIN, load, startPair, WEB } from "./lib/flow-env.mjs"
+import { ADMIN, KIOSK, load, startPair, WEB } from "./lib/flow-env.mjs"
+import { fence, settlesWithin } from "./lib/flow-fence.mjs"
+import * as kioskHelpers from "./lib/flow-kiosk.mjs"
 
 const APP = process.env.APP ?? "web"
-const APP_ROOTS = { web: WEB, admin: ADMIN }
+const APP_ROOTS = { web: WEB, admin: ADMIN, kiosk: KIOSK }
 if (!APP_ROOTS[APP]) {
-  console.error(`APP은 web · admin 중에서 — 받은 값 ${APP}`)
+  console.error(`APP은 web · admin · kiosk 중에서 — 받은 값 ${APP}`)
   process.exit(2)
 }
 const MODULES = join(APP_ROOTS[APP], "e2e")
-// 정적 검사는 두 앱의 흐름 모듈 모두(한쪽만 돌릴 때도 다른 쪽에 막을 꼴이 새로 들어오지 않게)
-const MODULE_DIRS = [join(WEB, "e2e"), join(ADMIN, "e2e")].filter((d) =>
-  existsSync(d)
-)
+// 정적 검사는 세 앱의 흐름 모듈 모두(한쪽만 돌릴 때도 다른 쪽에 막을 꼴이 새로 들어오지 않게)
+const MODULE_DIRS = [
+  join(WEB, "e2e"),
+  join(ADMIN, "e2e"),
+  join(KIOSK, "e2e"),
+].filter((d) => existsSync(d))
 /** 정적 검사 대상 — [보일 이름, 경로] */
 const moduleFiles = (except = new Set()) =>
   MODULE_DIRS.flatMap((dir) =>
@@ -46,6 +52,8 @@ const ENGINES = (process.env.ENGINES ?? "chromium,firefox,webkit")
 const REPEAT = Number(process.env.REPEAT ?? 1)
 const WORKERS = Number(process.env.WORKERS ?? 1)
 const MODULE_TIMEOUT_MS = Number(process.env.MODULE_TIMEOUT_MS ?? 240_000)
+// 시간 초과 뒤 모듈이 정말 끝나기를 기다리는 시간 — 넘기면 그 쌍을 더 쓰지 않는다(flow-fence.mjs)
+const FENCE_GRACE_MS = Number(process.env.FENCE_GRACE_MS ?? 30_000)
 
 const unknown = ENGINES.filter(
   (e) => !["chromium", "firefox", "webkit"].includes(e)
@@ -68,6 +76,18 @@ if (
 ) {
   console.error(
     "apps/admin/dist · dist-demo가 없습니다 — pnpm --filter @vso/admin build 뒤에 돕니다"
+  )
+  process.exit(2)
+}
+// kiosk 흐름은 kiosk 빌드 + 앱을 잇는 흐름용 admin 빌드(KI-68)
+if (
+  APP === "kiosk" &&
+  ![join(KIOSK, "dist"), join(ADMIN, "dist")].every((d) =>
+    existsSync(join(d, "index.html"))
+  )
+) {
+  console.error(
+    "apps/kiosk/dist · apps/admin/dist가 없습니다 — pnpm --filter @vso/kiosk --filter @vso/admin build 뒤에 돕니다"
   )
   process.exit(2)
 }
@@ -126,6 +146,10 @@ const flowSources = [
     "scripts/lib/flow-admin.mjs",
     fileURLToPath(new URL("./lib/flow-admin.mjs", import.meta.url)),
   ],
+  [
+    "scripts/lib/flow-kiosk.mjs",
+    fileURLToPath(new URL("./lib/flow-kiosk.mjs", import.meta.url)),
+  ],
 ]
 const optionClicks = flowSources
   .filter(([, path]) =>
@@ -175,6 +199,27 @@ const shadowed = Object.keys(adminHelpers).filter((k) => k in helpers)
 if (shadowed.length) {
   console.error(
     `scripts/lib/flow-admin.mjs가 flow-helpers와 같은 이름을 낸다: ${shadowed.join(" · ")}`
+  )
+  process.exit(2)
+}
+// kiosk 도우미도 flow-helpers · flow-admin 위에 얹으므로 이름이 겹치지 않게(판정 표 11)
+const kioskShadowed = Object.keys(kioskHelpers).filter(
+  (k) => k in helpers || k in adminHelpers
+)
+if (kioskShadowed.length) {
+  console.error(
+    `scripts/lib/flow-kiosk.mjs가 flow-helpers · flow-admin과 같은 이름을 낸다: ${kioskShadowed.join(" · ")}`
+  )
+  process.exit(2)
+}
+// kiosk 갱신 자격 저장 키가 앱과 같은지 — 다르면 KI-23 · KI-25 · KI-36(저장소를 읽는 시험)이 빈 키를 본다
+if (
+  !readFileSync(join(KIOSK, "src/config.ts"), "utf8").includes(
+    `"${kioskHelpers.KIOSK_REFRESH_KEY}"`
+  )
+) {
+  console.error(
+    `kiosk 저장 키 ${kioskHelpers.KIOSK_REFRESH_KEY}가 apps/kiosk/src/config.ts에 없습니다 — scripts/lib/flow-kiosk.mjs KIOSK_REFRESH_KEY를 맞춥니다`
   )
   process.exit(2)
 }
@@ -324,9 +369,12 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     )
   const contexts = []
   const errors = []
-  const ctx = {
+  // 시간 초과 때 끊는 신호 — 끊긴 뒤 모듈의 ctx 도우미 · ctx.api 부름은 곧바로 던진다(flow-fence.mjs)
+  const stopper = new AbortController()
+  const raw = {
     ...helpers,
-    ...(APP === "admin" ? adminHelpers : {}),
+    ...(APP === "admin" || APP === "kiosk" ? adminHelpers : {}),
+    ...(APP === "kiosk" ? kioskHelpers : {}),
     engine,
     browser,
     base: pair.base,
@@ -400,16 +448,19 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       return { context, page }
     },
   }
+  const ctx = fence(raw, stopper.signal, where)
   const t0 = Date.now()
   let timer
+  let running
   try {
+    running = mod.run(ctx)
     await Promise.race([
-      mod.run(ctx),
+      running,
       new Promise((_, fail) => {
-        timer = setTimeout(
-          () => fail(new Error(`시간 초과 ${MODULE_TIMEOUT_MS}ms`)),
-          MODULE_TIMEOUT_MS
-        )
+        timer = setTimeout(() => {
+          stopper.abort()
+          fail(new Error(`시간 초과 ${MODULE_TIMEOUT_MS}ms`))
+        }, MODULE_TIMEOUT_MS)
       }),
     ])
     if (errors.length) throw new Error(errors.join(" · "))
@@ -420,6 +471,18 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
   } finally {
     clearTimeout(timer)
     for (const c of contexts) await c.close().catch(() => {})
+    // 시간 초과로 끝났으면 모듈 함수가 정말 끝날 때까지 기다린다 — 끝나지 않으면 이 쌍(simulator)을 더 쓰지 않는다
+    // (돌던 모듈이 다음 모듈의 서버를 바꿀 수 있음 — Playwright Test가 실패 뒤 워커를 새로 띄우는 것과 같은 뜻)
+    if (
+      stopper.signal.aborted &&
+      running !== undefined &&
+      !(await settlesWithin(running, FENCE_GRACE_MS))
+    ) {
+      pair.tainted = true
+      failures.push(
+        `${where}: 시간 초과 뒤 ${FENCE_GRACE_MS / 1000}초 안에 멈추지 않음 — 이 쌍의 남은 모듈은 돌리지 않음`
+      )
+    }
   }
 }
 
@@ -449,7 +512,7 @@ try {
     try {
       await Promise.all(
         pairs.map(async (pair, i) => {
-          while (next < jobs.length) {
+          while (next < jobs.length && !pair.tainted) {
             const [m, round] = jobs[next++]
             total++
             const r = await runOne(pair, browsers[i], engine, m, round)
@@ -462,6 +525,14 @@ try {
       )
     } finally {
       for (const b of browsers) await b.close().catch(() => {})
+    }
+    // 모든 쌍을 더 쓸 수 없어 남은 모듈 — 통과로 세지 않고 실패로 적는다
+    if (next < jobs.length) {
+      const left = jobs.slice(next).map(([m]) => m.file)
+      total += left.length
+      failures.push(
+        `[${engine}] 돌리지 않음 ${left.length}개(앞 모듈이 시간 초과 뒤 멈추지 않음): ${left.join(" · ")}`
+      )
     }
     lines.push(
       `${engine} ${version} — ${passed}/${total} · ${Math.round((Date.now() - start) / 1000)}초${skipped.length ? `(크롬만 — 건너뜀 ${skipped.join(" · ")})` : ""}`

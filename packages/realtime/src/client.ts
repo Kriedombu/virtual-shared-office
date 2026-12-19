@@ -416,6 +416,29 @@ export class RealtimeClient {
   }
 
   /**
+   * 새 토큰으로 곧바로 다시 붙는다(판정 표 11 사람이 정할 것 5번 — 키오스크가 단말 토큰을 갱신한 뒤).
+   * 토큰은 CONNECT 때만 넘기므로 지금 연결을 떼고(끊김으로 치지 않음 · 다시 붙기 간격 없음) credentials()부터 다시 붙어 다시 맞춘다.
+   * 받은 데이터는 그대로 둔다. 붙어 있지 않으면(기다림 · 오류) reconnect()와 같다
+   */
+  renewLink(): void {
+    if (this.stopped || this.released) return
+    const link = this.link
+    if (link === undefined) {
+      this.reconnect()
+      return
+    }
+    // 먼저 비워 닫힘 알림(onLinkClose)이 불리지 않게 — 끊김 · 로컬 넘어가기 셈을 하지 않는다
+    this.link = undefined
+    this.round += 1
+    this.buffer = []
+    this.seen = undefined
+    this.clearTimer("step")
+    link.close()
+    this.attempt = 0
+    this.connect()
+  }
+
+  /**
    * 명령 — 서버 모드에서는 맞춤이 끝난(live) 때만 발행한다. 맞추는 동안은 잠김(발행하지 않음).
    * 로컬 모드에서는 로컬 엔진이 계산하고 서버로 보내지 않는다
    */
