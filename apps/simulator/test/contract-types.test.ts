@@ -106,7 +106,9 @@ const ADMIN: Principal = { role: "admin", userId: "u-admin" }
 const KIOSK: Principal = {
   role: "kiosk",
   terminalId: "t1",
+  kind: "door",
   roomId: "r1",
+  roomIds: ["r1"],
   abilities: { instant: true, extend: true, cancel: true },
 }
 

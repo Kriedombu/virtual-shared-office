@@ -5,6 +5,7 @@ import type { AedesPublishPacket, Client, PublishPacket } from "aedes"
 import {
   authorizePublish,
   authorizeSubscribe,
+  kioskRoomIds,
   principalScope,
   type Connection,
   type Principal,
@@ -104,7 +105,10 @@ export class Connections {
       principal: {
         role: "kiosk",
         terminalId: t.terminalId,
+        kind: t.kind,
         roomId: t.roomId,
+        // 볼 수 있는 방은 지금 저장소의 방에서(문 앞 = 맡은 방 · 층 입구 = 그 층 방 모두 — D-045)
+        roomIds: kioskRoomIds(t, [...store.rooms.values()]),
         // 할 수 있는 일은 토큰이 아니라 지금 저장소의 단말에서 읽는다(REST · MQTT 같은 주체 — AD-49)
         abilities: { ...t.abilities },
       },

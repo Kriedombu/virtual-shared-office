@@ -67,7 +67,11 @@ async function rowsMatch(ctx, page, where) {
       throw new Error(`줄 ${rows.length} · 서버 ${list.length}`)
     for (const t of list) {
       const r = rows.find((x) => x.id === t.terminalId)
-      const room = st.rooms.find((x) => x.id === t.roomId)?.name
+      // 층 입구 단말은 맡은 방이 없다(계약 1.8.0 — roomId null)
+      const room =
+        t.roomId === null
+          ? ctx.FLOOR_WIDE
+          : st.rooms.find((x) => x.id === t.roomId)?.name
       const n = status.terminals.find(
         (x) => x.terminalId === t.terminalId
       ).connections
@@ -983,8 +987,11 @@ export async function run(ctx) {
     `AD-50 사라짐 글(기대 ${extra}개) — ${await gone.innerText()}`
   )
   await ctx.waitAdmin(page, 30_000)
-  const after = await rowsMatch(ctx, page, "AD-50 시드 둘")
-  ctx.check(after.length === 2, `AD-50 처음 상태로 뒤 단말 ${after.length}개`)
+  const after = await rowsMatch(ctx, page, "AD-50 시드만")
+  ctx.check(
+    after.length === ctx.SEED_TERMINALS.length,
+    `AD-50 처음 상태로 뒤 단말 ${after.length}개(시드 ${ctx.SEED_TERMINALS.length})`
+  )
   await ctx.wide(ctx, page, "AD-50 사라짐")
   await link.close()
 }

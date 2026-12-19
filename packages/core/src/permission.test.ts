@@ -6,14 +6,22 @@ import {
   canAckAnomaly,
   canControlDevice,
   canKioskAct,
+  canKioskCheckIn,
+  canKioskEnd,
   canViewDevice,
+  canViewRoom,
   KIOSK_ABILITIES,
+  KIOSK_KINDS,
+  kioskMade,
+  kioskRoomIds,
   NO_ROOMS,
+  type DeviceLookup,
   type KioskAbilities,
   type Connection,
   type PermissionContext,
   type Principal,
 } from "./permission.ts"
+import type { Device } from "./domain.ts"
 
 // 역할 넷 — 일반 사용자는 r1을 예약했고 지금 예약 중, 사용자2는 r2를 예약했지만 아직 시작 전
 const who: Record<string, { p: Principal; ctx: PermissionContext }> = {
@@ -34,7 +42,9 @@ const who: Record<string, { p: Principal; ctx: PermissionContext }> = {
     p: {
       role: "kiosk",
       terminalId: "t1",
+      kind: "door",
       roomId: "r1",
+      roomIds: ["r1"],
       abilities: { instant: true, extend: true, cancel: true },
     },
     ctx: NO_ROOMS,
@@ -217,7 +227,9 @@ describe("AD-49 키오스크의 할 수 있는 일", () => {
   const kiosk = (abilities: KioskAbilities): Principal => ({
     role: "kiosk",
     terminalId: "t1",
+    kind: "door",
     roomId: "r1",
+    roomIds: ["r1"],
     abilities,
   })
   const none: KioskAbilities = { instant: false, extend: false, cancel: false }
@@ -258,5 +270,170 @@ describe("AD-49 키오스크의 할 수 있는 일", () => {
         authorizeSubscribe(conn, "vso/occupancy/r2", lookup, NO_ROOMS).ok
       ).toBe(false)
     }
+  })
+})
+
+// 판정 표 11(키오스크) — 단말 꼴(D-045 · 협업 요청 C-11 · C-9 권고안) · 방 센서 한 대 보기(「사람이 정할 것」 1번)
+describe("KI-9 · KI-61 · KI-76 · KI-77 키오스크 단말 꼴", () => {
+  const rooms = [
+    { id: "r1", floorId: F1, zoneId: "z1", name: "방 1" },
+    { id: "r2", floorId: F1, zoneId: "z2", name: "방 2" },
+    { id: "r9", floorId: "f9", zoneId: "z9", name: "다른 층 방" },
+  ]
+  const all: KioskAbilities = { instant: true, extend: true, cancel: true }
+  const door = (abilities: KioskAbilities = all): Principal => ({
+    role: "kiosk",
+    terminalId: "t-door",
+    kind: "door",
+    roomId: "r1",
+    roomIds: kioskRoomIds({ kind: "door", roomId: "r1", floorId: F1 }, rooms),
+    abilities,
+  })
+  // 층 입구 — 할 수 있는 일을 모두 켜도 읽기만이어야 한다(꼴이 막음)
+  const floor: Principal = {
+    role: "kiosk",
+    terminalId: "t-floor",
+    kind: "floor",
+    roomId: null,
+    roomIds: kioskRoomIds({ kind: "floor", roomId: null, floorId: F1 }, rooms),
+    abilities: all,
+  }
+  // 층 입구에 방이 잘못 붙어도(roomId가 남음) 꼴 판정만으로 막혀야 한다 — roomId null이 대신 막아 꼴 판정을 가리지 않게
+  const floorWithRoom: Principal = { ...floor, roomId: "r1" }
+  const env = (roomId: string, shared = false): Device => ({
+    id: `${roomId}-env`,
+    kind: "envSensor",
+    floorId: F1,
+    zoneId: "z1",
+    ...(shared ? {} : { roomId }),
+    shared,
+    demo: false,
+  })
+  const r1Env = env("r1")
+  const r2Env = env("r2")
+  const envLookup: DeviceLookup = {
+    device: (id) =>
+      [r1Env, r2Env, ...devices].find((d) => d.id === id) ?? undefined,
+    hasFloor: lookup.hasFloor,
+  }
+  const byUser = { kind: "user", id: "u" } as const
+  const byDoor = { kind: "terminal", id: "t-door" } as const
+  const byOther = { kind: "terminal", id: "t-other" } as const
+
+  test("KI-61 볼 수 있는 방 — 문 앞은 맡은 방 하나 · 층 입구는 그 층의 방 모두(다른 층 방 없음)", () => {
+    expect(KIOSK_KINDS).toEqual(["door", "floor"])
+    expect(door()).toMatchObject({ roomIds: ["r1"] })
+    expect(floor).toMatchObject({ roomIds: ["r1", "r2"] })
+    expect(rooms.map((r) => canViewRoom(door(), r.id))).toEqual([
+      true,
+      false,
+      false,
+    ])
+    expect(rooms.map((r) => canViewRoom(floor, r.id))).toEqual([
+      true,
+      true,
+      false,
+    ])
+    const conn: Connection = { principal: floor, connectionId: "k-f" }
+    for (const room of ["r1", "r2"])
+      for (const kind of ["occupancy", "reservation"])
+        expect(
+          authorizeSubscribe(conn, `vso/${kind}/${room}`, envLookup, NO_ROOMS)
+        ).toEqual({ ok: true })
+    expect(
+      authorizeSubscribe(conn, "vso/reservation/r9", envLookup, NO_ROOMS)
+    ).toEqual({ ok: false, reason: "scope" })
+  })
+
+  test("KI-61 층 입구는 읽기만 — 할 수 있는 일을 모두 켜도 즉시 예약 · 연장 · 취소 · 체크인 · 지금 끝내기 · 기기 보기 · 제어 · 발행 없음", () => {
+    for (const p of [floor, floorWithRoom]) {
+      for (const room of ["r1", "r2"]) {
+        expect(KIOSK_ABILITIES.some((a) => canKioskAct(p, a, room))).toBe(false)
+        expect(canKioskCheckIn(p, room)).toBe(false)
+        expect(
+          canKioskEnd(p, {
+            roomId: room,
+            createdBy: { kind: "terminal", id: "t-floor" },
+          })
+        ).toBe(false)
+      }
+      const conn: Connection = { principal: p, connectionId: "k-f" }
+      for (const d of [r1Env, r2Env, ...devices]) {
+        expect(canViewDevice(p, d, NO_ROOMS)).toBe(false)
+        expect(canControlDevice(p, d, NO_ROOMS)).toBe(false)
+        expect(
+          authorizeSubscribe(
+            conn,
+            `vso/state/${F1}/${d.id}`,
+            envLookup,
+            NO_ROOMS
+          )
+        ).toEqual({ ok: false, reason: "scope" })
+        expect(
+          authorizePublish(conn, `vso/cmd/${d.id}`, false, envLookup, NO_ROOMS)
+            .ok
+        ).toBe(false)
+      }
+    }
+  })
+
+  test("KI-9 문 앞은 맡은 방 환경 센서 한 대만 봄(제어 없음) — 다른 방 센서 · 공용 센서 · 맡은 방의 다른 기기는 못 봄", () => {
+    const p = door()
+    const seen = [r1Env, r2Env, env("lounge", true), ...devices].filter((d) =>
+      canViewDevice(p, d, NO_ROOMS)
+    )
+    expect(seen.map((d) => d.id)).toEqual(["r1-env"])
+    expect(canControlDevice(p, r1Env, NO_ROOMS)).toBe(false)
+    const conn: Connection = { principal: p, connectionId: "k-d" }
+    expect(
+      authorizeSubscribe(conn, `vso/state/${F1}/r1-env`, envLookup, NO_ROOMS)
+    ).toEqual({ ok: true })
+    expect(
+      authorizeSubscribe(conn, `vso/state/${F1}/r2-env`, envLookup, NO_ROOMS)
+    ).toEqual({ ok: false, reason: "scope" })
+    expect(
+      authorizePublish(conn, "vso/cmd/r1-env", false, envLookup, NO_ROOMS)
+    ).toEqual({ ok: false, reason: "scope" })
+  })
+
+  test("KI-76 체크인 — 문 앞 단말 · 맡은 방의 예약이면 누가 만들었든(할 수 있는 일을 모두 꺼도 됨) · 다른 방 · 사람 계정은 이 규칙으로 안 됨", () => {
+    const none: KioskAbilities = {
+      instant: false,
+      extend: false,
+      cancel: false,
+    }
+    for (const p of [door(), door(none)]) {
+      expect(canKioskCheckIn(p, "r1")).toBe(true)
+      expect(canKioskCheckIn(p, "r2")).toBe(false)
+    }
+    for (const name of ["admin", "operator", "user"])
+      expect(canKioskCheckIn(who[name]!.p, "r1")).toBe(false)
+  })
+
+  test("KI-77 지금 끝내기 = 취소와 같은 범위 — 그 단말이 만든 예약 · 맡은 방 · cancel 켜짐일 때만", () => {
+    const p = door()
+    expect(canKioskEnd(p, { roomId: "r1", createdBy: byDoor })).toBe(true)
+    expect(kioskMade(p, byDoor)).toBe(true)
+    // 남이 만든 예약(사람 계정 · 다른 단말)은 안 됨
+    for (const createdBy of [byUser, byOther]) {
+      expect(kioskMade(p, createdBy)).toBe(false)
+      expect(canKioskEnd(p, { roomId: "r1", createdBy })).toBe(false)
+    }
+    // cancel이 꺼지면 안 됨 · 다른 일은 상관없음
+    expect(
+      canKioskEnd(door({ instant: true, extend: true, cancel: false }), {
+        roomId: "r1",
+        createdBy: byDoor,
+      })
+    ).toBe(false)
+    expect(
+      canKioskEnd(door({ instant: false, extend: false, cancel: true }), {
+        roomId: "r1",
+        createdBy: byDoor,
+      })
+    ).toBe(true)
+    // 맡지 않은 방의 예약은 안 됨 · 사람 계정은 이 규칙으로 안 됨
+    expect(canKioskEnd(p, { roomId: "r2", createdBy: byDoor })).toBe(false)
+    expect(kioskMade(who.admin!.p, byDoor)).toBe(false)
   })
 })

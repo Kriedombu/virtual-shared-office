@@ -48,6 +48,7 @@ export interface paths {
         /**
          * 전체 상태 — 세대 · 시작 시각 · 기기마다 상태 버전 · 재실 · 예약(볼 수 있는 것만 · 캐시 없음)
          * @description 권한은 MQTT와 같은 core 규칙(canViewDevice · canViewRoom). 키오스크 자격의 예약은 `KioskReservation`(성만 · 연락처 없음).
+         *     키오스크는 단말 꼴(`TerminalKind` — 1.8.0)대로 본다: 문 앞(`door`)은 맡은 방의 재실 · 예약과 그 방 환경 센서 한 대(보기만) · 층 입구(`floor`)는 그 층 방 모두의 재실 · 예약(기기 없음).
          */
         get: operations["getState"];
         put?: never;
@@ -110,7 +111,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 연장 — 사람 계정은 1-1440분 · 15분 단위 · 연장 뒤 4시간까지 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
-         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403(키오스크는 맡은 방이 아니거나 단말의 할 수 있는 일 `abilities.extend`가 꺼짐 — 1.7.0) → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403(키오스크는 층 입구 단말이거나(읽기만 — 1.8.0) 맡은 방이 아니거나 단말의 할 수 있는 일 `abilities.extend`가 꺼짐 — 1.7.0) → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
          */
         post: operations["extendReservation"];
         delete?: never;
@@ -130,7 +131,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 취소 — 키오스크는 그 키오스크에서 만든 예약만
-         * @description 차례 401 → 400 · 413(본문) → 404 → 403(키오스크는 그 키오스크에서 만든 예약이 아니거나 단말의 할 수 있는 일 `abilities.cancel`이 꺼짐 — 1.7.0) → 409(취소됨 · 풀림 · 끝남)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403(키오스크는 그 키오스크에서 만든 예약이 아니거나 단말의 할 수 있는 일 `abilities.cancel`이 꺼짐 — 1.7.0 · 층 입구 단말은 늘 403 — 1.8.0) → 409(취소됨 · 풀림 · 끝남)
          */
         post: operations["cancelReservation"];
         delete?: never;
@@ -149,8 +150,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 체크인(1.5.0) — 일반 사용자는 자기 예약 · 운영자 · 관리자는 모두 · 키오스크는 맡은 방의 예약 모두
-         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남 · 시작 전). 시작부터 풀릴 시각(시작 + 10분) 전까지. 이미 체크인했으면 처음 결과 그대로 200. 수정 순번(`revision`)을 올리지 않는다 — 실시간 예약 이벤트는 나간다
+         * 체크인(1.5.0) — 일반 사용자는 자기 예약 · 운영자 · 관리자는 모두 · 키오스크는 문 앞 단말이 맡은 방의 예약 모두(누가 만들었든 · 층 입구 단말은 403 — 1.8.0)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남 · 시작 전). 키오스크 체크인은 할 수 있는 일(`abilities`)과 상관없다(1.8.0). 시작부터 풀릴 시각(시작 + 10분) 전까지. 이미 체크인했으면 처음 결과 그대로 200. 수정 순번(`revision`)을 올리지 않는다 — 실시간 예약 이벤트는 나간다
          */
         post: operations["checkInReservation"];
         delete?: never;
@@ -169,8 +170,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 지금 끝내기(1.5.0) — 진행 중(체크인 전 · 사용 중)인 예약의 종료를 서버 지금(초까지)으로 · 사람 계정은 바꾸기와 같은 범위 · 키오스크는 그 키오스크에서 만든 예약만
-         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남 · 시작 전). 종료는 15분 칸이 아니어도 된다(예약 규칙 R2의 예외). 수정 순번이 오르고 종료 자동화가 그 자리에서 돈다
+         * 지금 끝내기(1.5.0) — 진행 중(체크인 전 · 사용 중)인 예약의 종료를 서버 지금(초까지)으로 · 사람 계정은 바꾸기와 같은 범위 · 키오스크는 취소와 같은 범위(그 키오스크에서 만든 예약 · 할 수 있는 일 `abilities.cancel` — 1.8.0)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403(키오스크는 그 키오스크에서 만든 예약이 아니거나 `abilities.cancel`이 꺼짐 · 층 입구 단말 — 1.8.0) → 409(취소됨 · 풀림 · 끝남 · 시작 전). 종료는 15분 칸이 아니어도 된다(예약 규칙 R2의 예외). 수정 순번이 오르고 종료 자동화가 그 자리에서 돈다
          */
         post: operations["finishReservation"];
         delete?: never;
@@ -190,7 +191,7 @@ export interface paths {
         put?: never;
         /**
          * 키오스크 즉시 예약 — 맡은 방 · 지금부터 30분 또는 60분(단말 토큰만)
-         * @description 차례 401 → 400 · 413(본문) → 403(키오스크 아님 · 단말의 할 수 있는 일 `abilities.instant`가 꺼짐 — 1.7.0) → 400(분) → 409(겹침)
+         * @description 차례 401 → 400 · 413(본문) → 403(키오스크 아님 · 층 입구 단말(읽기만 — 1.8.0) · 단말의 할 수 있는 일 `abilities.instant`가 꺼짐 — 1.7.0) → 400(분) → 409(겹침)
          */
         post: operations["createKioskReservation"];
         delete?: never;
@@ -245,7 +246,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 체험 단말로 시작 — 시드 체험 단말의 15분 토큰만(갱신 자격 없음 · 방 · 범위는 시드 고정) */
+        /**
+         * 체험 단말로 시작 — 고른 꼴(문 앞 · 층 입구 — 1.8.0)의 시드 체험 단말 15분 토큰만(갱신 자격 없음 · 방 · 범위는 시드 고정)
+         * @description 본문이 없거나 `kind`가 없으면 문 앞(`door`). 차례 400 · 413(본문) → 401(그 꼴의 체험 단말이 없거나 폐기됨)
+         */
         post: operations["startTrialTerminal"];
         delete?: never;
         options?: never;
@@ -926,8 +930,11 @@ export interface components {
         Terminal: {
             terminalId: string;
             name: string;
-            /** @description 맡은 방 */
-            roomId: string;
+            /** @description 맡은 방 — 문 앞 단말만 · 층 입구 단말은 null(1.8.0) */
+            roomId: string | null;
+            kind: components["schemas"]["TerminalKind"];
+            /** @description 단말이 선 층(1.8.0) */
+            floorId: string;
             /** @description 체험 단말(방 · 범위 시드 고정) */
             trial: boolean;
             /** @description 시드에 있는 단말 */
@@ -936,6 +943,15 @@ export interface components {
             abilities: components["schemas"]["TerminalAbilities"];
             /** @description 이 세대에서 마지막으로 단말 토큰을 받은 때(등록 · 갱신 · 체험 시작 — 1.7.0) — 받은 적이 없으면 null */
             lastRefreshedAt: components["schemas"]["SeoulTime"] | null;
+        };
+        /**
+         * @description 단말 꼴(1.8.0) — door 회의실 문 앞(맡은 방 하나 · 할 수 있는 일 · 그 방 환경 센서 한 대 보기) · floor 층 입구(그 층 방 모두의 재실 · 예약을 읽기만 — 즉시 예약 · 연장 · 취소 · 체크인 · 지금 끝내기 403 · 할 수 있는 일은 모두 꺼짐). 관리자가 내주는 단말(`adminCreateTerminal`)은 문 앞
+         * @enum {string}
+         */
+        TerminalKind: "door" | "floor";
+        /** @description 체험 단말로 시작(1.8.0) — 고를 꼴 */
+        TrialTerminalInput: {
+            kind?: components["schemas"]["TerminalKind"];
         };
         /** @description 단말이 할 수 있는 일(1.7.0) — 각각 켜고 끔. 길이 · 횟수 한도는 D-010 5번 그대로(즉시 예약 30 · 60분 · 연장 한 번에 30분 · 예약 하나에 2번 · 취소는 그 키오스크에서 만든 예약만). 꺼진 일은 403(core 권한 규칙 — REST · MQTT 같은 주체) */
         TerminalAbilities: {
@@ -1741,7 +1757,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TrialTerminalInput"];
+            };
+        };
         responses: {
             /** @description 단말 토큰 */
             200: {
@@ -1752,7 +1772,9 @@ export interface operations {
                     "application/json": components["schemas"]["TerminalSession"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["TerminalRejected"];
+            413: components["responses"]["TooLarge"];
         };
     };
     adminListAccounts: {

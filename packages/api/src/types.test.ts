@@ -48,6 +48,8 @@ type Aliases = {
   Terminal: Same<T.Terminal, S["Terminal"]>
   TerminalInput: Same<T.TerminalInput, S["TerminalInput"]>
   TerminalAbilities: Same<T.TerminalAbilities, S["TerminalAbilities"]>
+  TerminalKind: Same<T.TerminalKind, S["TerminalKind"]>
+  TrialTerminalInput: Same<T.TrialTerminalInput, S["TrialTerminalInput"]>
   AdminStatus: Same<T.AdminStatus, S["AdminStatus"]>
   AccountConnections: Same<T.AccountConnections, S["AccountConnections"]>
   TerminalConnections: Same<T.TerminalConnections, S["TerminalConnections"]>
@@ -92,6 +94,8 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   Terminal: true,
   TerminalInput: true,
   TerminalAbilities: true,
+  TerminalKind: true,
+  TrialTerminalInput: true,
   AdminStatus: true,
   AccountConnections: true,
   TerminalConnections: true,
@@ -286,6 +290,25 @@ const admin17: {
   lastRefreshedAt: true,
   inputAbilities: true,
 }
+// KI-9 · KI-61 — 계약 1.8.0(판정 표 11 「사람이 정할 것」 1 · 2번 · D-045)의 칸이 뽑은 타입에 있음
+const kiosk18: {
+  kind: Same<S["Terminal"]["kind"], "door" | "floor">
+  terminalKind: Same<S["TerminalKind"], "door" | "floor">
+  roomId: Same<S["Terminal"]["roomId"], string | null>
+  floorId: Same<S["Terminal"]["floorId"], string>
+  trialInput: Same<Req<"startTrialTerminal">, S["TrialTerminalInput"]>
+  trialParam: Same<
+    Parameters<ApiClient["startTrialTerminal"]>[0],
+    S["TerminalKind"] | undefined
+  >
+} = {
+  kind: true,
+  terminalKind: true,
+  roomId: true,
+  floorId: true,
+  trialInput: true,
+  trialParam: true,
+}
 type OkBody<Op extends keyof operations> = Ok<Op>
 /** 유니온 원소 수(형 검사 — 유니온을 튜플로 펴서 길이) */
 type CountAll<U> = UnionToTuple<U>["length"]
@@ -311,6 +334,7 @@ describe("A-1c · A-4 타입은 계약에서만", () => {
     expect(Object.values(added).every(Boolean)).toBe(true)
     expect(Object.values(anomaly).every(Boolean)).toBe(true)
     expect(Object.values(admin17).every(Boolean)).toBe(true)
+    expect(Object.values(kiosk18).every(Boolean)).toBe(true)
     expect([methodCount, opCount]).toEqual([true, true])
   })
 })

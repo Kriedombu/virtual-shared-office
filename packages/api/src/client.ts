@@ -15,6 +15,8 @@ import type {
   ReservationInput,
   ReservationTimes,
   TerminalInput,
+  TerminalKind,
+  TrialTerminalInput,
 } from "./types.ts"
 
 /** 주입하는 fetch의 꼴 — 브라우저 · React Native · Node 26의 전역 fetch가 모두 맞는다 */
@@ -294,9 +296,15 @@ export function createApiClient(options: ApiClientOptions) {
       request<OkBody<"refreshTerminal">>("POST", "/terminal/refresh", {
         body: { refreshCredential },
       }),
-    /** POST /terminal/trial — 체험 단말 */
-    startTrialTerminal: () =>
-      request<OkBody<"startTrialTerminal">>("POST", "/terminal/trial"),
+    /** POST /terminal/trial — 체험 단말(꼴: 문 앞 `door` · 층 입구 `floor` — 계약 1.8.0 · 고르지 않으면 서버가 문 앞) */
+    startTrialTerminal: (kind?: TerminalKind) =>
+      request<OkBody<"startTrialTerminal">>(
+        "POST",
+        "/terminal/trial",
+        kind === undefined
+          ? {}
+          : { body: { kind } satisfies TrialTerminalInput }
+      ),
 
     // ── 명령(Idempotency-Key — 한 시도에 키 하나) ──
     /** POST /reservations */

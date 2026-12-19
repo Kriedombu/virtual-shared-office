@@ -1,9 +1,15 @@
 // 시드 — 플랜 3장 「시나리오」: 가상 공유오피스 「모아 워크라운지(가상)」 1개 층 · 회의실 4개 · 기기 약 60대(조명 · 냉난방 · 전원 · 센서)
 // 서버가 뜰 때마다(처음 상태로 · 매일 04:00 포함) 여기서 처음 상태를 만든다. 디스크에 남기지 않는다
 // 시드를 바꾸면 SEED_VERSION을 올린다(README 재현 환경의 「시드 판」)
-import type { Device, DeviceValues, KioskAbilities, Room } from "@vso/core"
+import type {
+  Device,
+  DeviceValues,
+  KioskAbilities,
+  KioskKind,
+  Room,
+} from "@vso/core"
 
-export const SEED_VERSION = "2026-12-19.1"
+export const SEED_VERSION = "2026-12-20.1"
 
 /** 기기 시뮬레이터의 센서 값 변화에 쓰는 고정 시드(장애 주입 시드와 다름) */
 export const SEED_RNG = 20261217
@@ -155,7 +161,12 @@ export const ACCOUNTS: readonly SeedAccount[] = [
 export type SeedTerminal = {
   readonly terminalId: string
   readonly name: string
-  readonly roomId: string
+  /** 단말 꼴(계약 1.8.0 `TerminalKind` — D-045) — 문 앞 `door` · 층 입구 `floor` */
+  readonly kind: KioskKind
+  /** 맡은 방 — 문 앞만 · 층 입구는 null */
+  readonly roomId: string | null
+  /** 단말이 선 층 */
+  readonly floorId: string
   /** 체험 단말 — 「체험 단말로 시작」 단추로 15분 토큰만 받는다 · 방과 범위는 시드에 고정 */
   readonly trial: boolean
   /** 할 수 있는 일(계약 1.7.0 · 판정 표 10 「사람이 정할 것」 2번) — 시드 단말은 시드에 고정(바꾸는 연산 없음) */
@@ -169,20 +180,41 @@ const DOOR_ABILITIES: KioskAbilities = {
   cancel: true,
 }
 
+/** 층 입구 단말의 할 수 있는 일 — 모두 꺼짐(읽기만 — D-045 · 판정 표 11 「사람이 정할 것」 2번) */
+const FLOOR_ABILITIES: KioskAbilities = {
+  instant: false,
+  extend: false,
+  cancel: false,
+}
+
+/** 시드 단말 셋 — 문 앞 둘(회의실 A · 체험 회의실 B) + 체험 층 입구 하나(계약 1.8.0 · 협업 요청 C-11 권고안) */
 export const TERMINALS: readonly SeedTerminal[] = [
   {
     terminalId: "kiosk-room-a",
     name: "회의실 A 입구",
+    kind: "door",
     roomId: "room-a",
+    floorId: FLOOR.id,
     trial: false,
     abilities: DOOR_ABILITIES,
   },
   {
     terminalId: "kiosk-trial",
     name: "체험 단말(회의실 B 입구)",
+    kind: "door",
     roomId: "room-b",
+    floorId: FLOOR.id,
     trial: true,
     abilities: DOOR_ABILITIES,
+  },
+  {
+    terminalId: "kiosk-trial-floor",
+    name: "체험 단말(3층 입구)",
+    kind: "floor",
+    roomId: null,
+    floorId: FLOOR.id,
+    trial: true,
+    abilities: FLOOR_ABILITIES,
   },
 ]
 

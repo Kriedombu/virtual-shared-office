@@ -189,6 +189,17 @@ for (const [file, key] of [
     )
     process.exit(2)
   }
+// 층 입구 단말의 「맡은 방」 칸 글(계약 1.8.0)이 앱 문구와 같은지 — 다르면 A-3 줄 견줌(10-terminals rowsMatch)이 엉뚱한 글을 기다린다
+if (
+  !readFileSync(join(ADMIN, "src/messages.ts"), "utf8").includes(
+    `"${adminHelpers.FLOOR_WIDE}"`
+  )
+) {
+  console.error(
+    `층 입구 「맡은 방」 글 ${adminHelpers.FLOOR_WIDE}가 apps/admin/src/messages.ts에 없습니다 — scripts/lib/flow-admin.mjs FLOOR_WIDE를 맞춥니다`
+  )
+  process.exit(2)
+}
 
 // 토스트는 ctx.holdToast(page, 곳, 글)로만 붙잡는다 — 모듈이 토스트에 곧바로 초점을 주면 뜬 뒤 다른 단계를 거친 다음이 되기 쉬워
 // 닫히는 3초 시계가 부하 아래에서 먼저 끝났다(47 W3-50 — 주입: 초점 앞 2.9초 늦춤 → 같은 실패 · holdToast 뒤 같은 늦춤 → 통과)

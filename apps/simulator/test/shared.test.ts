@@ -415,10 +415,11 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
       token: await trialToken(server),
     })
     expect(k.headers.get("cache-control")).toBe("no-store")
+    // 키오스크(체험 문 앞 — 회의실 B): 맡은 방과 그 방 환경 센서 한 대만(계약 1.8.0 · 판정 표 11 「사람이 정할 것」 1번 · D-045)
     expect([
-      (k.body.devices as unknown[]).length,
+      (k.body.devices as { id: string }[]).map((x) => x.id),
       (k.body.rooms as { id: string }[]).map((x) => x.id),
-    ]).toEqual([0, ["room-b"]])
+    ]).toEqual([["room-b-env"], ["room-b"]])
   })
 
   describe("S-43 [추가] Node 26 스트림 감싸기(aedes #1181)", () => {

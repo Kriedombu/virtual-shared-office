@@ -15,6 +15,7 @@ import {
   type DeviceReport,
   type DeviceState,
   type KioskAbilities,
+  type KioskKind,
   type OccupancyState,
   type PermissionContext,
   type Principal,
@@ -52,7 +53,12 @@ export type Account = {
 export type Terminal = {
   readonly terminalId: string
   readonly name: string
-  readonly roomId: string
+  /** 단말 꼴(계약 1.8.0 — D-045) — 관리자가 내주는 단말은 문 앞 */
+  readonly kind: KioskKind
+  /** 맡은 방 — 문 앞만 · 층 입구는 null */
+  readonly roomId: string | null
+  /** 단말이 선 층 */
+  readonly floorId: string
   readonly trial: boolean
   /** 시드에 있는 단말 */
   readonly seed: boolean
@@ -506,7 +512,10 @@ export class Store {
     const t: Terminal = {
       terminalId: `kiosk-${this.terminalCounter}`,
       name,
+      // 관리자가 내주는 단말은 문 앞(계약 1.8.0 `TerminalInput`에 꼴 칸 없음 — D-045)
+      kind: "door",
       roomId,
+      floorId: this.rooms.get(roomId)?.floorId ?? "",
       trial: false,
       seed: false,
       revoked: false,

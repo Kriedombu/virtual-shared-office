@@ -1,9 +1,17 @@
 // 권한 규칙 — 역할 넷(관리자 · 운영자 · 일반 사용자 · 키오스크 단말) × 기기 범위 × 동작
 // 승인: D-010 3번(설계 초안 5-7의 토픽 표 · 역할 × 토픽 표 그대로). REST · MQTT 모두 이 함수를 쓴다
 // 화면이 보내온 사용자 ID · 연결 ID는 쓰지 않는다 — Principal은 서버가 검증한 토큰과 서버가 정한 연결 ID로 만든다
-import type { Device } from "./domain.ts"
+import type { Device, Room } from "./domain.ts"
 
 export type Role = "admin" | "operator" | "user" | "kiosk"
+
+/**
+ * 키오스크 단말의 꼴(계약 1.8.0 `TerminalKind` · 판정 표 11 「사람이 정할 것」 2번 · 협업 요청 C-11 권고안 — D-045).
+ * `door` 회의실 문 앞(화면 K-2 — 맡은 방 하나 · 할 수 있는 일) · `floor` 층 입구(화면 K-4 — 그 층 방 전체를 읽기만)
+ */
+export type KioskKind = "door" | "floor"
+/** 꼴의 차례(계약 `TerminalKind` enum 차례) */
+export const KIOSK_KINDS: readonly KioskKind[] = ["door", "floor"]
 
 /**
  * 키오스크 단말이 할 수 있는 일(판정 표 10 「사람이 정할 것」 2번 · AD-49) — 즉시 예약 · 연장 · 취소를 각각 켜고 끈다.
@@ -29,10 +37,31 @@ export type Principal =
   | {
       readonly role: "kiosk"
       readonly terminalId: string
-      readonly roomId: string
+      /** 단말 꼴 — 문 앞만 예약 · 체크인 · 센서 보기가 있고 층 입구는 읽기만(D-045) */
+      readonly kind: KioskKind
+      /** 맡은 방 — 문 앞 단말만 · 층 입구는 null */
+      readonly roomId: string | null
+      /** 재실 · 예약을 볼 수 있는 방 — 서버가 지금 저장소에서 채운다(`kioskRoomIds`) */
+      readonly roomIds: readonly string[]
       /** 서버가 지금 저장소의 단말에서 읽은 값 — 토큰 · 화면이 보낸 값이 아님 */
       readonly abilities: KioskAbilities
     }
+
+/**
+ * 키오스크가 재실 · 예약을 볼 수 있는 방(D-045) — 문 앞은 맡은 방 하나 · 층 입구는 그 층의 방 모두.
+ * 서버(simulator)가 연결 주체를 만들 때 지금 저장소의 방 목록으로 부른다
+ */
+export function kioskRoomIds(
+  t: {
+    readonly kind: KioskKind
+    readonly roomId: string | null
+    readonly floorId: string
+  },
+  rooms: readonly Room[]
+): string[] {
+  if (t.kind === "door") return t.roomId === null ? [] : [t.roomId]
+  return rooms.filter((r) => r.floorId === t.floorId).map((r) => r.id)
+}
 
 /**
  * 주체의 범위 이름 — 사람 계정은 사용자 ID, 키오스크는 단말 ID.
@@ -57,7 +86,10 @@ export const NO_ROOMS: PermissionContext = {
 
 const CONTROLLABLE = new Set<Device["kind"]>(["light", "hvac", "outlet"])
 
-/** 기기 상태를 볼 수 있는지(state 토픽 구독 · REST 조회) */
+/**
+ * 기기 상태를 볼 수 있는지(state 토픽 구독 · REST 조회).
+ * 키오스크: 문 앞 단말은 맡은 방의 환경 센서 한 대만 본다(제어 없음 — 판정 표 11 「사람이 정할 것」 1번 · D-014를 D-045가 고침) · 층 입구는 기기 없음
+ */
 export function canViewDevice(
   p: Principal,
   device: Device,
@@ -73,7 +105,13 @@ export function canViewDevice(
         (device.roomId !== undefined && ctx.reservedRoomIds.has(device.roomId))
       )
     case "kiosk":
-      return false
+      return (
+        p.kind === "door" &&
+        device.kind === "envSensor" &&
+        !device.shared &&
+        device.roomId !== undefined &&
+        device.roomId === p.roomId
+      )
   }
 }
 
@@ -113,7 +151,8 @@ export function canAckAnomaly(p: Principal, device: Device): boolean {
 }
 
 /**
- * 키오스크가 그 방의 예약에 이 일을 할 수 있는지(AD-49 · 판정 표 11 KI-16) — 맡은 방이고 그 일이 켜져 있을 때만.
+ * 키오스크가 그 방의 예약에 이 일을 할 수 있는지(AD-49 · 판정 표 11 KI-16) — 문 앞 단말 · 맡은 방이고 그 일이 켜져 있을 때만.
+ * 층 입구 단말은 할 수 있는 일이 켜져 있어도 없다(읽기만 — D-045 · KI-61).
  * 사람 계정은 이 규칙을 쓰지 않는다(false). REST(simulator)가 막고, MQTT에는 예약을 바꾸는 토픽이 없다(키오스크 발행은 모두 거절 — canControlDevice)
  */
 export function canKioskAct(
@@ -121,12 +160,51 @@ export function canKioskAct(
   ability: KioskAbility,
   roomId: string
 ): boolean {
-  return p.role === "kiosk" && p.roomId === roomId && p.abilities[ability]
+  return (
+    p.role === "kiosk" &&
+    p.kind === "door" &&
+    p.roomId === roomId &&
+    p.abilities[ability]
+  )
 }
 
-/** 방의 재실 · 예약을 볼 수 있는지 — 키오스크는 맡은 방만 */
+/** 예약을 만든 주체(계약 `Reservation.createdBy`) */
+export type ReservationMaker = {
+  readonly kind: "user" | "terminal"
+  readonly id: string
+}
+
+/** 이 키오스크 단말이 만든 예약인지(계약 `KioskReservation.mine`) */
+export function kioskMade(p: Principal, createdBy: ReservationMaker): boolean {
+  return (
+    p.role === "kiosk" &&
+    createdBy.kind === "terminal" &&
+    createdBy.id === p.terminalId
+  )
+}
+
+/**
+ * 키오스크가 이 예약에 체크인할 수 있는지(판정 표 11 KI-76 · D-035 16 · 협업 요청 C-9 권고안) —
+ * 문 앞 단말 · 맡은 방의 예약이면 누가 만들었든. 할 수 있는 일 칸은 늘리지 않는다(체크인은 켜고 끄는 일이 아님)
+ */
+export function canKioskCheckIn(p: Principal, roomId: string): boolean {
+  return p.role === "kiosk" && p.kind === "door" && p.roomId === roomId
+}
+
+/**
+ * 키오스크가 이 예약을 취소 · 지금 끝낼 수 있는지(D-010 5번 · 판정 표 11 KI-56 · KI-77 · 업계 대조 B7 「취소와 같은 범위」) —
+ * 그 단말이 만든 예약 · 맡은 방 · 할 수 있는 일 `cancel`이 켜짐. 지금 끝내기도 `cancel` 칸을 쓴다(칸을 늘리지 않음 — C-9)
+ */
+export function canKioskEnd(
+  p: Principal,
+  r: { readonly roomId: string; readonly createdBy: ReservationMaker }
+): boolean {
+  return kioskMade(p, r.createdBy) && canKioskAct(p, "cancel", r.roomId)
+}
+
+/** 방의 재실 · 예약을 볼 수 있는지 — 키오스크는 볼 수 있는 방(문 앞은 맡은 방 · 층 입구는 그 층 방 모두)만 */
 export function canViewRoom(p: Principal, roomId: string): boolean {
-  return p.role === "kiosk" ? p.roomId === roomId : true
+  return p.role === "kiosk" ? p.roomIds.includes(roomId) : true
 }
 
 // ── 토픽 ──────────────────────────────────────────────────────────────

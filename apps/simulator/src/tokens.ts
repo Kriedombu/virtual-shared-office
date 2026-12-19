@@ -14,10 +14,11 @@ export type TokenClaims = {
   /** 사용자 ID 또는 단말 ID */
   readonly sub: string
   readonly role: "admin" | "operator" | "user" | "kiosk"
-  /** 닿을 수 있는 범위 — 관리자: 층 전체 · 운영자: 맡은 구역 · 일반 사용자: 공용 기기와 예약한 방 · 키오스크: 맡은 방 */
+  /** 닿을 수 있는 범위 — 관리자: 층 전체 · 운영자: 맡은 구역 · 일반 사용자: 공용 기기와 예약한 방 · 키오스크: 문 앞은 맡은 방 · 층 입구는 층(D-045) */
   readonly scope: {
     readonly zoneIds?: readonly string[]
     readonly roomId?: string
+    readonly floorId?: string
   }
   /** 낸 서버 세대 */
   readonly gen: string

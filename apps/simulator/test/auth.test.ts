@@ -111,6 +111,9 @@ describe("토큰과 권한", () => {
       ["vso/state/f3/lounge-light-1", true, true, true, false], // 공용 기기
       ["vso/state/f3/room-a-light-1", true, true, true, false], // 일반 사용자가 예약한 방
       ["vso/state/f3/room-b-light-1", true, true, false, false],
+      // 키오스크(문 앞)는 맡은 방 환경 센서 한 대만 봄(계약 1.8.0 · 판정 표 11 「사람이 정할 것」 1번 · D-045)
+      ["vso/state/f3/room-b-env", true, true, false, true],
+      ["vso/state/f3/room-a-env", true, true, true, false],
       ["vso/occupancy/room-a", true, true, true, false],
       ["vso/occupancy/room-b", true, true, true, true], // 키오스크가 맡은 방
       ["vso/reservation/room-a", true, true, true, false],

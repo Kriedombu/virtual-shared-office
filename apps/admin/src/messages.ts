@@ -287,6 +287,8 @@ export const messages = {
       revoked: "폐기됨",
     },
     trial: "체험 단말",
+    // 층 입구 단말(계약 1.8.0)은 맡은 방 대신 층 전체를 보기만 한다(D-045)
+    floorWide: "층 입구 — 층 전체 보기만",
     seedFixed: "시드에 고정 — 넓힐 수 없음",
     refreshedNever: "받은 적 없음",
     refreshedAt: (hms: string) => `${hms}`,

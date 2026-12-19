@@ -25,8 +25,14 @@ export const CHANGES_NOTE = [
   "서버가 다시 뜨면 여기서 바꾼 권한과 등록한 단말이 시드로 돌아갑니다",
   "여기서 바꾼 권한은 다른 방문자에게도 걸립니다",
 ]
-/** 시드 단말 둘(계약 · simulator seed — 판정 표 10 머리 (참고)) */
-export const SEED_TERMINALS = ["kiosk-room-a", "kiosk-trial"]
+/** 시드 단말 셋(계약 1.8.0 · simulator seed — 판정 표 10 머리 (참고) · 체험 층 입구는 D-045) */
+export const SEED_TERMINALS = [
+  "kiosk-room-a",
+  "kiosk-trial",
+  "kiosk-trial-floor",
+]
+/** 층 입구 단말의 「맡은 방」 칸(apps/admin/src/messages.ts terminals.floorWide — 계약 1.8.0 roomId null) */
+export const FLOOR_WIDE = "층 입구 — 층 전체 보기만"
 
 /**
  * 서버 연결 · 맞춤 끝 · 그 화면의 값이 그려짐.

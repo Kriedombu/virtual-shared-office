@@ -139,8 +139,14 @@ export function tamperSignature(token: string): string {
   )
 }
 
-export async function trialToken(server: SimulatorServer): Promise<string> {
-  const r = await api(server, "/api/terminal/trial", { body: {} })
+/** 체험 단말 토큰 — 꼴을 고르지 않으면 문 앞(계약 1.8.0 · 본문 없음 = door) */
+export async function trialToken(
+  server: SimulatorServer,
+  kind?: "door" | "floor"
+): Promise<string> {
+  const r = await api(server, "/api/terminal/trial", {
+    body: kind === undefined ? {} : { kind },
+  })
   return r.body.token as string
 }
 

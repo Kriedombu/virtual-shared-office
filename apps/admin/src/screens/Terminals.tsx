@@ -198,7 +198,9 @@ function AdminTerminals({
   const current = rows.find((r) => r.terminalId === picked)
   const conn = (id: string) =>
     status.data?.terminals.find((t) => t.terminalId === id)
-  const roomName = (id: string) => data?.rooms.get(id)?.name ?? id
+  // 층 입구 단말은 맡은 방이 없다(계약 1.8.0 — roomId null · D-045)
+  const roomName = (id: string | null) =>
+    id === null ? tm.floorWide : (data?.rooms.get(id)?.name ?? id)
 
   const [outcome, setOutcome] = useState<Outcome | undefined>(undefined)
   const [issued, setIssued] = useState<Issued | undefined>(undefined)

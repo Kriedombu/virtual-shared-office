@@ -9,11 +9,15 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import {
   canAckAnomaly,
   canKioskAct,
+  canKioskCheckIn,
+  canKioskEnd,
   canViewDevice,
   canViewRoom,
   checkBookingRules,
   isCheckedIn,
   KIOSK_ABILITIES,
+  KIOSK_KINDS,
+  kioskMade,
   occupancyView,
   parseInstant,
   principalScope,
@@ -25,6 +29,7 @@ import {
   type BookingRuleCode,
   type KioskAbilities,
   type KioskAbility,
+  type KioskKind,
   type Principal,
   type TimeRange,
 } from "@vso/core"
@@ -288,6 +293,8 @@ function terminalView(t: Terminal) {
     terminalId: t.terminalId,
     name: t.name,
     roomId: t.roomId,
+    kind: t.kind,
+    floorId: t.floorId,
     trial: t.trial,
     seed: t.seed,
     revoked: t.revoked,
@@ -326,7 +333,7 @@ function issueTerminalToken(ctx: RestContext, t: Terminal) {
     typ: "terminal",
     sub: t.terminalId,
     role: "kiosk",
-    scope: { roomId: t.roomId },
+    scope: t.roomId === null ? { floorId: t.floorId } : { roomId: t.roomId },
     gen: w.store.generation,
     rev: t.rev,
     iat: now,
@@ -362,8 +369,16 @@ function requireRole(p: Principal, roles: readonly Principal["role"][]): void {
   if (!roles.includes(p.role)) forbid()
 }
 
+/** 층 입구 단말(읽기만 — 계약 1.8.0 · D-045)의 바꾸는 요청은 이 글로 403 */
+const floorReadOnly = (): never =>
+  fail(
+    403,
+    "FORBIDDEN",
+    "층 입구 단말은 현황을 보기만 합니다. 예약 · 연장 · 취소 · 체크인은 회의실 문 앞 단말에서 해 주십시오"
+  )
+
 /**
- * 키오스크 단말의 할 수 있는 일(계약 1.7.0 · AD-49) — 맡지 않은 방은 forbid, 맡은 방인데 그 일이 꺼져 있으면 이 글로 403.
+ * 키오스크 단말의 할 수 있는 일(계약 1.7.0 · AD-49) — 층 입구 단말 · 맡지 않은 방은 forbid, 맡은 방인데 그 일이 꺼져 있으면 이 글로 403.
  * 판단은 core canKioskAct(REST · MQTT 같은 주체 — 할 수 있는 일은 지금 저장소의 단말 값)
  */
 function requireKioskAbility(
@@ -371,6 +386,7 @@ function requireKioskAbility(
   ability: KioskAbility,
   roomId: string
 ): void {
+  if (p.role === "kiosk" && p.kind === "floor") floorReadOnly()
   if (p.role !== "kiosk" || p.roomId !== roomId) forbid()
   if (!canKioskAct(p, ability, roomId))
     fail(
@@ -378,6 +394,17 @@ function requireKioskAbility(
       "FORBIDDEN",
       "이 단말에서는 이 일이 꺼져 있습니다. 관리자에게 이 일을 켠 단말 등록 코드를 받아 주십시오"
     )
+}
+
+/**
+ * 키오스크의 취소 · 지금 끝내기(취소와 같은 범위 — 업계 대조 B7 · 계약 1.8.0): 그 단말이 만든 예약이 아니면 forbid ·
+ * 층 입구 · 맡지 않은 방 · cancel 꺼짐은 requireKioskAbility 글. 마지막에 core canKioskEnd로 같은 판단을 다시 본다
+ */
+function kioskEnd(p: Principal, r: StoredReservation): void {
+  if (p.role === "kiosk" && p.kind === "floor") floorReadOnly()
+  if (!kioskMade(p, r.createdBy)) forbid()
+  requireKioskAbility(p, "cancel", r.roomId)
+  if (!canKioskEnd(p, r)) forbid()
 }
 
 // ── 경로 ──────────────────────────────────────────────────────────
@@ -588,6 +615,8 @@ const EXTEND_MINUTES =
   "연장 분이 1-1440 사이 정수가 아닙니다. 1-1440 사이 정수로 다시 보내 주십시오"
 const INSTANT_MINUTES =
   "즉시 예약은 30분 또는 60분입니다. minutes를 30이나 60으로 보내 주십시오"
+const TRIAL_KIND =
+  "단말 꼴이 door · floor 가운데 하나가 아닙니다. 둘 가운데 하나로 보내거나 비워 주십시오"
 const BAD_ROLE =
   "역할 값이 admin · operator · user 가운데 하나가 아닙니다. 셋 가운데 하나로 다시 보내 주십시오"
 const BAD_ZONE =
@@ -860,10 +889,8 @@ command(
   async (ctx, p, _body, [id]) => {
     const r = findReservation(ctx, id!)
     if (p.role === "kiosk") {
-      // 그 키오스크에서 만든 예약만(D-010 5번) · 할 수 있는 일 cancel(계약 1.7.0)
-      if (r.createdBy.kind !== "terminal" || r.createdBy.id !== p.terminalId)
-        forbid()
-      requireKioskAbility(p, "cancel", r.roomId)
+      // 그 키오스크에서 만든 예약만(D-010 5번) · 할 수 있는 일 cancel(계약 1.7.0) · 층 입구는 읽기만(1.8.0) — core canKioskEnd
+      kioskEnd(p, r)
     } else if (!canEdit(p, r)) forbid()
     notEnded(ctx, r)
     const w = ctx.world()
@@ -888,7 +915,9 @@ command(
   async (ctx, p, _body, [id]) => {
     const r = findReservation(ctx, id!)
     if (p.role === "kiosk") {
-      if (r.roomId !== p.roomId) forbid()
+      // 문 앞 단말 · 맡은 방의 예약이면 누가 만들었든(D-035 16 · 판정 표 11 KI-76 — core canKioskCheckIn) · 층 입구는 읽기만(1.8.0)
+      if (p.kind === "floor") floorReadOnly()
+      if (!canKioskCheckIn(p, r.roomId)) forbid()
     } else if (!canEdit(p, r)) forbid()
     inProgress(ctx, r)
     const w = ctx.world()
@@ -905,16 +934,14 @@ command(
 )
 
 // 지금 끝내기(계약 1.5.0 · S-56) — 종료 = 서버 지금(초까지 · R2 예외) · 수정 순번 올림 · 종료 작업이 그 자리에서 돎(④).
-// 사람 계정은 바꾸기와 같은 범위(D-017) · 키오스크는 취소와 같은 범위(그 키오스크에서 만든 예약)
+// 사람 계정은 바꾸기와 같은 범위(D-017) · 키오스크는 취소와 같은 범위(그 키오스크에서 만든 예약 · 할 수 있는 일 cancel — 계약 1.8.0 · 판정 표 11 KI-77)
 command(
   "POST",
   /^\/api\/reservations\/([\w-]+)\/finish$/,
   async (ctx, p, _body, [id]) => {
     const r = findReservation(ctx, id!)
-    if (p.role === "kiosk") {
-      if (r.createdBy.kind !== "terminal" || r.createdBy.id !== p.terminalId)
-        forbid()
-    } else if (!canEdit(p, r)) forbid()
+    if (p.role === "kiosk") kioskEnd(p, r)
+    else if (!canEdit(p, r)) forbid()
     inProgress(ctx, r)
     const w = ctx.world()
     if (w.automation.releaseIfDue(r)) releasedProblem()
@@ -937,8 +964,10 @@ command(
 command("POST", /^\/api\/kiosk\/reservations$/, async (ctx, p, body) => {
   if (p.role !== "kiosk") forbid()
   const kiosk = p as Extract<Principal, { role: "kiosk" }>
-  // 할 수 있는 일 instant(계약 1.7.0) — 403은 분(400)보다 먼저(계약 차례)
-  requireKioskAbility(kiosk, "instant", kiosk.roomId)
+  // 층 입구는 읽기만(계약 1.8.0) · 할 수 있는 일 instant(계약 1.7.0) — 403은 분(400)보다 먼저(계약 차례)
+  if (kiosk.kind === "floor" || kiosk.roomId === null) return floorReadOnly()
+  const roomId = kiosk.roomId
+  requireKioskAbility(kiosk, "instant", roomId)
   const minutes = body.minutes
   if (typeof minutes !== "number" || !KIOSK_DURATIONS.has(minutes))
     fail(400, "BAD_MINUTES", INSTANT_MINUTES, [
@@ -950,7 +979,7 @@ command("POST", /^\/api\/kiosk\/reservations$/, async (ctx, p, body) => {
   const now = ctx.clock.now()
   const w = ctx.world()
   const result = w.store.createReservation({
-    roomId: kiosk.roomId,
+    roomId,
     range: { startAt: now, endAt: now + (minutes as number) * MINUTE },
     title: str(body.title)?.slice(0, 40) ?? "현장 예약",
     organizerName: "현장 예약",
@@ -1033,10 +1062,16 @@ route("POST", /^\/api\/terminal\/refresh$/, async (ctx, req) => {
   return [200, { ...issueTerminalToken(ctx, t), terminal: terminalView(t) }]
 })
 
-// 체험 단말 — 시드 체험 단말의 15분 토큰만(갱신 자격 없음)
-route("POST", /^\/api\/terminal\/trial$/, async (ctx) => {
+// 체험 단말 — 고른 꼴(문 앞 · 층 입구 — 계약 1.8.0)의 시드 체험 단말 15분 토큰만(갱신 자격 없음) · 꼴이 없으면 문 앞
+route("POST", /^\/api\/terminal\/trial$/, async (ctx, req) => {
+  const body = await readBody(req)
+  const kind = body.kind === undefined ? "door" : body.kind
+  if (!KIOSK_KINDS.includes(kind as KioskKind))
+    fail(400, "BAD_REQUEST", TRIAL_KIND, [
+      { field: "kind", message: TRIAL_KIND },
+    ])
   const t = [...ctx.world().store.terminals.values()].find(
-    (x) => x.trial && !x.revoked
+    (x) => x.trial && x.kind === kind && !x.revoked
   )
   if (t === undefined) return noTerminal()
   return [200, { ...issueTerminalToken(ctx, t), terminal: terminalView(t) }]

@@ -5,6 +5,7 @@ import type {
   BookingRuleCode,
   DeviceKind,
   Exceed,
+  KioskKind,
   Metric,
   OccupancyView,
   Principal,
@@ -82,6 +83,9 @@ export const ANOMALY_METRICS = [
 /** 이상 기록의 넘은 쪽(계약 1.6.0 · core `exceedOf`) */
 export const ANOMALY_SIDES = ["high", "low"] as const
 
+/** 단말 꼴(계약 1.8.0 · core `KIOSK_KINDS` 차례) */
+export const TERMINAL_KINDS = ["door", "floor"] as const
+
 /** 계약 enum 이름 → 위 목록(시험이 계약과 맞춘다) */
 export const CONTRACT_ENUMS = {
   CommandRejectionCode: COMMAND_REJECTION_CODES,
@@ -94,6 +98,7 @@ export const CONTRACT_ENUMS = {
   ReservationStatus: RESERVATION_STATUSES,
   AnomalyMetric: ANOMALY_METRICS,
   AnomalySide: ANOMALY_SIDES,
+  TerminalKind: TERMINAL_KINDS,
 } as const
 
 export type CommandRejectionCode = (typeof COMMAND_REJECTION_CODES)[number]
@@ -123,7 +128,9 @@ const ruleCodes: Same<
 > = true
 const sameMetric: Same<(typeof ANOMALY_METRICS)[number], Metric> = true
 const sameSide: Same<(typeof ANOMALY_SIDES)[number], Exceed["side"]> = true
+const sameTerminalKind: Same<(typeof TERMINAL_KINDS)[number], KioskKind> = true
 void [
+  sameTerminalKind,
   sameIntake,
   sameKind,
   sameView,

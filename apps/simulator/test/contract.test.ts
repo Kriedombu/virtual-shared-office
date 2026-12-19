@@ -1092,6 +1092,83 @@ describe("A-2 1.7.0 관리자 서버 상태 · 단말의 할 수 있는 일(판�
   })
 })
 
+describe("A-2 1.8.0 단말 꼴 — 문 앞 · 층 입구(판정 표 11 「사람이 정할 것」 1 · 2번 · D-045)", () => {
+  test("A-2 · KI-61 startTrialTerminal 꼴 고르기(200 · 400 · 413) · Terminal kind · floorId · roomId null · 층 입구의 전체 상태 · 바꾸는 요청 403 · 문 앞의 환경 센서 한 대가 계약과 맞음", async () => {
+    const { server } = await start()
+    const door = await call(server, "POST", "/api/terminal/trial", {
+      body: { kind: "door" },
+    })
+    expect(door.status).toBe(200)
+    expect(door.body.terminal).toMatchObject({
+      terminalId: "kiosk-trial",
+      kind: "door",
+      roomId: "room-b",
+      floorId: "f3",
+    })
+    const floor = await call(server, "POST", "/api/terminal/trial", {
+      body: { kind: "floor" },
+    })
+    expect(floor.status).toBe(200)
+    expect(floor.body.terminal).toMatchObject({
+      terminalId: "kiosk-trial-floor",
+      kind: "floor",
+      roomId: null,
+      floorId: "f3",
+      abilities: { instant: false, extend: false, cancel: false },
+    })
+    expect("refreshCredential" in floor.body).toBe(false)
+    for (const body of [{ kind: "lobby" }, { kind: 1 }]) {
+      const r = await call(server, "POST", "/api/terminal/trial", { body })
+      expect([r.status, r.body.code]).toEqual([400, "BAD_REQUEST"])
+    }
+    expect(
+      (await call(server, "POST", "/api/terminal/trial", { raw: "{" })).status
+    ).toBe(400)
+    expect(
+      (
+        await call(server, "POST", "/api/terminal/trial", {
+          raw: JSON.stringify({ pad: "x".repeat(20_000) }),
+        })
+      ).status
+    ).toBe(413)
+    // 층 입구: 그 층 방 넷의 재실 · 예약(KioskReservation) · 기기 없음
+    const ft = floor.body.token as string
+    const fs = await call(server, "GET", "/api/state", { token: ft })
+    expect(fs.status).toBe(200)
+    expect((fs.body.rooms as { id: string }[]).map((r) => r.id)).toEqual([
+      "room-a",
+      "room-b",
+      "room-c",
+      "room-d",
+    ])
+    expect(fs.body.devices).toEqual([])
+    expect(
+      new Set(
+        (fs.body.reservations as { roomId: string }[]).map((r) => r.roomId)
+      ).size
+    ).toBe(4)
+    // 문 앞: 맡은 방의 환경 센서 한 대만
+    const ds = await call(server, "GET", "/api/state", {
+      token: door.body.token as string,
+    })
+    expect((ds.body.devices as { id: string }[]).map((d) => d.id)).toEqual([
+      "room-b-env",
+    ])
+    // 층 입구의 바꾸는 요청은 모두 403
+    const writes: [string, unknown][] = [
+      ["/api/kiosk/reservations", { minutes: 30 }],
+      ["/api/reservations/rsv-seed-2/extend", {}],
+      ["/api/reservations/rsv-seed-2/cancel", {}],
+      ["/api/reservations/rsv-seed-2/check-in", {}],
+      ["/api/reservations/rsv-seed-2/finish", {}],
+    ]
+    for (const [path, body] of writes) {
+      const r = await call(server, "POST", path, { token: ft, body })
+      expect([path, r.status, r.body.code]).toEqual([path, 403, "FORBIDDEN"])
+    }
+  })
+})
+
 describe("A-3 키오스크 자격의 응답 — 이름 원문 · 연락처 칸이 없음", () => {
   test("A-3 사람 계정이 만든 예약(연락처 있음)을 키오스크가 보면 성만 · 연락처 없음 — 계약 KioskReservation과 맞음", async () => {
     const { server, clock } = await start()
@@ -1188,7 +1265,9 @@ describe("A-14 MQTT 명령 접수 응답이 계약 스키마와 맞음 · 거절
       {
         role: "kiosk",
         terminalId: "kiosk-trial",
+        kind: "door",
         roomId: "room-b",
+        roomIds: ["room-b"],
         abilities: { instant: true, extend: true, cancel: true },
       },
       {

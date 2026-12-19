@@ -122,7 +122,9 @@ describe("C-7 같은 명령 ID 같은 내용 / 다른 내용", () => {
     const kiosk: Principal = {
       role: "kiosk",
       terminalId: "t1",
+      kind: "door",
       roomId: "r1",
+      roomIds: ["r1"],
       abilities: { instant: true, extend: true, cancel: true },
     }
     expect(

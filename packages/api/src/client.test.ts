@@ -144,6 +144,59 @@ describe("A-4 · A-6 · A-8 요청 꼴", () => {
   })
 })
 
+describe("KI-28 · KI-61 체험 단말 꼴 고르기(계약 1.8.0)", () => {
+  test("KI-28 · KI-61 startTrialTerminal — 꼴을 주면 본문 {kind} · 주지 않으면 본문 없음(서버가 문 앞) · 키 · 인증 머리글 없음 · 401은 auth", async () => {
+    const f = fakeFetch(
+      reply(200, {}),
+      reply(200, {}),
+      reply(200, {}),
+      reply(401, problem(401, "TERMINAL_NOT_REGISTERED"))
+    )
+    const api = client(f.fetch, null)
+    await api.startTrialTerminal()
+    await api.startTrialTerminal("door")
+    await api.startTrialTerminal("floor")
+    expect((await failure(api.startTrialTerminal("floor"))).kind).toBe("auth")
+    expect(
+      f.calls
+        .slice(0, 3)
+        .map((c) => [
+          c.init.method,
+          c.url.slice("http://sim.test".length),
+          c.init.body,
+          c.init.headers["content-type"],
+          c.init.headers["idempotency-key"],
+          c.init.headers.authorization,
+        ])
+    ).toEqual([
+      [
+        "POST",
+        "/api/terminal/trial",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      ],
+      [
+        "POST",
+        "/api/terminal/trial",
+        JSON.stringify({ kind: "door" }),
+        "application/json",
+        undefined,
+        undefined,
+      ],
+      [
+        "POST",
+        "/api/terminal/trial",
+        JSON.stringify({ kind: "floor" }),
+        "application/json",
+        undefined,
+        undefined,
+      ],
+    ])
+  })
+})
+
 describe("AD-21 서버 상태 클라이언트(계약 1.7.0)", () => {
   test("AD-21 adminGetStatus는 GET /api/admin/status(cache: no-store · 키 없음 · 본문 없음 · 인증 머리글) · 403은 forbidden", async () => {
     const f = fakeFetch(

@@ -42,4 +42,5 @@
 - `test/contract.test.ts`는 응답마다 계약의 그 연산 응답과 대조(루트 `scripts/lib/contract-check.mjs` — ajv 2020)하고 모든 경로 ↔ 연산 · 모든 연산 대조를 본다(A-2 · A-3 · A-14-A-17). `test/contract-types.test.ts`는 enum을 계약과 순서까지 · core 접수의 거절 우선순위를 본다(A-14). 두 파일은 판정 표 잠금(`contract/lock.json`)에 들어 있다 — 고치면 `pnpm lock:update`와 계약 변경 기록을 한 커밋에
 - `test/api-client.test.ts`는 packages/api 클라이언트(`.`)를 실제 서버에 붙인다(A-4 · A-7 · A-18 — timeout 뒤 같은 키로 다시 보내면 예약 하나)
 - `test/admin.test.ts`는 판정 표 10(apps/admin)의 서버 몫이다 — REST 권한 행렬(AD-55) · 서버 상태(AD-21 · AD-32 · AD-42) · 단말의 할 수 있는 일(AD-49 — REST · MQTT) · 폐기 응답 전 끊김(AD-46 — 응답 머리를 쓰는 때의 연결 목록) · 권한 변경 뒤 MQTT(AD-56 · AD-61) · 세 층이 서로 기대지 않음(AD-57 — 시험 안에서 한 층을 빼고 다른 층을 봄)
+- `test/kiosk.test.ts`는 판정 표 11(apps/kiosk)의 서버 몫이다 — 단말 꼴 문 앞 · 층 입구(KI-61 — REST · MQTT) · 문 앞 단말의 맡은 방 환경 센서 보기(KI-9) · 체크인(KI-76) · 지금 끝내기(KI-77) · 체험 층 입구의 데모 모드 잠금 · 폐기(KI-29) · REST와 MQTT가 서로 기대지 않음(AD-57 꼴). 시드 단말은 셋(`seed.ts` — 문 앞 `kiosk-room-a` · 체험 문 앞 `kiosk-trial` · 체험 층 입구 `kiosk-trial-floor` · 계약 1.8.0 CR-09 · D-045)
 - 거절 코드 · 오류 본문을 바꾸려면 계약부터(`packages/api/CLAUDE.md` 「계약 바꾸기」)

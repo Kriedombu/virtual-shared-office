@@ -229,6 +229,8 @@ describe("서버 상태 — 열린 연결 · 마지막 갱신(판정 표 10 AD-2
         connections: 1,
         open: [{ connectionId: k.id, connectedAt: at }],
       },
+      // 시드 단말 셋(계약 1.8.0 — 체험 층 입구 · D-045)
+      { terminalId: "kiosk-trial-floor", connections: 0, open: [] },
     ])
     // 화면이 닫으면 서버 연결 목록에서 빠지고 서버 상태가 따라감
     a1.client.end(true)
@@ -255,7 +257,9 @@ describe("서버 상태 — 열린 연결 · 마지막 갱신(판정 표 10 AD-2
         lastRefreshedAt: string | null
         abilities: unknown
       }[]
+    // 시드 단말 셋(문 앞 · 체험 문 앞 · 체험 층 입구 — 계약 1.8.0)
     expect((await terminals()).map((t) => t.lastRefreshedAt)).toEqual([
+      null,
       null,
       null,
     ])
@@ -269,23 +273,26 @@ describe("서버 상태 — 열린 연결 · 마지막 갱신(판정 표 10 AD-2
     const reg = await api(server, "/api/terminal/register", {
       body: { code: made.body.registrationCode },
     })
-    expect((await terminals())[2]!.lastRefreshedAt).toBe(
+    expect((await terminals())[3]!.lastRefreshedAt).toBe(
       toSeoulIso(T0 + 5 * MIN)
     )
     await clock.advance(7 * MIN)
     await api(server, "/api/terminal/refresh", {
       body: { refreshCredential: reg.body.refreshCredential },
     })
+    await trialToken(server, "floor")
     const list = await terminals()
     expect(list.map((t) => t.lastRefreshedAt)).toEqual([
       null,
       toSeoulIso(T0),
       toSeoulIso(T0 + 12 * MIN),
+      toSeoulIso(T0 + 12 * MIN),
     ])
-    // 시드 단말의 할 수 있는 일은 시드 값(셋 다)
-    expect(list.slice(0, 2).map((t) => t.abilities)).toEqual([
+    // 시드 단말의 할 수 있는 일은 시드 값 — 문 앞 둘은 셋 다 · 층 입구는 모두 꺼짐(읽기만 — D-045)
+    expect(list.slice(0, 3).map((t) => t.abilities)).toEqual([
       ALL_ABILITIES,
       ALL_ABILITIES,
+      { instant: false, extend: false, cancel: false },
     ])
     await server.reset()
     const fresh = await api(server, "/api/admin/terminals", {
@@ -295,7 +302,7 @@ describe("서버 상태 — 열린 연결 · 마지막 갱신(판정 표 10 AD-2
       (fresh.body.terminals as { lastRefreshedAt: unknown }[]).map(
         (t) => t.lastRefreshedAt
       )
-    ).toEqual([null, null])
+    ).toEqual([null, null, null])
   })
 })
 
