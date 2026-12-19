@@ -1,8 +1,9 @@
-// 사람 디자인 확인용 — simulator(검토 모드 · 8787)와 web 개발 서버를 한 명령으로 띄우고, 화면 상태를 키 하나로 만든다(D-027)
+// 사람 디자인 확인 · 독립 검증용 — simulator(검토 모드 · 8787)와 web · admin · kiosk 개발 서버(5173 · 5174 · 5175)를 한 명령으로 띄우고,
+// 화면 상태를 키 하나로 만들며, 저장된 값(관리자 · 단말 토큰 REST)을 키 하나로 찍는다(D-027 · 판정 표 07-11의 「사람」 독립 검증 줄)
 // 실행: 루트에서 `pnpm demo` · 끝내기: q 입력 또는 Ctrl+C(띄운 것을 모두 닫는다 — 레포 CLAUDE.md 「금지 사항」)
 // 서버 띄우기는 화면 흐름 E2E와 같은 도우미(scripts/lib/flow-env.mjs)를 쓴다
 import { createInterface } from "node:readline"
-import { WEB, load, startSimulator } from "./lib/flow-env.mjs"
+import { ADMIN, KIOSK, WEB, load, startSimulator } from "./lib/flow-env.mjs"
 
 const PORT = 8787
 // --lan: 같은 와이파이의 휴대폰에서도 열리게(맥의 개발 서버를 그 와이파이에 연다 — 확인 뒤 q로 닫는다)
@@ -110,6 +111,26 @@ const vite = await createServer({
 })
 await vite.listen()
 const webUrl = vite.resolvedUrls.local[0]
+// 관리자 웹 · 키오스크 — 같은 상태 손잡이(끊김 34 · 로컬 41)와 같은 simulator를 쓴다
+const appServer = async (root, port) => {
+  const v = await createServer({
+    root,
+    logLevel: "warn",
+    plugins: [demoGates],
+    server: {
+      port,
+      host: LAN ? "0.0.0.0" : "127.0.0.1",
+      strictPort: false,
+      proxy,
+    },
+  })
+  await v.listen()
+  return v
+}
+const adminVite = await appServer(ADMIN, 5174)
+const kioskVite = await appServer(KIOSK, 5175)
+const adminUrl = adminVite.resolvedUrls.local[0]
+const kioskUrl = kioskVite.resolvedUrls.local[0]
 // 같은 와이파이의 휴대폰(아이폰 사파리 — 점검 16)으로 열 주소
 const lanUrls = vite.resolvedUrls.network
 
@@ -126,6 +147,19 @@ const call = async (method, path, { token, body } = {}) => {
   if (r.status >= 400)
     throw new Error(`${method} ${path} → ${r.status} ${text.slice(0, 120)}`)
   return text ? JSON.parse(text) : undefined
+}
+/** 거절도 그대로 받는 부름 — 독립 검증 키가 상태 코드를 찍는다 */
+const raw = async (method, path, { token, body } = {}) => {
+  const r = await fetch(`${sim.url}/api${path}`, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await r.text()
+  return { status: r.status, body: text ? JSON.parse(text) : undefined }
 }
 const adminToken = async () =>
   (await call("POST", "/login", { body: { userId: "demo-admin" } })).token
@@ -462,12 +496,143 @@ const ACTIONS = {
     "W-3 로컬 시뮬레이션 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬 · 여기서 만든 예약은 저장되지 않음 · 다시 누르면 풀림)",
     toggle("cut", true, "REST · WebSocket 끊기를"),
   ],
+  50: [
+    "키오스크 K-1 등록 — 관리자가 회의실 C 문 앞 단말을 내줌(등록 코드를 키오스크 등록 칸에 넣음 · 10분 · 한 번)",
+    async () => {
+      const made = await call("POST", "/admin/terminals", {
+        token: await adminToken(),
+        body: {
+          roomId: "room-c",
+          abilities: { instant: true, extend: true, cancel: true },
+        },
+      })
+      return `등록 코드 ${made.registrationCode} — ${kioskUrl} 「등록 코드」 칸에 넣고 「등록」(단말 ${made.terminal.terminalId})`
+    },
+  ],
+  51: [
+    "독립 검증 — 저장된 예약(관리자 토큰 GET /api/reservations): 방 · 시각 · 상태 · 수정 순번 · 체크인 · 주최 · 만든 주체(W3-53 · KI-69)",
+    async () => {
+      const list = await call("GET", "/reservations", {
+        token: await adminToken(),
+      })
+      const lines = list.reservations.map((r) =>
+        [
+          r.id,
+          r.roomId,
+          `${r.startAt}-${r.endAt}`,
+          r.status,
+          `rev ${r.revision}`,
+          r.cancelled ? "취소됨" : "",
+          r.checkIn ? `체크인 ${JSON.stringify(r.checkIn)}` : "체크인 없음",
+          `주최 ${JSON.stringify(r.organizer)}`,
+          `만든 주체 ${JSON.stringify(r.createdBy)}`,
+          `키오스크 연장 ${r.kioskExtensions}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      )
+      return `세대 ${list.generation} · 예약 ${lines.length}건\n${lines.join("\n")}`
+    },
+  ],
+  52: [
+    "독립 검증 — 단말 토큰의 거절 · 개인정보(체험 문 앞 토큰으로 맡지 않은 방 연장 · 맡은 방의 남이 만든 예약 취소 · 관리자 연산 · 단말이 받는 예약 칸 — KI-70)",
+    async () => {
+      const door = (await call("POST", "/terminal/trial", { body: {} })).token
+      const admin = await adminToken()
+      const terminals = await call("GET", "/admin/terminals", { token: admin })
+      const room = terminals.terminals.find(
+        (t) => t.terminalId === "kiosk-trial"
+      ).roomId
+      const all = (await call("GET", "/reservations", { token: admin }))
+        .reservations
+      const live = all.filter((r) => !r.cancelled)
+      const other = live.find((r) => r.roomId !== room)
+      const notMine = live.find(
+        (r) => r.roomId === room && r.createdBy?.kind !== "terminal"
+      )
+      const out = [`체험 문 앞 단말 — 맡은 방 ${room}`]
+      if (other)
+        out.push(
+          `맡지 않은 방(${other.roomId}) 예약 ${other.id} 연장 → ${(await raw("POST", `/reservations/${other.id}/extend`, { token: door, body: { minutes: 30 } })).status}(기대 403)`
+        )
+      if (notMine)
+        out.push(
+          `맡은 방의 남이 만든 예약 ${notMine.id} 취소 → ${(await raw("POST", `/reservations/${notMine.id}/cancel`, { token: door, body: {} })).status}(기대 403)`
+        )
+      else out.push("맡은 방에 남이 만든 예약이 없습니다(취소 거절은 건너뜀)")
+      out.push(
+        `관리자 연산 GET /api/admin/status → ${(await raw("GET", "/admin/status", { token: door })).status}(기대 403)`
+      )
+      const seen = (await call("GET", "/reservations", { token: door }))
+        .reservations
+      out.push(
+        `단말이 받는 예약 ${seen.length}건 — 칸: ${[...new Set(seen.flatMap((r) => Object.keys(r)))].join(", ")}`
+      )
+      for (const r of seen)
+        out.push(
+          `  ${r.id} · ${r.roomId} · 주최 ${JSON.stringify(r.organizer)}`
+        )
+      out.push(
+        "브라우저 개발자 도구 — 네트워크(응답 · WebSocket 프레임)에 이름 원문 · 연락처가 없는지, Application 저장소에 vso-kiosk-refresh 한 칸 말고 없는지 봅니다(docs/키오스크-자격.md 2절)"
+      )
+      return out.join("\n")
+    },
+  ],
+  53: [
+    "독립 검증 — 단말 목록(관리자 GET /api/admin/terminals): 꼴 · 맡은 방 · 폐기 · 할 수 있는 일 · 마지막 갱신(KI-71 · AD-64)",
+    async () => {
+      const list = await call("GET", "/admin/terminals", {
+        token: await adminToken(),
+      })
+      return list.terminals
+        .map((t) =>
+          [
+            t.terminalId,
+            t.name,
+            t.kind,
+            t.roomId ?? `층 ${t.floorId}`,
+            t.revoked ? "폐기됨" : "쓰는 중",
+            t.trial ? "체험" : "",
+            t.seed ? "시드" : "",
+            `할 수 있는 일 ${JSON.stringify(t.abilities)}`,
+            `마지막 갱신 ${t.lastRefreshedAt ?? "없음"}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        )
+        .join("\n")
+    },
+  ],
+  54: [
+    "독립 검증 — 서버 상태(관리자 GET /api/admin/status): 세대 · 뜬 시각 · 연결 · 계정 · 단말(AD-65)",
+    async () =>
+      JSON.stringify(
+        await call("GET", "/admin/status", { token: await adminToken() }),
+        null,
+        2
+      ),
+  ],
+  55: [
+    "독립 검증 — 계정 · 권한(관리자 GET /api/admin/accounts): 역할 · 맡은 구역(AD-63 · W1-27)",
+    async () =>
+      (
+        await call("GET", "/admin/accounts", { token: await adminToken() })
+      ).accounts
+        .map(
+          (a) =>
+            `${a.userId} · ${a.label ?? a.name} · ${a.role} · 구역 ${JSON.stringify(a.zoneIds)}`
+        )
+        .join("\n"),
+  ],
 }
 
 const help = () => {
-  console.log(`\n열 주소: ${webUrl}`)
+  console.log(
+    `\n열 주소: 사용자 웹 ${webUrl} · 관리자 웹 ${adminUrl} · 키오스크 ${kioskUrl}`
+  )
   for (const u of lanUrls)
     console.log(`휴대폰에서 열 주소(같은 와이파이): ${u}`)
+  console.log("34(WebSocket 막기) · 41(모두 끊기)는 세 앱 모두에 걸립니다")
   console.log("상태 만들기 — 번호를 넣고 Enter:")
   for (const [k, [label]] of Object.entries(ACTIONS))
     console.log(`  ${k}  ${label}`)
@@ -478,7 +643,7 @@ let closing = false
 const close = async () => {
   if (closing) return
   closing = true
-  await vite.close().catch(() => {})
+  for (const v of [vite, adminVite, kioskVite]) await v.close().catch(() => {})
   if (simUp) await sim.stop().catch(() => {})
   console.log("닫았습니다.")
   process.exit(0)
