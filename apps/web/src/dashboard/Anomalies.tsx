@@ -63,7 +63,10 @@ function useServerRecords(
   const polling = snap.mode.kind === "server" && !isDisconnected(snap)
   useEffect(() => {
     if (!polling) return
-    const id = setInterval(() => void refetch(), POLL_MS)
+    const id = setInterval(
+      () => void refetch({ cancelRefetch: false }),
+      POLL_MS
+    )
     return () => clearInterval(id)
   }, [polling, refetch])
   // 세대가 바뀌면(관리자 처음 상태로 · 서버 다시 뜸) 다음 주기를 기다리지 않고 곧바로 — 처음 그릴 때는 첫 조회가 이미 나감

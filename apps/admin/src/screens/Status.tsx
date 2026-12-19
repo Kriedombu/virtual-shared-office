@@ -68,11 +68,14 @@ const FAULT_COLUMNS: Column<FaultRow>[] = [
 function usePolling(
   active: boolean,
   generation: string | undefined,
-  refetch: () => unknown
+  refetch: (options?: { readonly cancelRefetch?: boolean }) => unknown
 ) {
   useEffect(() => {
     if (!active) return
-    const id = setInterval(() => void refetch(), POLL_MS)
+    const id = setInterval(
+      () => void refetch({ cancelRefetch: false }),
+      POLL_MS
+    )
     return () => clearInterval(id)
   }, [active, refetch])
   const last = useRef(generation)

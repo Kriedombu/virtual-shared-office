@@ -80,6 +80,28 @@ const APP_TEXT_MESSAGE =
   "화면 문구는 src/messages.ts 한 파일에 둔다(레포 CLAUDE.md 「디자인」 · 판정 표 07 W1-14)"
 
 /**
+ * 주기(setInterval) 안의 TanStack Query 다시 받기는 진행 중인 조회를 끊지 않는다 — `refetch()`의 기본 `cancelRefetch: true`는
+ * 진행 중인 조회를 취소하고 새로 보내므로(query-core queryObserver refetch · 취소 신호가 fetch까지 감 — packages/api hooks),
+ * 응답이 주기보다 늦은 느린 기계에서는 다음 주기가 늘 앞 응답을 버려 표시가 한 주기 넘게 밀리거나 멈춘다(판정 표 07 W1-58 —
+ * CI firefox · 서버는 확인이 든 응답을 보냈으나 페이지가 본문을 읽기 전에 끊음 · 검증기록 07 §13). 라이브러리도 창 초점 · 온라인
+ * 복귀 다시 받기에는 `cancelRefetch: false`를 쓴다. 세대 바뀜 · 사건으로 곧바로 다시 받는 곳(옛 응답을 버려야 함)은 주기 밖이라 걸리지 않음
+ */
+export const pollSelectors = [
+  {
+    selector:
+      "CallExpression[callee.name='setInterval'] CallExpression[callee.name=/^refetch/][arguments.length=0]",
+    message:
+      "주기 안의 다시 받기는 refetch({ cancelRefetch: false })로 — 기본값은 진행 중인 조회를 끊어 응답이 주기보다 늦으면 표시가 밀리거나 멈춘다",
+  },
+  {
+    selector:
+      "CallExpression[callee.name='setInterval'] CallExpression[callee.property.name=/^refetch/][arguments.length=0]",
+    message:
+      "주기 안의 다시 받기는 refetch({ cancelRefetch: false })로 — 기본값은 진행 중인 조회를 끊어 응답이 주기보다 늦으면 표시가 밀리거나 멈춘다",
+  },
+]
+
+/**
  * 웹 앱의 eslint.config.js 끝에 펼친다.
  * - src(messages.ts · 시험 뺌): 값 + 문구
  * - src 시험: 값
@@ -94,6 +116,7 @@ export function appParts() {
           "error",
           ...valueSelectors(APP_VALUE_MESSAGE),
           ...textSelectors(APP_TEXT_MESSAGE),
+          ...pollSelectors,
         ],
       },
     },
@@ -115,9 +138,25 @@ export function e2eParts() {
     {
       files: ["e2e/**/*.mjs"],
       languageOptions: { globals: { ...globals.node, ...globals.browser } },
+      rules: { "no-restricted-syntax": ["error", ...e2eFocusSelectors] },
     },
   ]
 }
+
+/**
+ * 닫힘(detached)을 기다린 바로 다음에 키를 누르지 않는다 — 다이얼로그가 문서에서 빠진 뒤 초점은 한 박자 늦게 연 위치로 돌아온다
+ * (React Aria FocusScope는 requestAnimationFrame · kriedombu-ui overlay/use-overlay.ts restore는 setTimeout 0). 그 틈에 누른 키는
+ * 본문으로 가서 느린 실행기에서만 빨강이 난다(57 W3-63 「Esc로 고름 풂」 — CI 0db9ea0 · ed0e9d3 · 두 타이머를 400ms 늦춘 주입으로 재현 ·
+ * 검증기록 09 §7-3). 초점이 돌아온 것(document.activeElement)을 기다린 뒤 누른다
+ */
+export const e2eFocusSelectors = [
+  {
+    selector:
+      'ExpressionStatement:has(CallExpression[callee.property.name="waitFor"] Property[key.name="state"][value.value="detached"]) + ExpressionStatement:has(CallExpression[callee.property.name="press"][callee.object.property.name="keyboard"])',
+    message:
+      "닫힘을 기다린 바로 다음에 키를 누르지 않는다 — 초점이 연 위치로 돌아온 것(document.activeElement)을 먼저 기다린다(다이얼로그가 빠진 뒤 rAF · setTimeout 0에 초점이 돌아옴)",
+  },
+]
 
 /** packages끼리는 ui → tokens만(레포 CLAUDE.md 의존 그림 · U-12) — 형만 가져오는 것(import type)도 막는다 */
 export const uiImportPatterns = [

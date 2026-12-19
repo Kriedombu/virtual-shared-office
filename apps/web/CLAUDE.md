@@ -59,5 +59,5 @@
   - 누름 · 올림(Locator `click` · `dblclick` · `hover` · `tap` · `check` · `uncheck`)은 실행기가 한 번 감싸 누르기 전에 과녁을 보이게 두고 자리가 멈추기를 기다린다(`installSteadyClick` — 웹킷이 Playwright의 누름 안 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · D-041). 페이지 · 프레임 누름(`page.click("…")`) · ElementHandle은 실행기가 막는다
   - ResizeObserver 알림: 한 페이지 20번을 넘으면 고리로 실패 · 웹킷이 내는 페이지 오류 한 번(react-aria 패널 위치 잡기)은 받고 시험 기록에 적는다(D-036)
   - W-2 모듈은 `e2e/22-…`-`34-…` · `54-…`-`56-…`. `34-control-measure.mjs`는 측정(W2-41-W2-43) — 게이트는 20개 × 1회, 승인된 측정은 `MEASURE_COMMANDS=200 MEASURE_ROUNDS=3 MODULE_TIMEOUT_MS=900000` · 받는 firefox의 타이머 늦음 p95가 200ms를 넘는 회차는 「기계 바쁨 — 무효」로 다시 잰다(`MEASURE_RETRIES` 기본 2 · D-044)
-  - 사용: `pnpm --filter @vso/web build` 뒤 루트에서 `pnpm check:flow`(엔진 셋) · `ENGINES=chromium ONLY=05-dashboard-values.mjs node scripts/check-flow-engines.mjs` · 부하 `REPEAT=10 WORKERS=n`
+  - 사용: `pnpm --filter @vso/web build` 뒤 루트에서 `pnpm check:flow`(엔진 셋) · `ENGINES=chromium ONLY=05-dashboard-values.mjs node scripts/check-flow-engines.mjs` · 부하 `REPEAT=10 WORKERS=n` · 빼기 `SKIP=34-control-measure.mjs`(CI ubuntu 작업 — 측정은 macOS 작업 `measure`가 따로 · 검증기록 08 §7-1)
 - 게이트: 빌드 · 번들 한 벌(`check:single`) · 진입점 경계(`check:boundary`) · `kriedombu-ui check` · `render`(빌드 결과를 띄워서) · 화면 흐름 E2E(`pnpm gate`에만 — `gate:fast`에는 없음)

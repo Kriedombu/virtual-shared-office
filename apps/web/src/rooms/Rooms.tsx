@@ -616,7 +616,10 @@ function useReservationList(
   // 서버 모드에서 2초마다(로컬 시뮬레이션이면 서버에 묻지 않음 — W3-50)
   useEffect(() => {
     if (!server) return
-    const id = setInterval(() => void refetch(), POLL_MS)
+    const id = setInterval(
+      () => void refetch({ cancelRefetch: false }),
+      POLL_MS
+    )
     return () => clearInterval(id)
   }, [server, refetch])
   // 실시간 예약 이벤트(수정 순번 · 상태 · 체크인) · 세대가 바뀌면 곧바로(다른 탭 — W3-2 · W3-80)

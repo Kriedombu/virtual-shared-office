@@ -261,13 +261,20 @@ if (toastFocus.length) {
 }
 
 const only = process.env.ONLY?.split(",").map((f) => f.trim())
-const allFiles = readdirSync(MODULES)
-  .filter((f) => /^\d.*\.mjs$/.test(f) && (!only || only.includes(f)))
+// SKIP=… — 다른 작업이 맡아 돌리는 모듈(CI: 34-control-measure는 측정할 수 있는 macOS 작업이 따로 — .github/workflows/gate.yml).
+// 끝 줄에 「뺌」으로 적는다
+const skip =
+  process.env.SKIP?.split(",")
+    .map((f) => f.trim())
+    .filter((f) => f !== "") ?? []
+const present = readdirSync(MODULES).filter((f) => /^\d.*\.mjs$/.test(f))
+const allFiles = present
+  .filter((f) => (!only || only.includes(f)) && !skip.includes(f))
   .sort()
-// ONLY에 없는 이름이 있으면 멈춘다 — 이름을 틀리면 모듈 0개로 종료 0이 나 「통과」로 읽혔다
-const missing = only?.filter((f) => !allFiles.includes(f)) ?? []
+// ONLY · SKIP에 없는 이름이 있으면 멈춘다 — 이름을 틀리면 모듈 0개로 종료 0이 나 「통과」로 읽혔다(SKIP은 틀리면 빼지 못한 채 돈다)
+const missing = [...(only ?? []), ...skip].filter((f) => !present.includes(f))
 if (missing.length) {
-  console.error(`ONLY에 없는 모듈: ${missing.join(" · ")}`)
+  console.error(`ONLY · SKIP에 없는 모듈: ${missing.join(" · ")}`)
   process.exit(2)
 }
 // PART=k/n — 이름 차례로 n 토막 가운데 k번째(한 명령이 10분을 넘지 않게)
@@ -300,14 +307,32 @@ for (const file of files) {
   mods.push({ file, mod })
 }
 
-/** 실패 글 한 줄 — 첫 줄 + Playwright 시간 초과면 기다린 대상(「waiting for …」 줄)을 덧붙여 어느 단언이 멈췄는지 보이게 */
+/**
+ * 실패 글 한 줄 — 첫 줄 + Playwright 시간 초과면 기다린 대상(「waiting for …」 줄)과 Call log의 마지막 상태 줄 셋(찾음 · 보이지 않음 ·
+ * 눌리지 않음 · 다른 요소가 가림 — 같은 줄은 한 번)을 덧붙여 어느 단언이 왜 멈췄는지 보이게(CI admin firefox 08 AD-36 「저장」 30초 —
+ * 첫 줄만으로는 찾지 못함인지 눌리지 않음인지 가를 수 없었다 · 검증기록 10)
+ */
 function brief(e) {
   if (!(e instanceof Error)) return String(e)
   const [first, ...rest] = e.message.split("\n")
-  const waiting = rest
-    .map((l) => l.trim())
-    .find((l) => /^- waiting for /.test(l))
-  return waiting ? `${first} ${waiting.slice(2)}` : first
+  const lines = rest.map((l) => l.trim().replace(/^- /, ""))
+  const waiting = lines.find((l) => /^waiting for /.test(l))
+  const states = [
+    ...new Set(
+      lines.filter(
+        (l) =>
+          l !== "" &&
+          !/^(\d+ × )?waiting for |^=+|^Call log:?$|^retrying |^waiting \d+ms$/.test(
+            l
+          )
+      )
+    ),
+  ]
+    .slice(-3)
+    .map((l) => l.slice(0, 160))
+  return [first, waiting, states.length > 0 ? `[${states.join(" | ")}]` : ""]
+    .filter(Boolean)
+    .join(" ")
 }
 
 /**
@@ -545,7 +570,7 @@ try {
 }
 
 const secs = Math.round((Date.now() - started) / 1000)
-const head = `흐름 엔진 셋 — apps/${APP}/e2e ${files.length}개 · 반복 ${REPEAT} · 동시 쌍 ${WORKERS} · ${secs}초`
+const head = `흐름 엔진 셋 — apps/${APP}/e2e ${files.length}개 · 반복 ${REPEAT} · 동시 쌍 ${WORKERS} · ${secs}초${skip.length ? `(뺌 — 다른 작업 몫: ${skip.join(" · ")})` : ""}`
 if (notes.length) console.log(`시험 기록\n- ${notes.join("\n- ")}`)
 // 끝 코드는 exitCode로 — process.exit()는 파이프로 넘기는 중인 출력을 버린다(Node 문서 process.exit · 부하 10번 기록 끝이 잘린 적 있음)
 if (failures.length) {

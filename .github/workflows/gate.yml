@@ -101,6 +101,32 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           ENGINES: ${{ matrix.engine }}
+          # 측정(W2-41-W2-43)은 아래 measure 작업 몫 — 이 실행기(2코어)는 받는 firefox의 타이머 늦음 p95가 249-1211ms로
+          # 세 회차 모두 「기계 바쁨 — 무효」(D-044 한도 200ms)였다(검증기록 08)
+          SKIP: ${{ matrix.app == 'web' && '34-control-measure.mjs' || '' }}
+        run: node scripts/check-flow-engines.mjs
+
+  # 측정 — web 34-control-measure(chromium이 내고 firefox가 받음 · 같은 브라우저 두 탭). 측정이 유효하려면 흐름 모듈과
+  # 함께 돌지 않는 기계가 필요하다(D-044 기계 바쁨 무효 · 유효한 회차가 없으면 빨강)
+  measure:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # 판은 package.json packageManager에서 읽는다
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.1"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @vso/web exec playwright install chromium firefox
+      - run: pnpm --filter @vso/web build
+      - name: 측정 W2-41-W2-43
+        env:
+          APP: web
+          ENGINES: chromium
+          ONLY: 34-control-measure.mjs
         run: node scripts/check-flow-engines.mjs
 
   # 데스크톱(Electron) — 우선 지원 운영체제 macOS(판정 표 12 사람이 정할 것 9번 「CI는 macOS 실행기에서」)

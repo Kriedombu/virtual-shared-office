@@ -162,8 +162,8 @@ function AdminTerminals({
   useEffect(() => {
     if (!settled) return
     const id = setInterval(() => {
-      void refetchStatus()
-      void refetchTerminals()
+      void refetchStatus({ cancelRefetch: false })
+      void refetchTerminals({ cancelRefetch: false })
     }, POLL_MS)
     return () => clearInterval(id)
   }, [settled, refetchStatus, refetchTerminals])

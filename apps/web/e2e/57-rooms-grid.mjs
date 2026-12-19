@@ -443,8 +443,8 @@ export async function run(ctx) {
     v.start.includes("14:00") && v.end.includes("14:45"),
     `W3-63 Shift+화살표로 고른 처음 값 — ${JSON.stringify(v)}`
   )
-  await page.keyboard.press("Escape")
-  await page.locator('[data-part="book-dialog"]').waitFor({ state: "detached" })
+  // Shift+←로 옮긴 14:30 칸에서 Enter로 열었다 — 초점이 그 칸에 돌아온 뒤 Esc(다이얼로그가 빠진 뒤 rAF · setTimeout 0에 돌아옴 — 그 틈의 Esc는 본문으로 가 CI에서 빨강)
+  await closeForm(ctx, page, "W3-63 Shift+화살표", "room-c", "14:30")
   // 고름은 Esc로 풂
   await page.keyboard.press("Escape")
   await ctx.waitFor(

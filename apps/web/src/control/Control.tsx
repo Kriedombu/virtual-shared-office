@@ -675,7 +675,10 @@ function useFaultBoard(api: ApiClient): FaultBoardView {
   const q = useFaults(api)
   const { refetch } = q
   useEffect(() => {
-    const id = setInterval(() => void refetch(), FAULT_POLL_MS)
+    const id = setInterval(
+      () => void refetch({ cancelRefetch: false }),
+      FAULT_POLL_MS
+    )
     return () => clearInterval(id)
   }, [refetch])
   const labels = new Map(

@@ -131,7 +131,10 @@ function AdminUsers({
   const { refetch: refetchAccounts } = accounts
   useEffect(() => {
     if (!settled) return
-    const id = setInterval(() => void refetchStatus(), POLL_MS)
+    const id = setInterval(
+      () => void refetchStatus({ cancelRefetch: false }),
+      POLL_MS
+    )
     return () => clearInterval(id)
   }, [settled, refetchStatus])
   // 세대가 바뀌면(처음 상태로 · 다시 뜸) 목록을 곧바로 다시 받는다 — 바꾼 권한이 시드로 돌아감(AD-38)
