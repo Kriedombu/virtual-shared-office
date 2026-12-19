@@ -271,6 +271,9 @@ export function createApiClient(options: ApiClientOptions) {
     /** GET /admin/terminals */
     adminListTerminals: (o?: RequestOptions) =>
       get<OkBody<"adminListTerminals">>("/admin/terminals", o),
+    /** GET /admin/status — 서버 상태(세대 · 뜬 시각 · 계정마다 · 단말마다 열린 연결 — 계약 1.7.0 · 관리자만) */
+    adminGetStatus: (o?: RequestOptions) =>
+      get<OkBody<"adminGetStatus">>("/admin/status", o),
     /** GET /faults */
     listFaults: (o?: RequestOptions) => get<OkBody<"listFaults">>("/faults", o),
     /** GET /anomalies — 볼 수 있는 기기의 이상 기록(계약 1.6.0 · 다시 받는 간격은 앱 몫) */

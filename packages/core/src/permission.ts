@@ -5,6 +5,19 @@ import type { Device } from "./domain.ts"
 
 export type Role = "admin" | "operator" | "user" | "kiosk"
 
+/**
+ * 키오스크 단말이 할 수 있는 일(판정 표 10 「사람이 정할 것」 2번 · AD-49) — 즉시 예약 · 연장 · 취소를 각각 켜고 끈다.
+ * 관리자가 등록 코드를 내줄 때 정한다(만든 뒤 바꾸는 연산 없음) · 체험 단말은 시드 고정. 길이 · 횟수 한도는 D-010 5번 그대로
+ */
+export type KioskAbility = "instant" | "extend" | "cancel"
+export type KioskAbilities = { readonly [K in KioskAbility]: boolean }
+/** 할 수 있는 일의 차례(계약 `TerminalAbilities` 칸 차례) */
+export const KIOSK_ABILITIES: readonly KioskAbility[] = [
+  "instant",
+  "extend",
+  "cancel",
+]
+
 export type Principal =
   | { readonly role: "admin"; readonly userId: string }
   | {
@@ -17,6 +30,8 @@ export type Principal =
       readonly role: "kiosk"
       readonly terminalId: string
       readonly roomId: string
+      /** 서버가 지금 저장소의 단말에서 읽은 값 — 토큰 · 화면이 보낸 값이 아님 */
+      readonly abilities: KioskAbilities
     }
 
 /**
@@ -95,6 +110,18 @@ export function canAckAnomaly(p: Principal, device: Device): boolean {
     case "kiosk":
       return false
   }
+}
+
+/**
+ * 키오스크가 그 방의 예약에 이 일을 할 수 있는지(AD-49 · 판정 표 11 KI-16) — 맡은 방이고 그 일이 켜져 있을 때만.
+ * 사람 계정은 이 규칙을 쓰지 않는다(false). REST(simulator)가 막고, MQTT에는 예약을 바꾸는 토픽이 없다(키오스크 발행은 모두 거절 — canControlDevice)
+ */
+export function canKioskAct(
+  p: Principal,
+  ability: KioskAbility,
+  roomId: string
+): boolean {
+  return p.role === "kiosk" && p.roomId === roomId && p.abilities[ability]
 }
 
 /** 방의 재실 · 예약을 볼 수 있는지 — 키오스크는 맡은 방만 */

@@ -5,8 +5,11 @@ import {
   authorizeSubscribe,
   canAckAnomaly,
   canControlDevice,
+  canKioskAct,
   canViewDevice,
+  KIOSK_ABILITIES,
   NO_ROOMS,
+  type KioskAbilities,
   type Connection,
   type PermissionContext,
   type Principal,
@@ -28,7 +31,12 @@ const who: Record<string, { p: Principal; ctx: PermissionContext }> = {
     ctx: { reservedRoomIds: new Set(["r2"]), activeRoomIds: new Set() },
   },
   kiosk: {
-    p: { role: "kiosk", terminalId: "t1", roomId: "r1" },
+    p: {
+      role: "kiosk",
+      terminalId: "t1",
+      roomId: "r1",
+      abilities: { instant: true, extend: true, cancel: true },
+    },
     ctx: NO_ROOMS,
   },
 }
@@ -201,5 +209,54 @@ describe("C-10 권한 규칙: 역할 넷 × 기기 범위 × 동작", () => {
       reason: "internal",
     })
     expect(pub("admin", "vso/cmd/+")).toEqual({ ok: false, reason: "wildcard" })
+  })
+})
+
+// 판정 표 10 AD-49(「사람이 정할 것」 2번) — 단말의 할 수 있는 일을 core 권한 규칙이 읽는다
+describe("AD-49 키오스크의 할 수 있는 일", () => {
+  const kiosk = (abilities: KioskAbilities): Principal => ({
+    role: "kiosk",
+    terminalId: "t1",
+    roomId: "r1",
+    abilities,
+  })
+  const none: KioskAbilities = { instant: false, extend: false, cancel: false }
+
+  test("AD-49 맡은 방에서 켠 일만 된다 — 하나씩 켜면 그 일만 · 맡지 않은 방은 켜도 안 됨 · 사람 계정은 이 규칙으로 되지 않음", () => {
+    expect(KIOSK_ABILITIES).toEqual(["instant", "extend", "cancel"])
+    for (const on of KIOSK_ABILITIES) {
+      const p = kiosk({ ...none, [on]: true })
+      const got = KIOSK_ABILITIES.filter((a) => canKioskAct(p, a, "r1"))
+      expect({ on, got }).toEqual({ on, got: [on] })
+      expect(canKioskAct(p, on, "r2")).toBe(false)
+    }
+    expect(KIOSK_ABILITIES.some((a) => canKioskAct(kiosk(none), a, "r1"))).toBe(
+      false
+    )
+    for (const p of [who.admin!.p, who.operator!.p, who.user!.p])
+      expect(KIOSK_ABILITIES.some((a) => canKioskAct(p, a, "r1"))).toBe(false)
+  })
+
+  test("AD-49 할 수 있는 일은 기기 · 토픽 범위를 바꾸지 않음 — 모두 켜도 기기 제어 · 발행 없음 · 모두 꺼도 맡은 방 구독은 그대로", () => {
+    const all = kiosk({ instant: true, extend: true, cancel: true })
+    const off = kiosk(none)
+    for (const p of [all, off]) {
+      const conn: Connection = { principal: p, connectionId: "k-1" }
+      expect(devices.some((d) => canControlDevice(p, d, NO_ROOMS))).toBe(false)
+      expect(devices.some((d) => canViewDevice(p, d, NO_ROOMS))).toBe(false)
+      for (const d of devices)
+        expect(
+          authorizePublish(conn, `vso/cmd/${d.id}`, false, lookup, NO_ROOMS).ok
+        ).toBe(false)
+      expect(
+        authorizePublish(conn, "vso/reservation/r1", false, lookup, NO_ROOMS).ok
+      ).toBe(false)
+      expect(
+        authorizeSubscribe(conn, "vso/reservation/r1", lookup, NO_ROOMS).ok
+      ).toBe(true)
+      expect(
+        authorizeSubscribe(conn, "vso/occupancy/r2", lookup, NO_ROOMS).ok
+      ).toBe(false)
+    }
   })
 })

@@ -103,7 +103,12 @@ const LIGHT: Device = {
   demo: false,
 }
 const ADMIN: Principal = { role: "admin", userId: "u-admin" }
-const KIOSK: Principal = { role: "kiosk", terminalId: "t1", roomId: "r1" }
+const KIOSK: Principal = {
+  role: "kiosk",
+  terminalId: "t1",
+  roomId: "r1",
+  abilities: { instant: true, extend: true, cancel: true },
+}
 
 /** 고른 사유를 모두 일으키는 명령 하나 — 결과 거절 코드(또는 접수) */
 function attempt(causes: ReadonlySet<CommandRejectionCode>): string {

@@ -2,6 +2,7 @@
 // 판정 표 03에 줄이 없어 S 번호를 붙이지 않는다. 키오스크 화면의 판정은 먼저 순서 11번 항목에서 한다
 import { describe, expect, test } from "vitest"
 import {
+  ALL_ABILITIES,
   api,
   connect,
   login,
@@ -18,7 +19,11 @@ describe("[추가] 단말 · 키오스크", () => {
     const admin = await login(server, "demo-admin")
     const made = await api(server, "/api/admin/terminals", {
       token: admin,
-      body: { name: "회의실 C 입구", roomId: "room-c" },
+      body: {
+        name: "회의실 C 입구",
+        roomId: "room-c",
+        abilities: ALL_ABILITIES,
+      },
     })
     expect(made.status).toBe(201)
     const code = made.body.registrationCode as string

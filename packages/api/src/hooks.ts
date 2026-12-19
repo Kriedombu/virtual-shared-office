@@ -69,6 +69,13 @@ export const useAdminTerminals = (api: ApiClient) =>
     queryFn: ({ signal }) => api.adminListTerminals({ signal }),
   })
 
+/** 서버 상태(계약 1.7.0 · 관리자만) — 열린 연결 수 · 목록. 다시 받는 간격은 앱이 정한다 */
+export const useAdminStatus = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.adminStatus(api.scope()),
+    queryFn: ({ signal }) => api.adminGetStatus({ signal }),
+  })
+
 export const useFaults = (api: ApiClient) =>
   useQuery({
     queryKey: queryKeys.faults(api.scope()),
@@ -191,10 +198,19 @@ export const useAdminUpdateAccount = (api: ApiClient) =>
     api,
     (input: { readonly userId: string; readonly patch: AccountPatch }, key) =>
       api.adminUpdateAccount(input.userId, input.patch, key),
-    (scope) => [queryKeys.adminAccounts(scope), queryKeys.demoAccounts()]
+    // 권한을 바꾸면 그 사용자의 열린 연결이 끊긴다 — 서버 상태(열린 연결)도 다시 받는다(계약 1.7.0)
+    (scope) => [
+      queryKeys.adminAccounts(scope),
+      queryKeys.demoAccounts(),
+      queryKeys.adminStatus(scope),
+    ]
   )
 
-const terminalKeys = (scope: string) => [queryKeys.adminTerminals(scope)]
+/** 단말 명령 뒤 — 단말 목록 · 서버 상태(폐기 · 다시 내주기는 열린 연결을 끊고 · 만들면 단말 줄이 는다 — 계약 1.7.0) */
+const terminalKeys = (scope: string) => [
+  queryKeys.adminTerminals(scope),
+  queryKeys.adminStatus(scope),
+]
 
 export const useAdminCreateTerminal = (api: ApiClient) =>
   useCommand(

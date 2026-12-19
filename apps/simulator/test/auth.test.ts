@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest"
 import WebSocket from "ws"
 import mqttPacket from "mqtt-packet"
 import {
+  ALL_ABILITIES,
   api,
   command,
   connect,
@@ -543,7 +544,7 @@ describe("토큰과 권한", () => {
       // 21번째 — 사용자 한도에 걸리지 않는 새 단말로도 주소 한도에 걸림
       const created = await api(server, "/api/admin/terminals", {
         token: adminToken,
-        body: { name: "시험 단말", roomId: "room-c" },
+        body: { name: "시험 단말", roomId: "room-c", abilities: ALL_ABILITIES },
       })
       const reg = await api(server, "/api/terminal/register", {
         body: { code: created.body.registrationCode },

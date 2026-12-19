@@ -8,10 +8,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import {
   canAckAnomaly,
+  canKioskAct,
   canViewDevice,
   canViewRoom,
   checkBookingRules,
   isCheckedIn,
+  KIOSK_ABILITIES,
   occupancyView,
   parseInstant,
   principalScope,
@@ -21,6 +23,8 @@ import {
   toSeoulIso,
   topics,
   type BookingRuleCode,
+  type KioskAbilities,
+  type KioskAbility,
   type Principal,
   type TimeRange,
 } from "@vso/core"
@@ -287,6 +291,9 @@ function terminalView(t: Terminal) {
     trial: t.trial,
     seed: t.seed,
     revoked: t.revoked,
+    abilities: { ...t.abilities },
+    lastRefreshedAt:
+      t.lastRefreshedAt === null ? null : toSeoulIso(t.lastRefreshedAt),
   }
 }
 
@@ -309,9 +316,11 @@ function issueUserToken(ctx: RestContext, a: Account) {
   return { token, expiresAt: toSeoulIso(exp), generation: w.store.generation }
 }
 
+/** 단말 토큰을 낸다(등록 · 갱신 · 체험 시작) — 그 때를 단말의 마지막 갱신으로 적는다(계약 1.7.0 `lastRefreshedAt`) */
 function issueTerminalToken(ctx: RestContext, t: Terminal) {
   const w = ctx.world()
   const now = ctx.clock.now()
+  t.lastRefreshedAt = now
   const exp = now + TOKEN_TTL_MS
   const token = w.signer.sign({
     typ: "terminal",
@@ -351,6 +360,24 @@ const forbid = (): never =>
 
 function requireRole(p: Principal, roles: readonly Principal["role"][]): void {
   if (!roles.includes(p.role)) forbid()
+}
+
+/**
+ * 키오스크 단말의 할 수 있는 일(계약 1.7.0 · AD-49) — 맡지 않은 방은 forbid, 맡은 방인데 그 일이 꺼져 있으면 이 글로 403.
+ * 판단은 core canKioskAct(REST · MQTT 같은 주체 — 할 수 있는 일은 지금 저장소의 단말 값)
+ */
+function requireKioskAbility(
+  p: Principal,
+  ability: KioskAbility,
+  roomId: string
+): void {
+  if (p.role !== "kiosk" || p.roomId !== roomId) forbid()
+  if (!canKioskAct(p, ability, roomId))
+    fail(
+      403,
+      "FORBIDDEN",
+      "이 단말에서는 이 일이 꺼져 있습니다. 관리자에게 이 일을 켠 단말 등록 코드를 받아 주십시오"
+    )
 }
 
 // ── 경로 ──────────────────────────────────────────────────────────
@@ -569,6 +596,8 @@ const BAD_SCENARIO =
   "모르는 장애 시나리오입니다. 장애 주입 목록의 시나리오 이름으로 다시 보내 주십시오"
 const SHIFT_MS =
   "shiftMs가 정수(밀리초)가 아닙니다. 밀리초 정수로 다시 보내 주십시오"
+const BAD_ABILITIES =
+  "할 수 있는 일(abilities)은 instant · extend · cancel 세 칸을 true나 false로 담은 객체입니다. 세 칸을 모두 담아 다시 보내 주십시오"
 
 /** 예약 규칙 R1-R4(계약 1.5.0 · S-57) — 칸 오류 글(이유 + 다음에 할 일) */
 const RULE_TEXT: Record<BookingRuleCode, string> = {
@@ -773,8 +802,8 @@ command(
     let minutes: number
     let extra = {}
     if (p.role === "kiosk") {
-      // 키오스크: 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지(D-010 5번)
-      if (r.roomId !== p.roomId) forbid()
+      // 키오스크: 맡은 방 · 할 수 있는 일 extend · 한 번에 30분 · 예약 하나에 2번까지(D-010 5번 · 계약 1.7.0)
+      requireKioskAbility(p, "extend", r.roomId)
       minutes = KIOSK_EXTEND_MIN
       if (body.minutes !== undefined && body.minutes !== KIOSK_EXTEND_MIN)
         fail(400, "BAD_MINUTES", KIOSK_MINUTES, [
@@ -831,9 +860,10 @@ command(
   async (ctx, p, _body, [id]) => {
     const r = findReservation(ctx, id!)
     if (p.role === "kiosk") {
-      // 그 키오스크에서 만든 예약만(D-010 5번)
+      // 그 키오스크에서 만든 예약만(D-010 5번) · 할 수 있는 일 cancel(계약 1.7.0)
       if (r.createdBy.kind !== "terminal" || r.createdBy.id !== p.terminalId)
         forbid()
+      requireKioskAbility(p, "cancel", r.roomId)
     } else if (!canEdit(p, r)) forbid()
     notEnded(ctx, r)
     const w = ctx.world()
@@ -907,6 +937,8 @@ command(
 command("POST", /^\/api\/kiosk\/reservations$/, async (ctx, p, body) => {
   if (p.role !== "kiosk") forbid()
   const kiosk = p as Extract<Principal, { role: "kiosk" }>
+  // 할 수 있는 일 instant(계약 1.7.0) — 403은 분(400)보다 먼저(계약 차례)
+  requireKioskAbility(kiosk, "instant", kiosk.roomId)
   const minutes = body.minutes
   if (typeof minutes !== "number" || !KIOSK_DURATIONS.has(minutes))
     fail(400, "BAD_MINUTES", INSTANT_MINUTES, [
@@ -1074,12 +1106,37 @@ route("GET", /^\/api\/admin\/terminals$/, async (ctx, req) => {
   ]
 })
 
+/** 할 수 있는 일 칸(계약 `TerminalAbilities`) — 세 칸 모두 boolean · 다른 칸 없음. 틀리면 400 BAD_REQUEST + errors[] */
+function abilitiesFrom(body: Record<string, unknown>): KioskAbilities {
+  const v = body.abilities
+  const ok =
+    typeof v === "object" &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.keys(v).length === KIOSK_ABILITIES.length &&
+    KIOSK_ABILITIES.every(
+      (a) => typeof (v as Record<string, unknown>)[a] === "boolean"
+    )
+  if (!ok)
+    fail(400, "BAD_REQUEST", BAD_ABILITIES, [
+      { field: "abilities", message: BAD_ABILITIES },
+    ])
+  const a = v as Record<KioskAbility, boolean>
+  return { instant: a.instant, extend: a.extend, cancel: a.cancel }
+}
+
+// 단말 만들기 — 차례 401 → 400 · 413(본문) → 403 → 404(방) → 400(할 수 있는 일 — 계약 1.7.0). 할 수 있는 일은 여기서만 정한다
 command("POST", /^\/api\/admin\/terminals$/, async (ctx, p, body) => {
   requireRole(p, ["admin"])
   const store = ctx.world().store
   const roomId = str(body.roomId) ?? ""
   if (!store.rooms.has(roomId)) roomNotFound()
-  const t = store.addTerminal(str(body.name)?.slice(0, 40) ?? "새 단말", roomId)
+  const abilities = abilitiesFrom(body)
+  const t = store.addTerminal(
+    str(body.name)?.slice(0, 40) ?? "새 단말",
+    roomId,
+    abilities
+  )
   return [201, { terminal: terminalView(t), ...issueRegistration(ctx, t) }]
 })
 
@@ -1150,6 +1207,39 @@ command("POST", /^\/api\/admin\/reset$/, async (ctx, p) => {
   return [
     200,
     { generation: store.generation, startedAt: toSeoulIso(store.startedAt) },
+  ]
+})
+
+// 서버 상태(계약 1.7.0 · 판정 표 10 「사람이 정할 것」 1번) — 관리자만. 열린 연결은 서버 연결 목록(connections.sessions) 그대로 ·
+// 계정 · 단말은 지금 세대의 것 모두(연결이 없으면 0) · 연결은 받아들인 차례(Map 차례)
+route("GET", /^\/api\/admin\/status$/, async (ctx, req) => {
+  requireRole(authenticate(ctx, req), ["admin"])
+  const { store } = ctx.world()
+  const sessions = [...ctx.connections.sessions.values()]
+  const openOf = (key: string) => {
+    const open = sessions
+      .filter((s) => s.key === key)
+      .map((s) => ({
+        connectionId: s.connectionId,
+        connectedAt: toSeoulIso(s.connectedAt),
+      }))
+    return { connections: open.length, open }
+  }
+  return [
+    200,
+    {
+      generation: store.generation,
+      startedAt: toSeoulIso(store.startedAt),
+      connections: sessions.length,
+      accounts: [...store.accounts.values()].map((a) => ({
+        userId: a.userId,
+        ...openOf(principalKey({ role: "user", userId: a.userId })),
+      })),
+      terminals: [...store.terminals.values()].map((t) => ({
+        terminalId: t.terminalId,
+        ...openOf(`terminal:${t.terminalId}`),
+      })),
+    },
   ]
 })
 

@@ -39,6 +39,8 @@ export type Session = {
   /** 같은 사람 · 같은 단말을 묶는 열쇠(`user:<ID>` · `terminal:<ID>`) */
   readonly key: string
   readonly address: string
+  /** 서버가 이 연결을 받아들인 때(서버 시계 — 관리자 서버 상태 · 계약 1.7.0) */
+  readonly connectedAt: number
   expTimer?: TimerId
   rateWindowStart: number
   rateCount: number
@@ -99,7 +101,13 @@ export class Connections {
     const t = store.terminals.get(claims.sub)
     if (t === undefined || t.revoked || t.rev !== claims.rev) return undefined
     return {
-      principal: { role: "kiosk", terminalId: t.terminalId, roomId: t.roomId },
+      principal: {
+        role: "kiosk",
+        terminalId: t.terminalId,
+        roomId: t.roomId,
+        // 할 수 있는 일은 토큰이 아니라 지금 저장소의 단말에서 읽는다(REST · MQTT 같은 주체 — AD-49)
+        abilities: { ...t.abilities },
+      },
       claims,
     }
   }
@@ -165,6 +173,7 @@ export class Connections {
           principal: resolved.principal,
           key,
           address,
+          connectedAt: this.deps.clock.now(),
           rateWindowStart: this.deps.rateNow(),
           rateCount: 0,
         }

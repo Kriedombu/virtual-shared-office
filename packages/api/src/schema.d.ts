@@ -110,7 +110,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 연장 — 사람 계정은 1-1440분 · 15분 단위 · 연장 뒤 4시간까지 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
-         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403 → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403(키오스크는 맡은 방이 아니거나 단말의 할 수 있는 일 `abilities.extend`가 꺼짐 — 1.7.0) → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
          */
         post: operations["extendReservation"];
         delete?: never;
@@ -130,7 +130,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 취소 — 키오스크는 그 키오스크에서 만든 예약만
-         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403(키오스크는 그 키오스크에서 만든 예약이 아니거나 단말의 할 수 있는 일 `abilities.cancel`이 꺼짐 — 1.7.0) → 409(취소됨 · 풀림 · 끝남)
          */
         post: operations["cancelReservation"];
         delete?: never;
@@ -190,7 +190,7 @@ export interface paths {
         put?: never;
         /**
          * 키오스크 즉시 예약 — 맡은 방 · 지금부터 30분 또는 60분(단말 토큰만)
-         * @description 차례 401 → 400 · 413(본문) → 403(키오스크 아님) → 400(분) → 409(겹침)
+         * @description 차례 401 → 400 · 413(본문) → 403(키오스크 아님 · 단말의 할 수 있는 일 `abilities.instant`가 꺼짐 — 1.7.0) → 400(분) → 409(겹침)
          */
         post: operations["createKioskReservation"];
         delete?: never;
@@ -300,7 +300,10 @@ export interface paths {
         /** 단말 목록(관리자만) */
         get: operations["adminListTerminals"];
         put?: never;
-        /** 단말 만들기(관리자만) — 일회용 등록 코드(10분)를 한 번 보인다 */
+        /**
+         * 단말 만들기(관리자만) — 맡을 방 · 할 수 있는 일을 정하고 일회용 등록 코드(10분)를 한 번 보인다
+         * @description 차례 401 → 400 · 413(본문) → 403 → 404(방) → 400(할 수 있는 일 `abilities` — BAD_REQUEST · errors[] · 1.7.0). 할 수 있는 일은 여기서만 정한다(만든 뒤 바꾸는 연산은 없다 · 체험 단말은 시드 고정)
+         */
         post: operations["adminCreateTerminal"];
         delete?: never;
         options?: never;
@@ -359,6 +362,27 @@ export interface paths {
         put?: never;
         /** 처음 상태로(관리자만) — 새 서버 세대 · 시드 처음 상태(모든 토큰 · 연결이 앞 세대가 된다) */
         post: operations["adminReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 서버 상태(관리자만 · 1.7.0) — 세대 · 뜬 시각 · 서버 연결 목록의 열린 연결(계정마다 · 단말마다)
+         * @description 열린 연결은 서버(브로커)가 인증해 받아들인 MQTT 연결 목록 그대로다 — 끊기면(클라이언트가 닫음 · 권한 변경 · 단말 폐기 · 처음 상태로 · 토큰 만료) 목록에서 빠진다.
+         *     계정 · 단말은 지금 세대의 것 모두(연결이 없으면 0 · 빈 목록). 관리자가 아닌 역할은 403(다른 관리자 연산과 같음)
+         */
+        get: operations["adminGetStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -552,7 +576,7 @@ export interface components {
             message: string;
         };
         /**
-         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오. R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
+         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · 단말의 할 수 있는 일 `abilities` 꼴이 틀림(1.7.0) · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오. R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
          * @enum {string}
          */
         BadRequestCode: "BAD_REQUEST" | "BAD_TIME" | "BAD_ORDER" | "BAD_STEP" | "BAD_PAST" | "BAD_RANGE" | "BAD_LENGTH" | "BAD_MINUTES" | "BAD_ROLE" | "BAD_ZONE" | "BAD_SCENARIO";
@@ -909,6 +933,18 @@ export interface components {
             /** @description 시드에 있는 단말 */
             seed: boolean;
             revoked: boolean;
+            abilities: components["schemas"]["TerminalAbilities"];
+            /** @description 이 세대에서 마지막으로 단말 토큰을 받은 때(등록 · 갱신 · 체험 시작 — 1.7.0) — 받은 적이 없으면 null */
+            lastRefreshedAt: components["schemas"]["SeoulTime"] | null;
+        };
+        /** @description 단말이 할 수 있는 일(1.7.0) — 각각 켜고 끔. 길이 · 횟수 한도는 D-010 5번 그대로(즉시 예약 30 · 60분 · 연장 한 번에 30분 · 예약 하나에 2번 · 취소는 그 키오스크에서 만든 예약만). 꺼진 일은 403(core 권한 규칙 — REST · MQTT 같은 주체) */
+        TerminalAbilities: {
+            /** @description 즉시 예약 */
+            instant: boolean;
+            /** @description 연장 */
+            extend: boolean;
+            /** @description 취소 */
+            cancel: boolean;
         };
         TerminalList: {
             terminals: components["schemas"]["Terminal"][];
@@ -941,6 +977,8 @@ export interface components {
         };
         TerminalInput: {
             roomId: string;
+            /** @description 할 수 있는 일 — 코드를 내줄 때 정한다(1.7.0 · 만든 뒤 바꾸는 연산 없음) */
+            abilities: components["schemas"]["TerminalAbilities"];
             /** @description 40자까지(넘으면 자름) · 없으면 「새 단말」 */
             name?: string;
         };
@@ -963,6 +1001,36 @@ export interface components {
         ResetResult: {
             generation: string;
             startedAt: components["schemas"]["SeoulTime"];
+        };
+        /** @description 서버 연결 목록의 연결 하나(1.7.0) */
+        OpenConnection: {
+            /** @description 서버(브로커)가 매긴 연결 ID */
+            connectionId: string;
+            /** @description 서버가 연결을 받아들인 때 */
+            connectedAt: components["schemas"]["SeoulTime"];
+        };
+        AccountConnections: {
+            userId: string;
+            /** @description 열린 연결 수 */
+            connections: number;
+            /** @description 열린 연결 목록(받아들인 차례) */
+            open: components["schemas"]["OpenConnection"][];
+        };
+        TerminalConnections: {
+            terminalId: string;
+            /** @description 열린 연결 수 */
+            connections: number;
+            /** @description 열린 연결 목록(받아들인 차례) */
+            open: components["schemas"]["OpenConnection"][];
+        };
+        /** @description 서버 상태(1.7.0 · 관리자만) — 화면 A-1 · A-2 · A-3의 열린 연결 수 · 목록 */
+        AdminStatus: {
+            generation: string;
+            startedAt: components["schemas"]["SeoulTime"];
+            /** @description 서버 연결 목록의 열린 연결 수 전부(계정 · 단말의 합) */
+            connections: number;
+            accounts: components["schemas"]["AccountConnections"][];
+            terminals: components["schemas"]["TerminalConnections"][];
         };
         FaultStep: {
             /** @constant */
@@ -1882,6 +1950,28 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             413: components["responses"]["TooLarge"];
+        };
+    };
+    adminGetStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 서버 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listFaults: {

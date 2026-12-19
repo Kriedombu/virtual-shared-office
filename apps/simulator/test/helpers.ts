@@ -311,6 +311,9 @@ export function acceptances(server: SimulatorServer) {
   )
 }
 
+/** 단말의 할 수 있는 일 셋 모두 켬(계약 1.7.0 `TerminalAbilities` — 단말 만들기 본문의 필수 칸) */
+export const ALL_ABILITIES = { instant: true, extend: true, cancel: true }
+
 export function generationOf(server: SimulatorServer): string {
   return server.world().store.generation
 }

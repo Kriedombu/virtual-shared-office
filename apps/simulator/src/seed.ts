@@ -1,9 +1,9 @@
 // 시드 — 플랜 3장 「시나리오」: 가상 공유오피스 「모아 워크라운지(가상)」 1개 층 · 회의실 4개 · 기기 약 60대(조명 · 냉난방 · 전원 · 센서)
 // 서버가 뜰 때마다(처음 상태로 · 매일 04:00 포함) 여기서 처음 상태를 만든다. 디스크에 남기지 않는다
 // 시드를 바꾸면 SEED_VERSION을 올린다(README 재현 환경의 「시드 판」)
-import type { Device, DeviceValues, Room } from "@vso/core"
+import type { Device, DeviceValues, KioskAbilities, Room } from "@vso/core"
 
-export const SEED_VERSION = "2026-12-18.1"
+export const SEED_VERSION = "2026-12-19.1"
 
 /** 기기 시뮬레이터의 센서 값 변화에 쓰는 고정 시드(장애 주입 시드와 다름) */
 export const SEED_RNG = 20261217
@@ -158,6 +158,15 @@ export type SeedTerminal = {
   readonly roomId: string
   /** 체험 단말 — 「체험 단말로 시작」 단추로 15분 토큰만 받는다 · 방과 범위는 시드에 고정 */
   readonly trial: boolean
+  /** 할 수 있는 일(계약 1.7.0 · 판정 표 10 「사람이 정할 것」 2번) — 시드 단말은 시드에 고정(바꾸는 연산 없음) */
+  readonly abilities: KioskAbilities
+}
+
+/** 시드 문 앞 단말의 할 수 있는 일 — 즉시 예약 · 연장 · 취소 모두(D-010 5번의 키오스크 동작 그대로) */
+const DOOR_ABILITIES: KioskAbilities = {
+  instant: true,
+  extend: true,
+  cancel: true,
 }
 
 export const TERMINALS: readonly SeedTerminal[] = [
@@ -166,12 +175,14 @@ export const TERMINALS: readonly SeedTerminal[] = [
     name: "회의실 A 입구",
     roomId: "room-a",
     trial: false,
+    abilities: DOOR_ABILITIES,
   },
   {
     terminalId: "kiosk-trial",
     name: "체험 단말(회의실 B 입구)",
     roomId: "room-b",
     trial: true,
+    abilities: DOOR_ABILITIES,
   },
 ]
 

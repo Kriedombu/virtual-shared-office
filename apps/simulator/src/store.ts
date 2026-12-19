@@ -14,6 +14,7 @@ import {
   type DeviceLookup,
   type DeviceReport,
   type DeviceState,
+  type KioskAbilities,
   type OccupancyState,
   type PermissionContext,
   type Principal,
@@ -58,6 +59,10 @@ export type Terminal = {
   revoked: boolean
   /** 권한 판 — 폐기 · 다시 내주기마다 오른다 */
   rev: number
+  /** 할 수 있는 일(계약 1.7.0) — 코드를 내줄 때 정하고 바꾸지 않는다 · 시드 단말은 시드 값 */
+  readonly abilities: KioskAbilities
+  /** 이 세대에서 마지막으로 단말 토큰을 낸 때(등록 · 갱신 · 체험 시작 — 계약 1.7.0) — 없으면 null */
+  lastRefreshedAt: number | null
 }
 
 export type StoredReservation = Reservation & {
@@ -185,9 +190,11 @@ export class Store {
     for (const t of TERMINALS)
       this.terminals.set(t.terminalId, {
         ...t,
+        abilities: { ...t.abilities },
         seed: true,
         revoked: false,
         rev: 1,
+        lastRefreshedAt: null,
       })
     // 시드 예약 시각 = 뜬 때 + 상대 시각(올림 없음 — backend `src/seed.ts:2` · 판정 표 B-5)
     const base = startedAt
@@ -490,7 +497,11 @@ export class Store {
 
   // ── 단말 ──────────────────────────────────────────────────────────
 
-  addTerminal(name: string, roomId: string): Terminal {
+  addTerminal(
+    name: string,
+    roomId: string,
+    abilities: KioskAbilities
+  ): Terminal {
     this.terminalCounter += 1
     const t: Terminal = {
       terminalId: `kiosk-${this.terminalCounter}`,
@@ -500,6 +511,8 @@ export class Store {
       seed: false,
       revoked: false,
       rev: 1,
+      abilities: { ...abilities },
+      lastRefreshedAt: null,
     }
     this.terminals.set(t.terminalId, t)
     return t

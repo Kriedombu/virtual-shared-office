@@ -4,6 +4,7 @@ import WebSocket from "ws"
 import mqttPacket from "mqtt-packet"
 import { seoulInstant } from "@vso/core"
 import {
+  ALL_ABILITIES,
   api,
   command,
   connect,
@@ -214,7 +215,7 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
     })
     const created = await api(server, "/api/admin/terminals", {
       token: admin,
-      body: { name: "새 단말", roomId: "room-c" },
+      body: { name: "새 단말", roomId: "room-c", abilities: ALL_ABILITIES },
     })
     const reg = await api(server, "/api/terminal/register", {
       body: { code: created.body.registrationCode },

@@ -47,6 +47,11 @@ type Aliases = {
   >
   Terminal: Same<T.Terminal, S["Terminal"]>
   TerminalInput: Same<T.TerminalInput, S["TerminalInput"]>
+  TerminalAbilities: Same<T.TerminalAbilities, S["TerminalAbilities"]>
+  AdminStatus: Same<T.AdminStatus, S["AdminStatus"]>
+  AccountConnections: Same<T.AccountConnections, S["AccountConnections"]>
+  TerminalConnections: Same<T.TerminalConnections, S["TerminalConnections"]>
+  OpenConnection: Same<T.OpenConnection, S["OpenConnection"]>
   AccountPatch: Same<T.AccountPatch, S["AccountPatch"]>
   FaultInput: Same<T.FaultInput, S["FaultInput"]>
   FaultBoard: Same<T.FaultBoard, S["FaultBoard"]>
@@ -86,6 +91,11 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   KioskReservationInput: true,
   Terminal: true,
   TerminalInput: true,
+  TerminalAbilities: true,
+  AdminStatus: true,
+  AccountConnections: true,
+  TerminalConnections: true,
+  OpenConnection: true,
   AccountPatch: true,
   FaultInput: true,
   FaultBoard: true,
@@ -143,6 +153,7 @@ const bodies: Bodies = {
   adminListAccounts: true,
   adminUpdateAccount: true,
   adminListTerminals: true,
+  adminGetStatus: true,
   adminCreateTerminal: true,
   adminRevokeTerminal: true,
   adminReissueTerminal: true,
@@ -246,6 +257,35 @@ const anomaly: {
   metric: true,
   ackRole: true,
 }
+// AD-21 · AD-42 · AD-49 — 계약 1.7.0(판정 표 10 「사람이 정할 것」 1 · 2번)의 연산 · 칸이 뽑은 타입에 있음
+const admin17: {
+  statusOp: Has<operations, "adminGetStatus">
+  status: Same<OkBody<"adminGetStatus">, S["AdminStatus"]>
+  accountsRow: Same<
+    S["AdminStatus"]["accounts"][number],
+    S["AccountConnections"]
+  >
+  terminalsRow: Same<
+    S["AdminStatus"]["terminals"][number],
+    S["TerminalConnections"]
+  >
+  abilities: Same<S["Terminal"]["abilities"], S["TerminalAbilities"]>
+  abilityFields: Same<
+    S["TerminalAbilities"],
+    { instant: boolean; extend: boolean; cancel: boolean }
+  >
+  lastRefreshedAt: Same<S["Terminal"]["lastRefreshedAt"], string | null>
+  inputAbilities: Same<S["TerminalInput"]["abilities"], S["TerminalAbilities"]>
+} = {
+  statusOp: true,
+  status: true,
+  accountsRow: true,
+  terminalsRow: true,
+  abilities: true,
+  abilityFields: true,
+  lastRefreshedAt: true,
+  inputAbilities: true,
+}
 type OkBody<Op extends keyof operations> = Ok<Op>
 /** 유니온 원소 수(형 검사 — 유니온을 튜플로 펴서 길이) */
 type CountAll<U> = UnionToTuple<U>["length"]
@@ -258,18 +298,19 @@ type UnionToTuple<U, Last = LastOf<U>> = [U] extends [never]
   ? []
   : [...UnionToTuple<Exclude<U, Last>>, Last]
 type LastOf<U> = UnionToIntersection<U> extends () => infer R ? R : never
-// 메서드 수 = 계약 연산 32 − 시험 약속 6 = 26(A-20의 24에 1.6.0 이상 기록 둘 — A-25)
-const methodCount: Same<CountAll<Method>, 26> = true
-const opCount: Same<CountAll<keyof operations>, 32> = true
+// 메서드 수 = 계약 연산 33 − 시험 약속 6 = 27(A-25의 26에 1.7.0 서버 상태 하나 — AD-21)
+const methodCount: Same<CountAll<Method>, 27> = true
+const opCount: Same<CountAll<keyof operations>, 33> = true
 
 describe("A-1c · A-4 타입은 계약에서만", () => {
-  test("A-1c · A-4 형 검사가 판정(이 파일이 tsc를 통과하면 통과)", () => {
+  test("A-1c · A-4 · AD-21 · AD-49 형 검사가 판정(이 파일이 tsc를 통과하면 통과)", () => {
     expect(Object.values(aliases).every(Boolean)).toBe(true)
     expect(methods).toBe(true)
     expect(Object.values(bodies).every(Boolean)).toBe(true)
     expect(Object.values(inputs).every(Boolean)).toBe(true)
     expect(Object.values(added).every(Boolean)).toBe(true)
     expect(Object.values(anomaly).every(Boolean)).toBe(true)
+    expect(Object.values(admin17).every(Boolean)).toBe(true)
     expect([methodCount, opCount]).toEqual([true, true])
   })
 })

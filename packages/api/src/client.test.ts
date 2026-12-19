@@ -144,6 +144,40 @@ describe("A-4 · A-6 · A-8 요청 꼴", () => {
   })
 })
 
+describe("AD-21 서버 상태 클라이언트(계약 1.7.0)", () => {
+  test("AD-21 adminGetStatus는 GET /api/admin/status(cache: no-store · 키 없음 · 본문 없음 · 인증 머리글) · 403은 forbidden", async () => {
+    const f = fakeFetch(
+      reply(200, {
+        generation: "g",
+        startedAt: "2026-12-17T09:00:00+09:00",
+        connections: 0,
+        accounts: [],
+        terminals: [],
+      }),
+      reply(403, problem(403, "FORBIDDEN"))
+    )
+    const api = client(f.fetch)
+    expect((await api.adminGetStatus()).connections).toBe(0)
+    expect((await failure(api.adminGetStatus())).kind).toBe("forbidden")
+    const c = f.calls[0]!
+    expect([
+      c.init.method,
+      c.url.slice("http://sim.test".length),
+      c.init.cache,
+      c.init.headers["idempotency-key"],
+      c.init.body,
+      c.init.headers.authorization,
+    ]).toEqual([
+      "GET",
+      "/api/admin/status",
+      "no-store",
+      undefined,
+      undefined,
+      `Bearer ${TOKEN}`,
+    ])
+  })
+})
+
 describe("A-25 이상 기록 클라이언트(계약 1.6.0)", () => {
   test("A-25 listAnomalies는 GET /api/anomalies(cache: no-store · 키 없음) · ackAnomaly는 POST /api/anomalies/{id}/ack(경로 인코딩 · 키 머리글 · 본문 없음)", async () => {
     const f = fakeFetch(reply(200, { generation: "g", anomalies: [] }))

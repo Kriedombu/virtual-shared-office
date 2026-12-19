@@ -119,7 +119,12 @@ describe("C-7 같은 명령 ID 같은 내용 / 다른 내용", () => {
       ok: false,
       reason: "INVALID_TARGET",
     })
-    const kiosk: Principal = { role: "kiosk", terminalId: "t1", roomId: "r1" }
+    const kiosk: Principal = {
+      role: "kiosk",
+      terminalId: "t1",
+      roomId: "r1",
+      abilities: { instant: true, extend: true, cancel: true },
+    }
     expect(
       intakeCommand(store, req("c5"), input({ principal: kiosk }))
     ).toEqual({ ok: false, reason: "FORBIDDEN" })

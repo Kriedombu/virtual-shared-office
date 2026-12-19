@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest"
 import { COMMAND_REJECTION_CODES } from "../src/contract-types.ts"
 import { allRoutes } from "../src/rest.ts"
 import {
+  ALL_ABILITIES,
   checkIn,
   command,
   connect,
@@ -386,7 +387,7 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
     const user = await login(server, "demo-user")
     const created = await call(server, "POST", "/api/admin/terminals", {
       token,
-      body: { roomId: "room-c", name: "계약 단말" },
+      body: { roomId: "room-c", name: "계약 단말", abilities: ALL_ABILITIES },
     })
     expect(created.status).toBe(201)
     const tid = (created.body.terminal as { terminalId: string }).terminalId
@@ -1027,6 +1028,70 @@ describe("A-2 · A-24 1.6.0 이상 기록", () => {
   })
 })
 
+describe("A-2 1.7.0 관리자 서버 상태 · 단말의 할 수 있는 일(판정 표 10 「사람이 정할 것」 1 · 2번)", () => {
+  test("A-2 · AD-21 · AD-49 adminGetStatus(200 · 401 · 403) · Terminal abilities · lastRefreshedAt · 할 수 있는 일 400 · 꺼진 일 403이 계약과 맞음", async () => {
+    const { server } = await start()
+    const token = await admin(server)
+    const operator = await login(server, "demo-operator")
+    const kiosk = await trialToken(server)
+    await connect(server, token)
+    await connect(server, kiosk)
+    const status = await call(server, "GET", "/api/admin/status", { token })
+    expect(status.status).toBe(200)
+    expect(status.body.connections).toBe(2)
+    for (const t of [operator, kiosk])
+      expect(
+        (await call(server, "GET", "/api/admin/status", { token: t })).status
+      ).toBe(403)
+    expect((await call(server, "GET", "/api/admin/status")).status).toBe(401)
+
+    const created = await call(server, "POST", "/api/admin/terminals", {
+      token,
+      body: {
+        roomId: "room-c",
+        abilities: { instant: false, extend: true, cancel: false },
+      },
+    })
+    expect(created.status).toBe(201)
+    expect(created.body.terminal).toMatchObject({
+      abilities: { instant: false, extend: true, cancel: false },
+      lastRefreshedAt: null,
+    })
+    for (const body of [
+      { roomId: "room-c" },
+      { roomId: "room-c", abilities: { instant: true, extend: true } },
+      {
+        roomId: "room-c",
+        abilities: { instant: true, extend: true, cancel: "yes" },
+      },
+      {
+        roomId: "room-c",
+        abilities: { instant: true, extend: true, cancel: true, floor: true },
+      },
+    ]) {
+      const r = await call(server, "POST", "/api/admin/terminals", {
+        token,
+        body,
+      })
+      expect([r.status, r.body.code]).toEqual([400, "BAD_REQUEST"])
+    }
+    const reg = await call(server, "POST", "/api/terminal/register", {
+      body: { code: created.body.registrationCode },
+    })
+    expect(reg.status).toBe(200)
+    expect(
+      typeof (reg.body.terminal as { lastRefreshedAt: unknown }).lastRefreshedAt
+    ).toBe("string")
+    const off = await call(server, "POST", "/api/kiosk/reservations", {
+      token: reg.body.token as string,
+      body: { minutes: 30 },
+    })
+    expect([off.status, off.body.code]).toEqual([403, "FORBIDDEN"])
+    const list = await call(server, "GET", "/api/admin/terminals", { token })
+    expect(list.status).toBe(200)
+  })
+})
+
 describe("A-3 키오스크 자격의 응답 — 이름 원문 · 연락처 칸이 없음", () => {
   test("A-3 사람 계정이 만든 예약(연락처 있음)을 키오스크가 보면 성만 · 연락처 없음 — 계약 KioskReservation과 맞음", async () => {
     const { server, clock } = await start()
@@ -1120,7 +1185,12 @@ describe("A-14 MQTT 명령 접수 응답이 계약 스키마와 맞음 · 거절
       conn.id
     )
     server.intake.submit(
-      { role: "kiosk", terminalId: "kiosk-trial", roomId: "room-b" },
+      {
+        role: "kiosk",
+        terminalId: "kiosk-trial",
+        roomId: "room-b",
+        abilities: { instant: true, extend: true, cancel: true },
+      },
       {
         commandId: "a14-kiosk",
         deviceId: "room-b-light-1",

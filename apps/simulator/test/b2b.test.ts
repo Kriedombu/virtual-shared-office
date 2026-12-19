@@ -9,6 +9,7 @@ import { IdempotencyStore, remembered } from "../src/idempotency.ts"
 import { commandRoutes, testOnlyRoutes } from "../src/rest.ts"
 import { RESERVATIONS } from "../src/seed.ts"
 import {
+  ALL_ABILITIES,
   api,
   checkIn,
   command,
@@ -572,6 +573,7 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
     const term = await send("POST", "/api/admin/terminals", admin, {
       name: "같은 키 단말",
       roomId: "room-d",
+      abilities: ALL_ABILITIES,
     })
     expect(term.status).toBe(201)
     const tid = (term.body.terminal as { terminalId: string }).terminalId

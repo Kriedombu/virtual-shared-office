@@ -18,6 +18,8 @@ export const queryKeys = {
   /** 관리자 — 단말 */
   adminTerminals: (scope: string) =>
     [ROOT, scope, "admin", "terminals"] as const,
+  /** 관리자 — 서버 상태(열린 연결 — 계약 1.7.0) */
+  adminStatus: (scope: string) => [ROOT, scope, "admin", "status"] as const,
   /** 장애 주입 화면 */
   faults: (scope: string) => [ROOT, scope, "faults"] as const,
   /** 이상 기록(계약 1.6.0 — 판정 표 05 A-25) */
