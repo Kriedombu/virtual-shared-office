@@ -2,118 +2,136 @@
   "p1": {
     "seed": "#28b8c5",
     "accent": "#00818b",
-    "action": "#00818b",
-    "info": "#246ebc",
-    "page": "#edf1f2",
+    "accentSoft": "#def7fa",
+    "shell": "#f5fafb",
     "foreground": "#1a2223",
-    "darkAccent": "#3ecfdd"
+    "darkAccent": "#3ecfdd",
+    "darkShell": "#1b2425"
   },
   "p2": {
     "seed": "#28b8c5",
     "accent": "#00818b",
-    "action": "#00818b",
-    "info": "#246ebc",
-    "page": "#f0f0f0",
-    "foreground": "#2c2c2c",
-    "darkAccent": "#3ecfdd"
+    "accentSoft": "#def7fa",
+    "shell": "#ecfdff",
+    "foreground": "#1a2223",
+    "darkAccent": "#3ecfdd",
+    "darkShell": "#182526"
   },
   "p3": {
     "seed": "#28b8c5",
     "accent": "#00818b",
-    "action": "#1a2223",
-    "info": "#246ebc",
-    "page": "#edf1f2",
-    "foreground": "#1a2223",
-    "darkAccent": "#3ecfdd"
+    "accentSoft": "#def7fa",
+    "shell": "#fbf9f5",
+    "foreground": "#22201c",
+    "darkAccent": "#3ecfdd",
+    "darkShell": "#232221"
   },
   "p4": {
-    "seed": "#28b8c5",
-    "accent": "#00818b",
-    "action": "#2c2c2c",
-    "info": "#246ebc",
-    "page": "#f0f0f0",
-    "foreground": "#2c2c2c",
-    "darkAccent": "#3ecfdd"
+    "seed": "#43b2db",
+    "accent": "#007fa2",
+    "accentSoft": "#e0f6ff",
+    "shell": "#f5fafc",
+    "foreground": "#1b2124",
+    "darkAccent": "#5ec9f1",
+    "darkShell": "#1b2428"
   },
   "p5": {
-    "seed": "#30bbaf",
-    "accent": "#00837a",
-    "action": "#00837a",
-    "info": "#246ebc",
-    "page": "#edf1f1",
-    "foreground": "#1a2221",
-    "darkAccent": "#47d4c7"
+    "seed": "#1e88e5",
+    "accent": "#2677c4",
+    "accentSoft": "#e9f3ff",
+    "shell": "#f6f9fc",
+    "foreground": "#1c2125",
+    "darkAccent": "#7cbafd",
+    "darkShell": "#1d2229"
   },
   "p6": {
-    "seed": "#37b4d4",
-    "accent": "#00809a",
-    "action": "#00809a",
-    "info": "#0c768e",
-    "page": "#edf1f3",
-    "foreground": "#1b2124",
-    "darkAccent": "#55cbea"
+    "seed": "#2f6fe4",
+    "accent": "#4972c9",
+    "accentSoft": "#ecf2fd",
+    "shell": "#f7f9fd",
+    "foreground": "#1d2025",
+    "darkAccent": "#8fb3fc",
+    "darkShell": "#1f2229"
   },
   "p7": {
-    "seed": "#50afe1",
-    "accent": "#007dab",
-    "action": "#007dab",
-    "info": "#0d749e",
-    "page": "#edf1f3",
-    "foreground": "#1b2125",
-    "darkAccent": "#6fc7f4"
+    "seed": "#2f6fe4",
+    "accent": "#4972c9",
+    "accentSoft": "#ecf2fd",
+    "shell": "#f3f9ff",
+    "foreground": "#1d2025",
+    "darkAccent": "#8fb3fc",
+    "darkShell": "#1e222a"
   },
   "p8": {
-    "seed": "#6eb1b8",
-    "accent": "#3a7f86",
-    "action": "#3a7f86",
-    "info": "#246ebc",
-    "page": "#edf1f2",
-    "foreground": "#1a2223",
-    "darkAccent": "#61ccd7"
+    "seed": "#2f6fe4",
+    "accent": "#4972c9",
+    "accentSoft": "#ecf2fd",
+    "shell": "#fbf9f5",
+    "foreground": "#22201c",
+    "darkAccent": "#8fb3fc",
+    "darkShell": "#232221"
   },
   "p9": {
-    "seed": "#28b8c5",
-    "accent": "#00818b",
-    "action": "#00818b",
-    "info": "#0b7780",
-    "page": "#edf1f2",
-    "foreground": "#1a2223",
-    "darkAccent": "#3ecfdd"
+    "seed": "#2d76c5",
+    "accent": "#2d76c5",
+    "accentSoft": "#eaf3fd",
+    "shell": "#f6f9fd",
+    "foreground": "#1c2025",
+    "darkAccent": "#7fb9fe",
+    "darkShell": "#1d2229"
   },
   "p10": {
-    "seed": "#28b8c5",
-    "accent": "#00818b",
-    "action": "#00818b",
-    "info": "#1e5a9e",
-    "page": "#edf1f2",
-    "foreground": "#1a2223",
-    "darkAccent": "#3ecfdd"
+    "seed": "#1d4fb8",
+    "accent": "#2d51a8",
+    "accentSoft": "#edf2fc",
+    "shell": "#f7f9fd",
+    "foreground": "#1d2025",
+    "darkAccent": "#8fb3ff",
+    "darkShell": "#1f2229"
   },
   "p11": {
-    "seed": "#37b4d4",
-    "accent": "#00809a",
-    "action": "#00809a",
-    "info": "#0c768e",
-    "page": "#f0f0f0",
-    "foreground": "#2c2c2c",
-    "darkAccent": "#55cbea"
+    "seed": "#b8892f",
+    "accent": "#996d12",
+    "accentSoft": "#fff5e5",
+    "shell": "#fbf9f5",
+    "foreground": "#22201c",
+    "darkAccent": "#ffcf80",
+    "darkShell": "#232221"
   },
   "p12": {
-    "seed": "#6eb1b8",
-    "accent": "#3a7f86",
-    "action": "#3a7f86",
-    "info": "#246ebc",
-    "page": "#f0f0f0",
-    "foreground": "#2c2c2c",
-    "darkAccent": "#61ccd7"
+    "seed": "#b8892f",
+    "accent": "#996d12",
+    "accentSoft": "#fff5e5",
+    "shell": "#fff8ee",
+    "foreground": "#22201c",
+    "darkAccent": "#ffcf80",
+    "darkShell": "#26211a"
   },
   "p13": {
-    "seed": "#28b8c5",
-    "accent": "#006973",
-    "action": "#006973",
-    "info": "#246ebc",
-    "page": "#edf1f2",
-    "foreground": "#1a2223",
-    "darkAccent": "#3ecfdd"
+    "seed": "#1f9d6b",
+    "accent": "#008659",
+    "accentSoft": "#e4f7ec",
+    "shell": "#f6fbf8",
+    "foreground": "#1b221e",
+    "darkAccent": "#69d09f",
+    "darkShell": "#1d2520"
+  },
+  "p14": {
+    "seed": "#4f5bd5",
+    "accent": "#5660bd",
+    "accentSoft": "#eff2fc",
+    "shell": "#f8f9fd",
+    "foreground": "#1f2025",
+    "darkAccent": "#a1afff",
+    "darkShell": "#202229"
+  },
+  "p15": {
+    "seed": "#7c5cd6",
+    "accent": "#7a62c2",
+    "accentSoft": "#f2f0fd",
+    "shell": "#f9f9fd",
+    "foreground": "#201f26",
+    "darkAccent": "#baa8fd",
+    "darkShell": "#222129"
   }
 }

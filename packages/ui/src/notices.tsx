@@ -5,9 +5,10 @@ import {
   Banner,
   BusyMark,
   ErrorState,
+  Prose,
+  Stack,
   StatusBadge,
   StatusLine,
-  type SiteFrameTop,
 } from "kriedombu-ui"
 import type { ReactNode } from "react"
 import type { Tone } from "./tone.ts"
@@ -206,6 +207,7 @@ export function OccupancyStatus({ show }: { readonly show: OccupancyShow }) {
 
 // ── U-9 「함께 쓰는 데모」 안내 ────────────────────────────────
 
+/** kiosk 띠의 글 — 이름 · 넓은 글 · 좁은 폭의 짧은 글 */
 export type SharedDemoText = {
   /** 안내 띠의 이름(role="note") */
   readonly label: string
@@ -215,9 +217,38 @@ export type SharedDemoText = {
   readonly shortText: string
 }
 
-/** web — SiteFrame의 top 밴드 데이터 */
-export function sharedDemoTop(t: SharedDemoText): SiteFrameTop {
-  return { label: t.label, text: t.text, shortText: t.shortText }
+/** web 서랍 본문의 글 — 함께 쓰는 공간 글 · 되돌리는 법(앱이 넘김 — U-14) */
+export type SharedDemoPanelText = {
+  /** 함께 쓰는 한 공간이라는 것 — 서랍 안은 줄을 바꿔 다 보이므로 넓은 글 하나(짧은 글은 한 줄 띠의 것 — SharedDemoText) */
+  readonly text: string
+  /** 되돌리는 법 한 줄 — 매일 04:00(Asia/Seoul) 처음 상태로 · 관리자의 처음 상태로 단추 */
+  readonly reset: string
+}
+
+/**
+ * web — 페이지 머리의 「데모 안내」 단추가 여는 서랍(kriedombu-ui `Drawer`)의 본문(D-037 — 본문 맨 위 카드를 없앰).
+ * 차례: 함께 쓰는 공간 글 → 시나리오 안내 자리(children — 앱이 그림) → 되돌리는 법.
+ * 서랍 · 머리 배지 · 단추 · 열림 저장은 앱이 정한다 — 이 부품은 본문만
+ */
+export function SharedDemoPanel({
+  t,
+  children,
+}: {
+  readonly t: SharedDemoPanelText
+  /** 시나리오 안내(웹 W1-52) */
+  readonly children?: ReactNode
+}) {
+  return (
+    <Stack data-part="shared-demo">
+      <Prose>
+        <p data-part="shared-demo-text">{t.text}</p>
+      </Prose>
+      {children}
+      <Prose>
+        <p data-part="shared-demo-reset">{t.reset}</p>
+      </Prose>
+    </Stack>
+  )
 }
 
 /** kiosk — 띠 한 줄(Banner strip) */

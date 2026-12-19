@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 가상 공유오피스 — 모의 기기 서버 REST · MQTT 접수 계약
-  version: 1.1.0
+  version: 1.6.0
   description: |
     가상 공유오피스 IoT 관제 데모의 모의 기기 서버(apps/simulator) 계약이다. 고정 계약 1.0.0(2026-12-17)에서 시작한다 — 바뀐 것은 `contract/CHANGELOG.md`(계약 변경 기록).
     원본은 이 파일 하나다(한 레포라 사본이 없다). 서버(apps/simulator)는 타입을 뽑지 않고 enum을 `src/contract-types.ts`에 `as const` 배열로 옮겨 순서까지 견주고(`test/contract-types.test.ts`),
@@ -41,6 +41,10 @@ tags:
   - { name: 단말, description: 키오스크 단말 등록 · 갱신 · 체험 단말 }
   - { name: 관리자, description: 권한 · 단말 · 처음 상태로(관리자만) }
   - { name: 장애 주입, description: 시연용 기기의 장애 주입 스위치(사람 계정) }
+  - {
+      name: 이상 기록,
+      description: 기준(core THRESHOLDS)을 넘은 기기 값의 기록 · 확인(사람 계정 — 1.6.0),
+    }
   - { name: 시험, description: "x-test-only — 시험 약속(검토 모드에서만)" }
 paths:
   # ── 로그인 ─────────────────────────────────────────────
@@ -127,7 +131,7 @@ paths:
     post:
       tags: [예약]
       summary: 예약 만들기(사람 계정 — 키오스크는 403) · 겹침 검사와 만들기가 한 덩어리
-      description: 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 409
+      description: 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 400(예약 규칙 R1-R4 — 15분 칸 · 지난 시각 · 오늘부터 7일 · 4시간) → 409(1.5.0)
       operationId: createReservation
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody:
@@ -161,7 +165,7 @@ paths:
     patch:
       tags: [예약]
       summary: 예약 시간 바꾸기(일반 사용자는 자기 예약만 · 운영자 · 관리자는 모두 · 키오스크는 403)
-      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 끝남) → 400(시각) → 409(겹침)
+      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남) → 400(시각) → 400(예약 규칙 R1-R4 — 바뀐 값에만 · 시작을 그대로 두면 지난 시각을 보지 않음) → 409(겹침). 체크인한 예약의 시작을 지금 뒤로 미루면 체크인을 지운다(1.5.0)
       operationId: retimeReservation
       parameters:
         [
@@ -198,8 +202,8 @@ paths:
   /reservations/{reservationId}/extend:
     post:
       tags: [예약]
-      summary: 예약 연장 — 사람 계정은 1-1440분 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
-      description: 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 끝남) → 403 → 400(분) → 409(연장 한도 · 겹침)
+      summary: 예약 연장 — 사람 계정은 1-1440분 · 15분 단위 · 연장 뒤 4시간까지 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
+      description: 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403 → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
       operationId: extendReservation
       parameters:
         [
@@ -238,7 +242,7 @@ paths:
     post:
       tags: [예약]
       summary: 예약 취소 — 키오스크는 그 키오스크에서 만든 예약만
-      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 끝남)
+      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남)
       operationId: cancelReservation
       parameters:
         [
@@ -249,6 +253,66 @@ paths:
         "200":
           {
             description: 취소한 예약(키오스크면 KioskReservation),
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/ReservationViewResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /reservations/{reservationId}/check-in:
+    post:
+      tags: [예약]
+      summary: 체크인(1.5.0) — 일반 사용자는 자기 예약 · 운영자 · 관리자는 모두 · 키오스크는 맡은 방의 예약 모두
+      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남 · 시작 전). 시작부터 풀릴 시각(시작 + 10분) 전까지. 이미 체크인했으면 처음 결과 그대로 200. 수정 순번(`revision`)을 올리지 않는다 — 실시간 예약 이벤트는 나간다
+      operationId: checkInReservation
+      parameters:
+        [
+          { $ref: "#/components/parameters/ReservationId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 체크인한 예약(키오스크면 KioskReservation),
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      { $ref: "#/components/schemas/ReservationViewResult" },
+                  },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationRejected" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /reservations/{reservationId}/finish:
+    post:
+      tags: [예약]
+      summary: 지금 끝내기(1.5.0) — 진행 중(체크인 전 · 사용 중)인 예약의 종료를 서버 지금(초까지)으로 · 사람 계정은 바꾸기와 같은 범위 · 키오스크는 그 키오스크에서 만든 예약만
+      description: 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남 · 시작 전). 종료는 15분 칸이 아니어도 된다(예약 규칙 R2의 예외). 수정 순번이 오르고 종료 자동화가 그 자리에서 돈다
+      operationId: finishReservation
+      parameters:
+        [
+          { $ref: "#/components/parameters/ReservationId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 끝낸 예약(키오스크면 KioskReservation),
             content:
               {
                 application/json:
@@ -637,6 +701,57 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "413": { $ref: "#/components/responses/TooLarge" }
+  # ── 이상 기록(1.6.0) ────────────────────────────────────
+  /anomalies:
+    get:
+      tags: [이상 기록]
+      summary: 이상 기록(1.6.0) — 볼 수 있는 기기의 이상 기록 · 오늘 · 200건 · 세대 안(사람 계정 — 키오스크는 403 · 캐시 없음)
+      description: |
+        서버가 받아들인 기기 보고(환경 센서 셋 · 콘센트 전력)의 값이 기준(core `THRESHOLDS` — 경계 값 자체는 넘음이 아님)을 넘으면 그 기기 · 지표의 열린 줄 하나를 만든다. 거절된 보고(세대 다름 · 순번이 같거나 낮음)로는 만들지 않는다.
+        같은 기기 · 같은 지표는 해소될 때까지 한 줄 — 기준 안으로 돌아왔다가 다시 넘으면 `repeats`가 오르고 `backInRangeAt`이 null로 돌아간다. 기준 안으로 돌아온 뒤 해소 대기 30초를 지나면 `resolvedAt` = `backInRangeAt`.
+        보고가 끊긴 기기(대기 끝에 마지막 보고가 5초보다 오래됨 · 끊김 뒤 처음 보고는 대기를 새로 시작)는 해소로 치지 않는다(열린 채). 해소 뒤 다시 넘으면 새 줄.
+        볼 수 있는 기기만(core `canViewDevice` — 일반 사용자는 공용 기기 + 예약한 방). 열린 줄 + 해소된 줄 200건까지(넘으면 가장 오래 전에 해소된 줄부터 버림 · 열린 줄은 버리지 않음).
+        처음 상태로(관리자 단추 · 매일 04:00 · 시험 약속 `testReset`) · 다시 뜸에서 비운다(새 세대). 차례: 열린 줄(`startedAt` 새것 먼저) → 해소된 줄(`resolvedAt` 새것 먼저).
+        실시간(MQTT) 토픽은 없다 — 화면이 다시 받는다
+      operationId: listAnomalies
+      responses:
+        "200":
+          {
+            description: 이상 기록,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/AnomalyList" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /anomalies/{anomalyId}/ack:
+    post:
+      tags: [이상 기록]
+      summary: 이상 확인(1.6.0) — 관리자 모두 · 운영자는 맡은 구역(zoneIds)의 기기만(core canAckAnomaly) · 일반 사용자 · 키오스크는 403
+      description: 차례 401 → 400 · 413(본문) → 403(키오스크) → 404(없는 ID · 앞 세대 ID · 볼 수 없는 기기의 줄) → 403(확인 권한). 이미 확인된 줄은 처음 확인(`ack`) 그대로 200(덮지 않음). 확인해도 열린 줄은 열린 채(`resolvedAt` 그대로). 데모 잠금(DEMO_LOCKED) 대상이 아니다
+      operationId: ackAnomaly
+      parameters:
+        [
+          { $ref: "#/components/parameters/AnomalyId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 확인한 이상 기록 줄,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/Anomaly" } },
+              },
+          }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
   # ── 시험 약속(x-test-only — 검토 모드에서만 · 일반 실행 404) ─────
   /review/reset:
     post:
@@ -776,6 +891,26 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "413": { $ref: "#/components/responses/TooLarge" }
+  /review/trace:
+    get:
+      tags: [시험]
+      summary: 명령 추적 읽기 — 서버 단조 시계의 지금과 명령마다 서버 쪽 세 때(접수 · 상태 반영 · 이벤트 내보냄)
+      description: |
+        화면 사이 반영 시간을 잰다(판정 표 08 W2-41-W2-43). 시각은 서버의 `performance.timeOrigin + performance.now()`(ms · 소수) — 시험 시계를 따르지 않는다.
+        `now`는 다른 기계 · 다른 브라우저의 시계를 서버에 맞추는 NTP 방식 표본에 쓴다. 추적은 처음 상태로(`testReset`)에서 비우고 가장 새 10,000개만 둔다.
+      operationId: testGetTrace
+      x-test-only: true
+      security: []
+      responses:
+        "200":
+          {
+            description: 지금 서버 시계와 추적,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/TestTrace" } },
+              },
+          }
 components:
   securitySchemes:
     bearer:
@@ -806,6 +941,13 @@ components:
     TerminalId:
       {
         name: terminalId,
+        in: path,
+        required: true,
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+      }
+    AnomalyId:
+      {
+        name: anomalyId,
         in: path,
         required: true,
         schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
@@ -954,12 +1096,16 @@ components:
         message: { type: string, description: 이유 + 다음에 할 일 }
     BadRequestCode:
       type: string
-      description: 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오
+      description: 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오. R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
       enum:
         [
           BAD_REQUEST,
           BAD_TIME,
           BAD_ORDER,
+          BAD_STEP,
+          BAD_PAST,
+          BAD_RANGE,
+          BAD_LENGTH,
           BAD_MINUTES,
           BAD_ROLE,
           BAD_ZONE,
@@ -974,8 +1120,8 @@ components:
             status: { const: 400 }
     ReservationRejectionCode:
       type: string
-      description: 순서가 우선순위. CANCELLED 취소된 예약 · ENDED 끝난 예약 · EXTEND_LIMIT 키오스크 연장 한도(예약 하나에 2번) · CONFLICT 같은 방의 다른 예약과 겹침
-      enum: [CANCELLED, ENDED, EXTEND_LIMIT, CONFLICT]
+      description: 순서가 우선순위. CANCELLED 취소된 예약 · RELEASED 체크인이 없어 풀린 예약(1.5.0) · ENDED 끝난 예약 · NOT_STARTED 시작 전이라 체크인 · 지금 끝내기를 할 수 없음(1.5.0) · EXTEND_LIMIT 키오스크 연장 한도(예약 하나에 2번) · CONFLICT 같은 방의 다른 예약과 겹침
+      enum: [CANCELLED, RELEASED, ENDED, NOT_STARTED, EXTEND_LIMIT, CONFLICT]
     ReservationRejected:
       allOf:
         - $ref: "#/components/schemas/Problem"
@@ -1347,13 +1493,29 @@ components:
     # ── 예약 ──
     AutomationRecord:
       type: object
-      required: [kind, at, note, commands]
+      required: [kind, at, note, commands, kept]
       additionalProperties: false
       properties:
-        kind: { type: string, enum: [start, end, emptyOff] }
+        kind:
+          {
+            type: string,
+            enum: [start, end, emptyOff, release],
+            description: release는 체크인이 없어 예약을 풀며 낸 기록(종료와 같은 규칙 — 다음 예약이 15분 안이면 둠 · 재실 「알 수 없음」이면 끄지 않음 · 1.5.0),
+          }
         at: { $ref: "#/components/schemas/SeoulTime" }
         revision: { type: integer, description: 그 작업이 본 예약 수정 순번 }
         note: { type: string }
+        kept:
+          {
+            type: array,
+            items: { type: string },
+            description: 이미 그 상태라 명령을 내지 않은 기기 ID(시작 때 이미 켜짐 · 종료 때 이미 꺼짐 — 1.4.0),
+          }
+        keptForNext:
+          {
+            type: boolean,
+            description: 종료 · 풀림 때 같은 방 다음 예약이 15분 안(15분 포함)에 이어져 그대로 둠(kind end · release만 · 1.4.0 · 1.5.0),
+          }
         commands:
           type: array
           items:
@@ -1384,6 +1546,9 @@ components:
           createdBy,
           kioskExtensions,
           automation,
+          manualOverride,
+          status,
+          checkIn,
         ]
       additionalProperties: false
       properties:
@@ -1419,6 +1584,34 @@ components:
             type: array,
             items: { $ref: "#/components/schemas/AutomationRecord" },
           }
+        manualOverride:
+          {
+            type: boolean,
+            description: 이 예약 동안 사람이 그 방 기기를 조작해 손 조작이 자동화보다 앞섬 — 풀림 예약 종료 · 취소 · 같은 방 다음 예약 시작(D-010 4번 · 1.4.0),
+          }
+        status: { $ref: "#/components/schemas/ReservationStatus" }
+        releaseAt:
+          {
+            $ref: "#/components/schemas/SeoulTime",
+            description: 풀릴 시각(시작 + 10분) — status가 awaitingCheckIn일 때만(1.5.0),
+          }
+        checkIn:
+          oneOf:
+            - $ref: "#/components/schemas/CheckIn"
+            - type: "null"
+          description: 체크인 — 체크인 전이면 null(1.5.0)
+    ReservationStatus:
+      type: string
+      description: 예약 상태(응답마다 서버 시계로 계산 — 1.5.0). scheduled 시작 전 · awaitingCheckIn 시작 뒤 체크인 전(풀릴 시각 전) · inUse 체크인함(풀릴 시각이 서버가 뜬 때보다 앞인 예약은 풀지 않고 inUse) · ended 끝남 · released 체크인이 없어 풀림 · cancelled 취소됨
+      enum: [scheduled, awaitingCheckIn, inUse, ended, released, cancelled]
+    CheckIn:
+      type: object
+      description: 체크인 — 사람 계정 단추(user) · 키오스크 단추(terminal) · 재실 「있음」 보고(occupancy — 유효 · 순번 맞음 · 30초 넘게 늦지 않음 · 만든 때가 시작 이상 풀릴 시각 미만) · 1.5.0
+      required: [at, by]
+      additionalProperties: false
+      properties:
+        at: { $ref: "#/components/schemas/SeoulTime" }
+        by: { type: string, enum: [user, terminal, occupancy] }
     KioskReservation:
       type: object
       description: 키오스크 자격(단말 토큰)이 보는 예약 — 예약한 사람의 이름은 성만(`김○○` · 키오스크에서 만든 예약은 「현장 예약」) · 연락처 칸 없음(플랜 3장 11번 · D-010 5번)
@@ -1434,6 +1627,8 @@ components:
           organizer,
           kioskExtensions,
           mine,
+          status,
+          checkedIn,
         ]
       additionalProperties: false
       properties:
@@ -1453,6 +1648,17 @@ components:
         kioskExtensions: { type: integer, minimum: 0, maximum: 2 }
         mine:
           { type: boolean, description: 이 단말에서 만든 예약(취소할 수 있음) }
+        status: { $ref: "#/components/schemas/ReservationStatus" }
+        releaseAt:
+          {
+            $ref: "#/components/schemas/SeoulTime",
+            description: 풀릴 시각(시작 + 10분) — status가 awaitingCheckIn일 때만(1.5.0),
+          }
+        checkedIn:
+          {
+            type: boolean,
+            description: 체크인했는지 — 체크인한 주체 · 사람은 내지 않는다(1.5.0),
+          }
     ReservationView:
       oneOf:
         - $ref: "#/components/schemas/Reservation"
@@ -1504,7 +1710,7 @@ components:
             type: integer,
             minimum: 1,
             maximum: 1440,
-            description: 사람 계정은 필수(1-1440) · 키오스크는 30이거나 비움,
+            description: 사람 계정은 필수(1-1440 · 15의 배수 · 연장 뒤 4시간까지 — 1.5.0) · 키오스크는 30이거나 비움,
           }
     KioskReservationInput:
       type: object
@@ -1706,6 +1912,39 @@ components:
                 ms: { type: integer, minimum: 0 },
               },
           }
+        - {
+            type: object,
+            required: [kind],
+            additionalProperties: false,
+            description: 다음 명령을 서버 → 기기 구간에서 두 번 넘김(기기는 처리 기록으로 한 번만 실행 — 1.2.0),
+            properties: { kind: { const: duplicateDelivery } },
+          }
+        - {
+            type: object,
+            required: [kind, ms],
+            additionalProperties: false,
+            description: 다음 명령에 응답 성공만 먼저 내고 적용 · 보고를 ms 뒤로 미룸(1.2.0),
+            properties:
+              {
+                kind: { const: ackNoApply },
+                ms: { type: integer, minimum: 0 },
+              },
+          }
+        - {
+            type: object,
+            required: [kind],
+            additionalProperties: false,
+            description: 다음 명령에 실패로 답하고 적용하지 않음(1.2.0),
+            properties: { kind: { const: failResponse } },
+          }
+        - {
+            type: object,
+            required: [kind, ms],
+            additionalProperties: false,
+            description: 재실 센서가 지금 0명 보고를 만들어 ms 동안 다른 보고 없이 붙잡았다 보냄 — 받은 때 − 만든 때 = ms(1.4.0),
+            properties:
+              { kind: { const: lateZero }, ms: { type: integer, minimum: 0 } },
+          }
     FaultBoard:
       type: object
       required: [scenarios, active, log]
@@ -1791,6 +2030,94 @@ components:
       additionalProperties: false
       properties:
         cleared: { const: true }
+    # ── 이상 기록(1.6.0) ──
+    AnomalyMetric:
+      type: string
+      description: 기준을 보는 값(core `Metric` 순서) — pm25 초미세먼지 · humidity 습도 · temperature 온도(환경 센서) · outletWatts 콘센트 한 대 전력
+      enum: [pm25, humidity, temperature, outletWatts]
+    AnomalySide:
+      type: string
+      description: high 위로 넘음 · low 아래로 넘음
+      enum: [high, low]
+    AnomalyAck:
+      type: object
+      description: 확인 — 처음 확인한 사람 · 시각(다른 사람이 다시 확인해도 덮지 않음)
+      required: [userId, name, role, at]
+      additionalProperties: false
+      properties:
+        userId: { type: string }
+        name: { type: string, description: 가상 인물 이름(시드) }
+        role: { type: string, enum: [admin, operator] }
+        at: { $ref: "#/components/schemas/SeoulTime" }
+    Anomaly:
+      type: object
+      description: 이상 기록 한 줄 — 한 기기 · 한 지표가 기준을 넘은 때부터 해소될 때까지
+      required:
+        [
+          id,
+          deviceId,
+          roomId,
+          metric,
+          side,
+          limit,
+          startedAt,
+          worstValue,
+          repeats,
+          backInRangeAt,
+          resolvedAt,
+          ack,
+        ]
+      additionalProperties: false
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+        deviceId: { type: string }
+        roomId:
+          oneOf:
+            - type: string
+            - type: "null"
+          description: 기기의 방 — 공용 기기면 null
+        metric: { $ref: "#/components/schemas/AnomalyMetric" }
+        side: { $ref: "#/components/schemas/AnomalySide" }
+        limit: { type: number, description: 넘은 경계 값(core THRESHOLDS) }
+        startedAt:
+          {
+            $ref: "#/components/schemas/SeoulTime",
+            description: 처음 넘은 보고를 받은 때,
+          }
+        worstValue:
+          {
+            type: number,
+            description: 이 줄 동안 가장 크게 넘은 값(high는 가장 큰 값 · low는 가장 작은 값),
+          }
+        repeats:
+          {
+            type: integer,
+            minimum: 0,
+            description: 기준 안으로 돌아왔다가 다시 넘은 수(해소 전),
+          }
+        backInRangeAt:
+          oneOf:
+            - $ref: "#/components/schemas/SeoulTime"
+            - type: "null"
+          description: 기준 안으로 돌아온 때(해소 대기 중) — 넘어 있으면 null
+        resolvedAt:
+          oneOf:
+            - $ref: "#/components/schemas/SeoulTime"
+            - type: "null"
+          description: 해소된 때(= 기준 안으로 돌아온 때 · 대기 30초 뒤 정해짐) — 열린 줄이면 null
+        ack:
+          oneOf:
+            - $ref: "#/components/schemas/AnomalyAck"
+            - type: "null"
+          description: 확인 — 확인 전이면 null
+    AnomalyList:
+      type: object
+      required: [generation, anomalies]
+      additionalProperties: false
+      properties:
+        generation: { type: string }
+        anomalies:
+          { type: array, items: { $ref: "#/components/schemas/Anomaly" } }
     # ── 시험 약속 ──
     TestClock:
       type: object
@@ -1853,6 +2180,27 @@ components:
       properties:
         roomId: { type: string }
         count: { type: [integer, "null"], minimum: 0 }
+    TestTrace:
+      type: object
+      required: [now, events]
+      additionalProperties: false
+      properties:
+        now: { type: number, description: 서버 단조 시계의 지금(ms) }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/TestTraceEvent" }
+    TestTraceEvent:
+      type: object
+      required: [commandId, deviceId, stage, at]
+      additionalProperties: false
+      properties:
+        commandId: { type: string, description: 화면이 매긴 명령 ID }
+        deviceId: { type: string }
+        stage:
+          type: string
+          enum: [accepted, applied, emitted]
+          description: accepted = 서버 접수 · applied = 상태 저장소가 그 명령의 반영을 확인 · emitted = 그 상태 이벤트를 내보냄
+        at: { type: number, description: 서버 단조 시계(ms) }
     # ── 실시간(MQTT) 명령 접수 — 경로 없는 스키마 ──
     Target:
       description: 목표 상태 — 「무엇으로 둔다」(뒤집기 명령은 없다)

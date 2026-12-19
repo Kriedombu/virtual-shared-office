@@ -7,16 +7,24 @@
 // 로그에 토큰 · 인증 머리글 · 등록 코드 · 갱신 자격을 찍지 않는다
 import type { IncomingMessage, ServerResponse } from "node:http"
 import {
+  canAckAnomaly,
   canViewDevice,
   canViewRoom,
+  checkBookingRules,
+  isCheckedIn,
   occupancyView,
   parseInstant,
   principalScope,
   readRange,
+  releaseAtOf,
+  reservationStatus,
   toSeoulIso,
   topics,
+  type BookingRuleCode,
   type Principal,
+  type TimeRange,
 } from "@vso/core"
+import type { Anomaly } from "./anomalies.ts"
 import { REASON } from "./broker.ts"
 import type { Bus } from "./bus.ts"
 import type { Clock, ReviewClock } from "./clock.ts"
@@ -36,6 +44,7 @@ import {
   newRefreshCredential,
   newRegistrationCode,
 } from "./tokens.ts"
+import type { CommandTrace } from "./trace.ts"
 
 export type RestContext = {
   readonly world: () => World
@@ -49,6 +58,8 @@ export type RestContext = {
   readonly demo: boolean
   /** 검토 모드의 시험 시계 — 없으면 일반 실행(시험 약속 주소가 404) */
   readonly review: ReviewClock | undefined
+  /** 명령 추적(검토 모드에서만 — 판정 표 08 W2-41-W2-43) */
+  readonly trace?: CommandTrace | undefined
   /** 명령 응답 늦춤(검토 모드의 MOCK_SLOW_MS) — 일반 실행은 곧바로 */
   readonly slow: () => Promise<void>
   /** 그 방의 사람 수를 정한다(재실 센서가 곧바로 보고) — undefined면 시드 규칙(예약 중이면 기본 인원)으로 */
@@ -179,11 +190,29 @@ function automationOf(world: World, r: StoredReservation) {
       revision: e.revision,
       note: e.note,
       commands: e.commands,
+      kept: e.kept,
+      ...(e.keptForNext === true ? { keptForNext: true } : {}),
     }))
 }
 
+/** 예약 상태 칸(계약 1.5.0 · S-58) — 응답마다 서버 시계로 계산 · 풀릴 시각은 체크인 전일 때만 */
+function statusOf(ctx: RestContext, r: StoredReservation) {
+  const status = reservationStatus(
+    r,
+    ctx.clock.now(),
+    ctx.world().store.startedAt
+  )
+  return {
+    status,
+    ...(status === "awaitingCheckIn"
+      ? { releaseAt: toSeoulIso(releaseAtOf(r.startAt)) }
+      : {}),
+  }
+}
+
 /** 사람 계정이 보는 예약 */
-function fullView(world: World, r: StoredReservation) {
+function fullView(ctx: RestContext, r: StoredReservation) {
+  const world = ctx.world()
   return {
     id: r.id,
     roomId: r.roomId,
@@ -201,10 +230,16 @@ function fullView(world: World, r: StoredReservation) {
     createdBy: r.createdBy,
     kioskExtensions: r.kioskExtensions,
     automation: automationOf(world, r),
+    manualOverride: world.store.manualOverride.get(r.roomId) === r.id,
+    ...statusOf(ctx, r),
+    checkIn:
+      r.checkIn === null
+        ? null
+        : { at: toSeoulIso(r.checkIn.at), by: r.checkIn.by },
   }
 }
 
-/** 키오스크 · 공용 토픽이 보는 예약 — 이름은 성만 · 연락처 칸 없음 */
+/** 키오스크 · 공용 토픽이 보는 예약 — 이름은 성만 · 연락처 칸 없음. 공용 토픽(MQTT 예약 이벤트)은 이 칸 그대로(계약 1.5.0 · 판정 표 09 「사람이 정할 것」 18번) */
 function publicView(r: StoredReservation) {
   return {
     id: r.id,
@@ -222,13 +257,16 @@ function publicView(r: StoredReservation) {
   }
 }
 
-function reservationView(world: World, p: Principal, r: StoredReservation) {
+/** 자격마다 보는 예약 — 키오스크는 체크인 주체 없이 `checkedIn`만(A-23) */
+function reservationView(ctx: RestContext, p: Principal, r: StoredReservation) {
   if (p.role === "kiosk")
     return {
       ...publicView(r),
       mine: r.createdBy.kind === "terminal" && r.createdBy.id === p.terminalId,
+      ...statusOf(ctx, r),
+      checkedIn: isCheckedIn(r),
     }
-  return fullView(world, r)
+  return fullView(ctx, r)
 }
 
 function accountView(a: Account) {
@@ -475,7 +513,7 @@ route("GET", /^\/api\/state$/, async (ctx, req) => {
     })
   const reservations = [...store.reservations.values()]
     .filter((r) => canViewRoom(p, r.roomId))
-    .map((r) => reservationView(w, p, r))
+    .map((r) => reservationView(ctx, p, r))
   return [
     200,
     {
@@ -494,13 +532,22 @@ route("GET", /^\/api\/state$/, async (ctx, req) => {
 
 // ── 예약 ──
 
-function publishReservation(ctx: RestContext, r: StoredReservation): void {
-  ctx.bus.publish(topics.reservation(r.roomId), {
+/** 그 방 토픽 `vso/reservation/{방}`에 예약 이벤트 — 명령 · 풀림 · 재실 체크인(automation.ts)이 함께 쓴다(S-60) */
+export function publishReservationEvent(
+  bus: Bus,
+  generation: string,
+  r: StoredReservation
+): void {
+  bus.publish(topics.reservation(r.roomId), {
     type: "reservation",
-    generation: ctx.world().store.generation,
+    generation,
     roomId: r.roomId,
     reservation: publicView(r),
   })
+}
+
+function publishReservation(ctx: RestContext, r: StoredReservation): void {
+  publishReservationEvent(ctx.bus, ctx.world().store.generation, r)
 }
 
 const TIME_FORMAT =
@@ -522,6 +569,45 @@ const BAD_SCENARIO =
   "모르는 장애 시나리오입니다. 장애 주입 목록의 시나리오 이름으로 다시 보내 주십시오"
 const SHIFT_MS =
   "shiftMs가 정수(밀리초)가 아닙니다. 밀리초 정수로 다시 보내 주십시오"
+
+/** 예약 규칙 R1-R4(계약 1.5.0 · S-57) — 칸 오류 글(이유 + 다음에 할 일) */
+const RULE_TEXT: Record<BookingRuleCode, string> = {
+  BAD_STEP:
+    "예약 시각은 15분 단위(00 · 15 · 30 · 45분)입니다. 15분 단위로 넣어 주십시오",
+  BAD_PAST:
+    "지난 시각은 예약할 수 없습니다. 지금 뒤의 시각으로 다시 보내 주십시오",
+  BAD_RANGE:
+    "오늘부터 7일 안만 예약할 수 있습니다. 7일 안의 날짜로 다시 보내 주십시오",
+  BAD_LENGTH:
+    "한 번에 4시간까지 예약합니다. 종료 시각을 앞당기거나 연장 분을 줄여 다시 보내 주십시오",
+}
+const STEP_MINUTES =
+  "연장은 15분 단위입니다. minutes를 15의 배수로 다시 보내 주십시오"
+
+/** 사람 계정의 만들기 · 바꾸기 · 연장 — 걸리면 enum 순서의 첫째 코드로 400(409 겹침보다 먼저) */
+function checkRules(
+  ctx: RestContext,
+  range: TimeRange,
+  extra: { previous?: TimeRange; extendMinutes?: number } = {}
+): void {
+  const violations = checkBookingRules({
+    range,
+    now: ctx.clock.now(),
+    ...extra,
+  })
+  const first = violations[0]
+  if (first === undefined) return
+  const errors = violations
+    .filter((v) => v.code === first.code)
+    .map((v) => ({
+      field: v.field,
+      message:
+        v.code === "BAD_STEP" && v.field === "minutes"
+          ? STEP_MINUTES
+          : RULE_TEXT[v.code],
+    }))
+  fail(400, first.code, errors[0]!.message, errors)
+}
 
 const badOrder = (): never =>
   fail(400, "BAD_ORDER", TIME_ORDER, [{ field: "endAt", message: TIME_ORDER }])
@@ -568,9 +654,24 @@ const cancelled = (): never =>
     "이미 취소된 예약입니다. 예약 목록을 새로 불러 확인해 주십시오"
   )
 
+const releasedProblem = (): never =>
+  fail(
+    409,
+    "RELEASED",
+    "체크인이 없어 풀린 예약입니다. 다시 쓰려면 새 예약을 만들어 주십시오"
+  )
+
+const notStarted = (): never =>
+  fail(
+    409,
+    "NOT_STARTED",
+    "아직 시작 전인 예약입니다. 시작 시각 뒤에 다시 해 주십시오"
+  )
+
 function retimeFailure(reason: string): never {
   if (reason === "notFound") return reservationNotFound()
   if (reason === "cancelled") return cancelled()
+  if (reason === "released") return releasedProblem()
   if (reason === "order") return badOrder()
   return conflict()
 }
@@ -584,7 +685,7 @@ route("GET", /^\/api\/reservations$/, async (ctx, req) => {
       generation: w.store.generation,
       reservations: [...w.store.reservations.values()]
         .filter((r) => canViewRoom(p, r.roomId))
-        .map((r) => reservationView(w, p, r)),
+        .map((r) => reservationView(ctx, p, r)),
     },
   ]
 })
@@ -596,6 +697,7 @@ command("POST", /^\/api\/reservations$/, async (ctx, p, body) => {
   const a = p.role === "kiosk" ? undefined : w.store.accounts.get(p.userId)
   const roomId = str(body.roomId) ?? ""
   if (!w.store.rooms.has(roomId)) roomNotFound()
+  checkRules(ctx, range)
   const result = w.store.createReservation({
     roomId,
     range,
@@ -615,7 +717,7 @@ command("POST", /^\/api\/reservations$/, async (ctx, p, body) => {
       : retimeFailure(result.reason)
   w.automation.schedule(result.reservation)
   publishReservation(ctx, result.reservation)
-  return [201, { reservation: fullView(w, result.reservation) }]
+  return [201, { reservation: fullView(ctx, result.reservation) }]
 })
 
 /** 사람 계정이 이 예약을 바꿀 수 있는지 — 일반 사용자는 자기 예약만 · 운영자 · 관리자는 모두 [추가] */
@@ -631,8 +733,10 @@ function findReservation(ctx: RestContext, id: string): StoredReservation {
   return r!
 }
 
+/** 취소 · 풀림 · 끝남이면 409 — 계약 `ReservationRejectionCode` 순서(CANCELLED → RELEASED → ENDED) */
 function notEnded(ctx: RestContext, r: StoredReservation): void {
   if (r.cancelled) cancelled()
+  if (r.released) releasedProblem()
   if (r.endAt <= ctx.clock.now())
     fail(
       409,
@@ -649,12 +753,13 @@ command(
     if (!canEdit(p, r)) forbid()
     notEnded(ctx, r)
     const range = rangeFrom(body)
+    checkRules(ctx, range, { previous: r })
     const w = ctx.world()
-    const result = w.store.retimeReservation(r.id, range)
+    const result = w.store.retimeReservation(r.id, range, ctx.clock.now())
     if (!result.ok) return retimeFailure(result.reason)
     w.automation.schedule(result.reservation)
     publishReservation(ctx, result.reservation)
-    return [200, { reservation: reservationView(w, p, result.reservation) }]
+    return [200, { reservation: reservationView(ctx, p, result.reservation) }]
   }
 )
 
@@ -688,12 +793,8 @@ command(
     } else {
       if (!canEdit(p, r)) forbid()
       const m = body.minutes
-      if (
-        typeof m !== "number" ||
-        !Number.isInteger(m) ||
-        m <= 0 ||
-        m > 24 * 60
-      )
+      // 1440 넘음은 예약 규칙(R4 — BAD_LENGTH가 enum에서 앞) 뒤에 본다
+      if (typeof m !== "number" || !Number.isInteger(m) || m <= 0)
         fail(400, "BAD_MINUTES", EXTEND_MINUTES, [
           {
             field: "minutes",
@@ -702,15 +803,25 @@ command(
         ])
       minutes = m as number
     }
+    const range = { startAt: r.startAt, endAt: r.endAt + minutes * MINUTE }
+    // 사람 계정 연장 — 분은 15의 배수 · 연장 뒤 4시간까지(R2 · R4)
+    if (p.role !== "kiosk") {
+      checkRules(ctx, range, { previous: r, extendMinutes: minutes })
+      if (minutes > 24 * 60)
+        fail(400, "BAD_MINUTES", EXTEND_MINUTES, [
+          { field: "minutes", message: EXTEND_MINUTES },
+        ])
+    }
     const result = w.store.retimeReservation(
       r.id,
-      { startAt: r.startAt, endAt: r.endAt + minutes * MINUTE },
+      range,
+      ctx.clock.now(),
       extra
     )
     if (!result.ok) return retimeFailure(result.reason)
     w.automation.schedule(result.reservation)
     publishReservation(ctx, result.reservation)
-    return [200, { reservation: reservationView(w, p, result.reservation) }]
+    return [200, { reservation: reservationView(ctx, p, result.reservation) }]
   }
 )
 
@@ -729,7 +840,66 @@ command(
     const result = w.store.cancelReservation(r.id)
     if (!result.ok) return retimeFailure(result.reason)
     publishReservation(ctx, result.reservation)
-    return [200, { reservation: reservationView(w, p, result.reservation) }]
+    return [200, { reservation: reservationView(ctx, p, result.reservation) }]
+  }
+)
+
+/** 진행 중인지 — 취소 · 풀림 · 끝남 · 시작 전이면 409(계약 enum 순서 CANCELLED → RELEASED → ENDED → NOT_STARTED) */
+function inProgress(ctx: RestContext, r: StoredReservation): void {
+  notEnded(ctx, r)
+  if (ctx.clock.now() < r.startAt) notStarted()
+}
+
+// 체크인(계약 1.5.0 · S-52) — 일반 사용자 자기 예약 · 운영자 · 관리자 모두 · 키오스크는 맡은 방의 예약 모두(판정 표 09 「사람이 정할 것」 16번).
+// 수정 순번을 올리지 않는다. 풀릴 시각이 지났는데 풀림 작업이 아직 돌지 않았으면 지금 풀고 409 RELEASED(하나만 — S-55)
+command(
+  "POST",
+  /^\/api\/reservations\/([\w-]+)\/check-in$/,
+  async (ctx, p, _body, [id]) => {
+    const r = findReservation(ctx, id!)
+    if (p.role === "kiosk") {
+      if (r.roomId !== p.roomId) forbid()
+    } else if (!canEdit(p, r)) forbid()
+    inProgress(ctx, r)
+    const w = ctx.world()
+    if (isCheckedIn(r))
+      return [200, { reservation: reservationView(ctx, p, r) }]
+    if (w.automation.releaseIfDue(r)) releasedProblem()
+    const next = w.store.checkInReservation(r.id, {
+      at: ctx.clock.now(),
+      by: p.role === "kiosk" ? "terminal" : "user",
+    })
+    publishReservation(ctx, next)
+    return [200, { reservation: reservationView(ctx, p, next) }]
+  }
+)
+
+// 지금 끝내기(계약 1.5.0 · S-56) — 종료 = 서버 지금(초까지 · R2 예외) · 수정 순번 올림 · 종료 작업이 그 자리에서 돎(④).
+// 사람 계정은 바꾸기와 같은 범위(D-017) · 키오스크는 취소와 같은 범위(그 키오스크에서 만든 예약)
+command(
+  "POST",
+  /^\/api\/reservations\/([\w-]+)\/finish$/,
+  async (ctx, p, _body, [id]) => {
+    const r = findReservation(ctx, id!)
+    if (p.role === "kiosk") {
+      if (r.createdBy.kind !== "terminal" || r.createdBy.id !== p.terminalId)
+        forbid()
+    } else if (!canEdit(p, r)) forbid()
+    inProgress(ctx, r)
+    const w = ctx.world()
+    if (w.automation.releaseIfDue(r)) releasedProblem()
+    const now = ctx.clock.now()
+    const endAt = Math.max(Math.floor(now / 1000) * 1000, r.startAt + 1000)
+    const next = w.store.finishReservation(r.id, endAt)
+    w.automation.run({
+      reservationId: next.id,
+      revision: next.revision,
+      generation: w.store.generation,
+      kind: "end",
+    })
+    const done = w.store.reservations.get(r.id) ?? next
+    publishReservation(ctx, done)
+    return [200, { reservation: reservationView(ctx, p, done) }]
   }
 )
 
@@ -760,7 +930,7 @@ command("POST", /^\/api\/kiosk\/reservations$/, async (ctx, p, body) => {
       : retimeFailure(result.reason)
   w.automation.schedule(result.reservation)
   publishReservation(ctx, result.reservation)
-  return [201, { reservation: reservationView(w, p, result.reservation) }]
+  return [201, { reservation: reservationView(ctx, p, result.reservation) }]
 })
 
 // ── 단말 ──
@@ -1063,6 +1233,91 @@ command("DELETE", /^\/api\/faults$/, async (ctx, p, _body, _params, url) => {
   return [200, { cleared: true }]
 })
 
+// ── 이상 기록(계약 1.6.0 · S-61-S-65) — 사람 계정 · 키오스크는 403 · MQTT 토픽 없음(판정 표 07 「사람이 정할 것」 14번) ──
+
+/** 계약 Anomaly — 안쪽 칸(만든 차례 · 마지막 보고 때)은 내지 않는다 */
+function anomalyView(r: Anomaly) {
+  return {
+    id: r.id,
+    deviceId: r.deviceId,
+    roomId: r.roomId,
+    metric: r.metric,
+    side: r.side,
+    limit: r.limit,
+    startedAt: toSeoulIso(r.startedAt),
+    worstValue: r.worstValue,
+    repeats: r.repeats,
+    backInRangeAt:
+      r.backInRangeAt === null ? null : toSeoulIso(r.backInRangeAt),
+    resolvedAt: r.resolvedAt === null ? null : toSeoulIso(r.resolvedAt),
+    ack:
+      r.ack === null
+        ? null
+        : {
+            userId: r.ack.userId,
+            name: r.ack.name,
+            role: r.ack.role,
+            at: toSeoulIso(r.ack.at),
+          },
+  }
+}
+
+const anomalyNotFound = (): never =>
+  fail(
+    404,
+    "NOT_FOUND",
+    "그 이상 기록이 없습니다. 이상 목록을 새로 불러 다시 골라 주십시오"
+  )
+
+// 볼 수 있는 기기의 줄만(core canViewDevice — S-65) · 차례는 열린 줄 먼저(anomalies.ts list)
+route("GET", /^\/api\/anomalies$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  if (p.role === "kiosk") forbid()
+  const w = ctx.world()
+  const perm = w.store.permissionContext(p, ctx.clock.now())
+  return [
+    200,
+    {
+      generation: w.store.generation,
+      anomalies: w.anomalies
+        .list()
+        .filter((r) => {
+          const d = w.store.devices.get(r.deviceId)
+          return d !== undefined && canViewDevice(p, d, perm)
+        })
+        .map(anomalyView),
+    },
+  ]
+})
+
+// 확인(S-63) — 차례 401 → 400 · 413 → 403(키오스크) → 404(없는 ID · 앞 세대 · 볼 수 없는 기기) → 403(core canAckAnomaly).
+// 처음 확인만 남김 · 열린 줄은 열린 채 · 데모 잠금 대상 아님(판정 표 07 「사람이 정할 것」 18번) · 검토 모드 늦춤은 명령 길(command)에서
+command(
+  "POST",
+  /^\/api\/anomalies\/([\w-]+)\/ack$/,
+  async (ctx, p, _body, [id]) => {
+    if (p.role === "kiosk") return forbid()
+    const w = ctx.world()
+    const row = w.anomalies.get(id!)
+    const device =
+      row === undefined ? undefined : w.store.devices.get(row.deviceId)
+    if (
+      row === undefined ||
+      device === undefined ||
+      !canViewDevice(p, device, w.store.permissionContext(p, ctx.clock.now()))
+    )
+      return anomalyNotFound()
+    if (!canAckAnomaly(p, device)) forbid()
+    const acked = w.anomalies.ack(row.id, {
+      userId: p.userId,
+      name: w.store.accounts.get(p.userId)?.name ?? "",
+      role: p.role === "admin" ? "admin" : "operator",
+      at: ctx.clock.now(),
+    })!
+    return [200, anomalyView(acked)]
+  }
+)
+
 // ── 시험 약속(계약 x-test-only — 검토 모드에서만 · 일반 실행 404) ──
 // backend 계약 `/review/reset` · `/review/clock`(testReset · testGetClock · testSetClock) — 인증 없음(security: [])
 
@@ -1100,6 +1355,18 @@ route(
   async (ctx) => {
     const clock = reviewClock(ctx)
     return [200, { now: toSeoulIso(clock.now()), shiftMs: clock.shiftMs() }]
+  },
+  true
+)
+
+/** 명령 추적 읽기 — 서버 단조 시계의 지금과 명령마다 서버 쪽 세 때(판정 표 08 W2-41-W2-43) */
+route(
+  "GET",
+  /^\/api\/review\/trace$/,
+  async (ctx) => {
+    reviewClock(ctx)
+    const trace = ctx.trace!
+    return [200, { now: trace.now(), events: trace.read() }]
   },
   true
 )

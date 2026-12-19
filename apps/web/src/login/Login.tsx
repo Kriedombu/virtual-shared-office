@@ -56,6 +56,7 @@ export function Login({
           role: r.account.role,
           label: r.account.label,
           name: r.account.name,
+          zoneIds: r.account.zoneIds,
         },
       })
       navigate(paths.dashboard, { replace: true })
@@ -108,7 +109,7 @@ export function Login({
             <SkeletonGroup label={t.loadingLabel} data-part="login-loading">
               <Stack gap="tight">
                 {ORDER.map((r) => (
-                  <Skeleton key={r} shape="box" />
+                  <Skeleton key={r} />
                 ))}
               </Stack>
             </SkeletonGroup>

@@ -81,6 +81,22 @@ export function canControlDevice(
   }
 }
 
+/**
+ * 기기의 이상 기록을 확인할 수 있는지(판정 표 07 「사람이 정할 것」 13번 · 판정 표 02 C-13) — 관리자 모두 ·
+ * 운영자는 맡은 구역(`zoneIds`)의 기기 · 일반 사용자 · 키오스크 없음. REST(simulator S-63)와 화면이 같은 함수
+ */
+export function canAckAnomaly(p: Principal, device: Device): boolean {
+  switch (p.role) {
+    case "admin":
+      return true
+    case "operator":
+      return p.zoneIds.includes(device.zoneId)
+    case "user":
+    case "kiosk":
+      return false
+  }
+}
+
 /** 방의 재실 · 예약을 볼 수 있는지 — 키오스크는 맡은 방만 */
 export function canViewRoom(p: Principal, roomId: string): boolean {
   return p.role === "kiosk" ? p.roomId === roomId : true

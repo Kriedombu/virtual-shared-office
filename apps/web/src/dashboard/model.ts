@@ -2,7 +2,16 @@
 // 입력은 realtime 스냅숏의 데이터(OfficeData) 하나. 시각은 서버가 적은 ISO(+09:00) 글에서 자른다 — 브라우저 시간대와 무관(W1-46 10번)
 // 기준(사람이 정할 것 — D-026): 전력 = 콘센트 watts 합 ÷ 1000 소수 한 자리(1번) · 끊김 = 가장 늦은 보고보다 DEVICE_STALE_MS 넘게 늦음(4번)
 //   평균 = 산술 평균 소수 한 자리(W1-18) · 임계값 = core THRESHOLDS(2번)
-import { DEVICE_STALE_MS, exceedOf, valueExceeds } from "@vso/core"
+import {
+  DEVICE_STALE_MS,
+  exceedOf,
+  parseInstant,
+  seoulDate,
+  toSeoulIso,
+  valueExceeds,
+  type Anomaly as LogRow,
+} from "@vso/core"
+import type { Anomaly as ServerRow } from "@vso/api"
 import { messages } from "../messages.ts"
 import type { Link } from "../status.ts"
 import type {
@@ -111,8 +120,16 @@ export type RoomCard = {
     readonly pm25: number
     readonly exceeds: readonly Exceed[]
   } | null
-  /** 그 방의 끊긴 기기 수(보이는 기기만) */
+  /** 그 방의 보이는 기기 수 · 그 가운데 끊긴 기기 수(「기기 n대 · 끊김 m대」 — W1-61) */
+  readonly devices: number
   readonly stale: number
+  /** 지금 진행 중인 예약(볼 수 있는 것만 — 서버가 거른 전체 상태 · 예약 토픽) · 없으면 null(W1-61) */
+  readonly reservation: {
+    readonly id: string
+    readonly title: string
+    /** 끝 시각 「15:00」(한국 시간) */
+    readonly end: string
+  } | null
 }
 
 export type Anomaly = {
@@ -153,6 +170,52 @@ export type Dashboard = {
 
 const mean = (xs: readonly number[]): number | null =>
   xs.length === 0 ? null : round1(xs.reduce((a, b) => a + b, 0) / xs.length)
+
+/** 「HH:MM:SS」(한국 시간 — 브라우저 시간대와 무관) */
+const seoulClock = (ms: number): string => clockText(toSeoulIso(ms)) ?? ""
+
+/** 「HH:MM」(한국 시간) — 예약 끝 시각 */
+function seoulHourMinute(ms: number): string {
+  const m = /T(\d{2}:\d{2})/.exec(toSeoulIso(ms))
+  return m ? m[1]! : ""
+}
+
+const str = (v: unknown): string | undefined =>
+  typeof v === "string" ? v : undefined
+
+/** 예약이 끝나 · 취소돼 · 풀려 지금 예약이 아닌 상태 */
+const CLOSED: ReadonlySet<string> = new Set(["cancelled", "released", "ended"])
+
+/**
+ * 그 방의 지금 진행 중인 예약 — [시작, 끝) 안 · 취소 · 풀림 · 끝남이 아님. 「지금」은 서버 시각(가장 늦은 기기 보고 — W-3과 같은 기준)
+ * 자정을 넘는 예약도 한 예약(시작 · 끝 시각으로만 가림)
+ */
+export function currentReservation(
+  data: OfficeData,
+  roomId: string,
+  now: number
+): RoomCard["reservation"] {
+  let best: { id: string; title: string; start: number; end: number } | null =
+    null
+  for (const r of data.reservations.values()) {
+    if (r.roomId !== roomId || r.cancelled || r.released === true) continue
+    const status = str(r.status)
+    if (status !== undefined && CLOSED.has(status)) continue
+    const start = parseInstant(str(r.startAt) ?? "")
+    const end = parseInstant(str(r.endAt) ?? "")
+    if (start === undefined || end === undefined) continue
+    if (!(start <= now && now < end)) continue
+    if (
+      best === null ||
+      start < best.start ||
+      (start === best.start && r.id < best.id)
+    )
+      best = { id: r.id, title: str(r.title) ?? "", start, end }
+  }
+  return best === null
+    ? null
+    : { id: best.id, title: best.title, end: seoulHourMinute(best.end) }
+}
 
 /** 스냅숏 데이터 → 화면 값 */
 export function buildDashboard(data: OfficeData): Dashboard {
@@ -226,10 +289,13 @@ export function buildDashboard(data: OfficeData): Dashboard {
               exceeds: valueExceeds(v),
             }
           : null,
+      devices: devices.filter((d) => d.roomId === r.id).length,
       stale: rows.filter(
         (row) =>
           row.link === "stale" && data.devices.get(row.id)?.roomId === r.id
       ).length,
+      reservation:
+        latest === undefined ? null : currentReservation(data, r.id, latest),
     }
   })
 
@@ -269,4 +335,147 @@ export function buildDashboard(data: OfficeData): Dashboard {
       .filter((r) => r.occupancy.view === "unknown")
       .map((r) => ({ name: r.name, lastOk: r.occupancy.lastOk })),
   }
+}
+
+// ── 이상 기록(W1-56-W1-60) ──────────────────────────────────────────
+// 서버 기록(계약 Anomaly — ISO 시각)과 로컬 시뮬레이션 기록(core AnomalyLog — epoch ms)을 한 꼴로 옮겨 같은 함수로 그린다
+
+export type AnomalyRecord = {
+  readonly id: string
+  readonly deviceId: string
+  readonly metric: Metric
+  readonly side: Exceed["side"]
+  readonly startedAt: number
+  readonly worstValue: number
+  readonly repeats: number
+  readonly backInRangeAt: number | null
+  readonly resolvedAt: number | null
+  readonly ack: {
+    readonly name: string
+    readonly role: "admin" | "operator"
+    readonly at: number
+  } | null
+}
+
+const instant = (iso: string): number => parseInstant(iso) ?? Number.NaN
+
+/** 서버 이상 기록 한 줄 → 화면 꼴 */
+export function fromServer(a: ServerRow): AnomalyRecord {
+  return {
+    id: a.id,
+    deviceId: a.deviceId,
+    metric: a.metric,
+    side: a.side,
+    startedAt: instant(a.startedAt),
+    worstValue: a.worstValue,
+    repeats: a.repeats,
+    backInRangeAt: a.backInRangeAt === null ? null : instant(a.backInRangeAt),
+    resolvedAt: a.resolvedAt === null ? null : instant(a.resolvedAt),
+    ack:
+      a.ack === null
+        ? null
+        : { name: a.ack.name, role: a.ack.role, at: instant(a.ack.at) },
+  }
+}
+
+/** 로컬 시뮬레이션 기록(core AnomalyLog) 한 줄 → 화면 꼴 */
+export function fromLog(a: LogRow): AnomalyRecord {
+  return {
+    id: a.id,
+    deviceId: a.deviceId,
+    metric: a.metric,
+    side: a.side,
+    startedAt: a.startedAt,
+    worstValue: a.worstValue,
+    repeats: a.repeats,
+    backInRangeAt: a.backInRangeAt,
+    resolvedAt: a.resolvedAt,
+    ack:
+      a.ack === null
+        ? null
+        : { name: a.ack.name, role: a.ack.role, at: a.ack.at },
+  }
+}
+
+export type AnomalyLine = {
+  readonly id: string
+  readonly deviceId: string
+  /** 기기 이름(「회의실 A 환경 센서」) */
+  readonly name: string
+  /** over 넘어 있음 · waiting 기준 안 · 해소 확인 중 · resolved 해소됨 */
+  readonly state: "over" | "waiting" | "resolved"
+  /** 「미세먼지 82㎍/㎥ · 기준 넘음 · 14:03:12부터」 · 「미세먼지 · 14:03:12-14:05:40 · 가장 높음 91㎍/㎥」 */
+  readonly text: string
+  readonly repeats: number
+  /** 「확인 · 정하늘(관리자) · 14:04:00」 · 확인 전이면 null */
+  readonly ack: string | null
+  readonly acked: boolean
+}
+
+/**
+ * 이상 기록 → 두 묶음 — 「지금」(해소되지 않은 줄 · 값은 1초 보고의 지금 값) · 「오늘 해소됨」(해소된 때가 오늘(한국 시간)인 줄)
+ * 「오늘」의 기준은 서버 시각(가장 늦은 기기 보고) · 차례는 서버가 준 대로(열린 줄 새것 먼저 → 해소된 줄 새것 먼저)
+ */
+export function anomalyGroups(
+  records: readonly AnomalyRecord[],
+  data: OfficeData,
+  now: number
+): {
+  readonly now: readonly AnomalyLine[]
+  readonly resolved: readonly AnomalyLine[]
+} {
+  const a = messages.dashboard.anomalies
+  const roles = messages.shell.roles
+  const today = seoulDate(now)
+  const open: AnomalyLine[] = []
+  const done: AnomalyLine[] = []
+  for (const r of records) {
+    const device = data.devices.get(r.deviceId)
+    const m = messages.metrics[r.metric]
+    const name = device === undefined ? r.deviceId : deviceName(device, data)
+    const valueOf = (n: number) => `${metricValueText(r.metric, n)}${m.unit}`
+    const ack =
+      r.ack === null
+        ? null
+        : a.acked(r.ack.name, roles[r.ack.role], seoulClock(r.ack.at))
+    const base = {
+      id: r.id,
+      deviceId: r.deviceId,
+      name,
+      repeats: r.repeats,
+      ack,
+      acked: r.ack !== null,
+    }
+    const repeats = r.repeats > 0 ? ` · ${a.repeats(r.repeats)}` : ""
+    if (r.resolvedAt === null) {
+      // 지금 값 — 그 기기의 마지막 보고에서(없으면 가장 크게 넘은 값)
+      const live = device?.state?.values
+      const current = live === undefined ? undefined : metricOf(live, r.metric)
+      const value = current ?? r.worstValue
+      const waiting = r.backInRangeAt !== null
+      const head = waiting
+        ? `${m.name} ${valueOf(value)}`
+        : a.line(m.name, metricValueText(r.metric, value), m.unit)
+      open.push({
+        ...base,
+        state: waiting ? "waiting" : "over",
+        text: `${head} · ${a.since(seoulClock(r.startedAt))}${repeats}`,
+      })
+    } else if (seoulDate(r.resolvedAt) === today) {
+      const worst = r.side === "high" ? a.worstHigh : a.worstLow
+      done.push({
+        ...base,
+        state: "resolved",
+        text: `${m.name} · ${a.range(seoulClock(r.startedAt), seoulClock(r.resolvedAt))} · ${worst(valueOf(r.worstValue))}${repeats}`,
+      })
+    }
+  }
+  return { now: open, resolved: done }
+}
+
+/** 기기 값에서 그 지표의 값 */
+function metricOf(v: DeviceValues, metric: Metric): number | undefined {
+  if (v.kind === "envSensor" && metric !== "outletWatts") return v[metric]
+  if (v.kind === "outlet" && metric === "outletWatts") return v.watts
+  return undefined
 }

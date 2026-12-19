@@ -59,9 +59,15 @@ export async function run(ctx) {
   // ── W1-10 로그아웃 뒤 뒤로 가기 ──
   // 메뉴로 옮겨 다녀 기록을 쌓은 뒤(도면 제어 → 관제 대시보드) 로그아웃 → 뒤로 가기는 앞 주소(도면 제어 · 로그인이 필요)로
   await ctx.signIn(page, ctx.base, "user")
-  await page.getByRole("link", { name: "도면 제어" }).click()
+  await page
+    .getByRole("link", { name: "도면 제어", exact: true })
+    .first()
+    .click()
   await page.waitForURL(/\/control$/)
-  await page.getByRole("link", { name: "관제 대시보드" }).first().click()
+  await page
+    .getByRole("link", { name: "관제 대시보드", exact: true })
+    .first()
+    .click()
   await page.waitForURL(/\/dashboard$/)
   await ctx.signOut(page)
   await page.goBack()

@@ -20,6 +20,15 @@ export const THRESHOLDS: Readonly<Record<Metric, Limit>> = Object.freeze({
   outletWatts: Object.freeze({ max: 150 }),
 })
 
+/**
+ * 이상 기록의 해소 대기 — 기준 안으로 돌아온 뒤 이만큼 다시 넘지 않아야 해소(판정 표 07 「사람이 정할 것」 12번 · D-035 —
+ * 재실 센서 유효 시간과 같은 수). 이상 기록 규칙은 `anomalies.ts`(서버 · 웹 로컬 시뮬레이션이 함께 씀)
+ */
+export const ANOMALY_RESOLVE_WAIT_MS = 30_000
+
+/** 이상 기록 보관 건수 — 열린 줄 + 해소된 줄(판정 표 07 W1-56 · 판정 표 03 S-64 · D-029와 같은 수) */
+export const ANOMALY_KEEP = 200
+
 export type Exceed = {
   readonly metric: Metric
   readonly value: number

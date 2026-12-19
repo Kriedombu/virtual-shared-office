@@ -1,6 +1,6 @@
 import "pretendard/dist/web/variable/pretendardvariable.css"
 import "./css/index.css"
-import { AriaRouter, ThemeConfigProvider } from "kriedombu-ui"
+import { AriaRouter, ThemeConfigProvider, Toaster } from "kriedombu-ui"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./App.tsx"
@@ -25,6 +25,7 @@ createRoot(root).render(
     >
       <ThemeConfigProvider config={THEME}>
         <App />
+        <Toaster />
       </ThemeConfigProvider>
     </AriaRouter>
   </StrictMode>

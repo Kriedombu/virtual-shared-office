@@ -62,11 +62,11 @@ export async function run(ctx) {
     .getByRole("link", { name: "회의실 예약", exact: true })
     .first()
     .click()
-  await page.locator('[data-part="pending-screen"]').waitFor()
+  await ctx.waitScreen(page, "/rooms")
   await page.goBack()
   await ctx.waitLive(page)
   await page.goForward()
-  await page.locator('[data-part="pending-screen"]').waitFor()
+  await ctx.waitScreen(page, "/rooms")
   await page.goBack()
   await ctx.waitLive(page)
   ctx.check(

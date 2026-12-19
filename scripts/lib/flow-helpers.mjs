@@ -1,9 +1,13 @@
 // 화면 흐름 E2E 도우미 — 흐름 모듈(apps/web/e2e/*.mjs)이 ctx로 받는다
 // 고정 sleep 대신 사건 · 상태를 기다린다(waitFor — 조건이 참이 될 때까지 짧게 되풀이해 읽고, 한도를 넘으면 마지막 값과 함께 실패)
 // 시험 약속(검토 모드 — B-6 · D-026): 처음 상태로 · 시계 옮기기 · 기기 값 넣기 · 방 인원 넣기. 장애 주입은 사람 토큰(관리자)으로 /api/faults
-import { THRESHOLDS, DEVICE_STALE_MS } from "../../packages/core/src/index.ts"
+import {
+  ANOMALY_RESOLVE_WAIT_MS,
+  DEVICE_STALE_MS,
+  THRESHOLDS,
+} from "../../packages/core/src/index.ts"
 
-export { THRESHOLDS, DEVICE_STALE_MS }
+export { ANOMALY_RESOLVE_WAIT_MS, DEVICE_STALE_MS, THRESHOLDS }
 
 /** 조건이 참(또는 값)이 될 때까지 — 고정 시간 sleep을 쓰지 않는다 */
 export async function waitFor(
@@ -97,6 +101,32 @@ export function simApi(simUrl) {
     updateAccount: (token, userId, patch) =>
       call("PATCH", `/admin/accounts/${userId}`, { token, body: patch }),
     adminReset: (token) => call("POST", "/admin/reset", { token }),
+    // ── 예약(판정 표 09) ──
+    reservations: (token) => call("GET", "/reservations", { token }),
+    reserve: (token, body) => call("POST", "/reservations", { token, body }),
+    retime: (token, id, body) =>
+      call("PATCH", `/reservations/${id}`, { token, body }),
+    cancel: (token, id) =>
+      call("POST", `/reservations/${id}/cancel`, { token }),
+    extend: (token, id, minutes) =>
+      call("POST", `/reservations/${id}/extend`, { token, body: { minutes } }),
+    kioskTrial: () => call("POST", "/terminal/trial"),
+    kioskReserve: (token, body) =>
+      call("POST", "/kiosk/reservations", { token, body }),
+    faults: (token) => call("GET", "/faults", { token }),
+    // ── 이상 기록(판정 표 07 W1-56-W1-60 · 계약 1.6.0) ──
+    anomalies: (token) => call("GET", "/anomalies", { token }),
+    ack: (token, id, key) =>
+      fetch(`${simUrl}/api/anomalies/${id}/ack`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "idempotency-key": key,
+        },
+      }).then(async (r) => ({
+        status: r.status,
+        body: await r.json().catch(() => undefined),
+      })),
     /** 시험 시계를 지금 시각에 멈춘다(1초 보고가 멈춤 — 화면 값과 /api/state를 같은 때로 견줄 때만 잠깐) */
     freeze: async () => {
       const now = await call("GET", "/review/clock")
@@ -128,10 +158,128 @@ export async function signIn(page, base, role) {
   await waitLive(page)
 }
 
-/** 서버 연결 · 맞춤 끝 · 타일이 그려짐 */
+/**
+ * 주소마다 그 화면의 표지(W-1은 `waitLive`) — 메뉴로 옮겨 다니는 시험이 기다리는 것은 이 표 한 곳에서만 고른다.
+ * 자리 화면(`pending-screen`)이 실제 화면으로 바뀌면 여기 한 줄만 고친다(판정 표 08 — /control이 자리에서 W-2로 바뀌자 04 · 19가 옛 자리를 기다린 실패).
+ * 모듈이 `pending-screen`을 곧바로 기다리면 실행기가 막는다.
+ */
+export const SCREEN_MARK = {
+  "/control": '[data-part="control"]',
+  "/rooms": '[data-part="rooms"]',
+}
+
+/**
+ * 데모 안내 서랍(W1-11 · D-037) — W-1은 첫 방문에 서랍(모달)이 저절로 열리고, 닫으면 이 저장 키에 값을 적어 다시 열지 않는다.
+ * 실행기 `ctx.open`은 이 값을 미리 넣어 「닫아 본 브라우저」로 시작한다(열린 서랍이 W-1 조작을 막지 않게 — 한 곳). 첫 방문을 보는 모듈(04 · 52)만
+ * `ctx.open({ demoGuide: "first" })`. 키 · 값은 앱 `apps/web/src/shell/DemoPage.tsx` `DEMO_CARD_KEY` · readClosed와 같아야 한다 — 실행기가 시작 때 맞춰 본다
+ */
+export const DEMO_GUIDE_CLOSED = {
+  key: "vso-web-demo-card",
+  value: "collapsed",
+}
+
+/** 누름 감쌈을 깐 표시(Locator 원형에 한 번) */
+export const STEADY_CLICK = Symbol.for("vso.steadyClick")
+/** 누르기 전에 과녁을 보이게 두고 자리가 멈추기를 기다리는 동작(Locator 원형에서 감쌈) */
+export const STEADY_ACTIONS = [
+  "click",
+  "dblclick",
+  "hover",
+  "tap",
+  "check",
+  "uncheck",
+]
+
+/**
+ * 누르기 전에 과녁을 보이게 두고 자리가 멈출 때까지 — Locator의 누름 · 올림을 한 번 감싼다(실행기가 페이지를 만들 때 · 같은 원형이라 모든 페이지에 걸림).
+ * 까닭: 과녁이 안쪽 스크롤 칸(W-3 격자 가로 · W-1 보조 칸 세로 · 대화상자 본문) 속에서 다 보이지 않으면 Playwright click이 누르면서 스스로
+ * 스크롤하는데, 웹킷은 그 칸의 스크롤을 늦게 반영해 옮기기 전 좌표로 눌렀다 — pointerdown은 막대 · 5ms 뒤 칸이 598px 옮겨 pointerup은
+ * 빈 칸 · click은 BODY로 가 예약 상세가 열리지 않음(47 W3-80 웹킷 · 게이트 동시 3에서 열다섯에 둘). Playwright 문서도 「움직이는 중이면
+ * 한가운데를 눌러 다른 요소를 누를 수 있고 알아채지 못한다」고 적는다 → 자리 잡기를 페이지 JS(scrollIntoView — 동기)로 먼저 하고,
+ * 자리가 두 그림 연달아 같아진 뒤 원래 동작을 부른다(그때는 Playwright가 스크롤할 일이 없음 · 판정 표 09 검증기록)
+ */
+export function installSteadyClick(page) {
+  const proto = Object.getPrototypeOf(page.locator("body"))
+  if (proto[STEADY_CLICK]) return
+  for (const name of STEADY_ACTIONS) {
+    const original = proto[name]
+    proto[name] = async function steady(options = {}) {
+      if (!options.trial) await settleInView(this, options.timeout)
+      return original.call(this, options)
+    }
+  }
+  proto[STEADY_CLICK] = true
+}
+
+/** 과녁을 보이게 두고(가장 가까운 쪽 · 바깥 칸까지) 자리가 두 그림 연달아 같을 때까지(약 1초 넘으면 그대로 — 끝없이 도는 움직임) */
+async function settleInView(locator, timeout) {
+  await locator.waitFor({ state: "visible", timeout })
+  await locator.evaluate(
+    async (el) => {
+      el.scrollIntoView({ block: "nearest", inline: "nearest" })
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
+      let last = ""
+      for (let i = 0; i < 60; i++) {
+        await frame()
+        const r = el.getBoundingClientRect()
+        const at = `${r.x}|${r.y}|${r.width}|${r.height}`
+        if (at === last) return
+        last = at
+      }
+    },
+    undefined,
+    { timeout }
+  )
+}
+
+/** 데모 안내 서랍(대화상자 「데모 안내」) */
+export const demoDrawer = (page) =>
+  page.getByRole("dialog", { name: "데모 안내" })
+
+/**
+ * 머리의 「데모 안내」 단추로 서랍을 연다 — 부모 480 아래는 템플릿이 단추를 「더보기」 안으로 접으므로 그 메뉴 항목으로.
+ * 이미 열려 있으면 그대로. 서랍 안 시나리오 안내가 보일 때까지
+ */
+export async function openDemoGuide(page) {
+  const drawer = demoDrawer(page)
+  if ((await drawer.count()) === 0) {
+    const wide = page.locator('[data-part="demo-guide-open"]')
+    if (await wide.isVisible()) await wide.click()
+    else {
+      // 머리 액션 칸의 「더보기」(넓은 폭의 단추와 같은 칸 — 다른 「더보기」와 섞이지 않게)
+      await wide
+        .locator('xpath=ancestor::*[@data-slot="page-actions"][1]')
+        .getByRole("button", { name: "더보기", exact: true })
+        .click()
+      await page.getByRole("menuitem", { name: "데모 안내" }).click()
+    }
+  }
+  await drawer.locator('[data-part="demo-guide"]').waitFor()
+  return drawer
+}
+
+/** 서랍을 Esc로 닫고 문서에서 빠질 때까지 */
+export async function closeDemoGuide(page) {
+  const drawer = demoDrawer(page)
+  if ((await drawer.count()) === 0) return
+  await page.keyboard.press("Escape")
+  await drawer.waitFor({ state: "detached" })
+}
+
+/** 주소의 화면 표지가 보일 때까지 */
+export async function waitScreen(page, path, timeout = 20_000) {
+  const mark = SCREEN_MARK[path]
+  if (!mark) throw new Error(`화면 표지가 없는 주소 ${path}`)
+  await page.locator(mark).first().waitFor({ timeout })
+}
+
+/**
+ * 서버 연결 · 맞춤 끝 · 타일이 그려짐 · 첫 갱신이 그려짐(헤더 meta 「마지막 갱신 hh:mm:ss」).
+ * 마지막 조건이 없을 때는 타일이 먼저 그려지고 첫 보고 전의 「1초마다 갱신」만 보이는 짧은 틈에 헤더를 한 번 읽어 null이 됐다(05 W1-29 · 06 W1-22 — 셸이 AdminFrame으로 바뀐 뒤)
+ */
 export async function waitLive(page, timeout = 20_000) {
   await waitFor(
-    "W-1 서버 연결 · 맞춤 끝",
+    "W-1 서버 연결 · 맞춤 끝 · 첫 갱신",
     () =>
       page.evaluate(
         () =>
@@ -141,7 +289,8 @@ export async function waitLive(page, timeout = 20_000) {
           !document.querySelector('[data-part="syncing"]') &&
           [...document.querySelectorAll("li")].some((li) =>
             li.textContent?.includes("연결된 기기")
-          )
+          ) &&
+          /마지막 갱신 \d{2}:\d{2}:\d{2}/.test(document.body.textContent ?? "")
       ),
     { timeout }
   )
@@ -215,6 +364,31 @@ export async function roomText(page, roomId) {
         ?.textContent?.replace(/\s+/g, " ") ?? null,
     roomId
   )
+}
+
+/**
+ * W-1 이상 목록(보조 칸 — 접힘 · 판정 표 07 W1-23 · W1-54)을 펼친다 — 이미 펼쳐져 있으면 그대로.
+ * 펼친 뒤 「지금」 목록 · 불러오는 중 · 오류 가운데 하나가 그려질 때까지
+ */
+export async function openAnomalies(page) {
+  const fold = page.locator('[data-part="anomalies"]')
+  const button = fold.getByRole("button", { name: /^이상 목록/ }).first()
+  if ((await button.getAttribute("aria-expanded")) !== "true")
+    await button.click()
+  // 웹킷에서 Playwright의 「보임」은 접힌 칸(hidden="until-found") 안도 보임으로 센다 → 칸이 펼쳐진 뒤에 기다림(openFold 설명)
+  await foldOpened(button, "이상 목록")
+  await fold
+    .locator(
+      '[data-part="anomalies-now"], [data-part="anomalies-loading"], [data-part="anomalies-failed"]'
+    )
+    .first()
+    .waitFor()
+}
+
+/** W-1 이상 목록 묶음 글 — now 「지금」 · resolved 「오늘 해소됨」(펼친 뒤 · 없으면 "") */
+export async function anomalyText(page, group = "now") {
+  const l = page.locator(`[data-part="anomalies-${group}"]`)
+  return (await l.count()) === 0 ? "" : l.first().innerText()
 }
 
 /** 연결 모드 표시(data-mode — server · offline · local) */
@@ -348,6 +522,25 @@ export async function holdRoute(page, pattern) {
   }
 }
 
+/**
+ * 로딩 스켈레톤 조각이 모두 보이는 크기인가 — kriedombu-ui 상자 스켈레톤(`shape="box"`)은 감싼 것의 높이를 채워
+ * 높이 없는 칸(Stack 등) 안에서는 0으로 접힌다(S-1 단추 자리가 보이지 않았음 — W1-2). 「있다」만 보면 못 가른다
+ */
+export async function skeletonsShown(ctx, page, selector, where) {
+  const sizes = await page
+    .locator(`${selector} .kui-skeleton`)
+    .evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect()
+        return [Math.round(r.width), Math.round(r.height)]
+      })
+    )
+  ctx.check(
+    sizes.length > 0 && sizes.every(([w, h]) => w > 0 && h > 0),
+    `${where} 스켈레톤 조각이 보이는 크기 — ${JSON.stringify(sizes)}`
+  )
+}
+
 /** 화면 숫자 글 — 브라우저와 같은 ko-KR 꼴(천 단위 쉼표 · 소수 한 자리까지) */
 export const num = (n) =>
   new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 }).format(n)
@@ -365,9 +558,49 @@ export const WIDTHS = [360, 768, 1280]
  * 폭을 바꾼 뒤 크기를 늦게 잡는 것(차트 SVG — ResizeObserver 뒤 다음 그림에서 다시 그림)이 있어 그림 몇 장으로 정하지 않고,
  * 가로 스크롤이 0이 될 때까지 그림마다 다시 잰다(한도 3초 — 넘으면 마지막 값과 가장 넓은 요소로 실패)
  */
+/**
+ * 바탕이 비치는 내용 칸 — 카드 꼴(카드 모서리 + 테두리 · 40px 넘음)인데 바탕이 투명한 본문 안 요소의 이름.
+ * 본문 바탕에 브랜드 기운을 주고 내용 칸만 흰 바탕(surface)으로 두므로(D-040) 앱이 만든 칸이 바탕을 비치면 그 칸만 색이 다르다
+ * (W-3 시간표 격자 감싸개가 그랬음). 폭 셋 검사(layout3)가 폭마다 부른다.
+ * kriedombu-ui 부품(`kui-` 클래스 — 빈 상태 `kui-empty` · 오류 상태 `kui-error-in`)은 앱이 덮지 않으므로 빼고 그 레포에 요청한다(D-040)
+ */
+export async function seeThroughCards(page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div")
+    probe.style.borderRadius = "var(--kui-card-r)"
+    document.body.append(probe)
+    const cardR = getComputedStyle(probe).borderTopLeftRadius
+    probe.remove()
+    const found = []
+    for (const el of document.querySelectorAll("main *")) {
+      const cs = getComputedStyle(el)
+      if (
+        cs.borderTopLeftRadius !== cardR ||
+        cs.borderTopWidth === "0px" ||
+        cs.borderTopStyle === "none"
+      )
+        continue
+      const r = el.getBoundingClientRect()
+      if (r.width < 40 || r.height < 40) continue
+      if (
+        String(el.className)
+          .split(" ")
+          .some((c) => c.startsWith("kui-"))
+      )
+        continue
+      if (cs.backgroundColor === "rgba(0, 0, 0, 0)")
+        found.push(
+          `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`
+        )
+    }
+    return found
+  })
+}
+
 export async function layout3(page, where, widths = WIDTHS) {
   const height = page.viewportSize()?.height ?? 900
   const bad = []
+  const card = await openCard(page)
   for (const width of widths) {
     await page.setViewportSize({ width, height })
     const r = await page.evaluate(
@@ -398,33 +631,87 @@ export async function layout3(page, where, widths = WIDTHS) {
     )
     if (r.scroll > 0)
       bad.push(`${width} 가로 스크롤 ${r.scroll}px(${r.widest})`)
+    const see = await seeThroughCards(page)
+    if (see.length > 0)
+      bad.push(`${width} 바탕이 비치는 내용 칸 ${see.join(" · ")}`)
   }
   await page.setViewportSize({ width: 1280, height })
   if (bad.length) throw new Error(`${where}: ${bad.join(" · ")}`)
+  if (card !== null) await cardBack(page, where, card)
+}
+
+/**
+ * 열린 W-2 카드(기기 카드 · 방 카드) — 폭과 관계없이 같은 팝오버(D-038)라 폭을 바꿔도 열린 채여야 한다(판정 표 08 W2-8).
+ * 폭 셋을 돈 뒤 같은 카드가 열려 있는지 본다 — 닫혔으면 실패(다시 열리기 전에 읽거나 axe를 돌리면 카드 없는 화면을 보게 된다)
+ */
+async function openCard(page) {
+  return page.evaluate(() => {
+    const d = document.querySelector('[data-part="device-detail"][data-device]')
+    if (d)
+      return `[data-part="device-detail"][data-device="${d.getAttribute("data-device")}"]`
+    const r = document.querySelector('[data-part="room-detail"][data-room]')
+    if (r)
+      return `[data-part="room-detail"][data-room="${r.getAttribute("data-room")}"]`
+    return null
+  })
+}
+
+async function cardBack(page, where, card) {
+  await cardSettled(page)
+  await page
+    .locator(card)
+    .waitFor({ timeout: 10_000 })
+    .catch(() => {
+      throw new Error(`${where}: 폭을 바꾼 뒤 카드가 열려 있지 않음(${card})`)
+    })
 }
 
 /**
  * 디자인 패키지 · React Aria가 만드는 것으로 원인을 밝힌 axe 위반 — 앱이 고칠 수 없어 패키지에 고칠 것으로 넘기고(보고 [추가]) 여기서는 그 꼴일 때만 뺀다.
  * 둘 모두 조건을 페이지에서 다시 확인한다(같은 규칙이라도 꼴이 다르면 위반으로 셈 — 앱이 만든 위반을 덮지 않게)
- * 1 label-content-name-mismatch: kriedombu-ui SiteFrame 계정 단추 — 아바타 첫 글자(aria-hidden)를 axe 4.14가 보이는 글로 셈.
- *   aria-hidden을 뺀 글이 이름 안에 있을 때만
- * 2 region: kriedombu-ui SiteFrame `top`(Banner strip)이 랜드마크 밖 — 셸 바로 아래 strip 띠일 때만
+ * 셸이 SiteFrame에서 AdminFrame으로 바뀌어(D-033) 같은 두 원인이 AdminFrame의 부품에서 난다 — 옛 SiteFrame 꼴(site-account · Banner strip)은 화면에 없어 뺐다
+ * 1 label-content-name-mismatch: kriedombu-ui AdminFrame 사람 행 단추(`data-slot="admin-user"` — 이름 「사용자 메뉴: 정하늘 관리자」) —
+ *   아바타 첫 글자(aria-hidden 「정」)를 axe 4.14가 보이는 글로 셈(SiteFrame 계정 단추와 같은 원인). aria-hidden을 뺀 글이 이름 안에 있을 때만
+ * (3은 KNOWN 안 주석 — 팝오버 칸의 aria-labelledby)
+ * 2 region: kriedombu-ui AdminFrame 사이드의 브랜드 줄(`.kui-side-brand` — 앱이 넘긴 브랜드 글)이 랜드마크 밖 —
+ *   사이드(`data-slot="side-nav"`)의 패널 안 첫 줄이고, 메뉴 랜드마크(nav)는 그 아래 따로 있다. 그 자리 · 그 꼴일 때만
  * React Aria 알림(LiveAnnouncer `[data-live-announcer="true"]`)은 걸러내지 않고 검사에서 뺀다(아래 ANNOUNCER) — 버튼 처리 중 알림(role=log 안
  * role=img가 단추를 aria-labelledby로 가리킴)이 단추가 사라진 뒤(로그인 → W-1) 7초 동안 남아 role-img-alt가 난다. 위반 노드를 axe가 본 뒤
  * 다시 찾아 조건을 보는 꼴은, 부하로 axe가 느려지면 그 사이 알림이 만료돼 노드를 못 찾아 빨강이 됐다(부하 10번 — 검증기록 7) → 알림 영역을 axe 범위 밖으로
  */
 const KNOWN = {
   "label-content-name-mismatch": (el) => {
-    if (el.getAttribute("data-slot") !== "site-account") return false
+    if (el.getAttribute("data-slot") !== "admin-user") return false
+    // 이름 · 역할 사이 띄움은 패키지 SrGap(빈 .kui-sr-only — CSS ::before 공백)이라 textContent에 없다 → 공백을 빼고 견준다
     const copy = el.cloneNode(true)
     for (const h of copy.querySelectorAll('[aria-hidden="true"]')) h.remove()
-    const text = copy.textContent.replace(/\s+/g, " ").trim()
-    return text !== "" && (el.getAttribute("aria-label") ?? "").includes(text)
+    const text = copy.textContent.replace(/\s+/g, "")
+    return (
+      text !== "" &&
+      (el.getAttribute("aria-label") ?? "").replace(/\s+/g, "").includes(text)
+    )
   },
   region: (el) =>
-    el.getAttribute("data-slot") === "banner" &&
-    el.getAttribute("data-variant") === "strip" &&
-    el.parentElement?.getAttribute("data-slot") === "shell",
+    (el.classList.contains("kui-side-brand") &&
+      el.parentElement?.classList.contains("kui-side-panel") === true &&
+      el
+        .closest('[data-slot="side-nav"]')
+        ?.parentElement?.classList.contains("kui-admin-side") === true &&
+      el.closest("nav, main, header, footer, aside, [role]") === null) ||
+    // 3 region: kriedombu-ui Popover(HeroUI → React Aria) 팝오버 칸(`data-slot="popover-panel"`)이 역할 없이 aria-labelledby(여는 단추)를 가져
+    //   axe 4.14가 그 이름을 「랜드마크 밖 내용」으로 셈(그 속성을 지우면 0 — 판정 표 08 W2-54 방 카드에서 밝힘). 칸 안 내용은 모두 dialog(axe가 영역으로 셈) 안이고
+    //   밖은 React Aria 닫기 단추(글 없음) 둘뿐일 때만
+    (el.children.length === 1 &&
+      el.firstElementChild.getAttribute("data-slot") === "popover-panel" &&
+      el.firstElementChild.hasAttribute("aria-labelledby") &&
+      !el.firstElementChild.hasAttribute("role") &&
+      [...el.firstElementChild.children].every(
+        (c) =>
+          c.getAttribute("role") === "dialog" ||
+          (c.children.length === 1 &&
+            c.firstElementChild.tagName === "BUTTON" &&
+            c.textContent.trim() === "")
+      )),
 }
 const KNOWN_SOURCE = Object.fromEntries(
   Object.entries(KNOWN).map(([k, f]) => [k, f.toString()])
@@ -434,10 +721,11 @@ const KNOWN_SOURCE = Object.fromEntries(
 const ANNOUNCER = '[data-live-announcer="true"]'
 
 /**
- * axe 앞 쉼 상태 — 마우스를 왼쪽 위 구석(위 띠 글)으로 옮기고 툴팁이 닫힐 때까지 기다린다.
- * 방금 누른 단추 위에 마우스가 남으면 툴팁(포털 — 랜드마크 밖)이 뜨고, 그것이 axe 도중에 뜨면 region이 난다(부하에서만 — 검증기록 7)
+ * 포인터를 왼쪽 위 구석(위 띠 글)으로 옮기고 툴팁이 닫힐 때까지. 기기 표시를 누른 뒤 포인터가 그 위에 남으면 툴팁이 뜨고, 툴팁이
+ * 열린 동안 Esc는 React Aria 툴팁이 문서 캡처에서 먼저 받아 툴팁만 닫는다(useTooltipTrigger — 전파를 멈춤 · APG 툴팁 꼴).
+ * 그래서 카드를 Esc로 닫는 시험은 앞에서 이것을 부른다(22 「360 팝오버 Esc」 부하 10번 중 1번 — 그때 툴팁이 열려 있었음)
  */
-async function rest(page, where) {
+export async function restPointer(page, where) {
   await page.mouse.move(0, 0)
   await page
     .waitForFunction(
@@ -450,9 +738,80 @@ async function rest(page, where) {
     })
 }
 
-export async function axe(ctx, page, where, { exclude = [] } = {}) {
+/**
+ * axe 앞 쉼 상태 — 마우스를 왼쪽 위 구석(위 띠 글)으로 옮기고 툴팁이 닫힐 때까지 기다린다.
+ * 방금 누른 단추 위에 마우스가 남으면 툴팁(포털 — 랜드마크 밖)이 뜨고, 그것이 axe 도중에 뜨면 region이 난다(부하에서만 — 검증기록 7)
+ */
+/**
+ * 움직임이 끝났는가 — 페이지 안에서 도는 술어(page.evaluate · waitForFunction에 그대로 넘김). `within`(선택자)이 있으면 그 안의 움직임만 본다.
+ * 끝없이 도는 움직임(스피너 — iterations Infinity) · 스크롤에 묶인 움직임(duration auto — 스크롤 그림자)은 시간이 흘러도 끝나지 않으므로 뺀다.
+ * 움직임을 기다리는 곳은 모두 이것을 쓴다(실행기가 다른 곳의 getAnimations를 막음) — cardSettled가 스피너를 빼지 않아 명령 진행 중인
+ * 카드에서 5초(명령 시간 초과까지)를 기다렸고, 그 사이 「응답 성공(반영 전)」 상태가 끝나 26 W2-32가 360 걸음을 마치지 못했다
+ */
+function animationsDone(within = null) {
+  return document
+    .getAnimations()
+    .every(
+      (a) =>
+        a.playState !== "running" ||
+        a.effect?.getTiming().iterations === Infinity ||
+        a.effect?.getTiming().duration === "auto" ||
+        (within !== null &&
+          !(
+            a.effect?.target instanceof Element &&
+            a.effect.target.closest(within) !== null
+          ))
+    )
+}
+
+async function rest(page, where) {
+  await restPointer(page, where)
+  // 움직임(대화상자 · 토스트가 나타나는 opacity 전환)이 끝날 때까지 — axe는 부른 그때의 계산 값으로 대비를 재므로
+  // 흐려지는 중인 글을 대비 미달로 셈(판정 표 09 W3-3 바꾸기 대화상자 · 검증기록 09)
+  await page
+    .waitForFunction(animationsDone, null, { timeout: 30_000 })
+    .catch(() => {
+      throw new Error(`${where}: 움직임이 30초 안에 끝나지 않음`)
+    })
+}
+
+/**
+ * 토스트(기본 3초 뒤 닫힘)가 axe 도는 사이에 닫히기 시작하면 닫히는 토스트(aria-hidden) 안 단추를 aria-hidden-focus로 셈 —
+ * 그래서 axe 앞에서 열린 토스트가 모두 닫힐 때까지 기다린다(판정 표 09 W3-48 · 검증기록 09).
+ * 토스트 자체를 검사할 때는 부르는 쪽이 맨 앞 토스트에 초점을 두어 타이머를 멈추고 `{ toasts: "paused" }`를 준다(W3-47 · W3-50)
+ */
+async function toastsSettled(page, where, toasts) {
+  if (toasts === "paused") {
+    const paused = await page.evaluate(() => {
+      const t = document.querySelector('[data-slot="toast"][data-frontmost]')
+      return t !== null && t.contains(document.activeElement)
+    })
+    if (!paused)
+      throw new Error(
+        `${where}: 토스트를 검사한다면서 맨 앞 토스트에 초점이 없음(타이머가 돎)`
+      )
+    return
+  }
+  await page
+    .waitForFunction(
+      () => document.querySelector('[data-slot="toast"]') === null,
+      null,
+      { timeout: 15_000 }
+    )
+    .catch(() => {
+      throw new Error(`${where}: 토스트가 15초 안에 닫히지 않음`)
+    })
+}
+
+export async function axe(
+  ctx,
+  page,
+  where,
+  { exclude = [], toasts = "wait" } = {}
+) {
   if (ctx.engine !== "chromium") return 0
   const AxeBuilder = ctx.AxeBuilder
+  await toastsSettled(page, where, toasts)
   await rest(page, where)
   let builder = new AxeBuilder({ page }).exclude(ANNOUNCER)
   for (const sel of exclude) builder = builder.exclude(sel)
@@ -593,4 +952,1048 @@ export function rejectLastSuback(packet, code) {
   if (buf.length - (k0 + plen) < 2) return undefined
   buf[buf.length - 1] = code
   return buf
+}
+
+// ── W-2 도면 제어(판정 표 08) ─────────────────────────────────────
+
+/** W-2 서버 연결 · 맞춤 끝 · 도면(또는 표)이 그려짐 */
+export async function waitControl(page, timeout = 20_000) {
+  await waitFor(
+    "W-2 서버 연결 · 맞춤 끝 · 도면",
+    () =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector('[data-part="connection"]')
+            ?.getAttribute("data-mode") === "server" &&
+          !document.querySelector('[data-part="syncing"]') &&
+          (document.querySelectorAll('[data-part="plan-device"]').length > 0 ||
+            document.querySelector('[data-part="control-table"]') !== null)
+      ),
+    { timeout }
+  )
+}
+
+/** W-2 주소로 바로(새로고침과 같음 — 새 연결) · 기기를 주면 그 상세까지 */
+export async function openControl(page, base, deviceId) {
+  await page.goto(
+    `${base}/control${deviceId === undefined ? "" : `?device=${encodeURIComponent(deviceId)}`}`
+  )
+  await waitControl(page)
+  if (deviceId !== undefined) {
+    await page
+      .locator(`[data-part="device-detail"][data-device="${deviceId}"]`)
+      .waitFor()
+    await cardSettled(page)
+  }
+}
+
+/**
+ * 열리고 닫히는 팝오버(카드)의 움직임이 끝날 때까지 — React Aria data-entering · data-exiting이 없고 팝오버 칸의 움직임이 멈춤
+ * (카드 안 스피너처럼 끝없이 도는 것은 뺌 — animationsDone).
+ * 열리는 움직임(칸이 커지며 자리가 바뀜) 중에 카드 안을 누르면 Playwright가 「안정되지 않음」으로 다시 시도하며 대상을 다른 정렬로
+ * 스크롤하고, 그 문서 스크롤에 비모달 팝오버가 닫힌다(D-038 · kriedombu-ui isNonModal은 스크롤에 닫힘 — 파이어폭스 55에서 닫기 단추
+ * 누름이 30초 시간 초과). 사람의 누름은 스크롤하지 않으므로 화면 결함이 아니라 시험의 누름 때 문제다
+ */
+export async function cardSettled(page) {
+  await waitFor(
+    "카드 움직임 끝",
+    async () =>
+      (await page.evaluate(
+        () => document.querySelector("[data-entering], [data-exiting]") === null
+      )) &&
+      (await page.evaluate(animationsDone, '[data-slot="popover-panel"]')),
+    { timeout: 5_000 }
+  )
+}
+
+/**
+ * 열린 카드(팝오버)가 누를 대상을 덮으면 닫는다 — 사람도 덮인 것은 누르지 못한다. 덮지 않으면 카드를 연 채 바로 누른다
+ * (비모달 팝오버 — 다른 기기 · 방을 한 번에 누름 · D-038 · 판정 표 08 W2-8 · W2-50)
+ */
+async function uncover(page, target) {
+  await cardSettled(page)
+  await target.scrollIntoViewIfNeeded()
+  const covered = await target.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(
+      r.left + r.width / 2,
+      r.top + r.height / 2
+    )
+    return (
+      hit !== null &&
+      !el.contains(hit) &&
+      hit.closest('[data-part="device-card"], [data-part="room-card"]') !== null
+    )
+  })
+  if (covered) await closeCard(page)
+}
+
+/**
+ * 도면의 기기 표시를 눌러 그 기기 카드를 엶(폭과 관계없이 비모달 팝오버 — 판정 표 08 W2-8 · W2-50 · D-038).
+ * 다른 카드가 열려 있어도 닫지 않고 누른다(그 기기 카드로 바뀜). 이미 그 기기 카드면 누르지 않음(연 표시를 다시 누르면 닫힘)
+ */
+export async function openDevice(page, deviceId) {
+  const card = page.locator(
+    `[data-part="device-detail"][data-device="${deviceId}"]`
+  )
+  if ((await card.count()) > 0) return
+  const marker = page.locator(
+    `[data-part="plan-device"][data-device="${deviceId}"] [data-part="device-marker"]`
+  )
+  await uncover(page, marker)
+  await marker.click()
+  await card.waitFor()
+  await cardSettled(page)
+}
+
+/** 도면의 방 이름을 눌러 방 카드를 엶(W2-54) — 열린 카드가 있어도 닫지 않고 누름(덮였을 때만 닫음) */
+export async function openRoomCard(page, roomId) {
+  const card = page.locator(`[data-part="room-detail"][data-room="${roomId}"]`)
+  if ((await card.count()) > 0) return
+  const name = page.locator(
+    `[data-part="plan-room-name"][data-room="${roomId}"]`
+  )
+  await uncover(page, name)
+  await name.click()
+  await card.waitFor()
+  await cardSettled(page)
+}
+
+/**
+ * 열린 카드(기기 · 방)를 카드의 「닫기」 단추로 닫고 사라질 때까지 — 열린 카드가 없으면 아무것도 하지 않음.
+ * Esc는 초점이 카드 안에 있을 때만 닫는다(비모달 팝오버 — 초점이 카드 밖에 있을 수 있음) — Esc 자체는 22 W2-9가 본다
+ */
+export async function closeCard(page) {
+  const open = () =>
+    page.evaluate(
+      () =>
+        document.querySelector(
+          '[data-part="device-detail"], [data-part="room-detail"]'
+        ) !== null
+    )
+  if (!(await open())) return
+  await cardSettled(page)
+  await page
+    .locator(
+      '[data-part="device-detail"] [data-part="card-close"], [data-part="room-detail"] [data-part="card-close"]'
+    )
+    .first()
+    .click()
+  await waitFor("카드 닫힘", async () => !(await open()), { timeout: 10_000 })
+}
+
+/**
+ * 고르기(React Aria Select)에서 이름이 label인 선택지를 키보드로 고름 — 트리거에 초점 → Enter로 목록 → 아래 화살표로 그 선택지까지 → Enter.
+ * 팝오버 · 대화상자 안의 고르기는 마우스로 누르지 않는다: 고르기는 누름이 시작될 때(pointerdown) 모달 목록을 열고, 바로 앞의 펼침 ·
+ * 팝오버 자리 옮김이 아직 움직이는 동안 Playwright의 실제 포인터 누름이 부하 아래에서 끝나지 않고 멈췄다(동시 3 · 28 W2-10 — 트리거가
+ * 눌린 채(data-pressed) 목록만 열려 30초 시간 초과). 키보드 입력은 화면 움직임 · 맞춤 확인을 거치지 않는다
+ */
+export async function chooseOption(page, trigger, label) {
+  await trigger.focus()
+  await page.keyboard.press("Enter")
+  const list = page.getByRole("listbox")
+  await list.waitFor()
+  const count = await list.getByRole("option").count()
+  for (let i = 0; i <= count; i++) {
+    const focused = list.locator('[role="option"][data-focused="true"]')
+    if (
+      (await focused.count()) === 1 &&
+      (await focused.innerText()).trim() === label
+    ) {
+      await page.keyboard.press("Enter")
+      await list.waitFor({ state: "detached" })
+      return
+    }
+    await page.keyboard.press("ArrowDown")
+  }
+  throw new Error(`고르기에 「${label}」 선택지가 없음`)
+}
+
+/**
+ * 접힌 칸(Disclosure — data-part)을 펼침 · 이미 펼쳐져 있으면 그대로. 펼친 안은 그다음에 읽는다.
+ * 펼침 = 단추 aria-expanded true + 그 칸(aria-controls)의 hidden이 풀림 — React Aria 접힌 칸은 hidden="until-found"(content-visibility: hidden)라
+ * 안의 요소는 접혀도 문서에 있고, aria-expanded가 먼저 바뀐 그 사이에 읽으면 innerText가 빈다(웹킷 51 W1-55 「50㎍/㎥ 없음」)
+ */
+export async function openFold(page, part) {
+  const trigger = page
+    .locator(`[data-part="${part}"] button[aria-expanded]`)
+    .first()
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click()
+  await foldOpened(trigger, part)
+}
+
+/** 접힌 칸 단추(trigger)의 칸이 펼쳐짐 — aria-expanded true + aria-controls 칸의 hidden이 풀림(openFold 설명) */
+async function foldOpened(trigger, what) {
+  await waitFor(
+    `${what} 펼침`,
+    () =>
+      trigger.evaluate((t) => {
+        const panel = document.getElementById(
+          t.getAttribute("aria-controls") ?? ""
+        )
+        return (
+          t.getAttribute("aria-expanded") === "true" &&
+          panel !== null &&
+          !panel.hasAttribute("hidden")
+        )
+      }),
+    { timeout: 5_000 }
+  )
+}
+
+/**
+ * 도면 기기 표시의 읽는 이름(「이름 상태 [덧표시]」 — 아래 층 U-3). 기기 표시는 화면에 글이 없고(아이콘 + 상태 점) 이름 · 상태 · 센서 값은
+ * 읽는 이름 · 툴팁에만 있다 → 보이는 글(innerText · textContent)로 읽으면 빈 글이다. 도면의 기기 값은 이 함수 하나로만 읽는다
+ */
+export async function markerName(page, deviceId) {
+  return (
+    (await page
+      .locator(
+        `[data-part="plan-device"][data-device="${deviceId}"] [data-part="device-marker"]`
+      )
+      .getAttribute("aria-label")
+      .catch(() => null)) ?? ""
+  )
+}
+
+/** 고른 기기의 가장 새 명령 — { status, text, note } (없으면 null) */
+export async function latestCommand(page) {
+  return page.evaluate(() => {
+    const el = document.querySelector('[data-part="latest-command"]')
+    if (!el) return null
+    return {
+      commandId: el.getAttribute("data-command"),
+      status: el.getAttribute("data-status"),
+      text:
+        el
+          .querySelector('[data-part="command-state"]')
+          ?.textContent?.replace(/\s+/g, " ")
+          .trim() ?? "",
+      note:
+        el
+          .querySelector('[data-part="command-note"]')
+          ?.getAttribute("data-note") ??
+        (el.querySelector('[data-part="action-denied"]') ? "denied" : null),
+      noteText: [
+        ...el.querySelectorAll(
+          '[data-part="command-note"], [data-part="action-denied"]'
+        ),
+      ]
+        .map((n) => n.textContent?.replace(/\s+/g, " ").trim())
+        .join(" | "),
+    }
+  })
+}
+
+/** 한 기기의 기기 표시 — 도면 · 기기 카드(보이는 것만 · data-power on · off · none) · 도면 글은 읽는 이름(markerName과 같음) */
+export async function shownPower(page, deviceId) {
+  return page.evaluate((id) => {
+    const plan = document.querySelector(
+      `[data-part="plan-device"][data-device="${id}"]`
+    )
+    const table = document.querySelector(
+      `[data-part="table-reported"][data-device="${id}"]`
+    )
+    const detail = document.querySelector(
+      `[data-part="device-detail"][data-device="${id}"] [data-part="detail-reported"]`
+    )
+    return {
+      plan: plan?.getAttribute("data-power") ?? null,
+      planText:
+        plan
+          ?.querySelector('[data-part="device-marker"]')
+          ?.getAttribute("aria-label") ?? null,
+      table: table?.getAttribute("data-power") ?? null,
+      detail: detail?.getAttribute("data-power") ?? null,
+      detailText: detail?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+    }
+  }, deviceId)
+}
+
+/** 최근 명령 기록 줄 — [{ commandId, status, text }] · 기록은 기기 카드 안 접힌 칸 「최근 명령 기록」 → 펼친 뒤 읽음(W2-50) */
+export async function historyRows(page) {
+  await openFold(page, "history-fold")
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-part="history"] [data-command]')].map(
+      (r) => ({
+        commandId: r.getAttribute("data-command"),
+        status: r.getAttribute("data-status"),
+        text: r.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      })
+    )
+  )
+}
+
+/**
+ * 그림마다(rAF) 가장 새 명령 상태 · 얼럿 · 기기 표시를 적는다 — 바뀐 때만 한 줄(시각은 이 페이지 performance.now).
+ * 짧게 지나가는 상태(응답 성공 등)도 놓치지 않게 고정 시간 읽기 대신 쓴다
+ */
+export async function watchControl(page, deviceId) {
+  await page.evaluate((id) => {
+    const read = () => {
+      const el = document.querySelector('[data-part="latest-command"]')
+      const plan = document.querySelector(
+        `[data-part="plan-device"][data-device="${id}"]`
+      )
+      const detail = document.querySelector(
+        `[data-part="device-detail"][data-device="${id}"] [data-part="detail-reported"]`
+      )
+      return {
+        command: el?.getAttribute("data-command") ?? null,
+        status: el?.getAttribute("data-status") ?? null,
+        text:
+          el
+            ?.querySelector('[data-part="command-state"]')
+            ?.textContent?.trim() ?? null,
+        tone:
+          el
+            ?.querySelector('[data-part="command-state"]')
+            ?.getAttribute("data-tone") ?? null,
+        note:
+          el
+            ?.querySelector('[data-part="command-note"]')
+            ?.getAttribute("data-note") ??
+          (el?.querySelector('[data-part="action-denied"]') ? "denied" : null),
+        plan: plan?.getAttribute("data-power") ?? null,
+        detail: detail?.getAttribute("data-power") ?? null,
+        locked: document.querySelector('[data-part="control-locked"]') !== null,
+        // 그 기기 방의 칠(레이어의 tone · 방 이름 옆 글) — 명령 진행으로 바뀌지 않아야 함(W2-1)
+        paint: (() => {
+          const room = plan?.getAttribute("data-room")
+          if (!room) return null
+          const fill = document.querySelector(
+            `[data-part="plan-room-fill"][data-room="${room}"]`
+          )
+          const text = document.querySelector(
+            `[data-part="room-paint-text"][data-room="${room}"]`
+          )
+          return `${fill?.getAttribute("data-tone") ?? ""}|${text?.textContent?.trim() ?? ""}`
+        })(),
+      }
+    }
+    const key = (s) => JSON.stringify(s)
+    window.__w2 = [{ at: performance.now(), ...read() }]
+    window.__w2stop = false
+    // 지금 화면을 한 줄 적는다(바뀐 때만) — 그림마다 부르고, 읽기(watched) 때도 한 번 부른다
+    window.__w2flush = () => {
+      const s = read()
+      const prev = { ...window.__w2.at(-1) }
+      delete prev.at
+      if (key(prev) !== key(s))
+        window.__w2.push({ at: performance.now(), ...s })
+    }
+    const tick = () => {
+      if (window.__w2stop) return
+      window.__w2flush()
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, deviceId)
+}
+
+/**
+ * 그림 기록 읽기 — 읽는 그 자리에서 지금 화면을 한 줄 더 적은 뒤(__w2flush) 돌려준다. 기록은 다음 그림(rAF)에 적히므로 곧바로 읽으면
+ * 화면(DOM)에서 막 본 상태가 기록에 아직 없을 수 있다(웹킷 26 W2-16에서 6번에 1번 — 검증기록). 그림 수를 기다리는 꼴(rAF 두 번)은
+ * 기록이 두 그림 넘게 늦으면 다시 놓친다 — 읽는 때 적으면 늦음과 상관없다. 기록 읽기는 이 함수 하나로만 한다(실행기가 막음)
+ */
+export async function watched(page) {
+  return page.evaluate(() => {
+    window.__w2flush?.()
+    return window.__w2 ?? []
+  })
+}
+
+/** 관리자 토큰으로 /api/state의 기기 하나 */
+export async function deviceNow(api, deviceId) {
+  const s = await api.state(await tokenOf(api, "admin"))
+  return s.devices.find((d) => d.id === deviceId)
+}
+
+/** 이름 붙인 장애 시나리오(관리자 토큰) */
+export async function injectFault(api, deviceId, scenario) {
+  return api.fault(await tokenOf(api, "admin"), deviceId, scenario)
+}
+
+/**
+ * 단추를 누르고 새 명령(앞 가장 새 명령과 다른 ID)이 그 상태가 될 때까지 — 누른 직후 스냅숏이 다음 그림에 오기 전,
+ * 앞 명령의 「반영 확인」을 새 명령의 것으로 읽지 않게(검증기록 — 23 W2-5 첫 실행)
+ */
+export async function pressFor(
+  page,
+  part,
+  status = "applied",
+  timeout = 15_000
+) {
+  const before = (await latestCommand(page))?.commandId ?? null
+  await page.locator(`[data-part="${part}"]`).click()
+  return newCommand(page, before, status, timeout)
+}
+
+/** 앞 명령 ID(before)와 다른 가장 새 명령이 그 상태가 될 때까지 */
+export async function newCommand(page, before, status, timeout = 15_000) {
+  return waitFor(
+    `새 명령 ${status}`,
+    async () => {
+      const c = await latestCommand(page)
+      return c && c.commandId !== before && c.status === status ? c : false
+    },
+    { timeout }
+  )
+}
+
+/** PUBLISH 패킷 하나의 토픽(MQTT 5 — 가변 머리 맨 앞 [길이 2바이트 · 토픽]) — PUBLISH가 아니면 undefined */
+export function publishTopic(packet) {
+  if (packet.type !== 3) return undefined
+  const { buf, bodyStart } = packet
+  const n = (buf[bodyStart] << 8) | buf[bodyStart + 1]
+  return buf.subarray(bodyStart + 2, bodyStart + 2 + n).toString("utf8")
+}
+
+/**
+ * MQTT WebSocket을 서버와 이어 두고 손잡이를 준다 — 막기(새 연결 곧바로 닫음) · 지금 연결 끊기 · 명령 발행 직후 끊기 · 위로 간 발행 토픽 기록
+ * (판정 표 08 W2-13(나) · W2-33 · W2-34 — 07 14-offline의 꼴에 명령 발행 읽기를 더함)
+ */
+export async function mqttGate(context) {
+  const g = {
+    blocked: false,
+    cutAfterCommand: false,
+    open: new Set(),
+    published: [],
+    attempts: 0,
+    async cut() {
+      for (const pair of g.open) {
+        await pair.ws.close().catch(() => {})
+        await pair.server.close().catch(() => {})
+      }
+      g.open.clear()
+    },
+  }
+  await context.routeWebSocket(/\/mqtt$/, (ws) => {
+    g.attempts++
+    if (g.blocked) {
+      ws.close()
+      return
+    }
+    const server = ws.connectToServer()
+    const pair = { ws, server }
+    g.open.add(pair)
+    const up = mqttStream()
+    const down = mqttStream()
+    ws.onMessage((m) => {
+      for (const p of up(m)) {
+        const topic = publishTopic(p)
+        server.send(p.buf)
+        if (topic?.startsWith("vso/cmd/")) {
+          g.published.push({ topic, at: Date.now() })
+          if (g.cutAfterCommand) {
+            g.cutAfterCommand = false
+            void g.cut()
+          }
+        }
+      }
+    })
+    server.onMessage((m) => {
+      for (const p of down(m)) ws.send(p.buf)
+    })
+    ws.onClose(() => {
+      g.open.delete(pair)
+      server.close().catch(() => {})
+    })
+    server.onClose(() => {
+      g.open.delete(pair)
+      ws.close().catch(() => {})
+    })
+  })
+  return g
+}
+
+// ── W-3 회의실 예약(판정 표 09) ───────────────────────────────────
+
+/** 예약 시각의 칸(R2 — core BOOKING_STEP_MS와 같은 값) */
+export const SLOT_MS = 15 * 60_000
+
+/** 그 시각 이후 첫 15분 칸 시각(그 시각이 칸이면 그대로) — 예약을 만드는 시험은 시각을 이것으로만 고른다(R2 · BAD_STEP) */
+export function nextSlot(ms) {
+  return Math.ceil(ms / SLOT_MS) * SLOT_MS
+}
+
+/**
+ * 서버 지금에서 다음 15분 칸(지금이 칸이면 다음 칸) — lead를 주면 시험 시계를 그 칸 lead ms 앞으로 옮긴다
+ * (예약 시작을 곧 지나야 하는 모듈 — 칸까지 15분 가까이 남아 있으면 기다리지 않고 옮김 · D-021 건너뛰기). 돌려준 것은 칸 시각(ms)
+ */
+export async function slotAhead(api, { lead } = {}) {
+  const now = await serverNow(api)
+  const slot = nextSlot(now + 1)
+  if (lead !== undefined && slot - lead > now)
+    await api.shift(slot - lead - now)
+  return slot
+}
+
+/** W-3 서버 연결 · 맞춤 끝 · 격자(좁은 폭은 방 카드 · 도면 탭이면 도면)가 그려짐 */
+export async function waitRooms(page, timeout = 20_000) {
+  await waitFor(
+    "W-3 서버 연결 · 맞춤 끝 · 격자",
+    () =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector('[data-part="connection"]')
+            ?.getAttribute("data-mode") === "server" &&
+          !document.querySelector('[data-part="syncing"]') &&
+          document.querySelector('[data-part="rooms"][data-wide]') !== null &&
+          document.querySelector(
+            '[data-part="rooms-grid"], [data-part="room-cards"], [data-part="rooms-plan"]'
+          ) !== null
+      ),
+    { timeout }
+  )
+}
+
+/** W-3 주소로 바로(새로고침과 같음) — 날짜 · 방(방 상세) · 탭 · 구역 */
+export async function openRooms(page, base, pick = {}) {
+  const q = new URLSearchParams()
+  for (const k of ["date", "room", "view", "zone"])
+    if (pick[k]) q.set(k, pick[k])
+  const text = q.toString()
+  await page.goto(`${base}/rooms${text ? `?${text}` : ""}`)
+  await waitRooms(page)
+  if (pick.room)
+    await page
+      .locator(`[data-part="room-detail"][data-room="${pick.room}"]`)
+      .waitFor()
+}
+
+/**
+ * 방마다 칸(넓은 폭 = 격자 행 머리 · 좁은 폭 = 방 카드) — { [방]: { occupancy, occupancyText, auto, autoText, current, next } }.
+ * current · next는 지금 · 다음 예약 ID(행 머리 · 카드의 data-current · data-next — 화면 정리 W-3 「지금 예약」 · 「다음 예약」)
+ */
+export async function roomCells(page) {
+  return page.evaluate(() => {
+    const vis = (el) => el && el.getClientRects().length > 0
+    const out = {}
+    for (const h of document.querySelectorAll(
+      '[data-part="row-head"][data-room], [data-part="room-card"][data-room]'
+    )) {
+      if (!vis(h)) continue
+      const id = h.getAttribute("data-room")
+      const a = h.querySelector('[data-part="room-auto"]')
+      const occ = h.querySelector('[data-part="room-occupancy"]')
+      out[id] = {
+        auto: a?.getAttribute("data-auto") ?? null,
+        autoText: a?.textContent?.trim() ?? "",
+        occupancy: occ?.getAttribute("data-view") ?? null,
+        occupancyText: occ?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        current: h.getAttribute("data-current"),
+        next: h.getAttribute("data-next"),
+      }
+    }
+    return out
+  })
+}
+
+/** 보이는 예약 막대(격자 · 방 카드 조각) — [{ id, room, status, tone, text, label, missed, local }] */
+export async function bars(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-part="rsv-bar"]')]
+      .filter((b) => b.getClientRects().length > 0)
+      .map((b) => ({
+        id: b.getAttribute("data-id"),
+        room: b.getAttribute("data-room"),
+        status: b.getAttribute("data-status"),
+        tone: b.getAttribute("data-tone"),
+        text: b.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        label: b.getAttribute("aria-label") ?? "",
+        missed: b.getAttribute("data-missed") === "true",
+        local: b.getAttribute("data-local") === "true",
+      }))
+  )
+}
+
+/** 열린 대화상자가 모두 닫힐 때까지 Esc 하나씩(예약 상세 양식 → 상세 → 닫힘 · 겹친 방 상세 → 닫힘) */
+export async function closeDialogs(page) {
+  const open = page.locator('[role="dialog"]:not([data-exiting])')
+  // 대화상자 수 + 예약 상세의 모드(양식에서 Esc는 닫지 않고 상세로 돌아감 — W3-64)
+  const sig = () =>
+    page.evaluate(
+      () =>
+        `${document.querySelectorAll('[role="dialog"]:not([data-exiting])').length}|${[
+          ...document.querySelectorAll('[data-part="rsv-detail"][data-mode]'),
+        ]
+          .map((d) => d.getAttribute("data-mode"))
+          .join(",")}`
+    )
+  for (let i = 0; i < 8; i++) {
+    if ((await open.count()) === 0) break
+    const before = await sig()
+    // 초점이 대화상자 밖이면(폭 셋 검사로 창 폭이 바뀐 뒤 등) 맨 위 대화상자에 두고 Esc — Esc는 초점이 든 대화상자가 받는다
+    await page.evaluate(() => {
+      const left = [
+        ...document.querySelectorAll('[role="dialog"]:not([data-exiting])'),
+      ]
+      if (!left.some((d) => d.contains(document.activeElement)))
+        left.at(-1)?.focus()
+    })
+    await page.keyboard.press("Escape")
+    await waitFor(
+      `대화상자 Esc(${before})`,
+      async () => (await sig()) !== before,
+      { timeout: 5_000 }
+    )
+    // 아직 열린 대화상자가 있으면 초점이 그 안으로 돌아온 뒤 다음 Esc(돌려주기는 다음 틱 — 그 전 Esc는 대화상자 밖에서 눌려 버려짐)
+    await waitFor(
+      "대화상자 Esc 뒤 초점이 남은 대화상자 안으로",
+      () =>
+        page.evaluate(() => {
+          const left = [
+            ...document.querySelectorAll('[role="dialog"]:not([data-exiting])'),
+          ]
+          return (
+            left.length === 0 ||
+            left.some((d) => d.contains(document.activeElement))
+          )
+        }),
+      { timeout: 5_000 }
+    )
+  }
+  await waitFor(
+    "대화상자 모두 닫힘",
+    async () => (await page.getByRole("dialog").count()) === 0,
+    { timeout: 5_000 }
+  )
+}
+
+/** 방 상세(주소 `?room=`)를 열어 그날 예약 줄 — [{ id, status, cancelled, local, text }] · 열었던 방 상세는 닫는다 */
+export async function dayItems(page, roomId) {
+  const open = page.locator(`[data-part="room-detail"][data-room="${roomId}"]`)
+  const opened = (await open.count()) === 0
+  if (opened) {
+    await page
+      .locator(`[data-part="room-open"][data-room="${roomId}"]:visible`)
+      .first()
+      .click()
+    await open.waitFor()
+  }
+  const items = await open.evaluate((d) =>
+    [...d.querySelectorAll('[data-part="room-rsv"]')].map((r) => ({
+      id: r.getAttribute("data-id"),
+      status: r.getAttribute("data-status"),
+      cancelled: r.getAttribute("data-cancelled") === "true",
+      local: r.getAttribute("data-local") === "true",
+      text: r.textContent?.replace(/\s+/g, " ").trim() ?? "",
+    }))
+  )
+  if (opened) await closeDialogs(page)
+  return items
+}
+
+/** 열린 예약 상세 대화상자 읽기(열고 닫는 것은 부르는 쪽) */
+export async function readDetail(page, id) {
+  const d = page.locator(`[data-part="rsv-detail"][data-id="${id}"]`)
+  await d.waitFor()
+  return d.evaluate((r) => ({
+    id: r.getAttribute("data-id"),
+    mode: r.getAttribute("data-mode"),
+    status: r.getAttribute("data-status"),
+    revision: Number(r.getAttribute("data-revision")),
+    cancelled: r.getAttribute("data-cancelled") === "true",
+    local: r.getAttribute("data-local") === "true",
+    manual: r.getAttribute("data-manual") === "true",
+    text: r.textContent?.replace(/\s+/g, " ").trim() ?? "",
+    statusText:
+      r.querySelector('[data-part="rsv-status"]')?.textContent?.trim() ?? "",
+    lines: [...r.querySelectorAll('[data-part="automation-line"]')].map(
+      (l) => ({
+        kind: l.getAttribute("data-kind"),
+        text: l.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      })
+    ),
+    missed:
+      r
+        .querySelector('[data-part="automation-missed"]')
+        ?.textContent?.replace(/\s+/g, " ")
+        .trim() ?? null,
+    actions: [
+      ...r.querySelectorAll('[data-part="reservation-actions"] button'),
+    ].map((b) => b.textContent?.trim()),
+  }))
+}
+
+/**
+ * 예약 상세 대화상자를 연다 — 보이는 막대(격자 · 카드)를 누르고, 막대가 없으면(취소 · 풀림 · 다른 줄) 방 상세의 그날 목록에서.
+ * roomId를 모르면 방 상세를 차례로 연다. 돌려준 것은 연 길(`bar` · `room`) — 없으면 null
+ */
+export async function openDetail(page, id, roomId) {
+  const bar = page.locator(`[data-part="rsv-bar"][data-id="${id}"]:visible`)
+  if ((await bar.count()) > 0) {
+    await bar.first().click()
+    await page.locator(`[data-part="rsv-detail"][data-id="${id}"]`).waitFor()
+    return "bar"
+  }
+  const rooms = roomId
+    ? [roomId]
+    : await page.evaluate(() => [
+        ...new Set(
+          [...document.querySelectorAll('[data-part="room-open"][data-room]')]
+            .filter((b) => b.getClientRects().length > 0)
+            .map((b) => b.getAttribute("data-room"))
+        ),
+      ])
+  for (const room of rooms) {
+    const detail = page.locator(
+      `[data-part="room-detail"][data-room="${room}"]`
+    )
+    if ((await detail.count()) === 0) {
+      await page
+        .locator(`[data-part="room-open"][data-room="${room}"]:visible`)
+        .first()
+        .click()
+      await detail.waitFor()
+    }
+    const row = detail.locator(`[data-part="room-rsv"][data-id="${id}"] button`)
+    if ((await row.count()) > 0) {
+      await row.first().click()
+      await page.locator(`[data-part="rsv-detail"][data-id="${id}"]`).waitFor()
+      return "room"
+    }
+    await closeDialogs(page)
+  }
+  return null
+}
+
+/** 예약 상세를 열어 읽고 닫음 — 화면에 없으면 undefined(옛 「하루 목록 한 줄」 자리 — W3-64) */
+export async function dayItem(page, id, roomId) {
+  if ((await openDetail(page, id, roomId)) === null) return undefined
+  const r = await readDetail(page, id)
+  await closeDialogs(page)
+  return r
+}
+
+/** 대화상자 안 예약 상세의 단추(data-part)를 누름 — 대화상자는 열려 있어야 함 */
+export async function detailAction(page, id, part) {
+  await page
+    .locator(`[data-part="rsv-detail"][data-id="${id}"] [data-part="${part}"]`)
+    .click()
+}
+
+/** 보이는 토스트 글 — [{ kind, text }] */
+export async function toasts(page) {
+  return page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '[data-slot="toast"]:not([data-hidden]):not([data-exiting])'
+      ),
+    ].map((t) => ({
+      kind: t.getAttribute("data-kind"),
+      text: t.textContent?.replace(/\s+/g, " ").trim() ?? "",
+    }))
+  )
+}
+
+/**
+ * 토스트를 붙잡는다 — 그 글이 든 맨 앞 토스트에 초점을 주어 닫히는 시계(기본 3초)를 멈춘다. 토스트를 검사하는 폭 셋 + axe(`{ toasts: "paused" }`) 앞에.
+ * 토스트가 뜬 뒤 초점을 옮기는 조작(누름 · 날짜 이동 · Esc) 없이 바로 부른다 — 사이에 다른 단계를 두면 그동안 시계가 돌아
+ * 부하 아래에서 3초를 넘겨 닫히는 중인 토스트를 잡았다(47 W3-50 — 「맨 앞 토스트에 초점이 없음」). 실행기가 모듈의 토스트 직접 초점을 막는다
+ */
+export async function holdToast(page, where, text) {
+  const held = await page.evaluate((text) => {
+    const t = document.querySelector(
+      '[data-slot="toast"][data-frontmost]:not([data-exiting]):not([data-hidden])'
+    )
+    if (!t?.textContent?.includes(text)) return false
+    t.focus()
+    return t.contains(document.activeElement)
+  }, text)
+  if (!held)
+    throw new Error(`${where}: 붙잡을 토스트가 맨 앞에 없음 — 「${text}」`)
+}
+
+/** 날짜 칸(React Aria 세그먼트)에 쳐 넣기 — 칸 이름으로 찾아 첫 세그먼트부터 숫자만 */
+export async function typeSegments(scope, label, digits) {
+  const group = scope.getByRole("group", { name: label, exact: true })
+  const first = group.getByRole("spinbutton").first()
+  await first.click()
+  await first.page().keyboard.type(digits)
+}
+
+/**
+ * 시각 고르기(15분 칸 Select — W3-78)에서 「14:00」을 키보드로 고름 — 목록을 열고 화살표로 그 선택지까지 한 칸씩 옮긴 뒤 Enter
+ * (chooseOption과 같은 키보드 길 — 마우스로 선택지를 누르지 않음).
+ * 글자를 쳐서 옮기는 타입어헤드는 쓰지 않는다 — React Aria는 마지막 키 1초 뒤 검색어를 비워(TYPEAHEAD_DEBOUNCE_WAIT_MS),
+ * 부하로 키 사이가 1초를 넘으면 「18:00」이 「0」 검색이 되어 다른 칸으로 갔다(48 firefox · 동시 3).
+ * 화살표 한 번마다 초점이 옮겨 간 것을 보고 다음 키를 누르므로 늦어도 결과가 같다
+ */
+export async function chooseTime(page, trigger, label) {
+  await trigger.focus()
+  await page.keyboard.press("Enter")
+  const list = page.getByRole("listbox")
+  await list.waitFor()
+  const options = await list.evaluate((l) =>
+    [...l.querySelectorAll('[role="option"]')].map((o) => ({
+      label: o.textContent?.trim() ?? "",
+      disabled: o.getAttribute("aria-disabled") === "true",
+    }))
+  )
+  const target = options.findIndex((o) => o.label === label)
+  if (target < 0 || options[target].disabled)
+    throw new Error(
+      `시각 고르기에 「${label}」 선택지가 없음(고를 수 없는 값 — ${target < 0 ? "목록에 없음" : "막힘"})`
+    )
+  const focusedIndex = () =>
+    list.evaluate((l) =>
+      [...l.querySelectorAll('[role="option"]')].findIndex(
+        (o) => o.getAttribute("data-focused") === "true"
+      )
+    )
+  for (let step = 0; step <= options.length; step++) {
+    const at = await focusedIndex()
+    if (at === target) {
+      await page.keyboard.press("Enter")
+      await list.waitFor({ state: "detached" })
+      return
+    }
+    await page.keyboard.press(at < target ? "ArrowDown" : "ArrowUp")
+    await waitFor(
+      `시각 고르기 「${label}」 화살표 뒤 초점 옮김(${at})`,
+      async () => (await focusedIndex()) !== at,
+      { timeout: 5_000 }
+    )
+  }
+  throw new Error(`시각 고르기에서 「${label}」까지 옮기지 못함`)
+}
+
+/** 고르기 목록을 열어 선택지를 읽고 Esc로 닫음 — [{ label, disabled }](W3-78 「고를 수 있는 값만」) */
+export async function optionsOf(page, trigger) {
+  await trigger.focus()
+  await page.keyboard.press("Enter")
+  const list = page.getByRole("listbox")
+  await list.waitFor()
+  const out = await list.evaluate((l) =>
+    [...l.querySelectorAll('[role="option"]')].map((o) => ({
+      label: o.textContent?.trim() ?? "",
+      disabled: o.getAttribute("aria-disabled") === "true",
+    }))
+  )
+  await page.keyboard.press("Escape")
+  await list.waitFor({ state: "detached" })
+  return out
+}
+
+/** 예약 대화상자 시각 넷 —{ startDate: "2026-12-18", startTime: "14:00", endDate, endTime } · 시각은 고르기 */
+export async function fillTimes(dialog, times) {
+  const page = dialog.page()
+  const d = (v) => v.replaceAll("-", "")
+  if (times.startDate)
+    await typeSegments(dialog, "시작 날짜", d(times.startDate))
+  if (times.startTime)
+    await chooseTime(
+      page,
+      dialog.locator('[data-part="field-start-time"] button').first(),
+      times.startTime
+    )
+  if (times.endDate) await typeSegments(dialog, "끝 날짜", d(times.endDate))
+  if (times.endTime)
+    await chooseTime(
+      page,
+      dialog.locator('[data-part="field-end-time"] button').first(),
+      times.endTime
+    )
+}
+
+/** 「예약하기」 대화상자를 열어 채움(보내지 않음) — 돌려준 것은 대화상자 locator. 방은 고르기(키보드 — chooseOption) */
+export async function bookForm(page, { room, title, ...times }) {
+  await page.locator('[data-part="book"]:visible').first().click()
+  const dialog = page.locator('[data-part="book-dialog"]')
+  await dialog.waitFor()
+  if (room)
+    await chooseOption(
+      page,
+      dialog.locator('[data-part="field-room"] button').first(),
+      room
+    )
+  if (title !== undefined)
+    await dialog.getByRole("textbox", { name: "제목" }).fill(title)
+  await fillTimes(dialog, times)
+  return dialog
+}
+
+/** 「12:00」 꼴(Asia/Seoul) */
+export function seoulHm(ms) {
+  return new Date(ms + SEOUL).toISOString().slice(11, 16)
+}
+
+/** 「2026-12-18」 꼴(Asia/Seoul) */
+export function seoulDay(ms) {
+  return new Date(ms + SEOUL).toISOString().slice(0, 10)
+}
+
+/** 서버 시계의 Asia/Seoul 날짜 · 시각(「2026-12-18」 · 「14:03」) — 상대 분만큼 뒤 */
+export async function seoulAt(api, plusMinutes = 0) {
+  const now = Date.parse((await api.clock()).now) + plusMinutes * 60_000
+  const iso = new Date(now + SEOUL).toISOString()
+  return { ms: now, date: iso.slice(0, 10), time: iso.slice(11, 16) }
+}
+
+/** 관리자 토큰으로 /api/reservations의 예약 하나(없으면 undefined) */
+export async function reservationNow(api, id) {
+  const list = await api.reservations(await tokenOf(api, "admin"))
+  return list.reservations.find((r) => r.id === id)
+}
+
+/** Asia/Seoul ISO 8601(초까지 · +09:00) — 서버에 보낼 예약 시각 */
+export function seoulIso(ms) {
+  const iso = new Date(ms + SEOUL).toISOString()
+  return `${iso.slice(0, 19)}+09:00`
+}
+
+/** 서버 시계 지금(ms) */
+export async function serverNow(api) {
+  return Date.parse((await api.clock()).now)
+}
+
+/** 서버 시계를 그 시각(ms)으로 건너뛴다(시험 시계 건너뛰기 — 고정 아님 · D-021) */
+export async function shiftTo(api, ms) {
+  const now = await serverNow(api)
+  if (ms > now) await api.shift(ms - now)
+}
+
+/**
+ * 시계를 크게 옮기는 모듈의 앞 — 앞으로 옮길 분 안에 매일 04:00(한국 시간) 되돌림이 끼면 먼저 04:00:30으로 옮겨 되돌림을 지나게 한다
+ * (세대가 바뀌어 시드 예약 시각이 새 뜬 때 기준이 됨 — 리셋 도우미의 03:00-04:00 꼴을 옮길 분만큼 넓힘). 페이지를 열기 전에 부른다
+ */
+export async function clearDailyReset(api, minutes) {
+  const now = await serverNow(api)
+  const day = Math.floor((now + SEOUL) / 86_400_000) * 86_400_000 - SEOUL
+  let four = day + 4 * 3_600_000
+  if (four <= now) four += 86_400_000
+  if (now + (minutes + 5) * 60_000 < four) return false
+  await api.shift(four + 30_000 - now)
+  return true
+}
+
+/** 관리자 토큰으로 기기 하나가 그 전원이 될 때까지 — 돌려준 것은 기기 */
+export async function waitPower(api, deviceId, power, timeout = 15_000) {
+  return waitFor(
+    `${deviceId} ${power}`,
+    async () => {
+      const d = await deviceNow(api, deviceId)
+      return d?.state?.values?.power === power ? d : false
+    },
+    { timeout }
+  )
+}
+
+/** 예약의 실행 기록이 그 수를 넘을 때까지 — 돌려준 것은 예약 */
+export async function waitRecords(api, id, count, timeout = 15_000) {
+  return waitFor(
+    `${id} 실행 기록 ${count}개`,
+    async () => {
+      const r = await reservationNow(api, id)
+      return r && r.automation.length >= count ? r : false
+    },
+    { timeout }
+  )
+}
+
+/**
+ * 시작한 예약이 재실 보고로 체크인될 때까지(R5 — 시작 뒤 첫 「있음」 보고가 자동 체크인 · S-53).
+ * 체크인 없이 인원을 0으로 넣으면 시작 + 10분 풀림(release)이 재실 0명 10분 끄기와 같은 때에 기기를 끈다(41 · 42가 기대는 앞 조건).
+ * 지금은 시계 옮기기 응답 안에 첫 재실 보고가 와서 옮긴 직후 이미 체크인돼 있다(2026-12-19 잼 — 3번 모두) — 그 조건을 단언으로 적어 둔다
+ */
+export async function waitCheckedIn(api, id, timeout = 15_000) {
+  return waitFor(
+    `${id} 체크인(재실 보고)`,
+    async () => {
+      const r = await reservationNow(api, id)
+      return r?.checkIn ? r : false
+    },
+    { timeout }
+  )
+}
+
+/** 방 재실(/api/state — { view, count, lastOkAt }) */
+export async function occupancyNow(api, roomId) {
+  const s = await api.state(await tokenOf(api, "admin"))
+  return s.rooms.find((r) => r.id === roomId)?.occupancy
+}
+
+/**
+ * 시계를 옮긴 뒤 그 방 재실 보고가 두 번 더 들어올 때까지 — 1초마다 도는 재실 0명 끄기 검사가 옮긴 뒤의 새 보고로 한 번은 돌았음을 보장
+ * (옮긴 순간의 검사는 마지막 보고가 옛 것이라 「알 수 없음」으로 건너뜀 — 고정 시간 대기 대신 보고 시각으로)
+ */
+export async function settleRoom(api, roomId, timeout = 15_000) {
+  const from = await serverNow(api)
+  return waitFor(
+    `${roomId} 새 재실 보고 둘`,
+    async () => {
+      const o = await occupancyNow(api, roomId)
+      return o?.lastOkAt && Date.parse(o.lastOkAt) >= from + 1000 ? o : false
+    },
+    { timeout }
+  )
+}
+
+/**
+ * W-3에서 그 예약의 날을 보고 있게 — 주소의 날짜가 예약 시작 날(Asia/Seoul)이 아니면 그 날로 다시 연다
+ * (시계를 몇 시간씩 옮기는 모듈이 자정을 넘어도 같은 예약을 보게). 방 상세는 열지 않는다(예약 상세는 dayItem이 막대 · 방 상세로 엶)
+ */
+export async function showDayOf(page, base, reservation) {
+  const date = reservation.startAt.slice(0, 10)
+  const url = new URL(page.url())
+  if (
+    url.pathname.endsWith("/rooms") &&
+    url.searchParams.get("date") === date &&
+    !url.searchParams.get("room")
+  )
+    return
+  await openRooms(page, base, { date })
+}
+
+/** 시계를 한 번에 크게 옮길 때 재실 센서 셈이 끊기지 않게 나눠 옮기는 걸음(재실 유효 30초 · 늦은 보고 한도 30초보다 짧게) */
+export const WALK_STEP_MS = 20_000
+
+/**
+ * 서버 시계를 그 시각까지 20초씩 걸어서 옮긴다 — 한 번에 크게 건너뛰면 옮긴 순간 마지막 재실 보고가 30초보다 옛 것이 되어
+ * 서버가 「알 수 없음」(끊김과 같음)으로 0명 셈을 다시 시작한다(D-017 · simulator server.ts 1초 감시). 재실 0명 10분 같은 셈을 이어 재는 줄에서만 쓴다.
+ * 시험 시계 타이머는 옮긴 시각에 한 번씩 돌므로 걸음마다 재실 보고가 하나 나온다(그 보고의 만든 때 = 옮긴 시각)
+ */
+export async function walkTo(api, ms, step = WALK_STEP_MS) {
+  for (;;) {
+    const now = await serverNow(api)
+    if (now >= ms) return now
+    await api.shift(Math.min(step, ms - now))
+  }
+}
+
+/**
+ * 이상 기록의 해소 대기(core ANOMALY_RESOLVE_WAIT_MS)를 지나도록 시험 시계를 4초씩 옮긴다(판정 표 07 W1-57).
+ * 한 걸음이 끊김 판정(DEVICE_STALE_MS 5초)을 넘으면 그 사이를 「보고 없는 동안」으로 보고 대기를 새로 시작한다(core AnomalyLog) —
+ * 한 번에 30초를 건너뛰면 해소되지 않는다
+ */
+export async function passResolveWait(api) {
+  const from = await serverNow(api)
+  return walkTo(
+    api,
+    from + ANOMALY_RESOLVE_WAIT_MS + 4_000,
+    DEVICE_STALE_MS - 1_000
+  )
+}
+
+/** 페이지가 보낸 예약 요청 본문(POST /api/reservations · PATCH /api/reservations/{id}) — 화면이 보낸 시각 꼴을 서버가 바꾸기 전에 본다 */
+export function sentReservations(page) {
+  const sent = []
+  page.on("request", (r) => {
+    if (
+      /\/api\/reservations(\/[^/]+)?$/.test(r.url()) &&
+      (r.method() === "POST" || r.method() === "PATCH")
+    ) {
+      try {
+        sent.push(JSON.parse(r.postData() ?? "null"))
+      } catch {
+        sent.push(null)
+      }
+    }
+  })
+  return sent
 }

@@ -3,9 +3,17 @@
 // 다름: 원문은 계약을 줄 단위로 읽는다(`enum: [..]` 한 줄 꼴) — 이 레포는 계약도 prettier가 서식을 정해 enum이 여러 줄로 바뀌므로 js-yaml로 읽는다(scripts/lib/contract-ops.mjs contractDoc)
 // 이 파일은 판정 표 잠금(contract/lock.json)에 들어 있다 — 고치면 pnpm lock:update와 계약 변경 기록을 한 커밋에
 import { describe, expect, test } from "vitest"
-import { NO_ROOMS, type Device, type Principal } from "@vso/core"
+import {
+  BOOKING_RULE_CODES,
+  NO_ROOMS,
+  RESERVATION_STATUSES,
+  THRESHOLDS,
+  type Device,
+  type Principal,
+} from "@vso/core"
 import { createIntake, intakeCommand } from "@vso/core/sim"
 import {
+  ANOMALY_METRICS,
   COMMAND_REJECTION_CODES,
   CONTRACT_ENUMS,
   type CommandRejectionCode,
@@ -43,6 +51,43 @@ describe("A-14 계약 enum", () => {
     )) {
       expect(schemaOf(name).description, name).toMatch(/^순서가 우선순위\./)
     }
+  })
+})
+
+describe("A-22 계약 1.5.0의 새 거절 코드 · 예약 상태", () => {
+  test("A-22 예약 규칙 코드(core checkBookingRules)가 BadRequestCode의 BAD_ORDER 다음 · BAD_MINUTES 앞에 같은 순서로", () => {
+    const bad = contractEnum("BadRequestCode")
+    const from = bad.indexOf("BAD_ORDER") + 1
+    expect(bad.slice(from, from + BOOKING_RULE_CODES.length)).toEqual([
+      ...BOOKING_RULE_CODES,
+    ])
+    expect(bad[from + BOOKING_RULE_CODES.length]).toBe("BAD_MINUTES")
+  })
+
+  test("A-22 ReservationRejectionCode — RELEASED는 CANCELLED 다음 · NOT_STARTED는 ENDED 다음", () => {
+    expect(contractEnum("ReservationRejectionCode")).toEqual([
+      "CANCELLED",
+      "RELEASED",
+      "ENDED",
+      "NOT_STARTED",
+      "EXTEND_LIMIT",
+      "CONFLICT",
+    ])
+  })
+
+  test("A-22 예약 상태(core reservationStatus의 값) = 계약 ReservationStatus", () => {
+    expect([...RESERVATION_STATUSES]).toEqual(contractEnum("ReservationStatus"))
+  })
+})
+
+describe("A-24 계약 1.6.0의 이상 기록 enum", () => {
+  test("A-24 AnomalyMetric = core Metric 순서(THRESHOLDS 열쇠 차례 — pm25 · humidity · temperature · outletWatts)", () => {
+    expect(contractEnum("AnomalyMetric")).toEqual(Object.keys(THRESHOLDS))
+    expect([...ANOMALY_METRICS]).toEqual(Object.keys(THRESHOLDS))
+  })
+
+  test("A-24 AnomalySide = high · low", () => {
+    expect(contractEnum("AnomalySide")).toEqual(["high", "low"])
   })
 })
 

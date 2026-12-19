@@ -171,6 +171,22 @@ export class DeviceSim {
       }
       const cmd = q.shift() as DeviceCommand
       const step = this.peek(id)
+      if (step?.kind === "ackNoApply") {
+        this.consume(
+          id,
+          `명령 ${cmd.commandId}(순번 ${cmd.seq}) 응답 먼저 · 적용 ${step.ms}ms 미룸`
+        )
+        // 미루는 동안 뒤 명령이 먼저 돌아 순번이 거꾸로 적용되지 않게 줄을 잡는다
+        this.busy.add(id)
+        const apply = this.executeLater(cmd)
+        this.deps.timers.after(step.ms, () => {
+          apply()
+          this.busy.delete(id)
+          this.runTimeSteps(id)
+          this.pump(id)
+        })
+        return
+      }
       if (step?.kind === "delayResponse") {
         this.consume(
           id,
@@ -190,9 +206,72 @@ export class DeviceSim {
     }
   }
 
+  /**
+   * 장애 「응답만 먼저」(ack-no-apply) — 처리 기록 · 응답은 지금, 값 · 적용 순번 · 보고는 돌려준 함수를 부를 때.
+   * 미루는 동안의 주기 보고는 앞 값 · 앞 적용 순번 그대로 나간다(반영 확인 대기 5초 안에 내 순번이 담긴 보고가 없음 — W2-16)
+   */
+  private executeLater(cmd: DeviceCommand): () => void {
+    const sim = this.sims.get(cmd.deviceId)
+    if (sim === undefined) return () => {}
+    const d = deliverCommand(sim, cmd, this.deps.clock.now())
+    this.sims.set(cmd.deviceId, { ...sim, processed: d.device.processed })
+    if (!d.duplicate && d.response !== undefined)
+      this.executed.set(
+        cmd.deviceId,
+        (this.executed.get(cmd.deviceId) ?? 0) + 1
+      )
+    if (d.response !== undefined)
+      this.send(cmd.deviceId, { type: "response", response: d.response })
+    return () => {
+      if (d.report === undefined) return
+      const cur = this.sims.get(cmd.deviceId)
+      if (cur === undefined || cur.generation !== d.device.generation) return
+      const next: SimDevice = {
+        ...cur,
+        values: d.device.values,
+        appliedSeq: d.device.appliedSeq,
+        reportSeq: cur.reportSeq + 1,
+      }
+      this.sims.set(cmd.deviceId, next)
+      this.sendReport({
+        deviceId: next.deviceId,
+        generation: next.generation,
+        reportSeq: next.reportSeq,
+        appliedSeq: next.appliedSeq,
+        values: next.values,
+        createdAt: this.deps.clock.now(),
+      })
+    }
+  }
+
   private execute(cmd: DeviceCommand): void {
     const sim = this.sims.get(cmd.deviceId)
     if (sim === undefined) return
+    const step = this.peek(cmd.deviceId)
+    if (step?.kind === "failResponse" && !sim.processed.has(cmd.commandId)) {
+      // 장애 「실패로 답함」 — 적용하지 않고 실패 응답 · 처리 기록에 남겨 같은 명령이 다시 와도 같은 응답(W2-30)
+      this.consume(
+        cmd.deviceId,
+        `명령 ${cmd.commandId}(순번 ${cmd.seq}) 실패로 답함`
+      )
+      if (cmd.generation !== sim.generation) return
+      const response = {
+        commandId: cmd.commandId,
+        deviceId: cmd.deviceId,
+        seq: cmd.seq,
+        generation: cmd.generation,
+        ok: false,
+        reason: "fault",
+      } as const
+      const processed = new Map(sim.processed)
+      processed.set(cmd.commandId, {
+        response,
+        at: this.deps.clock.now(),
+      })
+      this.sims.set(cmd.deviceId, { ...sim, processed })
+      this.send(cmd.deviceId, { type: "response", response })
+      return
+    }
     const d = deliverCommand(sim, cmd, this.deps.clock.now())
     this.sims.set(cmd.deviceId, d.device)
     if (!d.duplicate && d.response !== undefined)
@@ -211,6 +290,14 @@ export class DeviceSim {
       }
     }
     if (d.report !== undefined) this.sendReport(d.report)
+    if (this.peek(cmd.deviceId)?.kind === "duplicateDelivery") {
+      // 장애 「기기에 두 번 넘김」 — 같은 명령을 한 번 더 받는다. 기기는 처리 기록으로 다시 실행하지 않고 처음 응답만 다시 낸다(S-14 · W2-14)
+      this.consume(
+        cmd.deviceId,
+        `명령 ${cmd.commandId}(순번 ${cmd.seq}) 기기에 두 번 넘김`
+      )
+      this.execute(cmd)
+    }
   }
 
   // ── 보고 ──────────────────────────────────────────────────────────
@@ -298,6 +385,28 @@ export class DeviceSim {
       this.silentUntil.set(id, now + step.ms)
       this.deps.timers.after(step.ms, () => {
         this.silentUntil.delete(id)
+        this.runTimeSteps(id)
+      })
+    } else if (step.kind === "lateZero") {
+      // 지금 「0명」 보고를 만든다(순번은 다음 것 · 만든 때 = 지금) → ms 동안 다른 보고 없이 붙잡음 → 보냄(받은 때 − 만든 때 = ms).
+      // 붙잡는 동안 보고가 없으므로 이 보고의 순번이 받은 쪽에서 가장 크다(옛 보고가 아니라 「늦은 0명」 — D-014)
+      const sim = this.sims.get(id)
+      const d = this.meta.get(id)
+      if (sim === undefined || d?.kind !== "occupancySensor") {
+        this.consume(id, "재실 센서가 아니라 건너뜀")
+        this.runTimeSteps(id)
+        return
+      }
+      const r = reportValues(sim, { kind: "occupancySensor", count: 0 }, now)
+      this.sims.set(id, r.device)
+      this.consume(
+        id,
+        `0명 보고 순번 ${r.report.reportSeq}를 ${step.ms}ms 붙잡았다 보냄`
+      )
+      this.silentUntil.set(id, now + step.ms)
+      this.deps.timers.after(step.ms, () => {
+        this.silentUntil.delete(id)
+        this.sendReport(r.report)
         this.runTimeSteps(id)
       })
     } else if (step.kind === "lateOldReport") {

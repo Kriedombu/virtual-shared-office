@@ -25,9 +25,11 @@ import { isDemo } from "./demo.ts"
 import { Connections, LIMITS, type Limits } from "./connections.ts"
 import { DeviceSim, type DeviceMessage } from "./devices.ts"
 import { Intake } from "./intake.ts"
+import { AnomalyLog } from "./anomalies.ts"
 import { Automation } from "./automation.ts"
 import { INTERNAL_PROBLEM } from "./problems.ts"
-import { handleRest } from "./rest.ts"
+import { handleRest, publishReservationEvent } from "./rest.ts"
+import { CommandTrace } from "./trace.ts"
 import { DEVICES, FLOOR, SEED_ATTENDEES, SEED_RNG } from "./seed.ts"
 import { Store } from "./store.ts"
 import { TokenSigner } from "./tokens.ts"
@@ -68,6 +70,8 @@ export type ServerOptions = {
   readonly review?: boolean
   /** 검토 모드의 명령 응답 늦춤(밀리초) — 기본은 MOCK_SLOW_MS(없으면 600). 검토 모드가 아니면 쓰지 않는다 */
   readonly slowMs?: number
+  /** 검토 모드의 시작 시계 옮김(밀리초) — 기본은 REVIEW_CLOCK_OFFSET_MS(없으면 0). 검토 모드가 아니면 쓰지 않는다 */
+  readonly reviewClockOffsetMs?: number
 }
 
 /** 한 세대의 메모리 전부 — 다시 뜨면 통째로 새로 만든다 */
@@ -81,6 +85,8 @@ export type World = {
   readonly people: Map<string, number>
   /** 방마다 마지막으로 내보낸 재실 표시 */
   readonly lastView: Map<string, OccupancyView>
+  /** 이상 기록(계약 1.6.0 · S-61-S-65) — 세대마다 새로(처음 상태로 · 매일 04:00 · 다시 뜸) */
+  readonly anomalies: AnomalyLog
 }
 
 export type SimulatorServer = {
@@ -114,7 +120,14 @@ export async function startServer(
   // 바탕 시계(실제 · 시험의 가짜) — 검토 모드면 그 위에 시험 시계를 얹어 서버 전체가 시험 시계를 따른다(B-6)
   const baseClock = options.clock ?? realClock()
   const review = reviewMode ? new ReviewClock(baseClock) : undefined
+  // 검토 모드에서만 — 실행기가 멈췄다 다시 띄울 때 옮긴 시계 차이를 넘긴다(판정 표 09 「사람이 정할 것」 11번 · 일반 실행은 무시)
+  const clockOffsetMs =
+    options.reviewClockOffsetMs ?? config.reviewClockOffsetMs
+  if (review !== undefined && clockOffsetMs !== 0)
+    review.set({ shiftMs: clockOffsetMs })
   const clock = review?.clock ?? baseClock
+  // 명령 추적(검토 모드에서만 — 화면 사이 반영 시간 · 판정 표 08 W2-41-W2-43). 서버 단조 시계로 적는다
+  const trace = reviewMode ? new CommandTrace() : undefined
   // 늦춤은 바탕 시계로 잰다 — 시험 시계를 고정해도 응답은 나간다(B-14)
   const slowMs = reviewMode ? Math.max(0, options.slowMs ?? config.slowMs) : 0
   const slowTimers = new Set<number>()
@@ -164,6 +177,7 @@ export async function startServer(
     faultAfterStep: options.intakeFault ?? (() => undefined),
     later,
     log,
+    trace,
   })
   late.intake = intake
 
@@ -221,19 +235,23 @@ export async function startServer(
     const s = result.state
     const device = w.store.devices.get(s.deviceId)
     if (device === undefined) return
+    // 이상 기록 — 받아들인 보고만(S-61 · 거절된 보고는 위에서 돌아감)
+    w.anomalies.observe(device, s.values, now)
     // 반영 확인 — 그 기기의 끝나지 않은 명령에 보고를 준다(core 안 2-b)
+    const applied: string[] = []
     for (const [id, rec] of w.store.commands) {
       if (rec.deviceId !== s.deviceId) continue
-      w.store.commands.set(
-        id,
-        stepCommand(rec, {
-          type: "report",
-          at: now,
-          generation: s.generation,
-          appliedSeq: s.appliedSeq,
-        })
-      )
+      const next = stepCommand(rec, {
+        type: "report",
+        at: now,
+        generation: s.generation,
+        appliedSeq: s.appliedSeq,
+      })
+      w.store.commands.set(id, next)
+      if (next.status === "applied" && rec.status !== "applied")
+        applied.push(next.commandId)
     }
+    for (const c of applied) trace?.mark(c, s.deviceId, "applied")
     bus.publish(topics.state(device.floorId, device.id), {
       type: "state",
       generation: s.generation,
@@ -244,8 +262,20 @@ export async function startServer(
       values: s.values,
       lastReportAt: toSeoulIso(s.lastReportAt),
     })
-    if (result.occupancyChanged && device.roomId !== undefined)
+    for (const c of applied) trace?.mark(c, s.deviceId, "emitted")
+    if (result.occupancyChanged && device.roomId !== undefined) {
       publishOccupancy(device.roomId)
+      // 재실 「있음」 보고로 체크인(계약 1.5.0 · S-53)
+      if (msg.report.values.kind === "occupancySensor")
+        w.automation.onOccupancyReport(
+          device.roomId,
+          {
+            count: msg.report.values.count,
+            createdAt: msg.report.createdAt,
+          },
+          now
+        )
+    }
   })
 
   // ── 다시 뜸 · 처음 상태로 · 매일 04:00 — 한 길 ───────────────────────
@@ -282,7 +312,13 @@ export async function startServer(
       logFault: (e) => store.logFault(e),
       periodicReports: options.periodicReports ?? true,
     })
-    const automation = new Automation({ store, intake, clock, timers })
+    const automation = new Automation({
+      store,
+      intake,
+      clock,
+      timers,
+      notify: (r) => publishReservationEvent(bus, store.generation, r),
+    })
     const next: World = {
       store,
       sim,
@@ -291,6 +327,12 @@ export async function startServer(
       signer: new TokenSigner(),
       people: new Map(),
       lastView: new Map(),
+      anomalies: new AnomalyLog({
+        now: () => clock.now(),
+        after: (ms, fn) => {
+          timers.after(ms, fn)
+        },
+      }),
     }
     building.world = next
     world = next
@@ -338,6 +380,7 @@ export async function startServer(
     if (resetting !== undefined) return resetting
     resetting = (async () => {
       const started = performance.now()
+      trace?.clear()
       boot()
       // 세대 알림이 붙어 있던 연결에 다 나간 뒤 끊는다 — 앞 세대의 토큰 · 권한은 쓰이지 않는다
       await bus.idle()
@@ -371,6 +414,7 @@ export async function startServer(
       randomSeed: () => randomInt(0, 2 ** 31),
       demo,
       review,
+      trace,
       slow,
       setPeople,
     }).catch((err: unknown) => {

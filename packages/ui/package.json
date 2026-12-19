@@ -20,7 +20,7 @@
     "@vso/tokens": "workspace:*"
   },
   "peerDependencies": {
-    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.9.1",
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.10.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
@@ -37,7 +37,7 @@
     "@vso/config": "workspace:*",
     "eslint": "catalog:",
     "happy-dom": "catalog:",
-    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.9.1",
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.10.0",
     "lucide-react": "1.48.0",
     "playwright": "catalog:",
     "pretendard": "1.3.9",

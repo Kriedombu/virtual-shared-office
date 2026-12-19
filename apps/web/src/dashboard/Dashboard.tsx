@@ -1,6 +1,8 @@
-// W-1 관제 대시보드 — SiteFrame 안 OverviewPage(width full)(화면 정리 W-1 · 패키지 예제 overview-page.tsx)
-// 영역(위에서부터): 헤더(제목 · 「1초마다 갱신 · 마지막 갱신 hh:mm:ss」) → notice(연결 모드 · 다시 맞추는 중 · 이상 요약 · 성공 + 경고 · 세대 · 권한 · 재시작)
-//   → 숫자 타일 줄 → Split aside(전력 추이 / 이상 목록 + 기준) → 방 넷(Columns) → 기기 표
+// W-1 관제 대시보드 — AdminFrame 안 OverviewPage(width full)(화면 정리 W-1 · 와이어프레임 W-1 · 판정 표 07 W1-54)
+// 영역(위에서부터): 헤더(제목 · 배지 「함께 쓰는 데모」 · 「데모 안내」 단추 → 서랍 W1-11 · W1-52 — D-037 · 설명 한 줄 W1-53 · meta 「1초마다 갱신 · 마지막 갱신 hh:mm:ss」 W1-22)
+//   → notice(연결 모드 · 다시 맞추는 중 · 이상 요약 · 성공 + 경고 · 세대 · 권한 · 재시작) → 수치 카드 여섯
+//   → Split aside(전력 추이 / 보조 칸: 이상 목록 ▾ · 기준 ▾ — 둘 다 접힘) → 방 카드 두 열(넷 — W1-61) → 기기 표(맨 아래 — D-034 1번)
+// 머리는 shell/DemoPage.tsx(OverviewPage + 배지 · 단추 · 서랍 — W-2 · W-3과 같은 부품) · W-1만 첫 방문에 서랍이 저절로 열림(first)
 // 상태(판정 표 07 W1-29-W1-47): 기본 · 로딩 · 빈 · 오류(전체 상태 · 패널 하나) · 성공 + 경고 · 끊김 · 다시 맞추는 중 · 로컬 · 세대 바뀜 · 인증 거절
 import {
   ConnectionNotice,
@@ -9,9 +11,9 @@ import {
   SignInRequired,
   SyncingNotice,
   useHeldWhileSyncing,
-  type ConnectionView,
   type LiveStat,
 } from "@vso/ui"
+import type { ApiClient } from "@vso/api"
 import {
   Alert,
   AlertList,
@@ -21,10 +23,9 @@ import {
   Columns,
   DataTable,
   DetailList,
+  Disclosure,
   EmptyState,
   ErrorState,
-  List,
-  ListRow,
   OverviewPage,
   Panel,
   Prose,
@@ -35,22 +36,18 @@ import {
   type Column,
   type DetailItem,
 } from "kriedombu-ui"
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react"
+import { useMemo, useRef, useSyncExternalStore, type ReactNode } from "react"
+import { connectionView, useNow } from "../connection-view.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
+import { DemoPage } from "../shell/DemoPage.tsx"
 import { navigate, paths } from "../router.ts"
-import type { SessionStore } from "../session.ts"
+import type { SessionAccount, SessionStore } from "../session.ts"
 import { linkTone, occupancyTone } from "../status.ts"
-import type { OfficeData, RealtimeSnapshot } from "../types.ts"
+import type { OfficeData } from "../types.ts"
+import { Anomalies } from "./Anomalies.tsx"
 import { isDisconnected } from "./connection.ts"
-import { appliedChanges, markPainted } from "./measure.ts"
+import { usePaintedMarks } from "./measure.ts"
 import {
   buildDashboard,
   exceedText,
@@ -67,36 +64,6 @@ const c = messages.connection
 
 /** 전력 추이에 남기는 갱신 수 — 갱신(가장 늦은 보고 시각이 바뀜)마다 한 점 */
 const HISTORY = 30
-
-/** 끊긴 동안만 1초 안쪽으로 다시 그려 남은 초를 줄인다 — 그리는 때의 시각을 쓴다 */
-function useNow(active: boolean): number {
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => setTick((n) => n + 1), 250)
-    return () => clearInterval(id)
-  }, [active])
-  return Date.now()
-}
-
-function connectionView(snap: RealtimeSnapshot, now: number): ConnectionView {
-  if (snap.mode.kind === "local")
-    return {
-      kind: "local",
-      title: c.localTitle,
-      reason: c.localReason[snap.mode.reason],
-      note: c.localNote,
-    }
-  if (isDisconnected(snap))
-    return {
-      kind: "offline",
-      title: c.offlineTitle,
-      reason: c.offlineReason,
-      retryInMs: (snap.connection.nextRetryAt ?? now) - now,
-      retryText: c.retryIn,
-    }
-  return { kind: "server", title: c.server }
-}
 
 function powerHistory(): {
   readonly push: (b: Board) => readonly { label: string; value: number }[]
@@ -119,12 +86,16 @@ function powerHistory(): {
 export function Dashboard({
   live,
   sessions,
+  api,
 }: {
   readonly live: Live
   readonly sessions: SessionStore
+  /** 이상 기록 REST(401이면 새 토큰으로 한 번 다시 — renewing.ts) */
+  readonly api: ApiClient
 }) {
   const state = useSyncExternalStore(live.subscribe, live.getState)
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const account: SessionAccount | undefined = session?.account
   const { snap } = state
   const offline = isDisconnected(snap)
   const now = useNow(offline)
@@ -139,16 +110,7 @@ export function Dashboard({
   )
 
   // W1-48 그린 때 — 반영 순번이 바뀐 기기를 그린 뒤 적는다
-  const shown = useRef<OfficeData | undefined>(undefined)
-  useEffect(() => {
-    if (data === undefined) return
-    markPainted(
-      appliedChanges(shown.current, data),
-      state.appliedAt,
-      state.receivedAt
-    )
-    shown.current = data
-  }, [data, state.appliedAt, state.receivedAt])
+  usePaintedMarks(data, state.appliedAt, state.receivedAt)
 
   const history = useRef(powerHistory())
   const points = board ? history.current.push(board) : []
@@ -175,7 +137,11 @@ export function Dashboard({
 
   if (state.stateFailed)
     return (
-      <OverviewPage width="full" header={{ title: t.title }}>
+      <DemoPage
+        first
+        width="full"
+        header={{ title: t.title, description: t.description }}
+      >
         <ErrorState
           variant="block"
           level={2}
@@ -186,12 +152,14 @@ export function Dashboard({
           live
           data-part="state-failed"
         />
-      </OverviewPage>
+      </DemoPage>
     )
 
+  // 설명 한 줄(W1-53)은 늘 같은 글 · 갱신 글은 제목 줄 meta 자리(W1-22 — 설명 자리와 다름)
   const header = {
     title: t.title,
-    description:
+    description: t.description,
+    meta:
       board?.lastUpdate == null
         ? t.waitingFirst
         : offline
@@ -199,9 +167,10 @@ export function Dashboard({
           : t.refreshing(board.lastUpdate),
   }
 
-  if (board === undefined)
+  if (board === undefined || data === undefined)
     return (
-      <OverviewPage
+      <DemoPage
+        first
         width="full"
         header={header}
         loading={{ label: t.loading, "data-part": "dashboard-loading" }}
@@ -209,7 +178,7 @@ export function Dashboard({
       >
         <Skeleton shape="box" />
         <Skeleton lines={4} />
-      </OverviewPage>
+      </DemoPage>
     )
 
   const notices: ReactNode[] = [
@@ -293,13 +262,13 @@ export function Dashboard({
 
   if (board.total === 0)
     return (
-      <OverviewPage width="full" header={header} notice={notice}>
+      <DemoPage first width="full" header={header} notice={notice}>
         <EmptyState
           title={t.emptyTitle}
           description={t.empty}
           data-part="dashboard-empty"
         />
-      </OverviewPage>
+      </DemoPage>
     )
 
   const seen =
@@ -307,7 +276,7 @@ export function Dashboard({
       ? t.lastSeen(board.lastUpdate)
       : undefined
   return (
-    <OverviewPage width="full" header={header} notice={notice}>
+    <DemoPage first width="full" header={header} notice={notice}>
       <PanelBoundary>
         <Tiles board={board} seen={seen} />
       </PanelBoundary>
@@ -330,46 +299,19 @@ export function Dashboard({
             </ChartFrame>
           </PanelBoundary>
         </Panel>
-        <Stack>
-          <Panel
-            title={t.anomalies.title}
-            headingLevel={2}
-            data-part="anomalies"
-          >
-            <PanelBoundary>
-              <List
-                label={t.anomalies.label}
-                variant="flush"
-                empty={t.anomalies.empty}
-              >
-                {board.anomalies.map((a) => (
-                  <ListRow
-                    key={a.key}
-                    title={a.name}
-                    description={exceedText(a.exceed)}
-                    badge={<StatusBadge tone="warning">{t.over}</StatusBadge>}
-                    data-device={a.deviceId}
-                  />
-                ))}
-              </List>
-            </PanelBoundary>
-          </Panel>
-          <Panel
-            title={t.help.title}
-            headingLevel={2}
-            data-part="threshold-help"
-          >
-            <Prose>
-              <ul>
-                <li>{t.help.pm25}</li>
-                <li>{t.help.humidity}</li>
-                <li>{t.help.temperature}</li>
-                <li>{t.help.outletWatts}</li>
-                <li>{t.help.stale}</li>
-              </ul>
-            </Prose>
-          </Panel>
-        </Stack>
+        {/* 보조 칸 — 두 열(1280)이면 전력 추이 줄 높이를 넘지 않고 그 안에서 스크롤(app.css · W1-54) · 스크롤 영역이라 키보드로 닿게 */}
+        <div
+          className="vso-w1-aside"
+          role="region"
+          aria-label={t.anomalies.region}
+          tabIndex={0}
+          data-part="w1-aside"
+        >
+          <PanelBoundary>
+            <Anomalies api={api} snap={snap} data={data} account={account} />
+          </PanelBoundary>
+          <ThresholdHelp />
+        </div>
       </Split>
       <Columns count={2}>
         {board.rooms.map((r) => (
@@ -398,7 +340,7 @@ export function Dashboard({
           />
         </PanelBoundary>
       </Panel>
-    </OverviewPage>
+    </DemoPage>
   )
 }
 
@@ -467,6 +409,26 @@ function Tiles({
   )
 }
 
+/** 기준 도움말(W1-55 — 접힘 · 임계값 넷과 출처 · 끊김 · 해소 대기) */
+function ThresholdHelp() {
+  return (
+    <Panel data-part="threshold-help">
+      <Disclosure title={t.help.title} headingLevel={2}>
+        <Prose>
+          <ul>
+            <li>{t.help.pm25}</li>
+            <li>{t.help.humidity}</li>
+            <li>{t.help.temperature}</li>
+            <li>{t.help.outletWatts}</li>
+            <li>{t.help.stale}</li>
+            <li>{t.help.resolve}</li>
+          </ul>
+        </Prose>
+      </Disclosure>
+    </Panel>
+  )
+}
+
 function metricValue(
   room: RoomCard,
   metric: "temperature" | "humidity" | "pm25"
@@ -513,6 +475,22 @@ function RoomDetail({ room }: { readonly room: RoomCard }) {
         ),
     },
     {
+      key: "reservation",
+      label: t.room.reservation,
+      value:
+        room.reservation === null
+          ? t.room.reservationNone
+          : t.room.reservationUntil(
+              room.reservation.title,
+              room.reservation.end
+            ),
+    },
+    {
+      key: "devices",
+      label: t.room.devices,
+      value: t.room.deviceCount(room.devices, room.stale),
+    },
+    {
       key: "temperature",
       label: t.room.temperature,
       value: metricValue(room, "temperature"),
@@ -523,11 +501,6 @@ function RoomDetail({ room }: { readonly room: RoomCard }) {
       value: metricValue(room, "humidity"),
     },
     { key: "pm25", label: t.room.pm25, value: metricValue(room, "pm25") },
-    {
-      key: "offline",
-      label: t.room.offline,
-      value: t.room.offlineCount(room.stale),
-    },
   ]
   return <DetailList items={items} variant="bare" />
 }

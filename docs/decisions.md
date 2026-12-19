@@ -429,6 +429,14 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 까닭: 사용자 「지금 파란색이 아니라 약간 회색 느낌」 → 팔레트 2차 판정 쪽(실제 화면 셋 × 라이트 · 다크 × 15개). 청록은 흰 바탕에서 글자 대비 4.5를 맞추는 명도에서 채도를 크게 낼 수 없다(강조 채도 0.094 — 같은 명도 파랑 0.142 · OKLCH). 사용자는 브랜드 청록을 두고 바탕에 기운을 주는 p2를 골랐고, 참고 그림의 배치(본문 바탕 전체에 색 · 내용 칸은 흰 바탕)를 함께 정했다
 - 정함(D-038의 셸 색을 바꿈): 라이트 사이드 · 상단 바 · 본문 바탕(`page` · `band-bg`) = 생성기 `row-hover` 명도에 강조 색상 기운(OKLCH 채도 0.018 — #ecfdff) · 내용 칸(카드 · 패널 = `surface`)은 흰색 · 고른 메뉴 `accent-soft` 그대로 / 다크 사이드 · 상단 바 = `surface-secondary` 명도에 같은 기운(#182526) · 본문 · 카드는 생성기 그대로(카드가 본문보다 밝음). 시드 · 강조색은 그대로
 - 만드는 법: `packages/config/theme.json` 역할 규칙에 「기운 주기」 꼴을 더함(`{ from, chroma }` — 그 역할의 명도 그대로 · 채도만 · 색상은 그 모드의 강조 색상 · `scripts/checks/check-theme.mjs`). 생성기 대비 · 면 검사를 그대로 거친다(`pnpm theme:css` · `check:theme` 0). D-038에서 되돌린 선택 칸 · 눌림은 생성기 값 그대로
-- 내용 칸 흰 바탕: 앱이 만든 칸 가운데 W-3 시간표 격자 감싸개(`.vso-w3-scroll`)만 바탕이 없어 본문 기운이 비쳤다 → `surface`를 줌. 같은 꼴을 막는 검사: 폭 셋 검사(`layout3`)가 폭마다 「카드 꼴(카드 모서리 + 테두리)인데 바탕이 투명한 본문 안 칸」을 찾는다(`seeThroughCards` — 주입: 격자 바탕 뺌 → 35 빨강 「div.vso-w3-scroll」)
+- 내용 칸 흰 바탕: 앱이 만든 칸 가운데 W-3 시간표 격자 감싸개(`.vso-w3-scroll`)만 바탕이 없어 본문 기운이 비쳤다 → `surface`를 줌. 같은 꼴을 막는 검사: 폭 셋 검사(`layout3`)가 폭마다 「카드 꼴(카드 모서리 + 테두리)인데 바탕이 투명한 본문 안 칸」을 찾는다(`seeThroughCards` — 주입: 격자 바탕 뺌 → 35 빨강 「div.vso-w3-scroll」). 패키지 부품(클래스 `kui-`)은 검사에서 뺀다 — 게이트에서 kriedombu-ui 빈 상태(`kui-empty`) · 오류 상태(`kui-error-in`) 상자가 투명 바탕이라 걸렸으나(12 · 13 · 18) 앱 CSS로 패키지 부품을 덮지 않으므로 kriedombu-ui에 바탕 요청 · 뺀 뒤 같은 주입 다시 → 35 빨강 그대로
 - 영향: `theme.json` · `theme.css` · 판정 표 07 W1-12 · W1-54 셸 색 글귀 · 06 간격 표 머리(`check-ui.mjs`) · 팔레트 판정 쪽(`apps/web/src/design/palette/` — 2차 15개 · 납품 전 지움)
 - 디자인 확인 3차(사용자 2026-12-19 「권고대로」): 라이트 기운 채도 0.018 그대로 · 다크는 사이드 · 상단 바에만 기운 그대로
+
+## D-041 화면 흐름 실행기 — 누르기 전 자리 잡기를 한 곳에서 (세션 결정 2026-12-19 · 되돌리기 쉬운 시험 정책 — 사용자에게 알림)
+
+- 까닭: 게이트 웹킷에서 47 W3-80 빨강(예약 상세가 열리지 않음 · 게이트와 같은 조건 부하 15번에 2번). 안쪽 스크롤 칸(W-3 격자) 속 막대가 다 보이지 않으면 Playwright click이 누르면서 스스로 스크롤하는데, 웹킷이 그 칸 스크롤을 늦게 반영해 옮기기 전 좌표로 눌렀다(pointerdown = 막대 · pointerup = 빈 칸 · click = BODY — 판정 표 09 검증기록 7-1)
+- 레퍼런스: Playwright 개발 문서 「Supported click scenarios」 — 움직이는 중인 요소는 한가운데를 눌러 다른 요소를 누를 수 있고 Playwright는 알아채지 못함 · 자리 잡는 단계를 따로 두라는 권고(`scrollIntoViewIfNeeded`)
+- 정함: `scripts/lib/flow-helpers.mjs` `installSteadyClick` — 실행기 `ctx.open`이 Locator 원형의 `click` · `dblclick` · `hover` · `tap` · `check` · `uncheck`를 한 번 감싼다(보일 때까지 → 페이지 JS `scrollIntoView` nearest → 자리가 두 그림 연달아 같을 때까지 → 원래 동작). 모듈은 고치지 않는다. 정적 검사: 선택자 글을 받는 페이지 · 프레임 누름과 ElementHandle을 막음(감쌈을 비켜 감)
+- 주입: 감쌈 끔 → 상세 열기마다 Playwright 프로토콜 스크롤 2(3/3) · 켬 → 게이트 조건 9번 36/36 · 프로토콜 스크롤 0(18/18) · 정적 검사 주입 둘 → 2
+- 되돌림: Playwright가 누름 안 스크롤 뒤 자리를 다시 재게 되면 감쌈을 지운다

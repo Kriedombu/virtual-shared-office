@@ -18,6 +18,7 @@ import type { Clock } from "./clock.ts"
 import type { CommandRejectReason } from "./contract-types.ts"
 import type { Connections, Session } from "./connections.ts"
 import type { Store } from "./store.ts"
+import type { CommandTrace } from "./trace.ts"
 
 /** 명령 ID 꼴 — 응답 토픽의 한 마디가 되므로 core 토픽 마디 꼴과 같게 */
 const COMMAND_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -63,6 +64,8 @@ export type IntakeDeps = {
   /** 화면 명령의 접수 응답 늦춤(검토 모드의 MOCK_SLOW_MS) — 일반 실행은 곧바로 부른다 */
   readonly later: (fn: () => void) => void
   readonly log: (event: string, fields?: Record<string, unknown>) => void
+  /** 명령 추적(검토 모드에서만) — 접수한 때를 적는다(판정 표 08 W2-41) */
+  readonly trace?: CommandTrace | undefined
 }
 
 export class Intake {
@@ -203,6 +206,7 @@ export class Intake {
         })
       )
       this.markManual(principal, a.deviceId, now)
+      this.deps.trace?.mark(a.commandId, a.deviceId, "accepted")
     }
     // 접수 결과를 먼저 내보낸 뒤 기기로 넘긴다 — 화면이 접수 → 응답 차례로 받게
     const duplicate = result.duplicate

@@ -25,6 +25,17 @@ export const EMPTY_OFF_AFTER_MS = 10 * MINUTE
 /** 예약 종료 때 다음 예약이 이 안에 이어지면 사람이 켠 방을 둔다 */
 export const NEXT_RESERVATION_KEEP_MS = 15 * MINUTE
 
+// ── 예약 규칙(R1-R5) — D-034 2번 · D-035(판정 표 02 C-12 · 03 S-54 · S-57 · 09 「사람이 정할 것」) ──
+
+/** R5 — 시작 뒤 이만큼 체크인이 없으면 예약을 푼다(풀릴 시각 = 시작 + 이 값) */
+export const NO_SHOW_RELEASE_MS = 10 * MINUTE
+/** R2 — 사람 계정 예약의 시작 · 종료 칸(00 · 15 · 30 · 45분 · 초 · 밀리초 0) · 연장 분의 단위 */
+export const BOOKING_STEP_MS = 15 * MINUTE
+/** R4 — 한 번에 예약할 수 있는 길이(연장 뒤 길이 포함) */
+export const BOOKING_MAX_LENGTH_MS = 4 * 60 * MINUTE
+/** R3 — 시작 날짜(Asia/Seoul)가 오늘부터 이 날수 안(오늘이 첫날 — 오늘 + 6일까지) */
+export const BOOKING_DAYS_AHEAD = 7
+
 /** 시간대 — 서버 운영체제의 기본 시간대에 기대지 않는다 */
 export const TIME_ZONE = "Asia/Seoul"
 

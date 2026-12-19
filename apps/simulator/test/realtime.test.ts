@@ -11,6 +11,7 @@ import {
   login,
   responses,
   start,
+  sub,
   waitFor,
   hasRecord,
 } from "./helpers.ts"
@@ -460,5 +461,50 @@ describe("realtime × simulator — 인증 실패 · 로컬 시뮬레이션", ()
     )
     expect(rt.snaps[back]?.data).toBeUndefined()
     expect(rt.snaps[back]?.syncing).toBe(true)
+  })
+})
+
+describe("실시간 예약 이벤트(계약 1.5.0)", () => {
+  test("S-60 체크인 · 풀림 · 지금 끝내기마다 그 방 토픽에 예약 이벤트 — 체크인은 revision 그대로", async () => {
+    const { server, clock } = await start()
+    const at = (t: string) => Date.parse(`2026-12-17T${t}:00+09:00`)
+    await clock.advance(at("09:21") - clock.now())
+    // 토큰은 15분 — 연결은 시계를 감은 뒤에
+    const conn = await connect(server, await login(server, "demo-admin"))
+    expect(await sub(conn, "vso/reservation/room-a")).toBe(1)
+    const events = (roomId: string, c = conn) =>
+      c.messages
+        .filter((m) => m.topic === `vso/reservation/${roomId}`)
+        .map((m) => m.payload.reservation as Record<string, unknown>)
+    // 체크인(회의실 A) — 같은 revision의 이벤트
+    await api(server, "/api/reservations/rsv-seed-1/check-in", {
+      token: await login(server, "demo-admin"),
+      body: {},
+    })
+    await waitFor(() => events("room-a").length === 1, "체크인 이벤트")
+    expect(events("room-a")[0]).toMatchObject({
+      id: "rsv-seed-1",
+      revision: 1,
+    })
+    // 지금 끝내기(회의실 A)
+    await api(server, "/api/reservations/rsv-seed-1/finish", {
+      token: await login(server, "demo-admin"),
+      body: {},
+    })
+    await waitFor(() => events("room-a").length === 2, "지금 끝내기 이벤트")
+    expect(events("room-a")[1]).toMatchObject({
+      id: "rsv-seed-1",
+      revision: 2,
+    })
+    // 풀림(회의실 C 11:10) — 토큰이 15분이라 그 전에 다시 붙는다
+    await clock.advance(at("11:09") - clock.now())
+    const conn2 = await connect(server, await login(server, "demo-admin"))
+    expect(await sub(conn2, "vso/reservation/room-c")).toBe(1)
+    await clock.advance(at("11:10") - clock.now())
+    await waitFor(() => events("room-c", conn2).length === 1, "풀림 이벤트")
+    expect(events("room-c", conn2)[0]).toMatchObject({
+      id: "rsv-seed-3",
+      revision: 2,
+    })
   })
 })

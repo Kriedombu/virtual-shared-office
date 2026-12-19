@@ -30,6 +30,17 @@ describe("A-12 조회 키", () => {
       }
   })
 
+  test("A-25 이상 기록 키 — 범위 아래 「anomalies」 · 다른 키와 다름", () => {
+    expect(queryKeys.anomalies("user:demo-admin")).toEqual([
+      "vso",
+      "user:demo-admin",
+      "anomalies",
+    ])
+    expect(queryKeys.anomalies("user:demo-admin")).not.toEqual(
+      queryKeys.faults("user:demo-admin")
+    )
+  })
+
   test("A-12 범위를 받는 키는 모두 그 범위의 all 키로 시작함(처음 상태로 뒤 한 번에 무효)", () => {
     for (const scope of SCOPES) {
       const all = queryKeys.all(scope)

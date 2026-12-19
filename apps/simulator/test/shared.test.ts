@@ -158,6 +158,27 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
     ])
   })
 
+  test("S-64 매일 04:00(Asia/Seoul) · 다시 뜸에서 이상 기록을 비움(새 세대)", async () => {
+    const { server, clock } = await start({ at: at("03:59:00") })
+    server.world().sim.setValues("room-a-env", { pm25: 82 })
+    await server.idle()
+    const token = await login(server, "demo-admin")
+    const before = await api(server, "/api/anomalies", { token })
+    expect((before.body.anomalies as unknown[]).length).toBe(1)
+    await clock.advance(at("04:00:01") - clock.now())
+    expect(server.world().store.startedAt).toBe(at("04:00"))
+    const after = await api(server, "/api/anomalies", {
+      token: await login(server, "demo-admin"),
+    })
+    expect(after.body).toEqual({
+      generation: generationOf(server),
+      anomalies: [],
+    })
+    // 다시 뜸 — 새 서버는 빈 기록(뜬 때 시드 값은 기준 안)
+    const { server: again } = await start()
+    expect(again.world().anomalies.list()).toEqual([])
+  })
+
   test("S-41 다시 뜬 뒤 저장소 → 플랜 3장 3번 표 + 0-나 5-4의 [추가] 줄 그대로", async () => {
     const { server, clock } = await start()
     const oldGen = generationOf(server)
@@ -183,7 +204,7 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
       token: user,
       body: {
         roomId: "room-d",
-        startAt: "2026-12-17T09:40:00+09:00",
+        startAt: "2026-12-17T09:45:00+09:00",
         endAt: "2026-12-17T10:00:00+09:00",
       },
     })
@@ -323,6 +344,41 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
     expect(
       [...server.connections.sessions.values()].map((x) => x.connectionId)
     ).not.toContain(live.id)
+  })
+
+  test("S-59 다시 뜬 뒤 — 시드 예약은 체크인 없음 · 뜬 때보다 앞선 풀릴 시각은 돌지 않음 · 앞 세대의 체크인 · 풀림 · 실행 기록을 옮기지 않음", async () => {
+    const { server, clock } = await start()
+    // 회의실 B 시드(08:30-09:30)는 뜬 때 이미 진행 중 — 풀릴 시각 08:40이 뜬 때보다 앞
+    await clock.advance(seoulInstant("2026-12-17", "09:29") - clock.now())
+    const store = server.world().store
+    const seed2 = store.reservations.get("rsv-seed-2")!
+    expect(seed2).toMatchObject({ released: false, checkIn: null, revision: 1 })
+    expect(
+      store.automationLog.filter((e) => e.reservationId === "rsv-seed-2")
+    ).toEqual([])
+    const admin = await login(server, "demo-admin")
+    const list = await api(server, "/api/reservations", { token: admin })
+    expect(
+      (list.body.reservations as { id: string; status: string }[]).find(
+        (r) => r.id === "rsv-seed-2"
+      )
+    ).toMatchObject({ status: "inUse", checkIn: null })
+    // 이 세대 — 회의실 A 체크인 · 회의실 C는 풀림(11:10)
+    await api(server, "/api/reservations/rsv-seed-1/check-in", {
+      token: admin,
+      body: {},
+    })
+    await clock.advance(seoulInstant("2026-12-17", "11:11") - clock.now())
+    expect(server.world().store.reservations.get("rsv-seed-3")?.released).toBe(
+      true
+    )
+    // 처음 상태로(다시 뜸과 같은 길) — 시드 예약이 새로 · 체크인 · 풀림 · 실행 기록 없음
+    await server.reset()
+    const fresh = server.world().store
+    for (const r of fresh.reservations.values())
+      expect(r, r.id).toMatchObject({ released: false, checkIn: null })
+    expect(fresh.automationLog.filter((e) => e.kind === "release")).toEqual([])
+    expect(fresh.automationLog).toEqual([])
   })
 
   test("S-42 전체 상태 응답 → Cache-Control: no-store · 세대와 기기별 상태 버전이 함께 옴", async () => {

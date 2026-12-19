@@ -70,7 +70,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 만들기(사람 계정 — 키오스크는 403) · 겹침 검사와 만들기가 한 덩어리
-         * @description 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 409
+         * @description 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 400(예약 규칙 R1-R4 — 15분 칸 · 지난 시각 · 오늘부터 7일 · 4시간) → 409(1.5.0)
          */
         post: operations["createReservation"];
         delete?: never;
@@ -94,7 +94,7 @@ export interface paths {
         head?: never;
         /**
          * 예약 시간 바꾸기(일반 사용자는 자기 예약만 · 운영자 · 관리자는 모두 · 키오스크는 403)
-         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 끝남) → 400(시각) → 409(겹침)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남) → 400(시각) → 400(예약 규칙 R1-R4 — 바뀐 값에만 · 시작을 그대로 두면 지난 시각을 보지 않음) → 409(겹침). 체크인한 예약의 시작을 지금 뒤로 미루면 체크인을 지운다(1.5.0)
          */
         patch: operations["retimeReservation"];
         trace?: never;
@@ -109,8 +109,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 예약 연장 — 사람 계정은 1-1440분 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
-         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 끝남) → 403 → 400(분) → 409(연장 한도 · 겹침)
+         * 예약 연장 — 사람 계정은 1-1440분 · 15분 단위 · 연장 뒤 4시간까지 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
+         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403 → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
          */
         post: operations["extendReservation"];
         delete?: never;
@@ -130,9 +130,49 @@ export interface paths {
         put?: never;
         /**
          * 예약 취소 — 키오스크는 그 키오스크에서 만든 예약만
-         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 끝남)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남)
          */
         post: operations["cancelReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reservations/{reservationId}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 체크인(1.5.0) — 일반 사용자는 자기 예약 · 운영자 · 관리자는 모두 · 키오스크는 맡은 방의 예약 모두
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남 · 시작 전). 시작부터 풀릴 시각(시작 + 10분) 전까지. 이미 체크인했으면 처음 결과 그대로 200. 수정 순번(`revision`)을 올리지 않는다 — 실시간 예약 이벤트는 나간다
+         */
+        post: operations["checkInReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reservations/{reservationId}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 지금 끝내기(1.5.0) — 진행 중(체크인 전 · 사용 중)인 예약의 종료를 서버 지금(초까지)으로 · 사람 계정은 바꾸기와 같은 범위 · 키오스크는 그 키오스크에서 만든 예약만
+         * @description 차례 401 → 400 · 413(본문) → 404 → 403 → 409(취소됨 · 풀림 · 끝남 · 시작 전). 종료는 15분 칸이 아니어도 된다(예약 규칙 R2의 예외). 수정 순번이 오르고 종료 자동화가 그 자리에서 돈다
+         */
+        post: operations["finishReservation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -347,6 +387,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 이상 기록(1.6.0) — 볼 수 있는 기기의 이상 기록 · 오늘 · 200건 · 세대 안(사람 계정 — 키오스크는 403 · 캐시 없음)
+         * @description 서버가 받아들인 기기 보고(환경 센서 셋 · 콘센트 전력)의 값이 기준(core `THRESHOLDS` — 경계 값 자체는 넘음이 아님)을 넘으면 그 기기 · 지표의 열린 줄 하나를 만든다. 거절된 보고(세대 다름 · 순번이 같거나 낮음)로는 만들지 않는다.
+         *     같은 기기 · 같은 지표는 해소될 때까지 한 줄 — 기준 안으로 돌아왔다가 다시 넘으면 `repeats`가 오르고 `backInRangeAt`이 null로 돌아간다. 기준 안으로 돌아온 뒤 해소 대기 30초를 지나면 `resolvedAt` = `backInRangeAt`.
+         *     보고가 끊긴 기기(대기 끝에 마지막 보고가 5초보다 오래됨 · 끊김 뒤 처음 보고는 대기를 새로 시작)는 해소로 치지 않는다(열린 채). 해소 뒤 다시 넘으면 새 줄.
+         *     볼 수 있는 기기만(core `canViewDevice` — 일반 사용자는 공용 기기 + 예약한 방). 열린 줄 + 해소된 줄 200건까지(넘으면 가장 오래 전에 해소된 줄부터 버림 · 열린 줄은 버리지 않음).
+         *     처음 상태로(관리자 단추 · 매일 04:00 · 시험 약속 `testReset`) · 다시 뜸에서 비운다(새 세대). 차례: 열린 줄(`startedAt` 새것 먼저) → 해소된 줄(`resolvedAt` 새것 먼저).
+         *     실시간(MQTT) 토픽은 없다 — 화면이 다시 받는다
+         */
+        get: operations["listAnomalies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/anomalies/{anomalyId}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 이상 확인(1.6.0) — 관리자 모두 · 운영자는 맡은 구역(zoneIds)의 기기만(core canAckAnomaly) · 일반 사용자 · 키오스크는 403
+         * @description 차례 401 → 400 · 413(본문) → 403(키오스크) → 404(없는 ID · 앞 세대 ID · 볼 수 없는 기기의 줄) → 403(확인 권한). 이미 확인된 줄은 처음 확인(`ack`) 그대로 200(덮지 않음). 확인해도 열린 줄은 열린 채(`resolvedAt` 그대로). 데모 잠금(DEMO_LOCKED) 대상이 아니다
+         */
+        post: operations["ackAnomaly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/review/reset": {
         parameters: {
             query?: never;
@@ -422,6 +507,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/review/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 명령 추적 읽기 — 서버 단조 시계의 지금과 명령마다 서버 쪽 세 때(접수 · 상태 반영 · 이벤트 내보냄)
+         * @description 화면 사이 반영 시간을 잰다(판정 표 08 W2-41-W2-43). 시각은 서버의 `performance.timeOrigin + performance.now()`(ms · 소수) — 시험 시계를 따르지 않는다.
+         *     `now`는 다른 기계 · 다른 브라우저의 시계를 서버에 맞추는 NTP 방식 표본에 쓴다. 추적은 처음 상태로(`testReset`)에서 비우고 가장 새 10,000개만 둔다.
+         */
+        get: operations["testGetTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -446,20 +552,20 @@ export interface components {
             message: string;
         };
         /**
-         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오
+         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오. R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
          * @enum {string}
          */
-        BadRequestCode: "BAD_REQUEST" | "BAD_TIME" | "BAD_ORDER" | "BAD_MINUTES" | "BAD_ROLE" | "BAD_ZONE" | "BAD_SCENARIO";
+        BadRequestCode: "BAD_REQUEST" | "BAD_TIME" | "BAD_ORDER" | "BAD_STEP" | "BAD_PAST" | "BAD_RANGE" | "BAD_LENGTH" | "BAD_MINUTES" | "BAD_ROLE" | "BAD_ZONE" | "BAD_SCENARIO";
         BadRequestProblem: components["schemas"]["Problem"] & {
             code?: components["schemas"]["BadRequestCode"];
             /** @constant */
             status?: 400;
         };
         /**
-         * @description 순서가 우선순위. CANCELLED 취소된 예약 · ENDED 끝난 예약 · EXTEND_LIMIT 키오스크 연장 한도(예약 하나에 2번) · CONFLICT 같은 방의 다른 예약과 겹침
+         * @description 순서가 우선순위. CANCELLED 취소된 예약 · RELEASED 체크인이 없어 풀린 예약(1.5.0) · ENDED 끝난 예약 · NOT_STARTED 시작 전이라 체크인 · 지금 끝내기를 할 수 없음(1.5.0) · EXTEND_LIMIT 키오스크 연장 한도(예약 하나에 2번) · CONFLICT 같은 방의 다른 예약과 겹침
          * @enum {string}
          */
-        ReservationRejectionCode: "CANCELLED" | "ENDED" | "EXTEND_LIMIT" | "CONFLICT";
+        ReservationRejectionCode: "CANCELLED" | "RELEASED" | "ENDED" | "NOT_STARTED" | "EXTEND_LIMIT" | "CONFLICT";
         ReservationRejected: components["schemas"]["Problem"] & {
             code?: components["schemas"]["ReservationRejectionCode"];
             /** @constant */
@@ -673,12 +779,19 @@ export interface components {
             reservations: components["schemas"]["ReservationView"][];
         };
         AutomationRecord: {
-            /** @enum {string} */
-            kind: "start" | "end" | "emptyOff";
+            /**
+             * @description release는 체크인이 없어 예약을 풀며 낸 기록(종료와 같은 규칙 — 다음 예약이 15분 안이면 둠 · 재실 「알 수 없음」이면 끄지 않음 · 1.5.0)
+             * @enum {string}
+             */
+            kind: "start" | "end" | "emptyOff" | "release";
             at: components["schemas"]["SeoulTime"];
             /** @description 그 작업이 본 예약 수정 순번 */
             revision?: number;
             note: string;
+            /** @description 이미 그 상태라 명령을 내지 않은 기기 ID(시작 때 이미 켜짐 · 종료 때 이미 꺼짐 — 1.4.0) */
+            kept: string[];
+            /** @description 종료 · 풀림 때 같은 방 다음 예약이 15분 안(15분 포함)에 이어져 그대로 둠(kind end · release만 · 1.4.0 · 1.5.0) */
+            keptForNext?: boolean;
             commands: {
                 deviceId: string;
                 commandId: string;
@@ -706,6 +819,24 @@ export interface components {
             };
             kioskExtensions: number;
             automation: components["schemas"]["AutomationRecord"][];
+            /** @description 이 예약 동안 사람이 그 방 기기를 조작해 손 조작이 자동화보다 앞섬 — 풀림 예약 종료 · 취소 · 같은 방 다음 예약 시작(D-010 4번 · 1.4.0) */
+            manualOverride: boolean;
+            status: components["schemas"]["ReservationStatus"];
+            /** @description 풀릴 시각(시작 + 10분) — status가 awaitingCheckIn일 때만(1.5.0) */
+            releaseAt?: components["schemas"]["SeoulTime"];
+            /** @description 체크인 — 체크인 전이면 null(1.5.0) */
+            checkIn: components["schemas"]["CheckIn"] | null;
+        };
+        /**
+         * @description 예약 상태(응답마다 서버 시계로 계산 — 1.5.0). scheduled 시작 전 · awaitingCheckIn 시작 뒤 체크인 전(풀릴 시각 전) · inUse 체크인함(풀릴 시각이 서버가 뜬 때보다 앞인 예약은 풀지 않고 inUse) · ended 끝남 · released 체크인이 없어 풀림 · cancelled 취소됨
+         * @enum {string}
+         */
+        ReservationStatus: "scheduled" | "awaitingCheckIn" | "inUse" | "ended" | "released" | "cancelled";
+        /** @description 체크인 — 사람 계정 단추(user) · 키오스크 단추(terminal) · 재실 「있음」 보고(occupancy — 유효 · 순번 맞음 · 30초 넘게 늦지 않음 · 만든 때가 시작 이상 풀릴 시각 미만) · 1.5.0 */
+        CheckIn: {
+            at: components["schemas"]["SeoulTime"];
+            /** @enum {string} */
+            by: "user" | "terminal" | "occupancy";
         };
         /** @description 키오스크 자격(단말 토큰)이 보는 예약 — 예약한 사람의 이름은 성만(`김○○` · 키오스크에서 만든 예약은 「현장 예약」) · 연락처 칸 없음(플랜 3장 11번 · D-010 5번) */
         KioskReservation: {
@@ -721,6 +852,11 @@ export interface components {
             kioskExtensions: number;
             /** @description 이 단말에서 만든 예약(취소할 수 있음) */
             mine: boolean;
+            status: components["schemas"]["ReservationStatus"];
+            /** @description 풀릴 시각(시작 + 10분) — status가 awaitingCheckIn일 때만(1.5.0) */
+            releaseAt?: components["schemas"]["SeoulTime"];
+            /** @description 체크인했는지 — 체크인한 주체 · 사람은 내지 않는다(1.5.0) */
+            checkedIn: boolean;
         };
         ReservationView: components["schemas"]["Reservation"] | components["schemas"]["KioskReservation"];
         ReservationList: {
@@ -745,7 +881,7 @@ export interface components {
             title?: string;
         };
         ExtendInput: {
-            /** @description 사람 계정은 필수(1-1440) · 키오스크는 30이거나 비움 */
+            /** @description 사람 계정은 필수(1-1440 · 15의 배수 · 연장 뒤 4시간까지 — 1.5.0) · 키오스크는 30이거나 비움 */
             minutes?: number;
         };
         KioskReservationInput: {
@@ -850,6 +986,20 @@ export interface components {
             /** @constant */
             kind: "sensorSilence";
             ms: number;
+        } | {
+            /** @constant */
+            kind: "duplicateDelivery";
+        } | {
+            /** @constant */
+            kind: "ackNoApply";
+            ms: number;
+        } | {
+            /** @constant */
+            kind: "failResponse";
+        } | {
+            /** @constant */
+            kind: "lateZero";
+            ms: number;
         };
         FaultBoard: {
             scenarios: {
@@ -892,6 +1042,52 @@ export interface components {
             /** @constant */
             cleared: true;
         };
+        /**
+         * @description 기준을 보는 값(core `Metric` 순서) — pm25 초미세먼지 · humidity 습도 · temperature 온도(환경 센서) · outletWatts 콘센트 한 대 전력
+         * @enum {string}
+         */
+        AnomalyMetric: "pm25" | "humidity" | "temperature" | "outletWatts";
+        /**
+         * @description high 위로 넘음 · low 아래로 넘음
+         * @enum {string}
+         */
+        AnomalySide: "high" | "low";
+        /** @description 확인 — 처음 확인한 사람 · 시각(다른 사람이 다시 확인해도 덮지 않음) */
+        AnomalyAck: {
+            userId: string;
+            /** @description 가상 인물 이름(시드) */
+            name: string;
+            /** @enum {string} */
+            role: "admin" | "operator";
+            at: components["schemas"]["SeoulTime"];
+        };
+        /** @description 이상 기록 한 줄 — 한 기기 · 한 지표가 기준을 넘은 때부터 해소될 때까지 */
+        Anomaly: {
+            id: string;
+            deviceId: string;
+            /** @description 기기의 방 — 공용 기기면 null */
+            roomId: string | null;
+            metric: components["schemas"]["AnomalyMetric"];
+            side: components["schemas"]["AnomalySide"];
+            /** @description 넘은 경계 값(core THRESHOLDS) */
+            limit: number;
+            /** @description 처음 넘은 보고를 받은 때 */
+            startedAt: components["schemas"]["SeoulTime"];
+            /** @description 이 줄 동안 가장 크게 넘은 값(high는 가장 큰 값 · low는 가장 작은 값) */
+            worstValue: number;
+            /** @description 기준 안으로 돌아왔다가 다시 넘은 수(해소 전) */
+            repeats: number;
+            /** @description 기준 안으로 돌아온 때(해소 대기 중) — 넘어 있으면 null */
+            backInRangeAt: components["schemas"]["SeoulTime"] | null;
+            /** @description 해소된 때(= 기준 안으로 돌아온 때 · 대기 30초 뒤 정해짐) — 열린 줄이면 null */
+            resolvedAt: components["schemas"]["SeoulTime"] | null;
+            /** @description 확인 — 확인 전이면 null */
+            ack: components["schemas"]["AnomalyAck"] | null;
+        };
+        AnomalyList: {
+            generation: string;
+            anomalies: components["schemas"]["Anomaly"][];
+        };
         TestClock: {
             /**
              * Format: date-time
@@ -926,6 +1122,23 @@ export interface components {
         TestRoomPeopleResult: {
             roomId: string;
             count: number | null;
+        };
+        TestTrace: {
+            /** @description 서버 단조 시계의 지금(ms) */
+            now: number;
+            events: components["schemas"]["TestTraceEvent"][];
+        };
+        TestTraceEvent: {
+            /** @description 화면이 매긴 명령 ID */
+            commandId: string;
+            deviceId: string;
+            /**
+             * @description accepted = 서버 접수 · applied = 상태 저장소가 그 명령의 반영을 확인 · emitted = 그 상태 이벤트를 내보냄
+             * @enum {string}
+             */
+            stage: "accepted" | "applied" | "emitted";
+            /** @description 서버 단조 시계(ms) */
+            at: number;
         };
         /** @description 목표 상태 — 「무엇으로 둔다」(뒤집기 명령은 없다) */
         Target: {
@@ -1074,6 +1287,7 @@ export interface components {
         ReservationId: string;
         UserId: string;
         TerminalId: string;
+        AnomalyId: string;
     };
     requestBodies: never;
     headers: never;
@@ -1288,6 +1502,68 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description 취소한 예약(키오스크면 KioskReservation) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationViewResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReservationRejected"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
+    checkInReservation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                reservationId: components["parameters"]["ReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 체크인한 예약(키오스크면 KioskReservation) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationViewResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReservationRejected"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
+    finishReservation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                reservationId: components["parameters"]["ReservationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 끝낸 예약(키오스크면 KioskReservation) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1693,6 +1969,58 @@ export interface operations {
             413: components["responses"]["TooLarge"];
         };
     };
+    listAnomalies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 이상 기록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    ackAnomaly: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                anomalyId: components["parameters"]["AnomalyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 확인한 이상 기록 줄 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anomaly"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
     testReset: {
         parameters: {
             query?: never;
@@ -1813,6 +2141,26 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             413: components["responses"]["TooLarge"];
+        };
+    };
+    testGetTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지금 서버 시계와 추적 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestTrace"];
+                };
+            };
         };
     };
 }

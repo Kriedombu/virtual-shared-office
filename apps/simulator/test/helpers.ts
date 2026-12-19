@@ -314,3 +314,33 @@ export function acceptances(server: SimulatorServer) {
 export function generationOf(server: SimulatorServer): string {
   return server.world().store.generation
 }
+
+// ── 예약 규칙 R1-R5(계약 1.5.0 — 판정 표 03 S-52-S-60) 뒤 시험 자료의 공용 도우미 ──
+
+const SLOT_MS = 15 * 60 * 1000
+
+/**
+ * 다음 15분 칸으로 올린다(이미 칸이면 그대로) — 사람 계정이 보내는 시각은 15분 칸이어야 한다(R2 · BAD_STEP).
+ * 뜬 때 · 시드 · 지금에서 잰 상대 시각으로 예약을 만들 때 이 함수를 거친다(시드 예약은 B-5대로 분이 어긋난다)
+ */
+export function slot(ms: number): number {
+  return Math.ceil(ms / SLOT_MS) * SLOT_MS
+}
+
+/**
+ * 체크인(사람 계정 — 기본 관리자) — 시작 뒤 10분 안에 체크인이 없으면 풀린다(R5 · S-54).
+ * 시험의 서버는 1초 주기 보고를 끄므로 재실 「있음」 체크인(S-53)이 저절로 나지 않는다 — 종료 · 연장 · 손 조작처럼 「사람이 쓰는 중」을 보는 시험은 시작 뒤 이것을 부른다
+ */
+export async function checkIn(
+  server: SimulatorServer,
+  reservationId: string,
+  userId = "demo-admin"
+): Promise<void> {
+  const token = await login(server, userId)
+  const r = await api(server, `/api/reservations/${reservationId}/check-in`, {
+    token,
+    body: {},
+  })
+  if (r.status !== 200)
+    throw new Error(`체크인 실패 ${r.status} ${r.body.code}`)
+}

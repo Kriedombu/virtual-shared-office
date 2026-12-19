@@ -1,4 +1,27 @@
 {
   "seed": "#28b8c5",
-  "note": "테마 시드 색 하나 — 웹 앱 셋의 theme.css와 packages/tokens(먼저 순서 14)가 함께 읽는다. 지원 회사 로고 · 공개 사이트 CSS의 대표색(D-027 — 앞 시드 #2d76c5는 D-024). 바꾸면 pnpm theme:css"
+  "note": "테마 시드 색 하나 — 웹 앱 셋의 theme.css와 packages/tokens(먼저 순서 14)가 함께 읽는다. 지원 회사 로고 · 공개 사이트 CSS의 대표색(D-027 — 앞 시드 #2d76c5는 D-024 · 판정 D-032). 바꾸면 pnpm theme:css",
+  "roles": {
+    "note": "역할 옮기기 · 기운 주기(D-040 — 팔레트 판정 p2 + 참고 시안 배치): 라이트 사이드 · 상단 바 · 본문 바탕(page · band-bg)은 row-hover 명도에 브랜드 청록 기운(OKLCH 채도 0.018) · 내용 칸(카드 · 패널 = surface)은 흰색 · 고른 메뉴 accent-soft / 다크 사이드 · 상단 바 = surface-secondary 명도에 같은 기운 · 본문 · 카드는 생성기 그대로",
+    "light": {
+      "background": {
+        "from": "row-hover",
+        "chroma": 0.018
+      },
+      "page": {
+        "from": "row-hover",
+        "chroma": 0.018
+      },
+      "band-bg": {
+        "from": "row-hover",
+        "chroma": 0.018
+      }
+    },
+    "dark": {
+      "background": {
+        "from": "surface-secondary",
+        "chroma": 0.018
+      }
+    }
+  }
 }

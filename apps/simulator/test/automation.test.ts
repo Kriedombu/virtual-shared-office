@@ -2,7 +2,14 @@
 // 시드 예약 rsv-seed-1: 회의실 A · 09:20-10:20(뜬 때 09:00 기준) · 일반 사용자
 import { describe, expect, test } from "vitest"
 import { seoulInstant } from "@vso/core"
-import { acceptances, api, generationOf, login, start } from "./helpers.ts"
+import {
+  acceptances,
+  api,
+  checkIn,
+  generationOf,
+  login,
+  start,
+} from "./helpers.ts"
 import type { SimulatorServer } from "../src/server.ts"
 
 const at = (time: string) => seoulInstant("2026-12-17", time)
@@ -94,22 +101,23 @@ describe("예약의 동시성과 자동화", () => {
       method: "PATCH",
       token,
       body: {
-        startAt: "2026-12-17T09:40:00+09:00",
-        endAt: "2026-12-17T10:40:00+09:00",
+        startAt: "2026-12-17T09:45:00+09:00",
+        endAt: "2026-12-17T10:45:00+09:00",
       },
     })
     expect(changed.body.reservation).toMatchObject({ revision: 2 })
     await clock.advance(at("09:30") - clock.now())
     expect(automation(server)).toEqual([])
-    expect(server.world().automation.staleJobs).toBe(1)
+    // 수정 순번 1의 시작 작업(09:20) · 풀림 작업(09:30)
+    expect(server.world().automation.staleJobs).toBe(2)
     expect(powers(server)).toEqual(["off", "off", "off"])
-    await clock.advance(at("09:41") - clock.now())
+    await clock.advance(at("09:46") - clock.now())
     expect(automation(server)).toEqual([
       {
         kind: "start",
         reservationId: "rsv-seed-1",
         revision: 2,
-        at: at("09:40"),
+        at: at("09:45"),
         commands: 3,
       },
     ])
@@ -118,6 +126,8 @@ describe("예약의 동시성과 자동화", () => {
 
   test("S-32 종료 작업이 걸린 뒤 연장 → 옛 종료 작업은 아무것도 안 함", async () => {
     const { server, clock } = await start()
+    await clock.advance(at("09:21") - clock.now())
+    await checkIn(server, "rsv-seed-1") // 풀리지 않게(R5)
     await clock.advance(at("09:30") - clock.now())
     expect(powers(server)).toEqual(["on", "on", "on"])
     const token = await login(server, "demo-admin")
@@ -131,7 +141,8 @@ describe("예약의 동시성과 자동화", () => {
     })
     await clock.advance(at("10:30") - clock.now())
     expect(automation(server).map((e) => e.kind)).toEqual(["start"])
-    expect(server.world().automation.staleJobs).toBe(1)
+    // 체크인한 예약의 풀림 작업(09:30) · 수정 순번 1의 종료 작업(10:20)
+    expect(server.world().automation.staleJobs).toBe(2)
     expect(powers(server)).toEqual(["on", "on", "on"])
     await clock.advance(at("10:51") - clock.now())
     expect(automation(server).at(-1)).toEqual({
@@ -151,16 +162,16 @@ describe("예약의 동시성과 자동화", () => {
       method: "PATCH",
       token,
       body: {
-        startAt: "2026-12-17T09:40:00+09:00",
-        endAt: "2026-12-17T10:40:00+09:00",
+        startAt: "2026-12-17T09:45:00+09:00",
+        endAt: "2026-12-17T10:45:00+09:00",
       },
     })
-    await clock.advance(at("09:41") - clock.now())
+    await clock.advance(at("09:46") - clock.now())
     // 한 번 더 바꿈(연장 → 수정 순번 3). 앞 순번(1 · 2)의 작업이 늦게 돌면 아무것도 하지 않아야 한다
     const again = await login(server, "demo-admin")
     await api(server, "/api/reservations/rsv-seed-1/extend", {
       token: again,
-      body: { minutes: 10 },
+      body: { minutes: 15 },
     })
     const gen = generationOf(server)
     const before = roomACommands(server).length

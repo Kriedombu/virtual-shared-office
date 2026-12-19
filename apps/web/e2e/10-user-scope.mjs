@@ -1,5 +1,6 @@
 // 판정 표 07 W1-25 · W1-43 — 일반 사용자의 보기 범위 · 토픽 거절(크롬)
-// W1-25 일반 사용자 = 공용 기기 + 예약한 방(시드: 회의실 A · C)의 기기만 — 타일 · 표 · 방 패널 어디에도 범위 밖 기기가 없음 · 운영자 · 관리자는 60대
+// W1-25 일반 사용자 = 공용 기기 + 예약한 방(시드: 회의실 A · C)의 기기만 — 타일 · 표 · 방 카드 · 이상 목록 어디에도 범위 밖 기기가 없음 · 운영자 · 관리자는 60대
+//   방 카드 「지금 예약」은 그 사용자의 /api/state에 있는 예약만(W1-61) · 숨은 방(회의실 B) 환경 센서를 넘겨도 관리자 이상 목록에만 그 줄(서버 이상 기록 — S-65)
 // W1-43 화면이 보낸 SUBSCRIBE에 범위 밖 기기 토픽 · 층 와일드카드가 없음 · SUBACK 하나를 거절(0x87)로 바꿔도 모드가 「서버 연결」 그대로(로컬로 넘어가지 않음)
 //   WebSocket은 page.routeWebSocket으로 서버와 이어 두고, 흐름을 MQTT 패킷으로 다시 조립해 읽는다(프레임 하나에 패킷이 온전히 오지 않는다)
 export const name = "W1-25 · W1-43 일반 사용자 범위 · 토픽 거절"
@@ -58,9 +59,15 @@ export async function run(ctx) {
   for (const room of hiddenRooms) {
     const text = await ctx.roomText(page, room)
     ctx.check(
-      /온도 ?볼 수 없음/.test(text) && /끊긴 기기 ?0대/.test(text),
+      /온도 ?볼 수 없음/.test(text) && /기기 ?0대 · 끊김 0대/.test(text),
       `W1-25 ${room} 패널에 범위 밖 값 — ${text}`
     )
+    // 지금 예약 — 이 사용자의 전체 상태에 그 방 예약이 없으면 「지금 예약 없음」(볼 수 있는 예약만 — W1-61)
+    if (!st.reservations.some((r) => r.roomId === room))
+      ctx.check(
+        /지금 예약 ?지금 예약 없음/.test(text),
+        `W1-25 · W1-61 ${room} 볼 수 없는 예약이 방 카드에 — ${text}`
+      )
   }
   ctx.note(
     `W1-25 일반 사용자 보이는 기기 ${visible.size}대(공용 + 회의실 A · C) · 숨은 방 ${hiddenRooms.join(" · ")}`
@@ -93,6 +100,7 @@ export async function run(ctx) {
   )
 
   // ── 운영자 · 관리자는 60대 ──
+  const pages = {}
   for (const role of ["operator", "admin"]) {
     const { page: p } = await ctx.open()
     await ctx.signIn(p, ctx.base, role)
@@ -100,5 +108,35 @@ export async function run(ctx) {
       `W1-25 ${role} 60대`,
       async () => (await ctx.tiles(p)).connected?.of === 60
     )
+    pages[role] = p
   }
+
+  // ── W1-25 이상 목록 — 숨은 방(회의실 B) 환경 센서를 넘김 → 관리자에게만 ──
+  const admin = pages.admin
+  await ctx.openAnomalies(admin)
+  await ctx.openAnomalies(page)
+  const pm25 = ctx.THRESHOLDS.pm25.max + 30
+  await ctx.api.setValues("room-b-env", { pm25 })
+  await ctx.waitFor("W1-25 관리자 이상 목록에 회의실 B 환경 센서", async () =>
+    (await ctx.anomalyText(admin)).includes("회의실 B 환경 센서")
+  )
+  // 그 뒤 보이는 방(회의실 A)도 넘겨 일반 사용자 목록이 회의실 B 줄이 생긴 뒤에 다시 받았음을 확인한 다음 견준다
+  await ctx.api.setValues("room-a-env", { pm25 })
+  await ctx.waitFor(
+    "W1-25 일반 사용자 이상 목록에 회의실 A 환경 센서",
+    async () => (await ctx.anomalyText(page)).includes("회의실 A 환경 센서")
+  )
+  const userList = await ctx.anomalyText(page)
+  ctx.check(
+    !userList.includes("회의실 B"),
+    `W1-25 일반 사용자 이상 목록에 범위 밖 기기 — ${userList.replace(/\s+/g, " ")}`
+  )
+  const userRest = await ctx.api.anomalies(token)
+  ctx.check(
+    userRest.anomalies.every((a) => visible.has(a.deviceId)),
+    "W1-25 일반 사용자 /api/anomalies에 범위 밖 기기"
+  )
+  ctx.note(
+    `W1-25 회의실 B 미세먼지 ${pm25} → 관리자 이상 목록에 있음 · 일반 사용자 목록 · REST(${userRest.anomalies.length}줄)에 없음`
+  )
 }

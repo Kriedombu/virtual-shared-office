@@ -9,6 +9,8 @@ export type SessionAccount = {
   readonly role: Exclude<Role, "kiosk">
   readonly label: string
   readonly name: string
+  /** 운영자가 맡은 구역(이상 확인 단추 — core canAckAnomaly · W1-58). 옛 세션에는 없을 수 있다 */
+  readonly zoneIds?: readonly string[]
 }
 
 export type Session = {

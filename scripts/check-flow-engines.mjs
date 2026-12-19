@@ -3,13 +3,15 @@
 // - 실제 simulator(REVIEW_MODE=1 · 빈 포트)와 web 빌드 결과(vite preview — /api · /mqtt 프록시) 한 쌍을 이 스크립트 안에서 띄우고 끝에 닫는다(백그라운드 없음)
 // - 엔진과 무관한 서버 판정이 중심인 모듈은 `export const only = "chromium"`(B2B 머리 「크롬만」) — 다른 엔진에서는 건너뛰고 끝 줄에 적는다
 // - 시험 기록: 모듈이 ctx.note()로 시드 · 시나리오 · 걸린 조건(늦춤 · 끊은 때 · 잰 값)을 남긴다(플랜 182행 · W1-49) — 끝에 모아 찍는다
+// - 실행 설정이 다른 모듈(`export const simEnv = { MOCK_SLOW_MS: "2000" }`)은 그 쌍의 simulator를 같은 포트로 다시 띄운다(판정 표 08)
 // - 부하(새 시험 10번): REPEAT=n(모듈마다 n번) · WORKERS=n(한 쌍씩 n개를 함께 — 쌍마다 simulator 포트가 달라 서로 겹치지 않음 · 사람이 정할 것 11번)
 // 사용: pnpm build 뒤 `node scripts/check-flow-engines.mjs` · ENGINES=chromium · ONLY=01-login.mjs,… · PART=1/3
 //   브라우저가 없으면 `pnpm --filter @vso/web exec playwright install chromium firefox webkit`
-import { existsSync, readdirSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { fileURLToPath } from "node:url"
 import * as helpers from "./lib/flow-helpers.mjs"
 import { load, startPair, WEB } from "./lib/flow-env.mjs"
 
@@ -38,10 +40,132 @@ if (!existsSync(join(WEB, "dist/index.html"))) {
   process.exit(2)
 }
 
+// 그림 기록(window.__w2)은 ctx.watched()로만 읽는다 — 곧바로 읽으면 기록이 화면보다 한 그림 늦어 돌릴 때마다 결과가 바뀐다(판정 표 08 검증기록)
+const rawReads = readdirSync(MODULES)
+  .filter((f) => f.endsWith(".mjs"))
+  .filter((f) => readFileSync(join(MODULES, f), "utf8").includes("__w2"))
+if (rawReads.length) {
+  console.error(
+    `그림 기록을 곧바로 읽는 모듈 — ctx.watched()로 바꿉니다: ${rawReads.join(" · ")}`
+  )
+  process.exit(2)
+}
+
+// 자리 화면은 ctx.waitScreen(주소)로만 기다린다 — 자리가 실제 화면으로 바뀌면 표 한 줄만 고치게(판정 표 08 검증기록)
+const placeholderWaits = readdirSync(MODULES)
+  .filter((f) => f.endsWith(".mjs"))
+  .filter((f) =>
+    /pending-screen"\]'\)\s*\.waitFor/.test(
+      readFileSync(join(MODULES, f), "utf8")
+    )
+  )
+if (placeholderWaits.length) {
+  console.error(
+    `자리 화면을 곧바로 기다리는 모듈 — ctx.waitScreen(page, 주소)로 바꿉니다: ${placeholderWaits.join(" · ")}`
+  )
+  process.exit(2)
+}
+
+// 움직임이 끝나기를 기다리는 곳은 공용 술어 animationsDone(flow-helpers) 하나로만 — 끝없이 도는 스피너를 빼지 않은 기다림이 명령 진행 중인
+// 카드에서 명령 시간 초과(5초)까지 걸려 짧은 상태를 놓쳤다(판정 표 08 W2-32 · 26). 20-a11y-motion은 도는 움직임을 세는 시험이라 기다림이 아니다
+const MOTION_COUNT = new Set(["20-a11y-motion.mjs"])
+const motionWaits = readdirSync(MODULES)
+  .filter((f) => f.endsWith(".mjs") && !MOTION_COUNT.has(f))
+  .filter((f) =>
+    readFileSync(join(MODULES, f), "utf8").includes("getAnimations(")
+  )
+const helperMotion = readFileSync(
+  fileURLToPath(new URL("./lib/flow-helpers.mjs", import.meta.url)),
+  "utf8"
+).split("getAnimations(").length
+if (motionWaits.length || helperMotion !== 2) {
+  console.error(
+    `움직임을 따로 기다리는 곳 — 도우미 animationsDone으로 바꿉니다: ${[...motionWaits, ...(helperMotion !== 2 ? [`scripts/lib/flow-helpers.mjs(getAnimations ${helperMotion - 1}곳 — 1곳이어야 함)`] : [])].join(" · ")}`
+  )
+  process.exit(2)
+}
+
+// 고르기(Select)의 선택지는 ctx.chooseOption(키보드)으로 고른다 — 마우스로 열고 선택지를 누르면 팝오버가 움직이는 동안 부하 아래에서
+// 포인터 누름이 멈췄다(판정 표 08 W2-10 · 28 — 동시 3에서 열에 넷)
+// 모듈만이 아니라 공용 도우미(scripts/lib/flow-helpers.mjs)도 본다 — 도우미 bookForm이 방 고르기를 마우스로 눌러 W-3 모듈 모두에 같은 꼴이 남았다(판정 표 09)
+const HELPERS = fileURLToPath(
+  new URL("./lib/flow-helpers.mjs", import.meta.url)
+)
+const flowSources = [
+  ...readdirSync(MODULES)
+    .filter((f) => f.endsWith(".mjs"))
+    .map((f) => [f, join(MODULES, f)]),
+  ["scripts/lib/flow-helpers.mjs", HELPERS],
+]
+const optionClicks = flowSources
+  .filter(([, path]) =>
+    /getByRole\(\s*["']option["'][^)]*\)\s*\.click\(|\[role="option"\][^\n]*\.click\(/.test(
+      readFileSync(path, "utf8")
+    )
+  )
+  .map(([f]) => f)
+if (optionClicks.length) {
+  console.error(
+    `고르기 선택지를 마우스로 누르는 모듈 — ctx.chooseOption(page, 트리거, 이름)으로 바꿉니다: ${optionClicks.join(" · ")}`
+  )
+  process.exit(2)
+}
+
+// 누름 · 올림은 Locator로만 — 페이지 · 프레임 누름(page.click(선택자) 등)과 ElementHandle은 누르기 전 자리 잡기 감쌈(installSteadyClick)을
+// 비켜 가 웹킷이 Playwright 스크롤을 늦게 반영하는 동안 옮기기 전 좌표로 누른다(47 W3-80 · 판정 표 09 검증기록)
+// (Locator 동작은 선택지 객체를 받고 선택자 글을 받지 않는다 — 첫 인자가 글이면 페이지 · 프레임 누름)
+const bypassClicks = flowSources
+  .filter(([, path]) =>
+    /\.(click|dblclick|hover|tap|check|uncheck)\(\s*["'`]|\.\$\$?\(|\.elementHandles?\(|\.waitForSelector\(/.test(
+      readFileSync(path, "utf8")
+    )
+  )
+  .map(([f]) => f)
+if (bypassClicks.length) {
+  console.error(
+    `Locator를 거치지 않는 누름 — page.locator(…).click()으로 바꿉니다: ${bypassClicks.join(" · ")}`
+  )
+  process.exit(2)
+}
+
+// 데모 안내 서랍의 저장 키 · 값(ctx.open이 미리 넣음)이 앱과 같은지 — 다르면 모든 모듈이 W-1에서 열린 서랍(모달)에 막힌다(W1-11 · D-037)
+const demoSource = readFileSync(join(WEB, "src/shell/DemoPage.tsx"), "utf8")
+if (
+  !demoSource.includes(`"${helpers.DEMO_GUIDE_CLOSED.key}"`) ||
+  !demoSource.includes(`"${helpers.DEMO_GUIDE_CLOSED.value}"`)
+) {
+  console.error(
+    `데모 안내 저장 키 · 값(${helpers.DEMO_GUIDE_CLOSED.key} = ${helpers.DEMO_GUIDE_CLOSED.value})이 apps/web/src/shell/DemoPage.tsx에 없습니다 — scripts/lib/flow-helpers.mjs DEMO_GUIDE_CLOSED를 맞춥니다`
+  )
+  process.exit(2)
+}
+
+// 토스트는 ctx.holdToast(page, 곳, 글)로만 붙잡는다 — 모듈이 토스트에 곧바로 초점을 주면 뜬 뒤 다른 단계를 거친 다음이 되기 쉬워
+// 닫히는 3초 시계가 부하 아래에서 먼저 끝났다(47 W3-50 — 주입: 초점 앞 2.9초 늦춤 → 같은 실패 · holdToast 뒤 같은 늦춤 → 통과)
+const toastFocus = readdirSync(MODULES)
+  .filter((f) => f.endsWith(".mjs"))
+  .filter((f) =>
+    /data-slot="toast"[^\n]*\)\s*\.focus\(/.test(
+      readFileSync(join(MODULES, f), "utf8")
+    )
+  )
+if (toastFocus.length) {
+  console.error(
+    `토스트에 곧바로 초점을 주는 모듈 — 뜬 직후 ctx.holdToast(page, 곳, 글)로 바꿉니다: ${toastFocus.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 const only = process.env.ONLY?.split(",").map((f) => f.trim())
 const allFiles = readdirSync(MODULES)
   .filter((f) => /^\d.*\.mjs$/.test(f) && (!only || only.includes(f)))
   .sort()
+// ONLY에 없는 이름이 있으면 멈춘다 — 이름을 틀리면 모듈 0개로 종료 0이 나 「통과」로 읽혔다
+const missing = only?.filter((f) => !allFiles.includes(f)) ?? []
+if (missing.length) {
+  console.error(`ONLY에 없는 모듈: ${missing.join(" · ")}`)
+  process.exit(2)
+}
 // PART=k/n — 이름 차례로 n 토막 가운데 k번째(한 명령이 10분을 넘지 않게)
 const part = process.env.PART?.match(/^(\d+)\/(\d+)$/)
 if (process.env.PART && (!part || +part[1] < 1 || +part[1] > +part[2])) {
@@ -82,6 +206,36 @@ function brief(e) {
   return waiting ? `${first} ${waiting.slice(2)}` : first
 }
 
+/**
+ * 닫기 전에 route 손잡이를 떼고, 떼는 사이 돌던 손잡이의 오류는 버린다(Playwright `unrouteAll({ behavior: "ignoreErrors" })`).
+ * 몇 초마다 다시 받는 주소(/api/anomalies · /api/reservations)를 async 손잡이(route.fetch → res.json)로 붙잡은 채 문맥을 닫으면,
+ * 그 사이 돌던 손잡이가 「Response has been disposed」로 기다리지 않은 실패가 된다 — 시험이 본 화면과 무관한 닫는 때의 경합.
+ * 모듈이 부르는 context.close() · page.close()와 실행기 끝 닫기가 모두 여기를 지난다.
+ */
+function quietClose(context) {
+  const unroute = (target) =>
+    target.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {})
+  const wrapPage = (page) => {
+    const close = page.close.bind(page)
+    page.close = async (options) => {
+      await unroute(page)
+      return close(options)
+    }
+  }
+  context.on("page", wrapPage)
+  const close = context.close.bind(context)
+  context.close = async (options) => {
+    for (const page of context.pages()) await unroute(page)
+    await unroute(context)
+    return close(options)
+  }
+}
+
+/** ResizeObserver 알림 남음 — 웹킷 한 번은 받고, 한 페이지에서 RESIZE_LOOP_MAX번을 넘으면 고리로 실패(ctx.open) */
+const RESIZE_LOOP =
+  /^ResizeObserver loop completed with undelivered notifications/
+const RESIZE_LOOP_MAX = 20
+
 const failures = []
 // 흐름 모듈이 기다리지 않은 약속(route 손잡이 등)의 실패는 실행기를 멈추지 않고 실패로 모은다
 process.on("unhandledRejection", (e) =>
@@ -94,6 +248,11 @@ const started = Date.now()
 /** 한 모듈 한 번 — 쌍 하나 · 브라우저 하나 */
 async function runOne(pair, browser, engine, { file, mod }, round) {
   const where = `[${engine}${REPEAT > 1 ? ` #${round}` : ""}] ${mod.name ?? file}(${file})`
+  // 모듈마다 실행 설정(`export const simEnv` — 뜰 때만 읽는 MOCK_SLOW_MS 등). 없으면 기본({})으로 되돌린다
+  if (await pair.useEnv(mod.simEnv ?? {}))
+    notes.push(
+      `${where} — simulator 실행 설정 ${JSON.stringify(pair.env)}로 다시 띄움`
+    )
   if (!pair.running) await pair.startSim()
   const api = helpers.simApi(pair.simUrl)
   const r0 = await api.reset()
@@ -113,18 +272,61 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     AxeBuilder,
     checkRender,
     note: (text) => notes.push(`${where} — ${text}`),
-    /** 새 문맥 · 페이지(모듈 끝에서 닫힘) — 콘솔 오류 · 페이지 오류를 모은다 */
-    async open(options = {}) {
+    /**
+     * 새 문맥 · 페이지(모듈 끝에서 닫힘) — 콘솔 오류 · 페이지 오류를 모은다.
+     * demoGuide: 기본은 데모 안내 서랍을 닫아 본 브라우저(W-1 첫 방문의 저절로 열림을 건너뜀) · "first"면 첫 방문 그대로(04 · 52 — W1-11)
+     */
+    async open({ demoGuide = "closed", ...options } = {}) {
       const context = await browser.newContext({
         viewport: { width: 1280, height: 900 },
         locale: "ko-KR",
         ...options,
       })
       contexts.push(context)
-      const page = await context.newPage()
-      page.on("pageerror", (e) =>
-        errors.push(`페이지 오류 ${String(e).slice(0, 200)}`)
+      quietClose(context)
+      if (demoGuide !== "first")
+        await context.addInitScript(({ key, value }) => {
+          try {
+            if (localStorage.getItem(key) === null)
+              localStorage.setItem(key, value)
+          } catch {
+            // about:blank 등 저장소가 없는 문서
+          }
+        }, helpers.DEMO_GUIDE_CLOSED)
+      // 그림마다 크기를 바꾸는 ResizeObserver 고리 — 두 엔진 모두 알림이 남을 때마다 window 오류 사건을 내지만 Playwright 페이지 오류로는
+      // 크로뮴은 0번 · 웹킷은 한 번만 온다(잼: 2초 고리 — 크로뮴 사건 120 · pageerror 0 / 웹킷 pageerror 1). 페이지 안에서 세어 RESIZE_LOOP_MAX를 넘으면 한 번 알린다
+      // (주입: 그림마다 크기를 바꾸는 고리 → 크로뮴 · 웹킷 모두 1 · 한 번만 바꿈 → 모두 0)
+      // 문맥에 붙여 모듈이 같은 문맥에서 연 다른 페이지(다른 탭 시험)도 센다
+      await context.exposeBinding("__vsoResizeLoop", () =>
+        errors.push(
+          `페이지 오류 ResizeObserver 알림이 한 페이지에서 ${RESIZE_LOOP_MAX}번을 넘음 — 그림마다 크기를 바꾸는 고리`
+        )
       )
+      await context.addInitScript((max) => {
+        let n = 0
+        globalThis.addEventListener("error", (e) => {
+          if (!/^ResizeObserver loop/.test(String(e.message))) return
+          n += 1
+          if (n === max + 1) globalThis.__vsoResizeLoop()
+        })
+      }, RESIZE_LOOP_MAX)
+      const page = await context.newPage()
+      // 누르기 전 자리 잡기(flow-helpers installSteadyClick — 웹킷이 Playwright의 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · 47 W3-80)
+      helpers.installSteadyClick(page)
+      // 페이지 오류 — 첫 줄 + 스택 첫 자리(어느 코드가 던졌는지 · 검증기록 W2)
+      page.on("pageerror", (e) => {
+        // 웹킷은 ResizeObserver 알림이 남으면 페이지 오류를 한 번 낸다 — 번들 안 react-aria 패널 위치 잡기(Select 96칸 목록)가
+        // 이것을 낸다(WebKit 257118 INVALID · kriedombu-ui 시험도 이것만 거름 · D-036). 한 번은 받고 적는다 · 고리는 위 횟수가 잡는다
+        if (engine === "webkit" && RESIZE_LOOP.test(String(e.message))) {
+          notes.push(
+            `${where} — 웹킷 ResizeObserver 알림 한 번(받음 · 고리는 횟수로 잼)`
+          )
+          return
+        }
+        errors.push(
+          `페이지 오류 ${String(e).slice(0, 200)}${e.stack ? ` @ ${e.stack.split("\n").slice(0, 3).join(" ← ").slice(0, 300)}` : ""}`
+        )
+      })
       return { context, page }
     },
   }

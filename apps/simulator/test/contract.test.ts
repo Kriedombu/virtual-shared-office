@@ -6,11 +6,13 @@ import { describe, expect, test } from "vitest"
 import { COMMAND_REJECTION_CODES } from "../src/contract-types.ts"
 import { allRoutes } from "../src/rest.ts"
 import {
+  checkIn,
   command,
   connect,
   generationOf,
   login,
   responses,
+  slot,
   start,
   T0,
   trialToken,
@@ -145,36 +147,37 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
     let token = await admin(server)
     let user = await login(server, "demo-user")
     let kiosk = await trialToken(server)
+    // 뜬 때(09:00)에서 15분 단위로 — 사람 계정 시각은 15분 칸(R2 · 계약 1.5.0)
     const at = (m: number) => new Date(T0 + m * MIN).toISOString()
     const make = (body: unknown, t = token) =>
       call(server, "POST", "/api/reservations", { token: t, body })
     const made = await make({
       roomId: "room-c",
-      startAt: at(400),
-      endAt: at(460),
+      startAt: at(405),
+      endAt: at(465),
       title: "계약 대조",
     })
     expect(made.status).toBe(201)
     const id = (made.body.reservation as { id: string }).id
     expect(
-      (await make({ roomId: "room-c", startAt: at(410), endAt: at(420) }))
+      (await make({ roomId: "room-c", startAt: at(420), endAt: at(435) }))
         .status
     ).toBe(409)
     expect(
-      (await make({ roomId: "room-c", startAt: "어제", endAt: at(420) })).status
+      (await make({ roomId: "room-c", startAt: "어제", endAt: at(435) })).status
     ).toBe(400)
     expect(
-      (await make({ roomId: "room-c", startAt: at(500), endAt: at(490) }))
+      (await make({ roomId: "room-c", startAt: at(510), endAt: at(495) }))
         .status
     ).toBe(400)
     expect(
-      (await make({ roomId: "room-z", startAt: at(500), endAt: at(510) }))
+      (await make({ roomId: "room-z", startAt: at(510), endAt: at(525) }))
         .status
     ).toBe(404)
     expect(
       (
         await make(
-          { roomId: "room-c", startAt: at(500), endAt: at(510) },
+          { roomId: "room-c", startAt: at(510), endAt: at(525) },
           kiosk
         )
       ).status
@@ -198,7 +201,7 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
       (
         await call(server, "PATCH", path, {
           token,
-          body: { startAt: at(400), endAt: at(470) },
+          body: { startAt: at(405), endAt: at(480) },
         })
       ).status
     ).toBe(200)
@@ -206,7 +209,7 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
       (
         await call(server, "PATCH", path, {
           token: user,
-          body: { startAt: at(400), endAt: at(470) },
+          body: { startAt: at(405), endAt: at(480) },
         })
       ).status
     ).toBe(403)
@@ -214,7 +217,7 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
       (
         await call(server, "PATCH", "/api/reservations/none", {
           token,
-          body: { startAt: at(400), endAt: at(470) },
+          body: { startAt: at(405), endAt: at(480) },
         })
       ).status
     ).toBe(404)
@@ -223,7 +226,7 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
       (
         await call(server, "PATCH", path, {
           token,
-          body: { startAt: at(400), endAt: "x" },
+          body: { startAt: at(405), endAt: "x" },
         })
       ).status
     ).toBe(400)
@@ -231,7 +234,7 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
       (
         await call(server, "PATCH", path, {
           token,
-          body: { startAt: at(130), endAt: at(170) },
+          body: { startAt: at(135), endAt: at(180) },
         })
       ).status
     ).toBe(409)
@@ -793,6 +796,12 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
         })
       ).status
     ).toBe(413)
+    // 명령 추적 읽기(CR-04 — 판정 표 08 W2-41-W2-43)
+    const trace = await call(server, "GET", "/api/review/trace")
+    expect([trace.status, Array.isArray(trace.body.events)]).toEqual([
+      200,
+      true,
+    ])
     // 계약의 x-test-only = rest.ts의 시험 약속(이름까지)
     expect(OPS.filter((o) => o.testOnly).map((o) => o.operationId)).toEqual([
       "testReset",
@@ -800,7 +809,221 @@ describe("A-2 · A-15 · A-16 연산마다 성공 · 오류 응답이 계약과 
       "testSetClock",
       "testSetDeviceValues",
       "testSetRoomPeople",
+      "testGetTrace",
     ])
+  })
+
+  test("A-2 1.4.0 — 실행 기록 kept · keptForNext · 손 조작 칸 manualOverride · 장애 단계 lateZero가 계약과 맞음", async () => {
+    const { server, clock } = await start()
+    const token = await login(server, "demo-admin")
+    const gen = generationOf(server)
+    // 같은 방 다음 예약(끝 10:20 → 10:30 시작) — 종료 기록 keptForNext
+    expect(
+      (
+        await call(server, "POST", "/api/reservations", {
+          token,
+          body: {
+            roomId: "room-a",
+            startAt: "2026-12-17T10:30:00+09:00",
+            endAt: "2026-12-17T11:00:00+09:00",
+          },
+        })
+      ).status
+    ).toBe(201)
+    await clock.advance(T0 + 21 * MIN - clock.now())
+    await checkIn(server, "rsv-seed-1") // 풀리지 않게(R5 — 계약 1.5.0)
+    const t2 = await login(server, "demo-admin")
+    const conn = await connect(server, t2)
+    await command(conn, "room-a-light-1", {
+      commandId: "c14-off",
+      target: { power: "off" },
+      generation: gen,
+    })
+    await waitFor(
+      () => server.world().store.manualOverride.get("room-a") === "rsv-seed-1",
+      "손 조작"
+    )
+    const list = await call(server, "GET", "/api/reservations", { token: t2 })
+    const seed = (list.body.reservations as Record<string, unknown>[]).find(
+      (r) => r.id === "rsv-seed-1"
+    )
+    expect(seed).toMatchObject({
+      manualOverride: true,
+      automation: [{ kind: "start", kept: [] }],
+    })
+    await clock.advance(T0 + 81 * MIN - clock.now())
+    const t3 = await login(server, "demo-admin")
+    const after = await call(server, "GET", "/api/reservations", { token: t3 })
+    const ended = (after.body.reservations as Record<string, unknown>[]).find(
+      (r) => r.id === "rsv-seed-1"
+    )
+    expect(ended).toMatchObject({ manualOverride: false })
+    expect((ended!.automation as unknown[]).at(-1)).toMatchObject({
+      kind: "end",
+      keptForNext: true,
+    })
+    expect(
+      (
+        await call(server, "POST", "/api/faults", {
+          token: t3,
+          body: { deviceId: "room-a-occ", scenario: "late-zero" },
+        })
+      ).status
+    ).toBe(200)
+    const board = await call(server, "GET", "/api/faults", { token: t3 })
+    expect(
+      (board.body.log as { step: { kind: string } }[]).map((e) => e.step.kind)
+    ).toContain("lateZero")
+    expect(
+      (board.body.scenarios as { name: string }[]).map((s) => s.name)
+    ).toContain("late-zero")
+  })
+
+  test("A-2 · A-23 1.5.0 — 체크인 · 지금 끝내기 · 상태 칸 · 키오스크 checkedIn(체크인 주체 없음) · 새 거절 코드가 계약과 맞음", async () => {
+    const { server, clock } = await start()
+    let token = await admin(server)
+    const ci = (id: string, t: string) =>
+      call(server, "POST", `/api/reservations/${id}/check-in`, { token: t })
+    const fin = (id: string, t: string) =>
+      call(server, "POST", `/api/reservations/${id}/finish`, { token: t })
+    // 시작 전 409 NOT_STARTED · 없음 404 · 인증 없음 401 · 권한 403 · 본문 413
+    expect((await ci("rsv-seed-1", token)).body.code).toBe("NOT_STARTED")
+    expect((await fin("rsv-seed-1", token)).body.code).toBe("NOT_STARTED")
+    expect((await ci("none", token)).status).toBe(404)
+    expect((await fin("none", token)).status).toBe(404)
+    expect((await ci("rsv-seed-1", "")).status).toBe(401)
+    expect((await fin("rsv-seed-1", "")).status).toBe(401)
+    const user = await login(server, "demo-user")
+    expect((await ci("rsv-seed-4", user)).status).toBe(403)
+    expect((await fin("rsv-seed-4", user)).status).toBe(403)
+    for (const op of ["check-in", "finish"])
+      expect(
+        (
+          await call(server, "POST", `/api/reservations/rsv-seed-1/${op}`, {
+            token,
+            raw: JSON.stringify({ pad: "x".repeat(20_000) }),
+          })
+        ).status
+      ).toBe(413)
+    // 키오스크(체험 단말 — 회의실 B) — 뜬 때 진행 중인 시드에 체크인 · 응답은 KioskReservation(checkedIn만)
+    const kiosk = await trialToken(server)
+    const kc = await ci("rsv-seed-2", kiosk)
+    expect(kc.status).toBe(200)
+    expect(kc.body.reservation).toMatchObject({ checkedIn: true })
+    expect(kc.body.reservation).not.toHaveProperty("checkIn")
+    expect(JSON.stringify(kc.body)).not.toContain("terminal")
+    const klist = await call(server, "GET", "/api/reservations", {
+      token: kiosk,
+    })
+    for (const r of klist.body.reservations as Record<string, unknown>[])
+      expect(r).not.toHaveProperty("checkIn")
+    // 사람 계정 — 체크인 · 상태 칸 · 지금 끝내기 · 끝난 뒤 409 ENDED
+    await clock.advance(T0 + 21 * MIN - clock.now())
+    token = await admin(server)
+    const c = await ci("rsv-seed-1", token)
+    expect(c.body.reservation).toMatchObject({
+      status: "inUse",
+      checkIn: { by: "user" },
+    })
+    const f = await fin("rsv-seed-1", token)
+    expect(f.body.reservation).toMatchObject({ status: "ended" })
+    expect((await ci("rsv-seed-1", token)).body.code).toBe("ENDED")
+    expect((await fin("rsv-seed-1", token)).body.code).toBe("ENDED")
+    // 풀림 · 취소 · 실행 기록 kind release
+    await clock.advance(T0 + 130 * MIN - clock.now())
+    token = await admin(server)
+    expect((await ci("rsv-seed-3", token)).body.code).toBe("RELEASED")
+    expect((await fin("rsv-seed-3", token)).body.code).toBe("RELEASED")
+    const list = await call(server, "GET", "/api/reservations", { token })
+    const seed3 = (list.body.reservations as Record<string, unknown>[]).find(
+      (r) => r.id === "rsv-seed-3"
+    )
+    expect(seed3).toMatchObject({
+      status: "released",
+      automation: [{ kind: "start" }, { kind: "release" }],
+    })
+    await call(server, "POST", "/api/reservations/rsv-seed-4/cancel", {
+      token,
+    })
+    expect((await ci("rsv-seed-4", token)).body.code).toBe("CANCELLED")
+    expect((await fin("rsv-seed-4", token)).body.code).toBe("CANCELLED")
+    // 예약 규칙 400 — 본문이 계약 BadRequestProblem과 맞음
+    expect(
+      (
+        await call(server, "POST", "/api/reservations", {
+          token,
+          body: {
+            roomId: "room-d",
+            startAt: new Date(T0 + 24 * 60 * MIN + 7 * MIN).toISOString(),
+            endAt: new Date(T0 + 25 * 60 * MIN).toISOString(),
+          },
+        })
+      ).body.code
+    ).toBe("BAD_STEP")
+  })
+})
+
+describe("A-2 · A-24 1.6.0 이상 기록", () => {
+  test("A-2 · A-24 listAnomalies · ackAnomaly — 성공 · 401 · 403 · 404 · 400 · 413이 계약과 맞음(열린 줄 · 확인한 줄 · 해소된 줄 · 공용 기기의 방 null)", async () => {
+    const { server, clock } = await start({ periodicReports: true })
+    const sim = server.world().sim
+    sim.setValues("room-a-env", { pm25: 82 })
+    sim.setValues("lounge-outlet-1", { watts: 200 })
+    sim.setValues("room-c-env", { humidity: 30 })
+    await server.idle()
+    await clock.advance(1_000)
+    // 해소된 줄 하나(기준 안으로 돌아와 30초)
+    sim.setValues("room-c-env", { humidity: 50 })
+    await server.idle()
+    await clock.advance(30_000)
+    const token = await admin(server)
+    const list = await call(server, "GET", "/api/anomalies", { token })
+    const rows = list.body.anomalies as {
+      id: string
+      deviceId: string
+      roomId: string | null
+      resolvedAt: string | null
+    }[]
+    expect(rows.map((r) => [r.deviceId, r.resolvedAt === null])).toEqual([
+      ["lounge-outlet-1", true],
+      ["room-a-env", true],
+      ["room-c-env", false],
+    ])
+    expect(rows[0]!.roomId).toBeNull()
+    const path = (id: string) => `/api/anomalies/${id}/ack`
+    const acked = await call(server, "POST", path(rows[0]!.id), { token })
+    expect(acked.body).toMatchObject({ ack: { role: "admin" } })
+    expect(
+      (await call(server, "POST", path(rows[2]!.id), { token })).status
+    ).toBe(200)
+    // 확인한 줄 · 해소된 줄이 함께 담긴 목록
+    expect(
+      (await call(server, "GET", "/api/anomalies", { token })).status
+    ).toBe(200)
+    expect((await call(server, "GET", "/api/anomalies")).status).toBe(401)
+    const kiosk = await trialToken(server)
+    expect(
+      (await call(server, "GET", "/api/anomalies", { token: kiosk })).status
+    ).toBe(403)
+    expect(
+      (await call(server, "POST", path(rows[0]!.id), { token: kiosk })).status
+    ).toBe(403)
+    expect((await call(server, "POST", path(rows[0]!.id))).status).toBe(401)
+    expect(
+      (await call(server, "POST", path("anm-none"), { token })).status
+    ).toBe(404)
+    expect(
+      (await call(server, "POST", path(rows[0]!.id), { token, raw: "{" }))
+        .status
+    ).toBe(400)
+    expect(
+      (
+        await call(server, "POST", path(rows[0]!.id), {
+          token,
+          raw: JSON.stringify({ pad: "x".repeat(20_000) }),
+        })
+      ).status
+    ).toBe(413)
   })
 })
 
@@ -948,24 +1171,26 @@ describe("A-14 MQTT 명령 접수 응답이 계약 스키마와 맞음 · 거절
     const { server, clock } = await start()
     let token = await admin(server)
     // ReservationRejectionCode: CANCELLED > ENDED — 취소한 뒤 끝난 예약
+    const first = slot(T0 + 1 * MIN)
     const made = await call(server, "POST", "/api/reservations", {
       token,
       body: {
         roomId: "room-c",
-        startAt: new Date(T0 + 1 * MIN).toISOString(),
-        endAt: new Date(T0 + 5 * MIN).toISOString(),
+        startAt: new Date(first).toISOString(),
+        endAt: new Date(first + 15 * MIN).toISOString(),
       },
     })
     const id = (made.body.reservation as { id: string }).id
     await call(server, "POST", `/api/reservations/${id}/cancel`, { token })
-    await clock.advance(10 * MIN)
+    await clock.advance(first + 20 * MIN - clock.now())
+    token = await admin(server)
     const both = await call(server, "POST", `/api/reservations/${id}/extend`, {
       token,
-      body: { minutes: 10 },
+      body: { minutes: 15 },
     })
     expect(both.body.code).toBe("CANCELLED")
     // EXTEND_LIMIT > CONFLICT — 키오스크 연장 둘을 쓴 예약 뒤에 다음 예약을 붙이고 셋째 연장
-    await clock.advance(25 * MIN) // 시드 예약(회의실 B · 뜬 때 +30분까지)이 끝남
+    await clock.advance(T0 + 35 * MIN - clock.now()) // 시드 예약(회의실 B · 뜬 때 +30분까지)이 끝남
     // 토큰은 15분 — 감은 뒤에 다시 받는다
     const kiosk = await trialToken(server)
     token = await admin(server)
@@ -980,15 +1205,22 @@ describe("A-14 MQTT 명령 접수 응답이 계약 스키마와 맞음 · 거절
     const ext = await call(server, "POST", `/api/reservations/${kid}/extend`, {
       token: kiosk,
     })
-    const end = Date.parse((ext.body.reservation as { endAt: string }).endAt)
-    await call(server, "POST", "/api/reservations", {
-      token,
-      body: {
-        roomId: "room-b",
-        startAt: new Date(end).toISOString(),
-        endAt: new Date(end + 30 * MIN).toISOString(),
-      },
-    })
+    // 셋째 연장(+30분)과 겹치는 다음 예약 — 사람 계정 시각은 15분 칸(키오스크 종료 뒤 첫 칸)
+    const end = slot(
+      Date.parse((ext.body.reservation as { endAt: string }).endAt)
+    )
+    expect(
+      (
+        await call(server, "POST", "/api/reservations", {
+          token,
+          body: {
+            roomId: "room-b",
+            startAt: new Date(end).toISOString(),
+            endAt: new Date(end + 30 * MIN).toISOString(),
+          },
+        })
+      ).status
+    ).toBe(201)
     const limit = await call(
       server,
       "POST",

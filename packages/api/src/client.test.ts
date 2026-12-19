@@ -118,6 +118,8 @@ describe("A-4 · A-6 · A-8 요청 꼴", () => {
     const f = fakeFetch(reply(200, {}))
     const api = client(f.fetch)
     await api.retimeReservation("r/1", { startAt: "s", endAt: "e" }, "k")
+    await api.checkInReservation("r/1", "k4")
+    await api.finishReservation("r 1", "k5")
     await api.clearFaults("d 1", "k2")
     await api.clearFaults(undefined, "k3")
     await api.login("demo-user")
@@ -133,9 +135,95 @@ describe("A-4 · A-6 · A-8 요청 꼴", () => {
         "/api/reservations/r%2F1",
         JSON.stringify({ startAt: "s", endAt: "e" }),
       ],
+      ["POST", "/api/reservations/r%2F1/check-in", undefined],
+      ["POST", "/api/reservations/r%201/finish", undefined],
       ["DELETE", "/api/faults?deviceId=d%201", undefined],
       ["DELETE", "/api/faults", undefined],
       ["POST", "/api/login", JSON.stringify({ userId: "demo-user" })],
+    ])
+  })
+})
+
+describe("A-25 이상 기록 클라이언트(계약 1.6.0)", () => {
+  test("A-25 listAnomalies는 GET /api/anomalies(cache: no-store · 키 없음) · ackAnomaly는 POST /api/anomalies/{id}/ack(경로 인코딩 · 키 머리글 · 본문 없음)", async () => {
+    const f = fakeFetch(reply(200, { generation: "g", anomalies: [] }))
+    const api = client(f.fetch)
+    await api.listAnomalies()
+    await api.ackAnomaly("anm/1 x", "key-ack")
+    expect(
+      f.calls.map((c) => [
+        c.init.method,
+        c.url.slice("http://sim.test".length),
+        c.init.cache,
+        c.init.headers["idempotency-key"],
+        c.init.body,
+        c.init.headers.authorization,
+      ])
+    ).toEqual([
+      [
+        "GET",
+        "/api/anomalies",
+        "no-store",
+        undefined,
+        undefined,
+        `Bearer ${TOKEN}`,
+      ],
+      [
+        "POST",
+        "/api/anomalies/anm%2F1%20x/ack",
+        "no-store",
+        "key-ack",
+        undefined,
+        `Bearer ${TOKEN}`,
+      ],
+    ])
+    for (const c of f.calls) expect(c.url).not.toContain(TOKEN)
+  })
+
+  test("A-25 401 · 403 · 404 · 네트워크 장애를 서로 다른 꼴로(403은 네트워크로 섞이지 않음)", async () => {
+    const cases: [ResponseLike | Error, unknown][] = [
+      [reply(401, problem(401, "UNAUTHORIZED")), { kind: "auth", status: 401 }],
+      [
+        reply(403, problem(403, "FORBIDDEN")),
+        { kind: "forbidden", status: 403 },
+      ],
+      [
+        reply(404, problem(404, "NOT_FOUND")),
+        { kind: "problem", status: 404, problem: { code: "NOT_FOUND" } },
+      ],
+      [new TypeError("fetch failed"), { kind: "network" }],
+    ]
+    for (const [answer, want] of cases) {
+      const ack = fakeFetch(answer)
+      expect(
+        await failure(client(ack.fetch).ackAnomaly("anm-1", "k")),
+        JSON.stringify(want)
+      ).toMatchObject(want as object)
+      const list = fakeFetch(answer)
+      expect(
+        await failure(client(list.fetch).listAnomalies()),
+        JSON.stringify(want)
+      ).toMatchObject(want as object)
+    }
+  })
+
+  test("A-25 · A-18 확인 한 시도에 키 하나 · 「다시 시도」는 같은 키", async () => {
+    const f = fakeFetch(new TypeError("끊김"), reply(200, {}))
+    const api = client(f.fetch)
+    let n = 0
+    const attempt = commandAttempt(
+      (id: string, key) => api.ackAnomaly(id, key),
+      () => `ack-${++n}`
+    )
+    await expect(attempt.submit("anm-1")).rejects.toBeInstanceOf(ApiError)
+    await attempt.retry()
+    await attempt.submit("anm-2")
+    expect(
+      f.calls.map((c) => [c.init.headers["idempotency-key"], c.url])
+    ).toEqual([
+      ["ack-1", "http://sim.test/api/anomalies/anm-1/ack"],
+      ["ack-1", "http://sim.test/api/anomalies/anm-1/ack"],
+      ["ack-2", "http://sim.test/api/anomalies/anm-2/ack"],
     ])
   })
 })
@@ -212,10 +300,14 @@ describe("A-18 바꾸는 요청의 Idempotency-Key", () => {
     const f = fakeFetch(reply(200, {}))
     const api = client(f.fetch)
     await api.cancelReservation("r1", "key-1")
+    await api.checkInReservation("r1", "key-2")
+    await api.finishReservation("r1", "key-3")
     await api.getState()
     await api.login("demo-user")
     expect(f.calls.map((c) => c.init.headers["idempotency-key"])).toEqual([
       "key-1",
+      "key-2",
+      "key-3",
       undefined,
       undefined,
     ])

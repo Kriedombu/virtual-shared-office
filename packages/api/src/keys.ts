@@ -20,6 +20,8 @@ export const queryKeys = {
     [ROOT, scope, "admin", "terminals"] as const,
   /** 장애 주입 화면 */
   faults: (scope: string) => [ROOT, scope, "faults"] as const,
+  /** 이상 기록(계약 1.6.0 — 판정 표 05 A-25) */
+  anomalies: (scope: string) => [ROOT, scope, "anomalies"] as const,
 }
 
 export type QueryKeyName = keyof typeof queryKeys

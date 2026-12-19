@@ -272,6 +272,30 @@ describe("C-4 반영 확인 안 2-b(D-010 1번)", () => {
     expect(after.get("b")?.status).toBe("applied")
   })
 
+  test("W2-21 반영 확인을 낸 보고의 순번을 남김 — 내 순번보다 크면 뒤 명령이 먼저 적용돼 있었음", () => {
+    const book: CommandBook = new Map([
+      ["a", rec("accepted", 1, "a")],
+      ["b", rec("accepted", 2, "b")],
+    ])
+    // 기기가 뒤 명령(순번 2)을 먼저 적용하고 보고 — 앞 명령 a는 그 보고로 반영 확인되지만 결과는 b의 것
+    const after = routeReport(book, "d1", {
+      type: "report",
+      at: 10,
+      generation: G,
+      appliedSeq: 2,
+    })
+    expect(after.get("a")).toMatchObject({ status: "applied", confirmedSeq: 2 })
+    expect(after.get("b")).toMatchObject({ status: "applied", confirmedSeq: 2 })
+    // 자기 보고로 반영 확인된 명령은 같은 순번
+    const own = stepCommand(rec("responded", 3, "c"), {
+      type: "report",
+      at: 10,
+      generation: G,
+      appliedSeq: 3,
+    })
+    expect(own.confirmedSeq).toBe(3)
+  })
+
   test("앞 명령 실패 뒤 뒤 명령 반영 — 앞은 실패 그대로 · 뒤는 반영 확인", () => {
     const book: CommandBook = new Map([
       ["a", rec("failed", 1, "a")],

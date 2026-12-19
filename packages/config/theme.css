@@ -1,4 +1,4 @@
-/* 만든 파일 — 손으로 고치지 않는다. 시드는 packages/config/theme.json · 다시 만들기 pnpm theme:css · 검사 pnpm check:theme(D-024) */
+/* 만든 파일 — 손으로 고치지 않는다. 값은 packages/config/theme.json · 다시 만들기 pnpm theme:css · 검사 pnpm check:theme(D-024 · D-033) */
 /* 시드 #28b8c5
    라이트 R6 강조가 성공에 가까워 진행 · 안내를 파랑으로
    다크 R8 다크 강조 글의 채도를 0.12로 낮춤(형광빛) */
@@ -7,9 +7,9 @@
 [data-theme="light"],
  [data-theme="light"] {
   color-scheme: light;
-  --background: #f3fbfc;
-  --page: #f3fbfc;
-  --band-bg: #f3fbfc;
+  --background: #ecfdff;
+  --page: #ecfdff;
+  --band-bg: #ecfdff;
   --surface: #ffffff;
   --overlay: #ffffff;
   --surface-secondary: #edf1f2;
@@ -87,14 +87,14 @@
   --placeholder-6: #e0f8f3;
   --placeholder-6-foreground: #0d3d38;
   --inverse: #1a2223;
-  --inverse-foreground: #f3fbfc;
+  --inverse-foreground: #ecfdff;
   --inverse-muted: #adb6b7;
   --inverse-link: #3ecfdd;
   --inverse-focus: #3ecfdd;
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: #0d1516;
+  --background: #182526;
   --page: #0d1516;
   --band-bg: #162021;
   --surface: #162021;
@@ -183,9 +183,9 @@
 :root,
 [data-theme="dark"] {
   color-scheme: light;
-  --background: #f3fbfc;
-  --page: #f3fbfc;
-  --band-bg: #f3fbfc;
+  --background: #ecfdff;
+  --page: #ecfdff;
+  --band-bg: #ecfdff;
   --surface: #ffffff;
   --overlay: #ffffff;
   --surface-secondary: #edf1f2;
@@ -263,7 +263,7 @@
   --placeholder-6: #e0f8f3;
   --placeholder-6-foreground: #0d3d38;
   --inverse: #1a2223;
-  --inverse-foreground: #f3fbfc;
+  --inverse-foreground: #ecfdff;
   --inverse-muted: #adb6b7;
   --inverse-link: #3ecfdd;
   --inverse-focus: #3ecfdd;

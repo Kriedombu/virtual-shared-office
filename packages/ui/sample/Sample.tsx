@@ -1,11 +1,13 @@
 // 개발 전용 견본 쪽 — packages/ui 부품 아홉을 한 쪽에(판정 표 06 U-13 · U-15 · U-16). 어느 앱 번들에도 들어가지 않는다
 // data-pair: 간격 대조표(U-15)가 재는 짝 — 직접 만든 부품과 kriedombu-ui 짝을 같은 폭(Columns)으로 나란히
+// data-pair="extra": 덧표시 있음 · 없음의 표시 폭(U-3) · data-cap: 도면 칸 높이 상한(U-3 — 칸 안에서 세로 스크롤)
 import {
   Button,
   Columns,
   IconButton,
   OverviewPage,
   PlainFrame,
+  Prose,
   SectionHead,
   Stack,
   StatTiles,
@@ -13,7 +15,7 @@ import {
   StatusLine,
   TextLink,
 } from "kriedombu-ui"
-import { AirVent, Lightbulb, Plug } from "lucide-react"
+import { AirVent, Lightbulb, Plug, Zap } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import {
   ActionDenied,
@@ -26,6 +28,7 @@ import {
   OccupancyStatus,
   PlanSpot,
   SharedDemoAlert,
+  SharedDemoPanel,
   SharedDemoStrip,
   SignInRequired,
   SyncingNotice,
@@ -111,6 +114,11 @@ export function Sample() {
         header={{ title: m.title, description: m.description }}
       >
         <Section title={m.sharedHead}>
+          <SharedDemoPanel t={{ text: m.sharedText, reset: m.sharedReset }}>
+            <Prose>
+              <p>{m.sharedGuide}</p>
+            </Prose>
+          </SharedDemoPanel>
           <SharedDemoStrip
             t={{
               label: m.sharedLabel,
@@ -223,7 +231,7 @@ export function Sample() {
               <PlanSpot x={300} y={200}>
                 <DeviceMarker
                   name={m.light}
-                  reported={{ tone: "success", text: m.on }}
+                  reported={{ tone: "success", text: m.on, dot: "filled" }}
                   icon={<Lightbulb {...icon16} />}
                   onPress={() => setPicked(m.light)}
                 />
@@ -231,15 +239,16 @@ export function Sample() {
               <PlanSpot x={900} y={200}>
                 <DeviceMarker
                   name={m.hvac}
-                  reported={{ tone: "neutral", text: m.off }}
+                  reported={{ tone: "neutral", text: m.off, dot: "hollow" }}
                   icon={<AirVent {...icon16} />}
+                  extra={{ icon: <Zap {...icon16} />, text: m.fault }}
                   onPress={() => setPicked(m.hvac)}
                 />
               </PlanSpot>
               <PlanSpot x={600} y={600}>
                 <DeviceMarker
                   name={m.outlet}
-                  reported={{ tone: "warning", text: m.noReport }}
+                  reported={{ tone: "neutral", text: m.noReport, dot: "dash" }}
                   icon={<Plug {...icon16} />}
                   onPress={() => setPicked(m.outlet)}
                 />
@@ -251,13 +260,45 @@ export function Sample() {
           </StatusLine>
         </Section>
 
+        <Section title={m.capHead}>
+          <div data-cap="">
+            <FloorPlan
+              label={m.capPlan}
+              width={1200}
+              height={800}
+              drawing={<Rooms />}
+              scale={1.5}
+              maxBlockSize="calc(var(--kui-screen-h) / 4)"
+            >
+              <PlanSpot x={300} y={200}>
+                <DeviceMarker
+                  name={m.light}
+                  reported={{ tone: "success", text: m.on, dot: "filled" }}
+                  icon={<Lightbulb {...icon16} />}
+                />
+              </PlanSpot>
+              <PlanSpot x={900} y={600}>
+                <DeviceMarker
+                  name={m.outlet}
+                  reported={{ tone: "neutral", text: m.noReport, dot: "dash" }}
+                  icon={<Plug {...icon16} />}
+                />
+              </PlanSpot>
+            </FloorPlan>
+          </div>
+        </Section>
+
         <Section title={m.pairHead}>
           <div data-pair="tap">
             <Columns count={3}>
               <div data-pair-side="ui">
                 <DeviceMarker
                   name={m.light}
-                  reported={{ tone: "success", text: m.pairBadge }}
+                  reported={{
+                    tone: "success",
+                    text: m.pairBadge,
+                    dot: "filled",
+                  }}
                   icon={<Lightbulb {...icon16} />}
                 />
               </div>
@@ -269,6 +310,28 @@ export function Sample() {
               </div>
               <div data-pair-side="badge">
                 <StatusBadge tone="success">{m.pairBadge}</StatusBadge>
+              </div>
+            </Columns>
+          </div>
+        </Section>
+
+        <Section title={m.pairExtraHead}>
+          <div data-pair="extra">
+            <Columns>
+              <div data-pair-side="plain">
+                <DeviceMarker
+                  name={m.hvac}
+                  reported={{ tone: "neutral", text: m.off, dot: "hollow" }}
+                  icon={<AirVent {...icon16} />}
+                />
+              </div>
+              <div data-pair-side="extra">
+                <DeviceMarker
+                  name={m.hvac}
+                  reported={{ tone: "neutral", text: m.off, dot: "hollow" }}
+                  icon={<AirVent {...icon16} />}
+                  extra={{ icon: <Zap {...icon16} />, text: m.fault }}
+                />
               </div>
             </Columns>
           </div>

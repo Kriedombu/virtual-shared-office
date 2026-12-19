@@ -273,6 +273,9 @@ export function createApiClient(options: ApiClientOptions) {
       get<OkBody<"adminListTerminals">>("/admin/terminals", o),
     /** GET /faults */
     listFaults: (o?: RequestOptions) => get<OkBody<"listFaults">>("/faults", o),
+    /** GET /anomalies — 볼 수 있는 기기의 이상 기록(계약 1.6.0 · 다시 받는 간격은 앱 몫) */
+    listAnomalies: (o?: RequestOptions) =>
+      get<OkBody<"listAnomalies">>("/anomalies", o),
 
     // ── 로그인 · 단말 자격(명령이 아님 — 키 없음 · D-021) ──
     /** POST /login — 데모 로그인 */
@@ -324,6 +327,20 @@ export function createApiClient(options: ApiClientOptions) {
         `/reservations/${seg(id)}/cancel`,
         key
       ),
+    /** POST /reservations/{id}/check-in — 체크인(계약 1.5.0 · 수정 순번은 그대로) */
+    checkInReservation: (id: string, key: string) =>
+      send<OkBody<"checkInReservation">>(
+        "POST",
+        `/reservations/${seg(id)}/check-in`,
+        key
+      ),
+    /** POST /reservations/{id}/finish — 지금 끝내기(계약 1.5.0 · 종료 = 서버 지금) */
+    finishReservation: (id: string, key: string) =>
+      send<OkBody<"finishReservation">>(
+        "POST",
+        `/reservations/${seg(id)}/finish`,
+        key
+      ),
     /** POST /kiosk/reservations — 키오스크 즉시 예약 */
     createKioskReservation: (input: KioskReservationInput, key: string) =>
       send<OkBody<"createKioskReservation", 201>>(
@@ -365,6 +382,9 @@ export function createApiClient(options: ApiClientOptions) {
     /** POST /admin/reset — 처음 상태로 */
     adminReset: (key: string) =>
       send<OkBody<"adminReset">>("POST", "/admin/reset", key),
+    /** POST /anomalies/{id}/ack — 이상 확인(계약 1.6.0 · 처음 확인만 남음) */
+    ackAnomaly: (id: string, key: string) =>
+      send<OkBody<"ackAnomaly">>("POST", `/anomalies/${seg(id)}/ack`, key),
     /** POST /faults */
     injectFault: (input: FaultInput, key: string) =>
       send<OkBody<"injectFault">>("POST", "/faults", key, input),

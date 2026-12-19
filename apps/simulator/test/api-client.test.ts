@@ -150,3 +150,89 @@ describe("A-18 Idempotency-Key — 다시 보내면 같은 키 · 서버에서 �
     expect(e.code).toBe("IDEMPOTENCY_KEY_REUSED")
   })
 })
+
+describe("A-20 체크인 · 지금 끝내기 클라이언트(계약 1.5.0)", () => {
+  test("A-20 실제 서버 — 체크인 200 · 같은 키 다시 보내면 처음 응답 · 지금 끝내기 · 시작 전 409 NOT_STARTED", async () => {
+    const { server, clock } = await start()
+    const anon = clientFor(server, null)
+    const early = clientFor(server, (await anon.login("demo-admin")).token)
+    const notYet = await failure(
+      early.checkInReservation("rsv-seed-1", newIdempotencyKey())
+    )
+    expect([notYet.failure.kind, notYet.code]).toEqual([
+      "problem",
+      "NOT_STARTED",
+    ])
+    await clock.advance(Date.parse("2026-12-17T09:21:00+09:00") - clock.now())
+    const api = clientFor(server, (await anon.login("demo-admin")).token)
+    const key = newIdempotencyKey()
+    const first = await api.checkInReservation("rsv-seed-1", key)
+    expect(first.reservation).toMatchObject({ status: "inUse", revision: 1 })
+    expect(await api.checkInReservation("rsv-seed-1", key)).toEqual(first)
+    const done = await api.finishReservation("rsv-seed-1", newIdempotencyKey())
+    expect(done.reservation).toMatchObject({ status: "ended", revision: 2 })
+  })
+})
+
+describe("A-25 이상 기록 클라이언트(계약 1.6.0)", () => {
+  test("A-25 실제 서버 — listAnomalies · ackAnomaly · 끊긴 뒤 다시 시도는 같은 키(확인 하나) · 403 forbidden · 404 problem", async () => {
+    const { server } = await start()
+    server.world().sim.setValues("room-c-env", { pm25: 82 })
+    await server.idle()
+    const anon = clientFor(server, null)
+    const operator = clientFor(
+      server,
+      (await anon.login("demo-operator")).token
+    )
+    const list = await operator.listAnomalies()
+    expect(list.generation).toBe(server.world().store.generation)
+    const row = list.anomalies.find((r) => r.deviceId === "room-c-env")!
+    expect(row).toMatchObject({ metric: "pm25", side: "high", ack: null })
+    // 운영자(동쪽)는 서쪽 회의실 C의 줄을 확인하지 못함 — forbidden(네트워크와 다른 꼴)
+    const denied = await failure(
+      operator.ackAnomaly(row.id, newIdempotencyKey())
+    )
+    expect(denied.failure).toMatchObject({ kind: "forbidden", status: 403 })
+    const missing = await failure(
+      operator.ackAnomaly("anm-none", newIdempotencyKey())
+    )
+    expect(missing.failure).toMatchObject({ kind: "problem", status: 404 })
+    expect(missing.code).toBe("NOT_FOUND")
+    // 관리자 — 첫 시도는 응답을 받기 전에 끊김(서버는 처리함) → 다시 시도는 같은 키 → 처음 결과 그대로
+    const { token } = await anon.login("demo-admin")
+    const keys: string[] = []
+    let drop = true
+    const admin = createApiClient({
+      baseUrl: server.httpUrl,
+      token: () => token,
+      fetch: async (url, init) => {
+        keys.push(init.headers["idempotency-key"] ?? "")
+        // 중단 신호는 넘기지 않는다(이 시험은 한도에 닿지 않음)
+        const r = await fetch(url, {
+          method: init.method,
+          headers: init.headers,
+          cache: init.cache,
+          ...(init.body === undefined ? {} : { body: init.body }),
+        })
+        if (drop) {
+          drop = false
+          await r.text()
+          throw new TypeError("응답 전에 끊김")
+        }
+        return r
+      },
+    })
+    const attempt = commandAttempt((id: string, key) =>
+      admin.ackAnomaly(id, key)
+    )
+    const first = await failure(attempt.submit(row.id))
+    expect(first.failure).toEqual({ kind: "network" })
+    const retried = await attempt.retry()
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+    expect(retried.ack).toMatchObject({ userId: "demo-admin", role: "admin" })
+    expect(server.world().anomalies.get(row.id)?.ack?.at).toBe(
+      server.clock.now()
+    )
+  })
+})

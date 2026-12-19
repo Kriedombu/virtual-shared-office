@@ -2,7 +2,8 @@
 // Playwright(chromium)로 360 · 768 · 1280 × 라이트 · 다크를 잰 뒤 서버 · 브라우저를 닫는다. 그림 비교는 하지 않는다(5-2 12번)
 // 꼴의 출처: scripts/checks/render.mjs(빌드 결과를 띄워 검사 · 끝나면 닫음)
 //   - 가로 스크롤 0 · 넘침 0(U-13 · U-16) · axe 위반 0(@axe-core/playwright — U-16) · kriedombu-ui 렌더 검사 0(잘린 글 · 크기 0인 칸 — U-13)
-//   - 키보드만으로: Tab으로 모든 조작 대상에 닿고 초점 고리가 보임 · Enter · Space로 기기 표시를 누름 · 초점에 툴팁(U-3 · U-16)
+//   - 키보드만으로: Tab으로 모든 조작 대상에 닿고 초점 고리가 보임 · Enter · Space로 기기 표시를 누름 · 초점에 툴팁(이름 · 상태 — U-3 · U-16)
+//   - 기기 표시(U-3 바뀐 줄 — D-034 6번): 덧표시 있음 · 없음의 표시 폭이 같음 · 칸 높이 상한 견본은 상한 안 · 칸 안에서 세로 스크롤 · 배율 1 아래로 줄지 않음
 //   - 간격 대조(U-15): 직접 만든 부품과 kriedombu-ui 짝의 getComputedStyle 값이 같은가 — --table <파일>이면 표를 쓴다
 //   - 번들 한 벌(U-12): 견본 번들의 React · react-dom · kriedombu-ui가 한 벌(check-single.mjs) · ui 소스가 번들에 있음
 // 사용: node scripts/checks/check-ui.mjs [--table docs/judgement/06-ui-간격.md]
@@ -143,16 +144,6 @@ function measurePairs() {
     "background-color",
     "color",
   ]
-  const BADGE = [
-    "padding-top",
-    "padding-bottom",
-    "padding-left",
-    "padding-right",
-    "column-gap",
-    "font-size",
-    "line-height",
-    "border-top-left-radius",
-  ]
   const TILE = [
     "padding-top",
     "padding-bottom",
@@ -167,10 +158,12 @@ function measurePairs() {
     '[data-pair="tap"] [data-pair-side="ui"] [data-part="device-marker"]'
   )
   const icon = q('[data-pair="tap"] [data-pair-side="kui"] button')
-  const mBadge = q(
-    '[data-pair="tap"] [data-pair-side="ui"] [data-part="marker-state"]'
+  // 상태 점(U-3 — 표시 안의 글 배지를 점으로 바꿈)의 크기 ↔ StatusBadge 안 상태 그림
+  const mDot = q(
+    '[data-pair="tap"] [data-pair-side="ui"] [data-part="marker-dot"]'
   )
-  const kBadge = q('[data-pair="tap"] [data-pair-side="badge"] > *')
+  const kBadgeIcon = q('[data-pair="tap"] [data-pair-side="badge"] svg')
+  const DOT = ["width", "height"]
   const uiTile = q('[data-pair="stat"] [data-pair-side="ui"] li > *')
   const kTile = q('[data-pair="stat"] [data-pair-side="kui"] li > *')
   const part = (tile, i) => tile?.querySelectorAll(":scope > span")[i]
@@ -179,9 +172,9 @@ function measurePairs() {
       style(marker, BUTTON),
       style(icon, BUTTON),
     ],
-    "상태 배지 — DeviceMarker 안 ↔ StatusBadge": [
-      style(mBadge, BADGE),
-      style(kBadge, BADGE),
+    "상태 점 크기 — DeviceMarker 안 점 ↔ StatusBadge 안 그림": [
+      style(mDot, DOT),
+      style(kBadgeIcon, DOT),
     ],
     "수치 타일 — LiveStatTiles ↔ StatTiles": [
       style(uiTile, TILE),
@@ -312,9 +305,19 @@ async function oneView(browser, base, width, theme, round) {
       const tip = page.locator('[role="tooltip"]')
       await tip.waitFor({ timeout: WAIT_MS })
       const tipText = await tip.textContent()
-      const name0 = names[i]?.split(" ").slice(0, -1).join(" ")
-      if (!tipText?.includes(name0 ?? ""))
-        fail(where, `초점 툴팁에 이름 없음 — ${tipText}`)
+      // 툴팁 글 = 읽는 이름(「이름 보고 상태 [덧표시 글]」) · 이름 칸 · 상태 칸이 따로 있음
+      const name0 = await tip
+        .locator('[data-part="marker-name"]')
+        .textContent()
+        .catch(() => "")
+      const state0 = await tip
+        .locator('[data-part="marker-state-text"]')
+        .textContent()
+        .catch(() => "")
+      if (!name0 || tipText?.replace(/\s+/g, " ").trim() !== names[i])
+        fail(where, `초점 툴팁이 읽는 이름과 다름 — ${tipText} ≠ ${names[i]}`)
+      if (!state0 || !names[i]?.startsWith(`${name0} ${state0}`))
+        fail(where, `초점 툴팁에 이름 · 보고 상태 없음 — ${tipText}`)
       await page.keyboard.press(key)
       const picked = await page.locator("[data-picked]").textContent()
       if (!picked?.includes(name0 ?? ""))
@@ -338,6 +341,50 @@ async function oneView(browser, base, width, theme, round) {
       fail(where, `기기 표시 누르는 크기 ${sizes.minMarker}px(24 미만)`)
     if (sizes.marker !== sizes.icon)
       fail(where, `기기 표시 높이 ${sizes.marker} ≠ IconButton ${sizes.icon}`)
+
+    // 덧표시 있음 · 없음의 표시 폭(U-3) · 칸 높이 상한(U-3 · 판정 표 08 「사람이 정할 것」 12번)
+    const marks = await page.evaluate(() => {
+      const box = (sel) => document.querySelector(sel)?.getBoundingClientRect()
+      const plain = box(
+        '[data-pair="extra"] [data-pair-side="plain"] [data-part="device-marker"]'
+      )
+      const extra = box(
+        '[data-pair="extra"] [data-pair-side="extra"] [data-part="device-marker"]'
+      )
+      const hasExtra = !!document.querySelector(
+        '[data-pair="extra"] [data-pair-side="extra"] [data-part="device-marker"][data-extra] [data-part="marker-extra"] svg'
+      )
+      const plan = document.querySelector('[data-cap] [data-part="floor-plan"]')
+      const canvas = plan?.querySelector('[data-part="floor-plan-canvas"]')
+      const cap = plan ? parseFloat(getComputedStyle(plan).maxHeight) : NaN
+      return {
+        plain: plain?.width ?? 0,
+        extra: extra?.width ?? 0,
+        hasExtra,
+        cap,
+        client: plan?.clientHeight ?? 0,
+        scroll: plan?.scrollHeight ?? 0,
+        planWidth: plan?.clientWidth ?? 0,
+        canvasWidth: canvas?.getBoundingClientRect().width ?? 0,
+      }
+    })
+    if (!marks.hasExtra) fail(where, "덧표시 견본이 없음(아이콘 칸)")
+    if (!marks.plain || marks.plain !== marks.extra)
+      fail(
+        where,
+        `덧표시 있음 · 없음의 표시 폭이 다름 — 없음 ${marks.plain}px · 있음 ${marks.extra}px`
+      )
+    if (!Number.isFinite(marks.cap))
+      fail(where, "칸 높이 상한 견본에 상한이 없음")
+    else if (marks.client > marks.cap + 0.5)
+      fail(where, `도면 칸 높이 ${marks.client}px > 상한 ${marks.cap}px`)
+    if (marks.scroll <= marks.client)
+      fail(where, "칸 높이 상한 견본이 칸 안에서 세로로 스크롤되지 않음")
+    if (marks.canvasWidth < marks.planWidth - 0.5)
+      fail(
+        where,
+        `상한 때문에 배율이 1 아래로 줄었음 — 도면 ${marks.canvasWidth}px < 칸 ${marks.planWidth}px`
+      )
 
     let pairs
     if (width === 1280) {
@@ -375,7 +422,7 @@ async function oneView(browser, base, width, theme, round) {
 
     for (const e of errors) fail(where, `콘솔 오류 — ${e}`)
     console.log(
-      `${where}: 가로 스크롤 ${Math.max(0, scroll)} · 넘침 ${out.length} · axe ${axe.violations.length}(검토 필요 ${review}) · 렌더 ${violations.length} · 키보드 ${reached.size}/${total} 초점 고리 없음 ${noRing} · 기기 표시 ${sizes.marker}px = IconButton ${sizes.icon}px`
+      `${where}: 가로 스크롤 ${Math.max(0, scroll)} · 넘침 ${out.length} · axe ${axe.violations.length}(검토 필요 ${review}) · 렌더 ${violations.length} · 키보드 ${reached.size}/${total} 초점 고리 없음 ${noRing} · 기기 표시 ${sizes.marker}px = IconButton ${sizes.icon}px · 덧표시 폭 ${marks.plain}=${marks.extra}px · 칸 높이 ${marks.client}/${marks.cap}px(스크롤 ${marks.scroll})`
     )
     return pairs
   } catch (e) {
@@ -423,8 +470,9 @@ if (TABLE && pairs) {
   const lines = [
     "# 판정 표 06 U-15 — 직접 만든 부품의 간격 대조표",
     "",
-    "> 만든 법: `node scripts/checks/check-ui.mjs --table docs/judgement/06-ui-간격.md`(견본 쪽 `packages/ui/sample` · chromium · 1280 · 라이트 · 밀도 compact · radius up · 시드 파랑 테마).",
-    "> 값은 `getComputedStyle`과 `getBoundingClientRect` 높이. 그림 비교가 아니라 잰 값의 표다(5-2 12번). 게이트(`pnpm check:ui`)는 짝의 값이 같은지 본다 — 누르는 대상의 가로 여백만 뺀다(글이 있는 버튼과 그림만 버튼).",
+    "> 만든 법: `node scripts/checks/check-ui.mjs --table docs/judgement/06-ui-간격.md`(견본 쪽 `packages/ui/sample` · chromium · 1280 · 라이트 · 밀도 compact · radius base · 앱 테마 — 시드 청록 · 옅은 청록 기운 바탕 위 흰 내용 칸(D-040 바꿈 — 앞은 흰 본문 D-038 · 회색 위 흰 카드 D-033 · 그 앞은 radius up · 시드 파랑)).",
+    "> 값은 `getComputedStyle`과 `getBoundingClientRect` 높이. 그림 비교가 아니라 잰 값의 표다(5-2 12번). 게이트(`pnpm check:ui`)는 짝의 값이 같은지 본다 — 누르는 대상의 가로 여백만 뺀다(그림 + 상태 점이 든 버튼과 그림만 버튼).",
+    "> 기기 표시(U-3 — D-034 6번)는 종류 아이콘 + 상태 점 + 덧표시 칸이고 글은 읽는 이름 · 툴팁에만 있다 — 표시 안 글 배지 짝은 상태 점 크기 ↔ StatusBadge 안 그림 크기로 바뀌었다. 덧표시 있음 · 없음의 폭이 같은지 · 칸 높이 상한은 게이트가 따로 본다(표에는 없음).",
     "",
   ]
   for (const [name, [a, b]] of Object.entries(pairs)) {
@@ -440,7 +488,14 @@ if (TABLE && pairs) {
       )
     lines.push("")
   }
-  writeFileSync(resolve(ROOT, TABLE), lines.join("\n"))
+  // 레포 서식(prettier)으로 맞춰 씀 — 맞추지 않은 표를 쓰면 다시 만들 때마다 format:check가 빨강이었다
+  const prettier = await import("prettier")
+  const file = resolve(ROOT, TABLE)
+  const style = (await prettier.resolveConfig(file)) ?? {}
+  writeFileSync(
+    file,
+    await prettier.format(lines.join("\n"), { ...style, filepath: file })
+  )
   console.log(`간격 대조표를 썼습니다 — ${TABLE}`)
 }
 

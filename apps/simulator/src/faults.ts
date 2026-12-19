@@ -13,6 +13,16 @@ export type ScenarioName =
   | "late-old-report"
   | "sensor-silence"
   | "long-sensor-silence"
+  | "double-delivery"
+  | "ack-no-apply"
+  | "fail-response"
+  | "late-zero"
+
+/** ack-no-apply의 미룸 — 반영 확인을 기다리는 5초(D-010 2번)보다 길게(그 안에 보고가 없어 시간 초과 → 그 뒤 보고가 옴) */
+export const ACK_NO_APPLY_MS = 8000
+
+/** late-zero의 늦음 — 늦은 보고 한도 30초(D-010 4번 ⑤ · core LATE_REPORT_LIMIT_MS)를 넘게(판정 표 09 W3-18 · [추가] 값) */
+export const LATE_ZERO_MS = 35_000
 
 /** 시나리오 이름 → 단계와 화면에 보일 이름. 늦춤 값은 기기 응답을 기다리는 5초(D-010 2번)의 안 · 밖 둘 다 만든다 */
 export const SCENARIOS: Readonly<
@@ -52,6 +62,24 @@ export const SCENARIOS: Readonly<
   "long-sensor-silence": {
     label: "15분 보고 멈춤(재실 0명 끄기 10분보다 김)",
     steps: [{ kind: "sensorSilence", ms: 15 * 60_000 }],
+  },
+  // 판정 표 08 사람이 정할 것 1번(D-026) — 화면 줄 W2-14 · W2-16 · W2-30
+  "double-delivery": {
+    label: "다음 명령을 기기에 두 번 넘김",
+    steps: [{ kind: "duplicateDelivery" }],
+  },
+  "ack-no-apply": {
+    label: "다음 명령에 응답만 먼저 하고 적용 · 보고를 8초 미룸",
+    steps: [{ kind: "ackNoApply", ms: ACK_NO_APPLY_MS }],
+  },
+  "fail-response": {
+    label: "다음 명령에 실패로 답하고 적용하지 않음",
+    steps: [{ kind: "failResponse" }],
+  },
+  // 판정 표 09 사람이 정할 것 4번(D-026) — 화면 줄 W3-18 · W3-31(재실 센서에만 뜻이 있다)
+  "late-zero": {
+    label: "0명 보고를 35초 늦춰 보냄(늦은 보고 한도 30초 넘음)",
+    steps: [{ kind: "lateZero", ms: LATE_ZERO_MS }],
   },
 }
 

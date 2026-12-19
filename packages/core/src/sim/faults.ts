@@ -22,9 +22,24 @@ export type FaultStep =
   | { readonly kind: "disconnect"; readonly ms: number }
   | { readonly kind: "lateOldReport"; readonly ms: number }
   | { readonly kind: "sensorSilence"; readonly ms: number }
+  // 판정 표 08 사람이 정할 것 1번(D-026) — 화면 줄 W2-14 · W2-16 · W2-30을 내는 단계 셋
+  /** 다음 명령을 서버 → 기기 구간에서 두 번 넘김(기기는 처리 기록으로 한 번만 실행) */
+  | { readonly kind: "duplicateDelivery" }
+  /** 다음 명령에 응답 성공만 먼저 내고, 적용 · 보고를 ms 뒤로 미룸 */
+  | { readonly kind: "ackNoApply"; readonly ms: number }
+  /** 다음 명령에 실패로 답하고 적용하지 않음 */
+  | { readonly kind: "failResponse" }
+  // 판정 표 09 사람이 정할 것 4번(D-026) — 화면 줄 W3-18 · W3-31을 내는 단계
+  /** 재실 센서가 지금 「0명」 보고를 만들고(순번은 다음 것) ms 동안 다른 보고 없이 붙잡았다가 보냄 — 받은 때 − 만든 때 = ms */
+  | { readonly kind: "lateZero"; readonly ms: number }
 
 export type FaultKind = FaultStep["kind"]
 
+/**
+ * 시드를 고정한 무작위(randomFaultPlan)가 고르는 종류 — 처음 여섯 그대로 둔다.
+ * D-026에서 더한 셋(duplicateDelivery · ackNoApply · failResponse)은 이름 붙인 시나리오로만 건다:
+ * 여기에 넣으면 같은 시드의 계획이 바뀌어 앞서 적은 재현 기록(S-44 · C-11)이 달라진다
+ */
 export const FAULT_KINDS: readonly FaultKind[] = [
   "delayResponse",
   "duplicateResponse",
@@ -72,7 +87,10 @@ export function randomFaultPlan(input: {
     const device = pick(targets)
     const kind = pick(kinds)
     const step: FaultStep =
-      kind === "duplicateResponse" || kind === "reorder"
+      kind === "duplicateResponse" ||
+      kind === "reorder" ||
+      kind === "duplicateDelivery" ||
+      kind === "failResponse"
         ? { kind }
         : { kind, ms: ms() }
     plan.push({ deviceId: device.id, step })

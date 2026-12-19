@@ -1,6 +1,12 @@
 // 화면 문구 — 이 앱의 글은 모두 여기에 둔다(합니다체 · 범위는 하이픈 · 판정 표 07 W1-14)
 // 출처: 화면 정리 S-1 · W-1 · 2-0 · 2-0-1절의 문구 예(docs/화면-정리.md) · 판정 표 07의 기대 글
-import type { DeviceKind, LocalReason, Metric, OccupancyView } from "./types.ts"
+import type {
+  CommandStatus,
+  DeviceKind,
+  LocalReason,
+  Metric,
+  OccupancyView,
+} from "./types.ts"
 
 const kinds: Readonly<Record<DeviceKind, string>> = {
   light: "조명",
@@ -25,6 +31,33 @@ const localReasons: Readonly<Record<LocalReason, string>> = {
   serverUnavailable: "까닭: 서버가 10초 넘게 응답하지 못합니다.",
 }
 
+/** 명령 진행 일곱의 글(화면 정리 W-2) */
+const commandStatus: Readonly<Record<CommandStatus, string>> = {
+  sent: "보냄",
+  accepted: "접수됨",
+  responded: "응답 성공",
+  applied: "반영 확인",
+  failed: "실패",
+  timedOut: "시간 초과",
+  unknown: "알 수 없음",
+}
+
+/** 장애 시나리오 이름 → 화면 글(simulator faults.ts의 이름 — 모르는 이름은 서버가 준 글을 그대로) */
+const scenarios: Readonly<Record<string, string>> = {
+  "slow-response": "늦은 응답(3초)",
+  "very-slow-response": "아주 늦은 응답(8초 — 시간 초과)",
+  "double-response": "응답 두 번",
+  reorder: "다음 명령 둘의 순서 바꿈",
+  "drop-and-return": "10초 끊겼다 돌아옴",
+  "late-old-report": "옛 보고가 5초 뒤 다시 옴",
+  "sensor-silence": "센서 60초 침묵",
+  "long-sensor-silence": "센서 15분 침묵",
+  "double-delivery": "기기에 두 번 전달",
+  "ack-no-apply": "응답만 하고 적용 · 보고를 8초 미룸",
+  "fail-response": "기기가 실패로 답함",
+  "late-zero": "0명 보고를 35초 늦춰 보냄",
+}
+
 const occupancy: Readonly<Record<OccupancyView, string>> = {
   present: "재실 있음",
   absent: "재실 없음",
@@ -35,23 +68,96 @@ export const messages = {
   appName: "가상 공유오피스 관제",
   demoNotice: "지원자 개인 데모",
 
-  // ── 셸(SiteFrame — 화면 정리 2-0) ──
+  // ── 셸(AdminFrame — 와이어프레임 1 · D-033) ──
   shell: {
     navTitle: "가상 공유오피스 관제",
+    navGroup: "관제",
     nav: {
       dashboard: "관제 대시보드",
       control: "도면 제어",
       rooms: "회의실 예약",
     },
+    // 「함께 쓰는 데모」 안내(W1-11 · D-037) — 화면마다 페이지 머리의 배지 + 「데모 안내」 단추 → 오른쪽 서랍 하나
     sharedDemo: {
-      label: "지원자 개인 데모",
-      text: "지원자 개인 데모 · 이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다. 매일 04:00(한국 시간)에 처음 상태로 돌아가고, 관리자는 처음 상태로 단추로 언제든 되돌릴 수 있습니다",
-      shortText: "지원자 개인 데모 · 함께 쓰는 공간",
+      badge: "함께 쓰는 데모",
+      open: "데모 안내",
+      title: "데모 안내",
+      text: "지원자 개인 데모 · 이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다",
     },
-    footer: ["지원자 개인 데모 · 가상 공유오피스 IoT 기기 관제"],
+    // 데모 시나리오 안내(W1-52 · G-1 — 「데모 안내」 서랍 안). 줄의 차례 · 가는 곳 · 판정 표 줄은 shell/guide.ts
+    guide: {
+      title: "이 데모에서 해 볼 것",
+      reset:
+        "되돌리는 법: 매일 04:00(한국 시간)에 처음 상태로 돌아갑니다. 관리자는 관리자 웹의 처음 상태로 단추로 언제든 되돌릴 수 있습니다",
+      checkLabel: "확인할 것",
+      // 판정 표 파일 이름(공개 레포 docs/judgement — 링크 주소에 들어감 · 이름에 한글이 있어 글 파일 한 곳에 둠)
+      files: {
+        web1: "07-web-관제.md",
+        web2: "08-web-제어.md",
+        web3: "09-web-예약.md",
+        admin: "10-admin.md",
+        kiosk: "11-kiosk.md",
+      },
+      seen: "다 봄",
+      seenLabel: (step: string) => `${step} — 다 봄`,
+      judgement: (table: string, id: string) => `판정 표 ${table} ${id}`,
+      newTab: "새 탭에서 열립니다",
+      needsAdmin: "관리자로 들어가면 해 볼 수 있습니다",
+      scenarios: {
+        live: "① 실시간 관제",
+        command: "② 명령과 실제 상태",
+        flow: "③ 사용자 웹 → 관리자 웹 → 키오스크 반영",
+      },
+      steps: {
+        "live-refresh": {
+          text: "관제 대시보드의 수치 카드와 마지막 갱신 시각을 봅니다",
+          check:
+            "1초마다 갱신되고, 연결이 끊기면 갱신 멈춤과 마지막 수신 시각이 보입니다",
+        },
+        "live-anomaly": {
+          text: "관제 대시보드의 이상 목록을 펼쳐 기준을 넘은 값을 봅니다",
+          check:
+            "값이 기준 안으로 돌아와도 줄을 지우지 않고 오늘 해소됨으로 옮깁니다",
+        },
+        "live-ack": {
+          text: "관리자나 운영자로 이상 줄의 확인 단추를 누릅니다",
+          check:
+            "다른 브라우저의 관제 대시보드에도 확인한 사람과 시각이 보입니다",
+        },
+        "live-drop": {
+          text: "도면 제어에서 시연용 조명에 10초 끊겼다 돌아옴을 걸고 관제 대시보드로 돌아옵니다",
+          check:
+            "끊긴 기기는 끊김과 마지막 수신 시각으로 보이고, 연결된 기기 수가 줄었다 돌아옵니다",
+        },
+        "command-on": {
+          text: "도면 제어에서 회의실 A 조명을 켜 봅니다",
+          check:
+            "명령 진행은 보냄, 접수됨, 반영 확인으로 바뀌고 기기 표시는 기기가 보고할 때 바뀝니다",
+        },
+        "command-timeout": {
+          text: "장애 주입으로 응답을 늦춰 시간 초과를 봅니다",
+          check: "시간 초과여도 기기 표시는 기기 보고를 따릅니다",
+        },
+        "command-retry": {
+          text: "시간 초과로 끝난 명령의 다시 시도를 누릅니다",
+          check: "다시 시도는 새 명령 ID로 보내고 기록에 두 줄이 남습니다",
+        },
+        "flow-book": {
+          text: "회의실 예약에서 회의실을 예약합니다",
+          check: "같은 날짜를 보는 다른 탭의 회의실 예약에도 곧 나타납니다",
+        },
+        "flow-admin": {
+          text: "관리자 웹에서 키오스크 등록 코드를 내줍니다",
+          check:
+            "키오스크가 그 코드로 등록되면 관리자 웹 목록에 등록됨으로 보입니다",
+        },
+        "flow-kiosk": {
+          text: "키오스크 문 앞 패널에서 방금 만든 예약을 봅니다",
+          check: "웹에서 만든 예약이 주최자의 성만 보이게 나타납니다",
+        },
+      },
+    },
     logout: "로그아웃",
-    /** 계정 메뉴 단추 글 — 역할 이름이 늘 보이게(W1-6) */
-    account: (name: string, role: string) => `${name} · ${role}`,
     roles: { admin: "관리자", operator: "운영자", user: "일반 사용자" },
   },
 
@@ -78,6 +184,9 @@ export const messages = {
   // ── W-1 관제 대시보드(화면 정리 W-1) ──
   dashboard: {
     title: "관제 대시보드",
+    // 제목 아래 설명 한 줄(W1-53 · D3) — 역할마다 볼 수 있는 기기 수가 달라 수를 박지 않는다
+    description:
+      "볼 수 있는 기기의 지금 상태 · 전력 · 공기질 · 재실을 1초마다 봅니다. 기준을 넘은 값은 이상 목록에 모입니다",
     refreshing: (t: string) => `1초마다 갱신 · 마지막 갱신 ${t}`,
     stopped: (t: string) => `갱신 멈춤 · 마지막 갱신 ${t}`,
     waitingFirst: "1초마다 갱신",
@@ -112,10 +221,46 @@ export const messages = {
     },
     anomalies: {
       title: "이상 목록",
+      // 접힌 머리 — 「지금」 묶음의 줄 수(W1-23 · W1-56)
+      head: (n: number) => `기준을 넘은 값 ${n}건`,
       label: "기준을 넘은 값",
       empty: "기준을 넘은 값이 없습니다",
       line: (metric: string, value: string, unit: string) =>
         `${metric} ${value}${unit} · 기준 넘음`,
+      // 서버 이상 기록(W1-56-W1-60)
+      region: "이상 목록과 기준",
+      now: "지금",
+      nowLabel: "지금 기준을 넘은 값",
+      nowEmpty: "지금 기준을 넘은 값이 없습니다",
+      resolved: "오늘 해소됨",
+      resolvedLabel: "오늘 해소된 값",
+      resolvedEmpty: "오늘 해소된 값이 없습니다",
+      since: (t: string) => `${t}부터`,
+      waiting: "기준 안 · 해소 확인 중",
+      over: "기준 넘음",
+      done: "해소됨",
+      range: (from: string, to: string) => `${from}-${to}`,
+      worstHigh: (v: string) => `가장 높음 ${v}`,
+      worstLow: (v: string) => `가장 낮음 ${v}`,
+      repeats: (n: number) => `${n}번 다시 넘음`,
+      ack: "확인",
+      ackPending: "처리 중",
+      acked: (name: string, role: string, t: string) =>
+        `확인 · ${name}(${role}) · ${t}`,
+      ackNetwork:
+        "서버에 닿지 않아 확인했는지 알 수 없습니다. 다시 시도를 누르면 같은 요청을 다시 보냅니다",
+      ackServer:
+        "서버가 확인을 처리하지 못했습니다. 다시 시도를 누르면 같은 요청을 다시 보냅니다",
+      ackForbidden: "이 기기의 이상을 확인할 권한이 없습니다",
+      ackNotFound:
+        "이 이상 기록을 찾을 수 없습니다. 데모가 처음 상태로 돌아갔을 수 있습니다",
+      ackAuth: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어가 주십시오",
+      retry: "다시 시도",
+      loading: "이상 기록을 불러오는 중입니다",
+      failedTitle: "이상 기록을 받지 못했습니다",
+      failed:
+        "서버가 이상 기록을 보내지 못했습니다. 다시 시도를 누르면 다시 받습니다",
+      localResolved: "서버에 다시 붙으면 보입니다",
     },
     help: {
       title: "기준",
@@ -128,6 +273,8 @@ export const messages = {
         "콘센트 한 대 150W를 넘으면 경고합니다. 공식 기준이 없어 데모가 정한 값입니다(시드 최대 100W의 1.5배)",
       stale:
         "기기 보고가 다른 기기보다 5초 넘게 늦으면 「끊김」으로 봅니다. 재실 센서는 30초가 지나면 「알 수 없음」입니다",
+      resolve:
+        "기준 안으로 돌아온 뒤 30초 동안 다시 넘지 않으면 「오늘 해소됨」으로 옮깁니다. 그동안은 「기준 안 · 해소 확인 중」입니다",
     },
     roomsTitle: "회의실",
     room: {
@@ -138,8 +285,12 @@ export const messages = {
       temperature: "온도",
       humidity: "습도",
       pm25: "미세먼지",
-      offline: "끊긴 기기",
-      offlineCount: (n: number) => `${n}대`,
+      // 「기기 n대 · 끊김 m대」(W1-61 — 앞 「끊긴 기기 m대」를 합침)
+      devices: "기기",
+      deviceCount: (n: number, stale: number) => `${n}대 · 끊김 ${stale}대`,
+      reservation: "지금 예약",
+      reservationNone: "지금 예약 없음",
+      reservationUntil: (title: string, end: string) => `${title} · ${end}까지`,
       noSensor: "볼 수 없음",
     },
     devices: {
@@ -181,6 +332,169 @@ export const messages = {
     panelFailed: "이 패널을 불러오지 못했습니다",
   },
 
+  // ── W-2 도면 제어(화면 정리 W-2 · 판정 표 08) ──
+  control: {
+    // 제목(판정 표 08 사람이 정할 것 15번) · 제목 아래 설명 한 줄(W2-56 · D3)
+    title: "도면 제어",
+    description:
+      "도면에서 기기를 누르면 그 자리에서 켜고 끕니다. 방 이름을 누르면 그 방 기기를 한꺼번에 켜고 끕니다",
+    floorFallback: "층",
+    floor: "층",
+    loading: "도면을 불러오는 중입니다",
+    planTitle: (floor: string) => `${floor} 도면`,
+    planLabel: (floor: string) => `${floor} 도면 — 기기 표시`,
+    view: { label: "보기", plan: "도면", table: "표" },
+    // 방 칠하기 레이어(W2-46 · W2-47 · 사람이 정할 것 10번 — 「보기」와 겹치지 않는 이름)
+    layer: { label: "방 칠하기", status: "상태", occupancy: "재실" },
+    zoomIn: "도면 확대",
+    zoomOut: "도면 축소",
+    zoomFit: "도면 맞춤",
+    zoomLevel: (n: number) => `배율 ${n}배`,
+    legend: {
+      label: "범례",
+      kinds: "기기 종류",
+      states: "보고한 상태",
+      fault: "장애 주입이 켜진 시연용 기기",
+      fill: "방 칠",
+      fillNone: "칠 없음",
+    },
+    // 방 칠 글(방 이름 옆 — 색만으로 말하지 않음)
+    paint: {
+      over: (n: number) => `기준 넘음 ${n}`,
+      stale: (n: number) => `끊김 ${n}`,
+      normal: "정상",
+      noOccupancy: "재실 센서 없음",
+      unknown: (time: string) => `알 수 없음 · 마지막 정상 보고 ${time}`,
+      unknownNone: "알 수 없음 · 마지막 정상 보고 없음",
+      // 범례의 tone 글
+      legendOver: "기준 넘음",
+      legendStale: "끊김 · 보고 없음",
+    },
+    // 기기 카드(폭과 관계없이 비모달 팝오버 — W2-50 · D-038)
+    card: {
+      close: "닫기",
+      kind: "종류",
+    },
+    // 방 카드 — 방 단위 「모두 켜기」 · 「모두 끄기」(I2 · W2-54 · W2-55)
+    room: {
+      open: (name: string) => `${name} — 방 단위 제어`,
+      allOn: "모두 켜기",
+      allOff: "모두 끄기",
+      rowsLabel: "기기마다 명령 진행",
+      noTargets: "이 구역에는 켜고 끌 기기가 없습니다",
+      summary: (applied: number, failed: number, timedOut: number) =>
+        `반영 확인 ${applied} · 실패 ${failed} · 시간 초과 ${timedOut}`,
+      summaryUnknown: (n: number) => `알 수 없음 ${n}`,
+    },
+    emptyTitle: "제어할 수 있는 기기가 없습니다",
+    empty:
+      "제어할 수 있는 기기가 없습니다. 회의실을 예약하면 그 방의 기기가 보입니다",
+    notFoundTitle: "이 기기를 찾을 수 없습니다",
+    notFound:
+      "주소의 기기가 지금 도면에 없습니다. 도면에서 다른 기기를 골라 주십시오",
+    stateFailedTitle: "도면 정보를 받지 못했습니다",
+    stateFailed:
+      "서버가 전체 상태를 보내지 못했습니다. 다시 시도를 누르면 처음부터 다시 받습니다",
+    backToPlan: "도면으로",
+    // 기기 표시 — 기기가 보고한 상태(명령 결과가 아님)
+    reported: {
+      on: "켜짐",
+      off: "꺼짐",
+      none: "보고 없음",
+    },
+    detail: {
+      reported: "보고한 상태",
+      lastReport: "마지막 보고",
+      place: "자리",
+      kind: "종류",
+      setpoint: "설정 온도",
+      temperature: "실내 온도",
+      values: "보고한 값",
+      fault: "장애 주입",
+      faultOff: "꺼짐",
+    },
+    line: (name: string, state: string, at: string) =>
+      `${name} · ${state} · 마지막 보고 ${at}`,
+    table: {
+      label: "기기 표",
+      name: "기기",
+      kind: "종류",
+      reported: "보고한 상태",
+      lastReport: "마지막 보고",
+      fault: "장애 주입",
+      none: "—",
+    },
+    // 제어 — 단추는 목표 상태를 말한다(뒤집는 단추 없음 · 플랜 3장 8번)
+    controlsLabel: "제어",
+    turnOn: "켜기",
+    turnOff: "끄기",
+    setpointLabel: "설정 온도(℃)",
+    setpointHelp: "16-30도 정수로 넣습니다",
+    setpointInvalid: "설정 온도는 16-30도 정수로 넣습니다",
+    setpointApply: "설정",
+    // 명령 진행 — 기기 표시와 따로(W2-2)
+    status: commandStatus,
+    action: {
+      on: "켜기",
+      off: "끄기",
+      setpoint: (n: number) => `${n}도로`,
+    },
+    progress: (action: string, status: string, at: string) =>
+      `${action} — ${status} ${at}`,
+    unknownRestart: (action: string) =>
+      `${action} — 알 수 없음(서버가 다시 떴습니다)`,
+    progressLabel: "명령 진행",
+    noCommand: "아직 낸 명령이 없습니다",
+    // 성공 + 경고 · 실패 · 잠금
+    respondedTitle: "응답 성공 — 아직 반영을 확인하지 못했습니다",
+    responded:
+      "기기가 명령을 받았다고 답했습니다. 기기 표시는 기기가 바뀐 상태를 보고할 때 바뀝니다",
+    timedOutTitle: "시간 초과 — 기기가 바뀌지 않았다는 뜻은 아닙니다",
+    timedOut: (state: string) =>
+      `시간 초과 — 기기가 바뀌지 않았다는 뜻은 아닙니다. 지금 기기는 『${state}』으로 보고합니다`,
+    supersededTitle: "반영 확인 — 뒤 명령이 결과를 덮었습니다",
+    superseded:
+      "이 명령을 반영했다고 확인했을 때 이미 뒤 명령이 적용돼 있었습니다. 기기 표시는 지금 보고한 상태입니다",
+    failedTitle: "명령이 실패했습니다",
+    failedDevice: "명령이 실패했습니다 — 기기가 실패로 답했습니다",
+    failedServer: "명령이 실패했습니다 — 서버가 명령을 받지 않았습니다",
+    forbidden: "이 기기를 제어할 권한이 없습니다",
+    forbiddenNote:
+      "서버가 거절했습니다. 기기 상태는 바뀌지 않았고 서버 연결은 그대로입니다",
+    unknownDevice: "이 기기를 찾을 수 없습니다",
+    invalidTarget:
+      "서버가 이 목표 값을 받지 않았습니다. 16-30도 정수로 넣습니다",
+    staleGeneration:
+      "서버가 다시 떠 이 명령을 받지 않았습니다. 다시 시도를 누르면 새 명령으로 보냅니다",
+    retry: "다시 시도",
+    offlineLock: "연결이 끊겨 제어할 수 없습니다",
+    syncingLock: "다시 맞추는 중입니다. 끝날 때까지 제어할 수 없습니다",
+    localTitle: "로컬 시뮬레이션 — 이 명령은 서버로 보내지 않습니다",
+    local:
+      "이 브라우저 안에서만 계산합니다. 서버에 다시 붙으면 로컬에서 바꾼 것은 모두 버립니다",
+    localTag: "로컬",
+    // 최근 명령 기록
+    historyTitle: "최근 명령 기록",
+    historyLabel: "이 기기에 낸 최근 명령",
+    historyEmpty: "이 화면에서 이 기기에 낸 명령이 없습니다",
+    lateResponse: "늦은 응답 받음",
+    resent: "같은 명령 ID로 한 번 다시 보냄",
+    // 장애 주입(시연용 기기 넷의 상세 칸에만 — 화면 정리 7절 5번)
+    fault: {
+      title: "장애 주입",
+      description:
+        "시연용 기기에만 걸립니다. 켜 두면 다른 사람의 화면에도 이 기기 옆에 보입니다",
+      scenario: "시나리오",
+      random: "무작위(시연용 기기 넷 · 시드 없음)",
+      switchLabel: "장애 주입 켜기",
+      on: (label: string) => `장애 주입 켜짐 — ${label}`,
+      onShort: "장애 주입 켜짐",
+      randomLabel: (seed: string) => `무작위(시드 ${seed})`,
+      failed: "장애 주입을 바꾸지 못했습니다. 다시 시도해 주십시오",
+    },
+    scenarios,
+  },
+
   // ── 연결 모드(화면 정리 2-0-1) ──
   connection: {
     server: "서버 연결",
@@ -195,14 +509,242 @@ export const messages = {
     syncing: "다시 맞추는 중입니다. 끝날 때까지 제어할 수 없습니다",
   },
 
-  // ── 자리(먼저 순서 8 · 9에서 화면을 만든다) ──
-  pending: {
-    control: "도면 제어",
-    rooms: "회의실 예약",
-    title: "이 화면은 아직 만들고 있습니다",
-    description:
-      "메뉴 자리만 있습니다. 관제 대시보드에서 기기 상태를 볼 수 있습니다",
-    toDashboard: "관제 대시보드로",
+  // ── W-3 회의실 예약 · 재실(화면 정리 W-3 · 판정 표 09) ──
+  rooms: {
+    title: "회의실 예약",
+    // 제목 아래 한 줄(D3 — W3-71)
+    lead: "방 × 시간 격자에서 빈 칸을 눌러 예약합니다",
+    listLabel: "회의실과 예약",
+    detailLabel: "고른 방의 하루",
+    loading: "예약을 불러오는 중입니다",
+    loadFailedTitle: "예약을 불러오지 못했습니다",
+    loadFailed:
+      "서버가 예약 목록을 보내지 못했습니다. 다시 시도를 누르면 다시 받습니다",
+    retry: "다시 시도",
+    sleepTitle: "서버가 잠들면 예약 자동화가 돌지 않을 수 있습니다",
+    sleepNote:
+      "무료 서버는 들어오는 요청이 없으면 잠들고, 다시 뜨면 예약과 기기 상태가 처음 상태로 돌아갑니다",
+    dateLabel: "날짜",
+    book: "예약하기",
+    today: "오늘",
+    // 날짜 줄 · 구역 · 탭(W3-66-W3-68)
+    prevDay: "이전 날",
+    nextDay: "다음 날",
+    dayNav: "날짜 옮기기",
+    datePick: (text: string) => `날짜 고르기 — ${text}`,
+    datePickTitle: "날짜 고르기",
+    zoneLabel: "구역",
+    allZones: "모든 구역",
+    tabsLabel: "보기",
+    tabGrid: "시간표",
+    tabPlan: "도면",
+    // 시간표 격자(W3-60-W3-63)
+    grid: {
+      label: (day: string) => `${day} 회의실 시간표`,
+      room: "방",
+      now: (time: string) => `지금 ${time}`,
+      free: (time: string, room: string) => `${time} ${room} 빈 시간`,
+      selected: (range: string, room: string) =>
+        `${range} ${room} 고름 — Enter를 누르면 예약합니다`,
+      blocked: (time: string, room: string, why: string) =>
+        `${time} ${room} — ${why}`,
+      past: "지난 시각입니다",
+      range: "오늘부터 7일 안만 예약할 수 있습니다",
+      dayEmpty: (day: string) => `${day}에는 예약이 없습니다`,
+      keys: "화살표로 칸을 옮기고, 빈 칸에서 Enter를 누르면 예약합니다. Shift와 화살표로 칸을 늘립니다",
+    },
+    bar: (range: string, title: string, status: string) =>
+      `${range} ${title} · ${status}`,
+    // 상태 글(서버 status — W3-62 · W3-75)
+    status: {
+      scheduled: "예약됨",
+      awaitingCheckIn: (n: number) => `체크인 전 — ${n}분 뒤 풀림`,
+      inUse: "사용 중",
+      ended: "끝남",
+      released: "풀림",
+      cancelled: "취소됨",
+      free: "빈 시간",
+      vacant: "비어 있음",
+    },
+    // 좁은 폭 방 카드(W3-69)
+    cardsLabel: "회의실 카드",
+    bookRoom: "이 방 예약",
+    bookRoomLabel: (room: string) => `이 방 예약 · ${room}`,
+    availability: (room: string) => `${room} 그날 예약 막대`,
+    nextLabel: "다음 예약",
+    autoLabel: "자동 제어 상태",
+    // 도면 탭(W3-68)
+    planLabel: (floor: string) => `${floor} 예약 도면`,
+    planRoom: (room: string, status: string) => `${room} · ${status}`,
+    // 내 예약(W3-70)
+    myTitle: "오늘 내 예약",
+    myEmpty: "오늘 내 예약이 없습니다",
+    // 예약 상세 · 방 상세(W3-64 · W3-65)
+    detailTitle: (range: string, title: string) => `${range} ${title}`,
+    roomDetailTitle: (room: string, day: string) => `${room} · ${day}`,
+    dayListLabel: (day: string) => `${day} 예약`,
+    statusLabel: "상태",
+    timeLabel: "시각",
+    titleLabel: "제목",
+    revisionLabel: "수정 순번",
+    back: "뒤로",
+    checkIn: "체크인",
+    finish: "지금 끝내기",
+    checkedIn: (time: string, room: string) =>
+      `${time} ${room}에 체크인했습니다`,
+    finishConfirm: (range: string, title: string) =>
+      `${range} ${title}를 지금 끝냅니까?`,
+    finishNote:
+      "끝 시각이 지금으로 바뀌고, 다음 예약이 15분 안에 없으면 그 방 조명과 냉난방을 끕니다",
+    finished: (range: string, room: string) =>
+      `${room} 예약을 ${range}로 끝냈습니다`,
+    keepGoing: "계속 쓰기",
+    // 풀리기 전 토스트(B13 — W3-76)
+    releaseSoon: (time: string, room: string) =>
+      `${time} ${room} 예약이 5분 뒤 풀립니다. 체크인을 눌러 주십시오`,
+    range: (s: string, e: string) => `${s}-${e}`,
+    rangeNextDay: (s: string, e: string) => `${s}-다음 날 ${e}`,
+    joiner: " · ",
+    table: {
+      label: "회의실 표",
+      room: "방",
+      occupancy: "재실",
+      current: "지금 예약",
+      next: "다음 예약",
+      auto: "자동 제어 상태",
+      none: "—",
+      slot: (range: string, title: string) => `${range} ${title}`,
+      slotOnDay: (day: string, range: string, title: string) =>
+        `${day} ${range} ${title}`,
+    },
+    // 재실 칸 — 「알 수 없음」은 「0명」 · 「재실 없음」으로 보이지 않는다(W3-23)
+    lastOk: (time: string) => `마지막 정상 보고 ${time}`,
+    lastOkNone: "마지막 정상 보고 없음",
+    people: (n: number) => `${n}명`,
+    unknownHold: "알 수 없음인 동안 재실 0명이라 끄는 자동화가 돌지 않습니다",
+    frozen: (time: string) =>
+      `연결이 끊겨 재실 정보가 멈췄습니다 · 마지막 수신 ${time}`,
+    frozenNone: "연결이 끊겨 재실 정보가 멈췄습니다 · 받은 정보 없음",
+    autoState: {
+      manual: "손 조작이 앞섭니다 — 이 예약이 끝날 때까지 자동 제어를 멈춥니다",
+      missed: "자동화가 돌지 않았습니다",
+      active: "예약 자동 제어 중",
+      idle: "진행 중인 예약 없음",
+    },
+    // 고른 방의 하루
+    noneSelectedTitle: "고른 방이 없습니다",
+    noneSelected: "방 표에서 방을 고르면 그 방의 하루가 보입니다",
+    notFoundTitle: "이 방을 찾을 수 없습니다",
+    notFound:
+      "주소의 방이 지금 표에 없습니다. 방 표에서 다른 방을 골라 주십시오",
+    backToRooms: "방 표로",
+    dayTitle: (room: string, day: string) => `${room} · ${day}`,
+    dayEmpty: (day: string, room: string) =>
+      `${day} ${room}에는 예약이 없습니다`,
+    sensorTitle: "재실 센서",
+    peopleLabel: "인원",
+    organizer: "주최",
+    onSite: "현장 예약",
+    cancelled: "취소됨",
+    localTag: "로컬",
+    revision: (n: number) => `수정 순번 ${n}`,
+    automationTitle: "자동화 실행 기록",
+    automationLabel: (title: string) => `${title} 자동화 실행 기록`,
+    automationEmpty: "서버가 남긴 실행 기록이 없습니다",
+    missed: (time: string) =>
+      `서버가 다시 떠 ${time} 예약의 자동화는 돌지 않았습니다`,
+    manualNote:
+      "사람이 이 방 기기를 조작해 이 예약이 끝날 때까지 손 조작이 앞섭니다. 재실 0명 10분 끄기도 멈춥니다",
+    auto: {
+      on: (at: string) => `자동으로 켰습니다 ${at}`,
+      off: (at: string) => `자동으로 껐습니다 ${at}`,
+      emptyOff: (at: string) => `재실 0명 10분이라 껐습니다 ${at}`,
+      release: (at: string) => `체크인이 없어 예약을 풀었습니다 ${at}`,
+      releaseKeptForNext: "다음 예약이 이어져 기기는 그대로 두었습니다",
+      keptForNext: (at: string) => `다음 예약이 이어져 그대로 두었습니다 ${at}`,
+      allKeptOn: (at: string) =>
+        `이미 켜져 있던 기기는 그대로 두었습니다 ${at}`,
+      allKeptOff: (at: string) =>
+        `이미 꺼져 있던 기기는 그대로 두었습니다 ${at}`,
+      keptOn: (names: string) =>
+        `이미 켜져 있던 기기는 그대로 두었습니다 · ${names}`,
+      keptOff: (names: string) =>
+        `이미 꺼져 있던 기기는 그대로 두었습니다 · ${names}`,
+    },
+    // 단추 · 대화상자
+    retime: "바꾸기",
+    extend: "연장",
+    cancel: "취소",
+    form: {
+      createTitle: "회의실 예약",
+      retimeTitle: "예약 시각 바꾸기",
+      extendTitle: "예약 연장",
+      room: "방",
+      titleLabel: "제목",
+      titleHelp: "40자까지 넣습니다. 비우면 「회의」로 적습니다",
+      defaultTitle: "회의",
+      startDate: "시작 날짜",
+      startTime: "시작 시각",
+      endDate: "끝 날짜",
+      endTime: "끝 시각",
+      minutes: "늘릴 시간",
+      minutesOption: (n: number) => `${n}분`,
+      submit: "예약",
+      retimeSubmit: "바꾸기",
+      extendSubmit: "연장",
+      close: "닫기",
+      pending: "보내는 중입니다",
+      dateMissing: "날짜를 넣어 주십시오",
+      timeMissing: "시각을 넣어 주십시오",
+      order: "끝나는 시각이 시작보다 늦어야 합니다",
+      titleTooLong: "제목은 40자까지 넣습니다",
+      // R1-R4(W3-78 · W3-79)
+      step: "15분 단위로 넣어 주십시오",
+      past: "지난 시각은 예약할 수 없습니다",
+      range: "오늘부터 7일 안만 예약할 수 있습니다",
+      length: "한 번에 4시간까지 예약합니다",
+      roomMissing: "방을 골라 주십시오",
+    },
+    cancelConfirm: (title: string, range: string) =>
+      `${range} ${title} 예약을 취소합니까?`,
+    cancelNote: "취소하면 이 예약의 자동화도 돌지 않습니다",
+    cancelAction: "예약 취소",
+    keep: "그대로 두기",
+    // 결과(토스트) — 성공 · 성공 + 경고(W3-2 · W3-47)
+    booked: (range: string, room: string) => `${range} ${room}를 예약했습니다`,
+    bookedWarning:
+      "예약했습니다. 서버가 잠들어 있으면 시작 시각에 자동으로 켜지지 않을 수 있습니다",
+    retimed: (range: string, room: string) =>
+      `${room} 예약을 ${range}로 바꿨습니다`,
+    extended: (range: string, room: string) =>
+      `${room} 예약을 ${range}로 늘렸습니다`,
+    cancelledDone: (range: string, room: string) =>
+      `${range} ${room} 예약을 취소했습니다`,
+    localBookedTitle: "로컬 시뮬레이션 — 여기서 만든 예약은 저장되지 않습니다",
+    localBooked:
+      "이 브라우저 안에만 있습니다. 서버에 다시 붙으면 로컬에서 만든 예약은 버립니다",
+    localLocked: "로컬 시뮬레이션 중에는 서버 예약을 바꿀 수 없습니다",
+    // 거절 · 오류(대화상자 안 — W3-6 · W3-8 · W3-9)
+    errors: {
+      conflict:
+        "같은 시간에 이미 예약이 있습니다. 방금 다른 화면에서 예약했을 수 있습니다",
+      ended: "이미 끝난 예약이라 바꿀 수 없습니다",
+      cancelled: "취소된 예약이라 바꿀 수 없습니다",
+      released: "체크인이 없어 풀린 예약이라 바꿀 수 없습니다",
+      notStarted: "시작 전이라 체크인할 수 없습니다",
+      notStartedFinish:
+        "시작 전이라 지금 끝낼 수 없습니다. 취소를 눌러 주십시오",
+      forbidden: "이 예약을 바꿀 권한이 없습니다",
+      forbiddenNote:
+        "서버가 거절했습니다. 일반 사용자는 자기 예약만 바꿀 수 있습니다",
+      notFound: "예약을 찾을 수 없습니다. 다른 화면에서 지웠을 수 있습니다",
+      network: "서버에 닿지 않아 결과를 알 수 없습니다",
+      networkNote:
+        "서버가 이미 처리했을 수 있습니다. 다시 시도를 누르면 같은 요청을 다시 보내고, 서버는 한 번만 처리합니다",
+      auth: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어가 주십시오",
+      badInput: "서버가 이 값을 받지 않았습니다",
+      failed: "요청을 처리하지 못했습니다",
+    },
   },
 
   // ── 이름 ──

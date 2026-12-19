@@ -128,6 +128,34 @@ const CASES: {
     input: { id: "rsv-1" },
   },
   {
+    name: "체크인",
+    command: hooks.useCheckInReservation,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: { id: "rsv-1" },
+  },
+  {
+    name: "지금 끝내기",
+    command: hooks.useFinishReservation,
+    list: hooks.useReservations,
+    path: "/reservations",
+    input: { id: "rsv-1" },
+  },
+  {
+    name: "체크인 — 전체 상태도",
+    command: hooks.useCheckInReservation,
+    list: hooks.useFullState,
+    path: "/state",
+    input: { id: "rsv-1" },
+  },
+  {
+    name: "지금 끝내기 — 전체 상태도",
+    command: hooks.useFinishReservation,
+    list: hooks.useFullState,
+    path: "/state",
+    input: { id: "rsv-1" },
+  },
+  {
     name: "키오스크 예약",
     command: hooks.useCreateKioskReservation,
     list: hooks.useReservations,
@@ -189,6 +217,13 @@ const CASES: {
     input: undefined,
   },
   {
+    name: "이상 확인(A-25)",
+    command: hooks.useAckAnomaly,
+    list: hooks.useAnomalies,
+    path: "/anomalies",
+    input: { id: "anm-1" },
+  },
+  {
     name: "장애 주입",
     command: hooks.useInjectFault,
     list: hooks.useFaults,
@@ -231,6 +266,13 @@ describe("A-11 바꾸는 요청 뒤 그 조회 키가 무효", () => {
   test("A-11 실패한 요청 뒤에도 다시 불림(서버가 처리했을 수 있다)", async () => {
     await runCase(CASES[0]!, fakeServer(409))
   })
+
+  test("A-25 이상 확인이 실패해도 이상 기록이 다시 불림", async () => {
+    await runCase(
+      CASES.find((c) => c.name === "이상 확인(A-25)")!,
+      fakeServer(409)
+    )
+  })
 })
 
 describe("A-18 훅의 Idempotency-Key", () => {
@@ -260,6 +302,31 @@ describe("A-18 훅의 Idempotency-Key", () => {
       "/reservations/rsv-1/cancel",
       "/reservations/rsv-1/cancel",
       "/reservations/rsv-1/cancel",
+    ])
+  })
+
+  test("A-25 · A-18 이상 확인 — submit은 새 키 · retry는 같은 키", async () => {
+    const server = fakeServer()
+    const { result } = renderHook(() => hooks.useAckAnomaly(server.api), {
+      wrapper: wrapper(),
+    })
+    await act(async () => {
+      await result.current.submit({ id: "anm-1" })
+    })
+    await act(async () => {
+      await result.current.retry()
+    })
+    await act(async () => {
+      await result.current.submit({ id: "anm-1" })
+    })
+    const keys = server.sent.map((s) => s.key)
+    expect(keys).toHaveLength(3)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+    expect(server.sent.map((s) => s.path)).toEqual([
+      "/anomalies/anm-1/ack",
+      "/anomalies/anm-1/ack",
+      "/anomalies/anm-1/ack",
     ])
   })
 

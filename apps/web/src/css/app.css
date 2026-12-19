@@ -1,1 +1,230 @@
-/* 앱 CSS — 패키지 부품을 덮지 않는다(5-2절 1번). 아직 규칙 없음 */
+/* 앱 CSS — 패키지 부품을 덮지 않는다(5-2절 1번). 앱이 만든 감쌈(div)에만 규칙을 준다 */
+
+/* W-1 보조 칸(이상 목록 · 기준 — 판정 표 07 W1-54 · W1-45): 패키지 Split의 칸(.kui-split-cell — 세로 flex · 행 높이까지 늘어남) 안 앱 감쌈.
+   부품 사이 간격은 Split 칸과 같은 --kui-k. 두 열일 때(Split의 기준 — 컨테이너 kui 800 이상)만 제 크기를 행 높이에 넣지 않고(contain: size)
+   남은 높이를 채워 그 안에서 스크롤한다 — 이상 목록을 펼쳐도 행 높이는 전력 추이 패널이 정한다. 한 열(768 · 360)은 높이를 막지 않는다(페이지 스크롤) */
+.vso-w1-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kui-k);
+  min-width: 0;
+}
+
+@container kui (min-width: 800px) {
+  .vso-w1-aside {
+    flex: 1 1 0;
+    min-height: 0;
+    contain: size;
+    overflow-y: auto;
+  }
+}
+
+/* W-3 시간표 격자(판정 표 09 W3-60-W3-63) — 직접 만든 ARIA grid(kriedombu-ui에 방 × 시간 격자 부품이 없음).
+   가로 = 15분 칸 96개 · 칸 너비는 밀도의 컨트롤 높이(--kui-c-h) · 행 머리 너비는 옆 패널 토큰의 반.
+   행 머리는 가로 스크롤해도 붙어 있다(position: sticky — 격자 안 첫 열. 패키지에 직접 만든 격자의 붙는 열 부품이 없어 앱 감쌈에 줌) */
+.vso-w3-scroll {
+  --vso-w3-cell: var(--kui-c-h);
+  --vso-w3-head: calc(var(--kui-panel-w) * 0.5);
+  position: relative;
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+  /* 내용 칸은 흰 바탕 — 본문 바탕은 옅은 브랜드 기운(D-040) */
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--kui-card-r);
+}
+
+.vso-w3-grid {
+  width: max-content;
+}
+
+.vso-w3-row {
+  display: grid;
+  grid-template-columns: var(--vso-w3-head) repeat(96, var(--vso-w3-cell));
+  border-top: 1px solid var(--border);
+}
+
+.vso-w3-hours {
+  border-top: 0;
+}
+
+.vso-w3-head {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  padding: var(--kui-space-2);
+  background: var(--surface);
+  border-inline-end: 1px solid var(--border);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vso-w3-corner {
+  font-weight: var(--kui-weight-strong);
+}
+
+.vso-w3-hour {
+  grid-column: span 4;
+  padding: var(--kui-space-1) var(--kui-space-2);
+  border-inline-start: 1px solid var(--border);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vso-w3-cell,
+.vso-w3-busy {
+  min-height: calc(var(--kui-c-h) * 2);
+  border-inline-start: 1px dotted var(--separator);
+}
+
+.vso-w3-cell[data-q="0"],
+.vso-w3-busy[data-q="0"] {
+  border-inline-start: 1px solid var(--border);
+}
+
+.vso-w3-cell {
+  cursor: pointer;
+  touch-action: pan-x pan-y;
+}
+
+.vso-w3-cell:hover {
+  background: var(--row-hover);
+}
+
+.vso-w3-cell[data-state="past"],
+.vso-w3-cell[data-state="range"] {
+  cursor: not-allowed;
+  background: var(--surface-secondary);
+}
+
+.vso-w3-cell[data-state="selected"] {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px var(--sel-border);
+}
+
+.vso-w3-cell:focus-visible,
+.vso-w3-bar:focus-visible,
+.vso-w3-piece:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.vso-w3-busy {
+  position: relative;
+}
+
+/* 예약 막대 — 실제 분대로(묶음 칸 안 %) · 상태 글은 막대 안에 늘 있다(색만으로 가르지 않음 — W3-62) */
+.vso-w3-bar {
+  position: absolute;
+  top: var(--kui-space-1);
+  bottom: var(--kui-space-1);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  padding: 0 var(--kui-space-1);
+  overflow: hidden;
+  text-align: start;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  background: var(--surface-secondary);
+  border: 1px solid var(--border);
+  border-inline-start-width: var(--kui-space-1);
+  border-radius: var(--kui-c-r);
+  cursor: pointer;
+}
+
+.vso-w3-bar > span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vso-w3-bar-title {
+  font-weight: var(--kui-weight-strong);
+}
+
+.vso-w3-bar[data-tone="warning"],
+.vso-w3-piece[data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--warning-soft-foreground);
+  border-color: var(--warning);
+}
+
+.vso-w3-bar[data-tone="info"],
+.vso-w3-piece[data-tone="info"] {
+  background: var(--info-soft);
+  color: var(--foreground);
+  border-color: var(--info-foreground);
+}
+
+.vso-w3-bar[data-tone="success"],
+.vso-w3-piece[data-tone="success"] {
+  background: var(--success-soft);
+  color: var(--success-soft-foreground);
+  border-color: var(--success);
+}
+
+/* 지금 시각 세로선(오늘만 — 1분마다 옮김) — 격자 밖 겹침(읽기 차례에 들지 않는 표시 · 이름표 「지금 hh:mm」) */
+.vso-w3-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: calc(
+    var(--vso-w3-head) + var(--vso-w3-cell) * 96 * var(--vso-w3-at) / 100
+  );
+  z-index: 1;
+  width: 0;
+  border-inline-start: 2px solid var(--danger);
+  pointer-events: none;
+}
+
+.vso-w3-now-label {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: var(--kui-space-1);
+  padding: 0 var(--kui-space-1);
+  white-space: nowrap;
+  font-size: var(--kui-x);
+  line-height: var(--kui-x-lh);
+  color: var(--danger-foreground);
+  background: var(--danger);
+  border-radius: var(--kui-c-r);
+}
+
+/* 좁은 폭 방 카드의 가용 시간 막대(W3-69) — 그날 0-24시 · 예약 조각(상태 색만 — 글은 읽는 이름 · 툴팁 · 카드의 예약 줄 · D-037) · 지금 표시 */
+.vso-w3-avail {
+  position: relative;
+  height: var(--kui-c-h);
+  background: var(--surface-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--kui-c-r);
+  overflow: hidden;
+}
+
+.vso-w3-piece {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: var(--kui-space-5);
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.vso-w3-avail-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--vso-w3-at) * 1%);
+  width: 0;
+  border-inline-start: 2px solid var(--danger);
+  pointer-events: none;
+}

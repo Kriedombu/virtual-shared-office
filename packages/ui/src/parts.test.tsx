@@ -2,6 +2,7 @@
 // 판정 표 06 U-2 · U-3 · U-4 · U-5 · U-7 · U-8 · U-9 · U-14 — 부품 단위(React 시험 도구 · happy-dom — D-023의 판)
 // 시험 자료의 글은 앱이 넘길 글을 흉내 낸 것(ui는 글을 품지 않음 — U-14). 크기 · 폭 · 초점은 부품 쪽(scripts/checks/check-ui.mjs)이 본다
 import { act, cleanup, render, screen } from "@testing-library/react"
+import { createRef } from "react"
 import { afterEach, describe, expect, expectTypeOf, test, vi } from "vitest"
 import {
   ActionDenied,
@@ -13,13 +14,15 @@ import {
   OccupancyStatus,
   PlanSpot,
   SharedDemoAlert,
+  SharedDemoPanel,
   SharedDemoStrip,
   SignInRequired,
+  StateDot,
   retrySeconds,
-  sharedDemoTop,
   type DeviceMarkerProps,
   type LiveStat,
   type OccupancyShow,
+  type SharedDemoPanelText,
   type SharedDemoText,
 } from "./index.ts"
 
@@ -94,9 +97,11 @@ describe("U-2 실시간 수치 카드(StatTiles 위)", () => {
 })
 
 describe("U-3 도면 위 기기 표시", () => {
+  type Reported = DeviceMarkerProps["reported"]
   const plan = (
-    reported: { tone: "success" | "neutral"; text: string },
-    onPress = () => {}
+    reported: Reported,
+    onPress = () => {},
+    extra?: DeviceMarkerProps["extra"]
   ) => (
     <FloorPlan
       label="3층 도면"
@@ -109,43 +114,172 @@ describe("U-3 도면 위 기기 표시", () => {
           name="회의실 A 조명 1"
           reported={reported}
           onPress={onPress}
+          extra={extra}
         />
       </PlanSpot>
     </FloorPlan>
   )
 
-  test("U-3 기기가 보고한 상태만 그린다 — 글 + tone, 읽는 이름은 이름 + 보고 상태", () => {
-    render(plan({ tone: "success", text: "켜짐" }))
-    const button = screen.getByRole("button", { name: "회의실 A 조명 1 켜짐" })
+  test("U-3 배율 — 기본은 칸 너비(100%) · 1보다 크면 그만큼 넓힘 · 1 아래 · 숫자가 아니면 1", () => {
+    const canvas = (scale?: number) => {
+      cleanup()
+      render(
+        <FloorPlan
+          label="3층 도면"
+          width={1200}
+          height={800}
+          drawing={null}
+          scale={scale}
+        >
+          {null}
+        </FloorPlan>
+      )
+      return document.querySelector<HTMLElement>(
+        '[data-part="floor-plan-canvas"]'
+      )!.style.inlineSize
+    }
+    expect(canvas()).toBe("100%")
+    expect(canvas(2.5)).toBe("250%")
+    expect(canvas(0.5)).toBe("100%")
+    expect(canvas(Number.NaN)).toBe("100%")
+  })
+
+  test("U-3 칸 높이 상한 — 넘긴 길이를 칸에 · 칸 안에서 스크롤 · 배율은 1 아래로 줄지 않음 · 없으면 상한 없음", () => {
+    const cap = "calc(var(--kui-screen-h) - var(--kui-header-h))"
+    const { container, rerender } = render(
+      <FloorPlan
+        label="3층 도면"
+        width={1200}
+        height={800}
+        drawing={null}
+        maxBlockSize={cap}
+      >
+        {null}
+      </FloorPlan>
+    )
+    const box = () =>
+      container.querySelector<HTMLElement>('[data-part="floor-plan"]')!
+    expect(box().style.maxBlockSize).toBe(cap)
+    expect(box().style.overflow).toBe("auto")
+    expect(box().hasAttribute("data-capped")).toBe(true)
     expect(
-      button
-        .querySelector('[data-part="marker-state"]')
-        ?.getAttribute("data-tone")
-    ).toBe("success")
-    expect(button.textContent).toContain("켜짐")
+      container.querySelector<HTMLElement>('[data-part="floor-plan-canvas"]')!
+        .style.inlineSize
+    ).toBe("100%")
+    rerender(
+      <FloorPlan label="3층 도면" width={1200} height={800} drawing={null}>
+        {null}
+      </FloorPlan>
+    )
+    expect(box().style.maxBlockSize).toBe("")
+    expect(box().hasAttribute("data-capped")).toBe(false)
+  })
+
+  test("U-3 상태 점 모양 셋 — 채운 점 · 빈 점 · 줄표가 서로 다른 그림(색만으로 가르지 않음 · WCAG 1.4.1)", () => {
+    const drawn = (dot: Reported["dot"]) => {
+      cleanup()
+      // 같은 tone으로 그려 색이 아니라 모양이 다른지 본다
+      render(plan({ tone: "neutral", text: "상태", dot }))
+      const svg = document.querySelector('[data-part="marker-dot"]')!
+      expect(svg.getAttribute("data-dot")).toBe(dot)
+      expect(svg.getAttribute("aria-hidden")).toBe("true")
+      return svg.innerHTML
+    }
+    const shapes = new Set([drawn("filled"), drawn("hollow"), drawn("dash")])
+    expect(shapes.size).toBe(3)
+  })
+
+  test("U-3 내보낸 StateDot은 기기 표시 안 점과 같은 그림(범례가 모양 · 색을 복제하지 않음)", () => {
+    for (const dot of ["filled", "hollow", "dash"] as const) {
+      cleanup()
+      render(plan({ tone: "warning", text: "상태", dot }))
+      const inMarker = document.querySelector(
+        '[data-part="marker-dot"]'
+      )!.outerHTML
+      cleanup()
+      render(<StateDot dot={dot} tone="warning" />)
+      expect(
+        document.querySelector('[data-part="marker-dot"]')!.outerHTML
+      ).toBe(inMarker)
+    }
+  })
+
+  test("U-3 기기가 보고한 상태만 그린다 — 점 + tone, 글은 표시 안에 없고 읽는 이름 「이름 보고 상태」와 툴팁에", () => {
+    render(plan({ tone: "success", text: "켜짐", dot: "filled" }))
+    const button = screen.getByRole("button", { name: "회의실 A 조명 1 켜짐" })
+    const dot = button.querySelector('[data-part="marker-dot"]')
+    expect(dot?.getAttribute("data-tone")).toBe("success")
+    expect(dot?.getAttribute("data-dot")).toBe("filled")
+    // 표시 폭을 줄이려고 글은 표시 안에 두지 않는다(D-034 6번)
+    expect(button.textContent).toBe("")
+  })
+
+  test("U-3 덧표시 — 아이콘은 표시 안 칸에 · 글은 읽는 이름 끝에 · 없을 때도 같은 칸을 비워 둠(표시 폭 같음)", () => {
+    render(
+      plan({ tone: "neutral", text: "꺼짐", dot: "hollow" }, () => {}, {
+        icon: <svg data-testid="fault-icon" />,
+        text: "장애 주입 중",
+      })
+    )
+    const withExtra = screen.getByRole("button", {
+      name: "회의실 A 조명 1 꺼짐 장애 주입 중",
+    })
+    const slot = withExtra.querySelector('[data-part="marker-extra"]')
+    expect(slot?.contains(screen.getByTestId("fault-icon"))).toBe(true)
+    expect(slot?.getAttribute("aria-hidden")).toBe("true")
+    expect(withExtra.hasAttribute("data-extra")).toBe(true)
+    expect(withExtra.textContent).toBe("")
+    cleanup()
+    render(plan({ tone: "neutral", text: "꺼짐", dot: "hollow" }))
+    const plain = screen.getByRole("button", { name: "회의실 A 조명 1 꺼짐" })
+    const empty = plain.querySelector<HTMLElement>('[data-part="marker-extra"]')
+    expect(empty).not.toBeNull()
+    expect(empty?.childNodes).toHaveLength(0)
+    expect(empty?.style.minInlineSize).toBe("var(--kui-space-4)")
+    expect(plain.hasAttribute("data-extra")).toBe(false)
   })
 
   test("U-3 표시의 입력에는 명령 상태 자리가 없다 — 명령 결과로 덮을 길이 없음(형 · tsc가 판정)", () => {
     expectTypeOf<DeviceMarkerProps>().not.toHaveProperty("command")
     expectTypeOf<keyof DeviceMarkerProps>().toEqualTypeOf<
-      "name" | "reported" | "icon" | "onPress" | "isDisabled"
+      "name" | "reported" | "icon" | "extra" | "onPress" | "isDisabled" | "ref"
+    >()
+    expectTypeOf<keyof DeviceMarkerProps["reported"]>().toEqualTypeOf<
+      "tone" | "text" | "dot"
     >()
   })
 
   test("U-3 도면 좌표를 비율로 놓는다(크기 숫자 없이)", () => {
-    const { container } = render(plan({ tone: "neutral", text: "꺼짐" }))
+    const { container } = render(
+      plan({ tone: "neutral", text: "꺼짐", dot: "hollow" })
+    )
     const spot = container.querySelector<HTMLElement>('[data-part="plan-spot"]')
     expect(spot?.style.insetInlineStart).toBe("25%")
     expect(spot?.style.insetBlockStart).toBe("25%")
+    // 오른쪽 끝 점도 표시 너비 그대로(남은 너비로 접히지 않음 — W2-7 · W2-8)
+    expect(spot?.style.inlineSize).toBe("max-content")
     expect(
       container.querySelector('[role="group"]')?.getAttribute("aria-label")
     ).toBe("3층 도면")
   })
 
-  test("U-3 누르면 부르는 쪽에 알린다", async () => {
+  test("U-3 누르면 부르는 쪽에 알린다 · ref는 누르는 대상(팝오버 기준점)", async () => {
     const onPress = vi.fn()
-    render(plan({ tone: "neutral", text: "꺼짐" }, onPress))
+    const ref = createRef<HTMLButtonElement>()
+    render(
+      <FloorPlan label="도면" width={10} height={10} drawing={null}>
+        <PlanSpot x={5} y={5}>
+          <DeviceMarker
+            ref={ref}
+            name="회의실 A 조명 1"
+            reported={{ tone: "neutral", text: "꺼짐", dot: "hollow" }}
+            onPress={onPress}
+          />
+        </PlanSpot>
+      </FloorPlan>
+    )
     const button = screen.getByRole("button", { name: "회의실 A 조명 1 꺼짐" })
+    expect(ref.current).toBe(button)
     await act(async () => {
       button.dispatchEvent(
         new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" })
@@ -241,7 +375,7 @@ describe("U-5 명령 진행 표시", () => {
           <PlanSpot x={5} y={5}>
             <DeviceMarker
               name="조명 1"
-              reported={{ tone: "neutral", text: "꺼짐" }}
+              reported={{ tone: "neutral", text: "꺼짐", dot: "hollow" }}
             />
           </PlanSpot>
         </FloorPlan>
@@ -254,7 +388,7 @@ describe("U-5 명령 진행 표시", () => {
     expect(marker.textContent).not.toContain("응답 성공")
     expect(
       marker
-        .querySelector('[data-part="marker-state"]')
+        .querySelector('[data-part="marker-dot"]')
         ?.getAttribute("data-tone")
     ).toBe("neutral")
   })
@@ -331,14 +465,16 @@ describe("U-8 재실 「알 수 없음」", () => {
 describe("U-9 「함께 쓰는 데모」 안내", () => {
   const t = {
     label: "데모 안내",
-    text: "이 데모는 방문자가 함께 쓰는 한 공간입니다. 매일 04:00(한국 시간)에 처음 상태로 돌아가고, 관리자는 「처음 상태로」 단추로 되돌릴 수 있습니다.",
+    text: "이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다.",
     shortText: "함께 쓰는 데모 · 매일 04:00 처음 상태로",
   }
+  const reset =
+    "되돌리는 법: 매일 04:00(한국 시간)에 처음 상태로 돌아가고, 관리자는 「처음 상태로」 단추로 되돌릴 수 있습니다."
 
-  test("U-9 web 밴드 데이터 · kiosk 띠 · admin 얼럿이 앱의 글을 그대로 싣는다", () => {
-    expect(sharedDemoTop(t)).toEqual(t)
+  test("U-9 web 서랍 본문 · kiosk 띠 · admin 얼럿이 앱의 글을 그대로 싣고, 띠는 좁은 폭의 짧은 글을 따로 싣는다", () => {
     const { container } = render(
       <>
+        <SharedDemoPanel t={{ text: t.text, reset }} />
         <SharedDemoStrip t={t} />
         <SharedDemoAlert title={t.shortText} description={t.text} />
       </>
@@ -346,6 +482,37 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
     expect(container.textContent).toContain("함께 쓰는")
     expect(container.textContent).toContain("04:00")
     expect(container.textContent).toContain("처음 상태로")
+    // 띠의 짧은 글 자리에 짧은 글(넓은 글이 들어가면 짧은 글이 화면 어디에도 없다)
+    const strip = container.querySelector(
+      '[data-part="shared-demo"][role="note"]'
+    )
+    expect(strip?.textContent).toContain(t.shortText)
+  })
+
+  test("U-9 web 서랍 본문은 글 → 시나리오 자리 → 되돌리는 법 차례이고, 머리 · 접는 겉 없이 넘긴 글만 그린다", () => {
+    const { container } = render(
+      <SharedDemoPanel t={{ text: t.text, reset }}>
+        <ul data-part="slot">
+          <li>시나리오</li>
+        </ul>
+      </SharedDemoPanel>
+    )
+    const panel = container.querySelector('[data-part="shared-demo"]')
+    const order = [
+      ...(panel?.querySelectorAll(
+        '[data-part="shared-demo-text"], [data-part="slot"], [data-part="shared-demo-reset"]'
+      ) ?? []),
+    ].map((e) => e.getAttribute("data-part"))
+    expect(order).toEqual(["shared-demo-text", "slot", "shared-demo-reset"])
+    expect(
+      panel?.querySelector('[data-part="shared-demo-text"]')?.textContent
+    ).toBe(t.text)
+    expect(
+      panel?.querySelector('[data-part="shared-demo-reset"]')?.textContent
+    ).toBe(reset)
+    // 서랍이 제목(머리)을 가진다 — 본문에 제목 · 펼치기 단추가 없다(앞 SharedDemoCard의 Panel + Disclosure)
+    expect(panel?.querySelectorAll("h1, h2, h3, h4, button").length).toBe(0)
+    expect(panel?.textContent).toBe(`${t.text}시나리오${reset}`)
   })
 
   test("U-9 좁은 폭의 짧은 글은 반드시 준다(형 · tsc가 판정)", () => {
@@ -353,6 +520,7 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
       label: string
       text: string
     }>().not.toExtend<SharedDemoText>()
+    expectTypeOf<{ text: string }>().not.toExtend<SharedDemoPanelText>()
   })
 })
 

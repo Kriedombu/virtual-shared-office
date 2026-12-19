@@ -11,7 +11,7 @@ type Case = {
   endAt?: string
 }
 
-/** S-24부터 S-27까지 — 회의실 D · 2026-12-18(Asia/Seoul) · 시간대가 적힌 ISO 8601 */
+/** S-24부터 S-27까지 — 회의실 D · 2026-12-18(Asia/Seoul — 서버 시계 T0 2026-12-17 09:00의 다음 날 · 예약 규칙 R1-R4 안) · 시간대가 적힌 ISO 8601 */
 async function runTimeCases() {
   const { server } = await start()
   const token = await login(server, "demo-admin")
@@ -41,9 +41,9 @@ async function runTimeCases() {
     startAt: "2026-12-18T02:00:00Z",
     endAt: "2026-12-18T12:00:00+09:00",
   })
-  // S-25 1분 겹침
-  await record("10:59-12", {
-    startAt: "2026-12-18T10:59:00+09:00",
+  // S-25 15분 겹침(15분 칸 — 10:59는 R2로 400 BAD_STEP · S-57)
+  await record("10:45-12", {
+    startAt: "2026-12-18T10:45:00+09:00",
     endAt: "2026-12-18T12:00:00+09:00",
   })
   // S-26 종료가 시작보다 이름 · 같음
@@ -100,7 +100,7 @@ const EXPECTED = {
   cases: [
     ["10-11", 201, "2026-12-18T10:00:00+09:00", "2026-12-18T11:00:00+09:00"],
     ["11-12", 201, "2026-12-18T11:00:00+09:00", "2026-12-18T12:00:00+09:00"],
-    ["10:59-12", 409, null, null],
+    ["10:45-12", 409, null, null],
     ["거꾸로", 400, null, null],
     ["같음", 400, null, null],
     ["시간대 없음", 400, null, null],
@@ -132,9 +132,9 @@ describe("예약의 시간", () => {
     expect(cases.slice(0, 2)).toEqual(EXPECTED.cases.slice(0, 2))
   })
 
-  test("S-25 10:00-11:00과 10:59-12:00 → 뒤가 충돌로 거절", async () => {
+  test("S-25 10:00-11:00과 10:45-12:00 → 뒤가 충돌로 거절", async () => {
     const { cases } = await runTimeCases()
-    expect(cases[2]).toEqual(["10:59-12", 409, null, null])
+    expect(cases[2]).toEqual(["10:45-12", 409, null, null])
   })
 
   test("S-26 종료가 시작보다 이름 → 거절", async () => {

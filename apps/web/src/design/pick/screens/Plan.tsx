@@ -104,7 +104,11 @@ export function PlanView({
     const m = (
       <DeviceMarker
         name={deviceName(d, office)}
-        reported={{ tone: powerTone(reported.power), text: reported.short }}
+        reported={{
+          tone: powerTone(reported.power),
+          text: reported.short,
+          dot: reported.dot,
+        }}
         icon={KIND_ICON[d.kind]}
       />
     )

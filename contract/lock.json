@@ -1,12 +1,12 @@
 {
   "note": "판정 표 잠금(scripts/check-lock.mjs) — 손으로 고치지 않는다. 계약 변경 절차에서 pnpm lock:update 뒤 계약 변경 기록과 같은 커밋에",
-  "contractVersion": "1.1.0",
-  "record": "CR-02",
+  "contractVersion": "1.6.0",
+  "record": "CR-07",
   "files": {
-    "contract/openapi.yaml": "036e76e5a6be414f0ea4350ed42d1f930b4a5a2fad185ac6b7b69d1ae18c5e68",
+    "contract/openapi.yaml": "b2800c75b31aeaaa3551619548bfa3681db6912d041aed5d3fab82bddd978dd7",
     "scripts/lib/contract-check.mjs": "43449694faf9f4a2ad5e9a70f90f9771efe583ef196a0a5e41692211a0e064b3",
     "scripts/lib/contract-ops.mjs": "9076bf6255b3ecfa7226c69b686c44fbf24f317e3e5a73895dd47f4e933683ad",
-    "apps/simulator/test/contract.test.ts": "fa88e23a45da429b36694be8010100132198c95057e74ca62eeb559add0706dc",
-    "apps/simulator/test/contract-types.test.ts": "ee4fa8a3968a08eb370695cf80e66b9898e685941cf349b2652d6071970d2e36"
+    "apps/simulator/test/contract.test.ts": "ee59d274f304267e409f2e4977073f7c3951a3cd7b4ea5b58a7381a0703934dd",
+    "apps/simulator/test/contract-types.test.ts": "fb5f5ed9da810b29ccbe6a76b052f58aac67cc463c92fdce8dd0542c207a3b21"
   }
 }

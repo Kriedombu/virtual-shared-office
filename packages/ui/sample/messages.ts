@@ -39,12 +39,16 @@ export const messages = {
   on: "켜짐",
   off: "꺼짐",
   noReport: "보고 없음",
+  fault: "장애 주입 중",
+  capHead: "도면 칸 높이 상한",
+  capPlan: "3층 도면(칸 높이 상한 — 칸 안에서 세로 스크롤)",
   picked: (name: string) => `고른 기기: ${name}`,
   pickNone: "도면에서 기기를 고르면 여기에 이름이 나옵니다.",
 
   pairHead: "간격 대조(직접 만든 부품과 kriedombu-ui 짝)",
   pairIcon: "조명 켜기",
   pairBadge: "켜짐",
+  pairExtraHead: "덧표시 있음 · 없음의 표시 폭",
 
   commandHead: "명령 진행 표시",
   sent: "켜기 — 보냄",
@@ -74,5 +78,8 @@ export const messages = {
   sharedText:
     "이 데모는 방문자가 함께 쓰는 한 공간입니다. 매일 04:00(한국 시간)에 처음 상태로 돌아가고, 관리자는 「처음 상태로」 단추로 되돌릴 수 있습니다.",
   sharedShort: "함께 쓰는 데모 · 매일 04:00 처음 상태로",
+  sharedReset:
+    "되돌리는 법: 매일 04:00(한국 시간)에 처음 상태로 돌아갑니다. 관리자는 처음 상태로 단추로 되돌릴 수 있습니다.",
+  sharedGuide: "시나리오 안내 자리입니다. 앱이 해 볼 것 줄을 넣습니다.",
   sharedAlertTitle: "함께 쓰는 데모입니다",
 } as const

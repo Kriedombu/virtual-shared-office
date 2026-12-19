@@ -37,18 +37,21 @@ const data: OfficeData = {
   reservations: new Map(),
 }
 
-test("W1-25 · W1-43 역할마다 구독 — 일반 사용자는 받은 기기만 · 와일드카드 없음", () => {
+test("W1-25 · W1-43 · W3-2 역할마다 구독 — 일반 사용자는 받은 기기만 · 와일드카드 없음 · 방마다 예약", () => {
   expect(topicsFor("admin", data)).toEqual([
     "vso/state/f3/+",
     "vso/occupancy/room-a",
+    "vso/reservation/room-a",
   ])
   expect(topicsFor("operator", data)).toEqual([
     "vso/state/f3/+",
     "vso/occupancy/room-a",
+    "vso/reservation/room-a",
   ])
   expect(topicsFor("user", data)).toEqual([
     "vso/state/f3/lounge-light-1",
     "vso/occupancy/room-a",
+    "vso/reservation/room-a",
   ])
   expect(topicsFor("user", undefined)).toEqual([])
 })

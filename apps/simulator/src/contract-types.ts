@@ -1,7 +1,15 @@
 // 계약(contract/openapi.yaml)의 값 목록 — 거절 코드 · 역할 · 기기 종류 · 재실 보기. 순서까지 계약 enum과 같다(거절 enum은 「순서가 우선순위」)
 // 시험 test/contract-types.test.ts가 계약 원본의 enum과 하나씩 맞춘다 — 계약을 바꾸면 여기서 빨간불
 // 출처: backend `src/contract-types.ts`(서버는 타입을 뽑지 않고 enum을 `as const` 배열로 옮김 — ADR 0005 5번) · 판정 표 05 A-14
-import type { DeviceKind, OccupancyView, Principal } from "@vso/core"
+import type {
+  BookingRuleCode,
+  DeviceKind,
+  Exceed,
+  Metric,
+  OccupancyView,
+  Principal,
+  ReservationStatus,
+} from "@vso/core"
 import type { IntakeRejectReason } from "@vso/core/sim"
 
 /** MQTT 명령 접수의 거절(core `intakeCommand`의 판정 차례 그대로) */
@@ -19,16 +27,22 @@ export const BAD_REQUEST_CODES = [
   "BAD_REQUEST",
   "BAD_TIME",
   "BAD_ORDER",
+  "BAD_STEP",
+  "BAD_PAST",
+  "BAD_RANGE",
+  "BAD_LENGTH",
   "BAD_MINUTES",
   "BAD_ROLE",
   "BAD_ZONE",
   "BAD_SCENARIO",
 ] as const
 
-/** REST 409 — 예약(취소됨 · 끝남 · 키오스크 연장 한도 · 겹침) */
+/** REST 409 — 예약(취소됨 · 풀림 · 끝남 · 시작 전 · 키오스크 연장 한도 · 겹침) */
 export const RESERVATION_REJECTION_CODES = [
   "CANCELLED",
+  "RELEASED",
   "ENDED",
+  "NOT_STARTED",
   "EXTEND_LIMIT",
   "CONFLICT",
 ] as const
@@ -48,6 +62,25 @@ export const DEVICE_KINDS = [
   "occupancySensor",
 ] as const
 export const OCCUPANCY_VIEWS = ["present", "absent", "unknown"] as const
+/** 예약 상태(계약 1.5.0 · core reservationStatus) */
+export const RESERVATION_STATUSES = [
+  "scheduled",
+  "awaitingCheckIn",
+  "inUse",
+  "ended",
+  "released",
+  "cancelled",
+] as const
+
+/** 이상 기록의 지표(계약 1.6.0 · core `Metric` · THRESHOLDS 순서) */
+export const ANOMALY_METRICS = [
+  "pm25",
+  "humidity",
+  "temperature",
+  "outletWatts",
+] as const
+/** 이상 기록의 넘은 쪽(계약 1.6.0 · core `exceedOf`) */
+export const ANOMALY_SIDES = ["high", "low"] as const
 
 /** 계약 enum 이름 → 위 목록(시험이 계약과 맞춘다) */
 export const CONTRACT_ENUMS = {
@@ -58,6 +91,9 @@ export const CONTRACT_ENUMS = {
   Role: ROLES,
   DeviceKind: DEVICE_KINDS,
   OccupancyView: OCCUPANCY_VIEWS,
+  ReservationStatus: RESERVATION_STATUSES,
+  AnomalyMetric: ANOMALY_METRICS,
+  AnomalySide: ANOMALY_SIDES,
 } as const
 
 export type CommandRejectionCode = (typeof COMMAND_REJECTION_CODES)[number]
@@ -76,4 +112,24 @@ const sameIntake: Same<CommandRejectionCode, IntakeRejectReason> = true
 const sameKind: Same<(typeof DEVICE_KINDS)[number], DeviceKind> = true
 const sameView: Same<(typeof OCCUPANCY_VIEWS)[number], OccupancyView> = true
 const sameRole: Same<Role, Exclude<Principal["role"], "kiosk">> = true
-void [sameIntake, sameKind, sameView, sameRole]
+const sameStatus: Same<
+  (typeof RESERVATION_STATUSES)[number],
+  ReservationStatus
+> = true
+// 예약 규칙 R1-R4(core checkBookingRules)의 코드는 BadRequestCode의 BAD_ORDER와 BAD_MINUTES 사이 — 값은 형으로 · 순서는 시험(A-22)이 본다
+const ruleCodes: Same<
+  BookingRuleCode,
+  Extract<BadRequestCode, "BAD_STEP" | "BAD_PAST" | "BAD_RANGE" | "BAD_LENGTH">
+> = true
+const sameMetric: Same<(typeof ANOMALY_METRICS)[number], Metric> = true
+const sameSide: Same<(typeof ANOMALY_SIDES)[number], Exceed["side"]> = true
+void [
+  sameIntake,
+  sameKind,
+  sameView,
+  sameRole,
+  sameStatus,
+  ruleCodes,
+  sameMetric,
+  sameSide,
+]

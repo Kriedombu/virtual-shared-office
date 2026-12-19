@@ -7,17 +7,100 @@ import { WEB, load, startSimulator } from "./lib/flow-env.mjs"
 const PORT = 8787
 // --lan: 같은 와이파이의 휴대폰에서도 열리게(맥의 개발 서버를 그 와이파이에 연다 — 확인 뒤 q로 닫는다)
 const LAN = process.argv.includes("--lan")
-let sim = await startSimulator(PORT)
+// 실행 설정(14번 키가 MOCK_SLOW_MS를 바꿈) — 서버를 다시 띄울 때(7 · 14) 같은 값으로
+let simEnv = {}
+let sim = await startSimulator(PORT, simEnv)
 let simUp = true
 
 const createServer = await load("vite", "createServer")
+
+// W-2 상태 만들기(판정 표 08) — 개발 서버 앞에서 화면이 받는 것만 바꾼다(simulator · 앱 코드는 그대로)
+// state: 전체 상태(/api/state)를 "hold"(15초 붙잡음 → 로딩 · 다시 맞추는 중) · "empty"(기기 0대 → 빈) · "error"(500 → 오류)
+// cut: REST · WebSocket을 모두 끊음(로컬 시뮬레이션) · wsBlock: WebSocket만 막음(연결 끊김 — 서버는 그대로 · 같은 세대)
+// rooms: 예약 목록(GET /api/reservations)을 "hold"(15초 붙잡음 → W-3 로딩) · "error"(500 → W-3 오류)
+const gates = { state: undefined, cut: false, wsBlock: false, rooms: undefined }
+const HOLD_MS = 15_000
+const sockets = new Set()
+const cutSockets = () => {
+  for (const s of sockets) s.destroy()
+  sockets.clear()
+}
+const demoGates = {
+  name: "vso-demo-gates",
+  configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      if (!req.url?.startsWith("/api/")) return next()
+      if (gates.cut) return void req.socket.destroy()
+      if (
+        gates.rooms !== undefined &&
+        req.method === "GET" &&
+        req.url.startsWith("/api/reservations")
+      ) {
+        if (gates.rooms === "hold") {
+          await new Promise((r) => setTimeout(r, HOLD_MS))
+          return next()
+        }
+        res.writeHead(500, {
+          "content-type": "application/problem+json; charset=utf-8",
+        })
+        return void res.end(
+          JSON.stringify({
+            type: "/problems/internal",
+            title: "demo",
+            status: 500,
+            code: "INTERNAL",
+            detail: "demo",
+          })
+        )
+      }
+      if (!req.url.startsWith("/api/state") || gates.state === undefined)
+        return next()
+      if (gates.state === "hold") {
+        await new Promise((r) => setTimeout(r, HOLD_MS))
+        return next()
+      }
+      if (gates.state === "error") {
+        res.writeHead(500, {
+          "content-type": "application/problem+json; charset=utf-8",
+        })
+        return void res.end(
+          JSON.stringify({
+            type: "/problems/internal",
+            title: "demo",
+            status: 500,
+            code: "INTERNAL",
+            detail: "demo",
+          })
+        )
+      }
+      // empty — 서버 응답에서 기기만 비운다
+      const up = await fetch(`${sim.url}${req.url}`, {
+        headers: { authorization: req.headers.authorization ?? "" },
+      })
+      const body = await up.json()
+      res.writeHead(up.status, { "content-type": "application/json" })
+      res.end(JSON.stringify(up.ok ? { ...body, devices: [] } : body))
+    })
+  },
+}
 const proxy = {
   "/api": { target: sim.url, changeOrigin: true },
-  "/mqtt": { target: sim.url, ws: true, changeOrigin: true },
+  "/mqtt": {
+    target: sim.url,
+    ws: true,
+    changeOrigin: true,
+    configure: (p) =>
+      p.on("proxyReqWs", (_req, _in, socket) => {
+        if (gates.cut || gates.wsBlock) return void socket.destroy()
+        sockets.add(socket)
+        socket.on("close", () => sockets.delete(socket))
+      }),
+  },
 }
 const vite = await createServer({
   root: WEB,
   logLevel: "warn",
+  plugins: [demoGates],
   server: {
     port: 5173,
     host: LAN ? "0.0.0.0" : "127.0.0.1",
@@ -51,6 +134,51 @@ const fault = async (deviceId, scenario) =>
     token: await adminToken(),
     body: { deviceId, scenario },
   })
+
+// W-2 상태 키가 쓰는 시연용 조명 — 주소에 기기 ID가 남는다(판정 표 08 사람이 정할 것 4번)
+const LIGHT = "room-a-light-1"
+const controlUrl = () => `${webUrl}control?device=${LIGHT}`
+const faultFor = (scenario, then) => async () => {
+  await fault(LIGHT, scenario)
+  return `${scenario} 장애를 ${LIGHT}에 넣었습니다. ${controlUrl()}에서 ${then}`
+}
+const toggle = (key, on, label) => () => {
+  gates[key] =
+    gates[key] === on ? (typeof on === "boolean" ? false : undefined) : on
+  const active = gates[key] === on
+  if (key === "cut" || key === "wsBlock") cutSockets()
+  return `${label} ${active ? "켰습니다" : "껐습니다"}`
+}
+
+// W-3 회의실 예약(판정 표 09) — 시계는 검토 모드 시험 시계 건너뛰기(shiftMs — D-021)
+const SEOUL = 9 * 3_600_000
+const roomsUrl = (q = "room=room-a") => `${webUrl}rooms?${q}`
+const clockNow = async () =>
+  Date.parse((await call("GET", "/review/clock")).now)
+const shiftBy = async (ms) => {
+  const c = await call("GET", "/review/clock")
+  return call("POST", "/review/clock", { body: { shiftMs: c.shiftMs + ms } })
+}
+const shiftTo = async (ms) => {
+  const now = await clockNow()
+  if (ms > now) await shiftBy(ms - now)
+}
+const seoulDay = (ms) => new Date(ms + SEOUL).toISOString().slice(0, 10)
+const tokenFor = async (role) =>
+  (await call("POST", "/login", { body: { userId: `demo-${role}` } })).token
+const reservation = async (id) =>
+  (
+    await call("GET", "/reservations", { token: await adminToken() })
+  ).reservations.find((r) => r.id === id)
+/** 0명 셈이 끊기지 않게 20초씩 걸어 옮김(한 번에 건너뛰면 「알 수 없음」으로 셈이 다시 시작 — flow-helpers walkTo와 같은 꼴) */
+const walkBy = async (ms) => {
+  const end = (await clockNow()) + ms
+  for (;;) {
+    const now = await clockNow()
+    if (now >= end) return
+    await shiftBy(Math.min(20_000, end - now))
+  }
+}
 
 const ACTIONS = {
   1: [
@@ -92,7 +220,7 @@ const ACTIONS = {
         simUp = false
         return "서버를 껐습니다. 화면의 연결 표시를 보고, 다시 7을 누르면 켭니다"
       }
-      sim = await startSimulator(PORT)
+      sim = await startSimulator(PORT, simEnv)
       simUp = true
       return "서버를 켰습니다(서버 세대가 바뀌어 처음 상태입니다)"
     },
@@ -127,6 +255,212 @@ const ACTIONS = {
   0: [
     "처음 상태로(모든 값 · 시계 · 장애를 시드로)",
     () => call("POST", "/review/reset"),
+  ],
+  // ── W-2 도면 제어(판정 표 08 — 화면 정리 W-2 상태 열) ──
+  9: [
+    "W-2 기본 — 도면 제어 주소 보기(관리자로 들어간 뒤 열기 · 「켜기」를 누르면 성공까지)",
+    async () =>
+      `${controlUrl()} — 「켜기」 · 「끄기」를 누르면 보냄 → 접수됨 → 응답 성공 → 반영 확인(성공)`,
+  ],
+  10: [
+    "W-2 로딩 — 전체 상태를 15초 붙잡음(켜고 W-2를 새로고침 · 다시 누르면 끔)",
+    toggle("state", "hold", "전체 상태 15초 붙잡기를"),
+  ],
+  11: [
+    "W-2 빈 — 기기 0대(켜고 새로고침 · 다시 누르면 끔)",
+    toggle("state", "empty", "기기 0대 보내기를"),
+  ],
+  12: [
+    "W-2 오류 — 전체 상태 500(켜고 새로고침 · 「다시 시도」는 끈 뒤 · 다시 누르면 끔)",
+    toggle("state", "error", "전체 상태 500을"),
+  ],
+  13: [
+    "W-2 거절 — 일반 사용자로 들어가 회의실 A 조명 2 「켜기」(권한 없음 · 서버 거절)",
+    async () =>
+      `「일반 사용자로 들어가기」 → ${webUrl}control?device=room-a-light-2 → 「켜기」 → 실패 · 「이 기기를 제어할 권한이 없습니다」`,
+  ],
+  14: [
+    "W-2 명령 상태 「보냄」 길게 — 서버를 접수 응답 2초 늦춤으로 다시 띄움(세대가 바뀜 · 다시 누르면 기본 600ms)",
+    async () => {
+      simEnv = simEnv.MOCK_SLOW_MS === "2000" ? {} : { MOCK_SLOW_MS: "2000" }
+      if (simUp) await sim.stop()
+      sim = await startSimulator(PORT, simEnv)
+      simUp = true
+      return `서버를 MOCK_SLOW_MS ${simEnv.MOCK_SLOW_MS ?? "600(기본)"}로 다시 띄웠습니다. ${controlUrl()}에서 「켜기」`
+    },
+  ],
+  15: [
+    "W-2 명령 상태 「접수됨」 길게 — 기기 응답 3초 늦춤(slow-response)",
+    faultFor("slow-response", "「켜기」 → 접수됨 약 3초 → 성공"),
+  ],
+  16: [
+    "W-2 명령 상태 「응답 성공(반영 전)」 → 시간 초과 — 응답만 먼저 · 적용 8초 뒤(ack-no-apply)",
+    faultFor(
+      "ack-no-apply",
+      "「켜기」 → 응답 성공 경고 → 5초 뒤 시간 초과 → 8초에 기기 켜짐(성공 + 경고)"
+    ),
+  ],
+  17: [
+    "W-2 명령 상태 「실패」 — 기기가 실패로 답함(fail-response)",
+    faultFor("fail-response", "「켜기」 → 실패 · 「다시 시도」"),
+  ],
+  18: [
+    "W-2 명령 상태 「시간 초과」 · 성공 + 경고 — 기기 응답 8초(very-slow-response)",
+    faultFor(
+      "very-slow-response",
+      "「켜기」 → 접수됨 5초 → 시간 초과 → 8초에 기기 켜짐 · 「시간 초과 — 기기가 바뀌지 않았다는 뜻은 아닙니다」"
+    ),
+  ],
+  19: [
+    "W-2 명령 상태 「알 수 없음」 — 8초 응답을 넣음(「켜기」를 누른 뒤 0으로 처음 상태로)",
+    faultFor(
+      "very-slow-response",
+      "「켜기」를 누르고 5초 안에 0(처음 상태로) → 알 수 없음(서버가 다시 떴습니다)"
+    ),
+  ],
+  20: [
+    "W-2 연결 끊김 — WebSocket만 막음(서버 그대로 · 같은 세대 · 다시 누르면 풀어 다시 맞춤)",
+    toggle("wsBlock", true, "WebSocket 막기를"),
+  ],
+  21: [
+    "W-2 다시 맞추는 중 — 전체 상태 15초 붙잡고 WebSocket을 한 번 끊음(같은 세대로 다시 붙어 맞추는 동안)",
+    async () => {
+      gates.state = "hold"
+      cutSockets()
+      setTimeout(() => {
+        if (gates.state === "hold") gates.state = undefined
+      }, HOLD_MS + 5_000)
+      return "끊었습니다. 다시 붙은 뒤 15초 동안 「다시 맞추는 중」 · 20초 뒤 붙잡기를 저절로 끕니다"
+    },
+  ],
+  22: [
+    "W-2 로컬 시뮬레이션 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬로 · 다시 누르면 풀어 서버로)",
+    toggle("cut", true, "REST · WebSocket 끊기를"),
+  ],
+  23: [
+    "W-2 잇단 명령의 순서 바뀜 — 다음 명령 둘을 바꿔 처리(reorder · 「켜기」 뒤 곧 「끄기」)",
+    faultFor(
+      "reorder",
+      "「켜기」를 누르고 곧 「끄기」 → 끄기가 먼저 반영 · 켜기는 「반영 확인 — 뒤 명령이 결과를 덮었습니다」"
+    ),
+  ],
+  24: [
+    "W-2 같은 값을 다른 사람이 — 기기 응답 3초 늦춤을 넣음(두 창에서 같은 기기 「켜기」)",
+    faultFor(
+      "slow-response",
+      "창 둘(관리자 · 운영자)에서 같은 기기를 열고 한 창 「켜기」 → 접수됨인 동안 다른 창 「켜기」 → 각 창은 자기 순번의 보고로만 반영 확인"
+    ),
+  ],
+  // ── W-3 회의실 예약(판정 표 09 — 화면 정리 W-3 상태 열) ──
+  25: [
+    "W-3 기본 — 회의실 예약 주소 보기(방 표 · 고른 방의 하루 · 실행 기록)",
+    async () =>
+      `${roomsUrl()} — 방 표(재실 · 지금 예약 · 다음 예약 · 자동 제어 상태) · 회의실 A의 하루`,
+  ],
+  26: [
+    "W-3 로딩 — 예약 목록을 15초 붙잡음(켜고 W-3을 새로고침 · 다시 누르면 끔)",
+    toggle("rooms", "hold", "예약 목록 15초 붙잡기를"),
+  ],
+  27: [
+    "W-3 빈 — 시드 예약이 없는 날(사흘 뒤) 주소",
+    async () =>
+      `${roomsUrl(`date=${seoulDay((await clockNow()) + 3 * 86_400_000)}&room=room-b`)} — 「…회의실 B에는 예약이 없습니다」`,
+  ],
+  28: [
+    "W-3 오류 — 예약 목록 500(켜고 새로고침 · 「다시 시도」는 끈 뒤 · 다시 누르면 끔)",
+    toggle("rooms", "error", "예약 목록 500을"),
+  ],
+  29: [
+    "W-3 거절: 겹침 — 내일 10:00-11:00 회의실 B를 운영자 이름으로 먼저 예약해 둠(같은 시각으로 「예약하기」)",
+    async () => {
+      const day = seoulDay((await clockNow()) + 86_400_000)
+      await call("POST", "/reservations", {
+        token: await tokenFor("operator"),
+        body: {
+          roomId: "room-b",
+          title: "먼저 잡은 예약",
+          startAt: `${day}T10:00:00+09:00`,
+          endAt: `${day}T11:00:00+09:00`,
+        },
+      })
+      return `${roomsUrl(`date=${day}&room=room-b`)}에서 「예약하기」 → 회의실 B · ${day} 10:00-11:00 → 「같은 시간에 이미 예약이 있습니다…」`
+    },
+  ],
+  30: [
+    "W-3 거절: 권한 — 일반 사용자로 들어가 남의 예약(회의실 B 시드 — 운영자)을 봄",
+    async () =>
+      `「일반 사용자로 들어가기」 → ${roomsUrl("room=room-b")} → 남의 예약에는 바꾸기 · 연장 · 취소 단추가 없음(서버 403 문구 「이 예약을 바꿀 권한이 없습니다」는 E2E 37이 응답을 고쳐 봄)`,
+  ],
+  31: [
+    "W-3 거절: 수정 순번 충돌 — 회의실 C 시드 예약을 서버에서 취소(먼저 「바꾸기」 대화상자를 열어 둔 뒤 누름)",
+    async () => {
+      await call("POST", "/reservations/rsv-seed-3/cancel", {
+        token: await adminToken(),
+      })
+      return `취소했습니다. ${roomsUrl("room=room-c")}에서 열어 둔 「바꾸기」를 보내면 「취소된 예약이라 바꿀 수 없습니다」`
+    },
+  ],
+  32: [
+    "W-3 성공 — 「예약하기」로 예약(토스트 「14:00-15:00 회의실 B를 예약했습니다」)",
+    async () =>
+      `${roomsUrl("room=room-b")} → 「예약하기」 → 방 · 시각을 넣고 「예약」 → 성공 토스트 · 표 갱신`,
+  ],
+  33: [
+    "W-3 성공 + 경고 — 예약 토스트의 「서버가 잠들어 있으면…」 · 시작 때 「이미 켜져 있던 기기는 그대로 두었습니다」(운영자로 W-2에서 회의실 A 조명 1을 켠 뒤 35)",
+    async () =>
+      `① 예약 성공 토스트 설명 글 ② 운영자로 ${controlUrl()} 「켜기」 → 35(예약 시작) → ${roomsUrl()} 실행 기록 「…그대로 두었습니다 · 조명 1」`,
+  ],
+  34: [
+    "W-3 연결 끊김 — WebSocket만 막음(예약은 됨 · 재실은 「연결이 끊겨 재실 정보가 멈췄습니다」 · 10초 넘으면 로컬 · 다시 누르면 풀림)",
+    toggle("wsBlock", true, "WebSocket 막기를"),
+  ],
+  35: [
+    "W-3 예약 시작 — 시계를 회의실 A 시드 예약 시작 + 1초로(조명 둘 · 냉난방 켬 · 「자동으로 켰습니다」)",
+    async () => {
+      const r = await reservation("rsv-seed-1")
+      await shiftTo(Date.parse(r.startAt) + 1000)
+      return `시계를 ${r.startAt} 뒤로 옮겼습니다. ${roomsUrl()}`
+    },
+  ],
+  36: [
+    "W-3 예약 종료 — 시계를 회의실 A 시드 예약 끝 + 1초로(「자동으로 껐습니다」)",
+    async () => {
+      const r = await reservation("rsv-seed-1")
+      await shiftTo(Date.parse(r.endAt) + 1000)
+      return `시계를 ${r.endAt} 뒤로 옮겼습니다. ${roomsUrl()}`
+    },
+  ],
+  37: [
+    "W-3 0명 10분 끄기 — 회의실 A 인원 0 → 시계를 20초씩 10분 30초 걸음(먼저 35로 예약을 시작)",
+    async () => {
+      await call("POST", "/review/rooms/room-a/people", { body: { count: 0 } })
+      await walkBy(10.5 * 60_000)
+      return `「재실 0명 10분이라 껐습니다」 — ${roomsUrl()} (인원 되돌리기는 6)`
+    },
+  ],
+  38: [
+    "W-3 손 조작이 앞섬 — 예약 중(35 뒤) 운영자로 W-2에서 회의실 A 조명 1 「끄기」",
+    async () =>
+      `운영자로 ${controlUrl()} 「끄기」 → ${roomsUrl()} 방 표 「손 조작이 앞섭니다…」 · 예약 칸 안내`,
+  ],
+  39: [
+    "W-3 재실 알 수 없음 — 회의실 A 재실 센서 60초 보고 멈춤 + 시계 31초(「알 수 없음 · 마지막 정상 보고」)",
+    async () => {
+      await fault("room-a-occ", "sensor-silence")
+      await shiftBy(31_000)
+      return `${roomsUrl()} — 「알 수 없음인 동안 재실 0명이라 끄는 자동화가 돌지 않습니다」`
+    },
+  ],
+  40: [
+    "W-3 서버가 다시 뜸 — 관리자 「처음 상태로」(새 세대 · 회의실 B 시드 「자동화가 돌지 않았습니다」)",
+    async () => {
+      await call("POST", "/admin/reset", { token: await adminToken() })
+      return `${roomsUrl("room=room-b")} — 다시 맞추는 중 → 「데모가 처음 상태로 돌아갔습니다…」 · 「서버가 다시 떠 hh:mm 예약의 자동화는 돌지 않았습니다」`
+    },
+  ],
+  41: [
+    "W-3 로컬 시뮬레이션 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬 · 여기서 만든 예약은 저장되지 않음 · 다시 누르면 풀림)",
+    toggle("cut", true, "REST · WebSocket 끊기를"),
   ],
 }
 

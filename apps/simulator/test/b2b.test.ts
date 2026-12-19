@@ -10,6 +10,7 @@ import { commandRoutes, testOnlyRoutes } from "../src/rest.ts"
 import { RESERVATIONS } from "../src/seed.ts"
 import {
   api,
+  checkIn,
   command,
   connect,
   generationOf,
@@ -150,15 +151,15 @@ describe("B-1 · B-2 · B-3 데모 모드", () => {
       rev: 1,
     })
     expect((await trialToken(server)).length).toBeGreaterThan(0)
-    // B-3 그 밖의 동작은 막지 않는다 — 예약을 먼 미래까지 잡기 · 체험이 아닌 단말 해지
+    // B-3 그 밖의 동작은 막지 않는다 — 예약 잡기(예약 규칙 R1-R4 안 — 계약 1.5.0) · 체험이 아닌 단말 해지
     expect(
       (
         await api(server, "/api/reservations", {
           token: admin,
           body: {
             roomId: "room-c",
-            startAt: "2027-12-17T09:00:00+09:00",
-            endAt: "2027-12-17T18:00:00+09:00",
+            startAt: "2026-12-23T09:00:00+09:00",
+            endAt: "2026-12-23T13:00:00+09:00",
           },
         })
       ).status
@@ -178,6 +179,7 @@ describe("B-1 · B-2 · B-3 데모 모드", () => {
       demoMode: false,
       reviewMode: false,
       slowMs: 0,
+      reviewClockOffsetMs: 0,
     })
     expect(loadConfig({ DEMO_MODE: "0" }).demoMode).toBe(false)
     expect(loadConfig({ DEMO_MODE: "1" }).demoMode).toBe(true)
@@ -191,6 +193,50 @@ describe("B-1 · B-2 · B-3 데모 모드", () => {
     expect(loadConfig({ REVIEW_MODE: "1", MOCK_SLOW_MS: "-1" }).slowMs).toBe(
       600
     )
+  })
+
+  test("B-14 REVIEW_CLOCK_OFFSET_MS — 검토 모드에서만 읽어 시험 시계를 옮겨 시작 · 일반 실행에서는 무시(판정 표 09 「사람이 정할 것」 11번)", async () => {
+    const OFFSET = 47 * MIN
+    const saved = {
+      offset: process.env.REVIEW_CLOCK_OFFSET_MS,
+      review: process.env.REVIEW_MODE,
+    }
+    expect(
+      loadConfig({ REVIEW_CLOCK_OFFSET_MS: String(OFFSET) }).reviewClockOffsetMs
+    ).toBe(0)
+    expect(
+      loadConfig({ REVIEW_CLOCK_OFFSET_MS: "abc" }).reviewClockOffsetMs
+    ).toBe(0)
+    expect(
+      loadConfig({ REVIEW_MODE: "1", REVIEW_CLOCK_OFFSET_MS: String(OFFSET) })
+        .reviewClockOffsetMs
+    ).toBe(OFFSET)
+    expect(() =>
+      loadConfig({ REVIEW_MODE: "1", REVIEW_CLOCK_OFFSET_MS: "1.5" })
+    ).toThrow("REVIEW_CLOCK_OFFSET_MS")
+    // 서버가 실행 설정(환경 변수)에서 읽는 길 — 일반 실행은 바탕 시계 그대로 · 검토 모드는 옮긴 시계로 뜸(시드 시각도)
+    process.env.REVIEW_CLOCK_OFFSET_MS = String(OFFSET)
+    delete process.env.REVIEW_MODE
+    try {
+      const plain = await start()
+      expect(plain.server.clock.now()).toBe(T0)
+      expect(plain.server.world().store.startedAt).toBe(T0)
+      expect((await api(plain.server, "/api/review/clock")).status).toBe(404)
+      process.env.REVIEW_MODE = "1"
+      const review = await start({ slowMs: 0 })
+      expect(review.server.world().store.startedAt).toBe(T0 + OFFSET)
+      expect(await api(review.server, "/api/review/clock")).toMatchObject({
+        status: 200,
+        body: { shiftMs: OFFSET },
+      })
+    } finally {
+      for (const [name, value] of [
+        ["REVIEW_CLOCK_OFFSET_MS", saved.offset],
+        ["REVIEW_MODE", saved.review],
+      ] as const)
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+    }
   })
 })
 
@@ -272,6 +318,7 @@ describe("B-6 검토 모드의 시험 약속", () => {
     await server.idle()
     expect(clock.now()).toBe(T0)
     expect(log()).toEqual([["start", "rsv-seed-1", at("09:20")]])
+    await checkIn(server, "rsv-seed-1") // 풀리지 않게(R5 — 계약 1.5.0)
     // 고정 — 10:20(회의실 B 예약 09:30 종료 · 회의실 A 예약 10:20 종료가 지남)
     expect(
       await api(server, "/api/review/clock", {
@@ -473,8 +520,8 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
     expect(
       (
         await send("PATCH", `/api/reservations/${rid}`, admin, {
-          startAt: "2026-12-17T09:40:00+09:00",
-          endAt: "2026-12-17T10:10:00+09:00",
+          startAt: "2026-12-17T09:45:00+09:00",
+          endAt: "2026-12-17T10:15:00+09:00",
         })
       ).status
     ).toBe(200)
@@ -493,6 +540,35 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
       (await send("POST", "/api/kiosk/reservations", kiosk, { minutes: 30 }))
         .status
     ).toBe(409)
+    // 체크인 · 지금 끝내기(계약 1.5.0) — 뜬 때 진행 중인 회의실 B 시드 예약
+    expect(
+      (
+        await send(
+          "POST",
+          "/api/reservations/rsv-seed-2/check-in",
+          admin,
+          undefined
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await send(
+          "POST",
+          "/api/reservations/rsv-seed-2/finish",
+          admin,
+          undefined
+        )
+      ).status
+    ).toBe(200)
+    // 이상 확인(계약 1.6.0 · S-63) — 기준을 넘은 값을 기기가 보고한 뒤
+    server.world().sim.setValues("room-a-env", { pm25: 82 })
+    await server.idle()
+    const anomalyId = server.world().anomalies.list()[0]!.id
+    expect(
+      (await send("POST", `/api/anomalies/${anomalyId}/ack`, admin, undefined))
+        .status
+    ).toBe(200)
     const term = await send("POST", "/api/admin/terminals", admin, {
       name: "같은 키 단말",
       roomId: "room-d",

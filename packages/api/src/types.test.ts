@@ -33,6 +33,9 @@ type Aliases = {
   DeviceView: Same<T.DeviceView, S["DeviceView"]>
   RoomView: Same<T.RoomView, S["RoomView"]>
   Reservation: Same<T.Reservation, S["Reservation"]>
+  ReservationStatus: Same<T.ReservationStatus, S["ReservationStatus"]>
+  CheckIn: Same<T.CheckIn, S["CheckIn"]>
+  AutomationRecord: Same<T.AutomationRecord, S["AutomationRecord"]>
   KioskReservation: Same<T.KioskReservation, S["KioskReservation"]>
   ReservationView: Same<T.ReservationView, S["ReservationView"]>
   ReservationInput: Same<T.ReservationInput, S["ReservationInput"]>
@@ -47,6 +50,11 @@ type Aliases = {
   AccountPatch: Same<T.AccountPatch, S["AccountPatch"]>
   FaultInput: Same<T.FaultInput, S["FaultInput"]>
   FaultBoard: Same<T.FaultBoard, S["FaultBoard"]>
+  Anomaly: Same<T.Anomaly, S["Anomaly"]>
+  AnomalyAck: Same<T.AnomalyAck, S["AnomalyAck"]>
+  AnomalyList: Same<T.AnomalyList, S["AnomalyList"]>
+  AnomalyMetric: Same<T.AnomalyMetric, S["AnomalyMetric"]>
+  AnomalySide: Same<T.AnomalySide, S["AnomalySide"]>
   CommandRequest: Same<T.CommandRequest, S["CommandRequest"]>
   CommandAccepted: Same<T.CommandAccepted, S["CommandAccepted"]>
   CommandRejected: Same<T.CommandRejected, S["CommandRejected"]>
@@ -67,6 +75,9 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   DeviceView: true,
   RoomView: true,
   Reservation: true,
+  ReservationStatus: true,
+  CheckIn: true,
+  AutomationRecord: true,
   KioskReservation: true,
   ReservationView: true,
   ReservationInput: true,
@@ -78,19 +89,25 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   AccountPatch: true,
   FaultInput: true,
   FaultBoard: true,
+  Anomaly: true,
+  AnomalyAck: true,
+  AnomalyList: true,
+  AnomalyMetric: true,
+  AnomalySide: true,
   CommandRequest: true,
   CommandAccepted: true,
   CommandRejected: true,
   CommandRejectionCode: true,
 }
 
-// A-4 — 클라이언트 메서드 = 계약 연산(시험 약속 x-test-only 다섯은 검토 도구만 · 클라이언트에 없음 — 기기 값 · 방 인원은 계약 1.1.0)
+// A-4 — 클라이언트 메서드 = 계약 연산(시험 약속 x-test-only 여섯은 검토 도구만 · 클라이언트에 없음 — 기기 값 · 방 인원은 계약 1.1.0 · 명령 추적은 1.3.0)
 type TestOnly =
   | "testReset"
   | "testGetClock"
   | "testSetClock"
   | "testSetDeviceValues"
   | "testSetRoomPeople"
+  | "testGetTrace"
 type Method = Exclude<keyof ApiClient, "scope">
 const methods: Same<Method, Exclude<keyof operations, TestOnly>> = true
 
@@ -117,6 +134,8 @@ const bodies: Bodies = {
   retimeReservation: true,
   extendReservation: true,
   cancelReservation: true,
+  checkInReservation: true,
+  finishReservation: true,
   createKioskReservation: true,
   registerTerminal: true,
   refreshTerminal: true,
@@ -131,6 +150,8 @@ const bodies: Bodies = {
   listFaults: true,
   injectFault: true,
   clearFaults: true,
+  listAnomalies: true,
+  ackAnomaly: true,
 }
 
 // 요청 본문 — 본문이 있는 연산의 입력 매개변수가 계약 requestBody와 같음
@@ -175,11 +196,80 @@ const inputs: {
   injectFault: true,
 }
 
+// A-19 · A-20 — 계약 1.5.0의 새 칸 · 새 연산이 뽑은 타입에 있음
+type Has<T, K extends PropertyKey> = K extends keyof T ? true : false
+const added: {
+  status: Has<S["Reservation"], "status">
+  releaseAt: Has<S["Reservation"], "releaseAt">
+  checkIn: Same<S["Reservation"]["checkIn"], S["CheckIn"] | null>
+  kioskStatus: Has<S["KioskReservation"], "status">
+  kioskReleaseAt: Has<S["KioskReservation"], "releaseAt">
+  kioskCheckedIn: Same<S["KioskReservation"]["checkedIn"], boolean>
+  kioskNoCheckIn: Has<S["KioskReservation"], "checkIn"> extends true
+    ? false
+    : true
+  release: "release" extends S["AutomationRecord"]["kind"] ? true : false
+  checkInOp: Has<operations, "checkInReservation">
+  finishOp: Has<operations, "finishReservation">
+} = {
+  status: true,
+  releaseAt: true,
+  checkIn: true,
+  kioskStatus: true,
+  kioskReleaseAt: true,
+  kioskCheckedIn: true,
+  kioskNoCheckIn: true,
+  release: true,
+  checkInOp: true,
+  finishOp: true,
+}
+// A-24 · A-25 — 계약 1.6.0의 이상 기록 연산 · 스키마가 뽑은 타입에 있음(메서드 수는 아래 — 연산 32 − 시험 약속 6 = 26)
+const anomaly: {
+  listOp: Has<operations, "listAnomalies">
+  ackOp: Has<operations, "ackAnomaly">
+  list: Same<OkBody<"listAnomalies">, S["AnomalyList"]>
+  ack: Same<OkBody<"ackAnomaly">, S["Anomaly"]>
+  ackField: Same<S["Anomaly"]["ack"], S["AnomalyAck"] | null>
+  resolvedAt: Same<S["Anomaly"]["resolvedAt"], string | null>
+  metric: Same<
+    S["AnomalyMetric"],
+    "pm25" | "humidity" | "temperature" | "outletWatts"
+  >
+  ackRole: Same<S["AnomalyAck"]["role"], "admin" | "operator">
+} = {
+  listOp: true,
+  ackOp: true,
+  list: true,
+  ack: true,
+  ackField: true,
+  resolvedAt: true,
+  metric: true,
+  ackRole: true,
+}
+type OkBody<Op extends keyof operations> = Ok<Op>
+/** 유니온 원소 수(형 검사 — 유니온을 튜플로 펴서 길이) */
+type CountAll<U> = UnionToTuple<U>["length"]
+type UnionToIntersection<U> = (
+  U extends unknown ? (x: () => U) => void : never
+) extends (x: infer I) => void
+  ? I
+  : never
+type UnionToTuple<U, Last = LastOf<U>> = [U] extends [never]
+  ? []
+  : [...UnionToTuple<Exclude<U, Last>>, Last]
+type LastOf<U> = UnionToIntersection<U> extends () => infer R ? R : never
+// 메서드 수 = 계약 연산 32 − 시험 약속 6 = 26(A-20의 24에 1.6.0 이상 기록 둘 — A-25)
+const methodCount: Same<CountAll<Method>, 26> = true
+const opCount: Same<CountAll<keyof operations>, 32> = true
+
 describe("A-1c · A-4 타입은 계약에서만", () => {
   test("A-1c · A-4 형 검사가 판정(이 파일이 tsc를 통과하면 통과)", () => {
     expect(Object.values(aliases).every(Boolean)).toBe(true)
     expect(methods).toBe(true)
     expect(Object.values(bodies).every(Boolean)).toBe(true)
     expect(Object.values(inputs).every(Boolean)).toBe(true)
+    expect(Object.values(added).every(Boolean)).toBe(true)
+    expect(Object.values(anomaly).every(Boolean)).toBe(true)
+    expect([methodCount, opCount]).toEqual([true, true])
   })
 })

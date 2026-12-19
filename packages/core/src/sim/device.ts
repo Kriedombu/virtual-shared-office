@@ -33,7 +33,8 @@ export type DeviceResponse = {
   readonly ok: boolean
   /** 뒤 명령이 이미 적용돼 이 명령은 상태를 바꾸지 않았음 */
   readonly superseded?: boolean
-  readonly reason?: "unsupported"
+  /** unsupported: 받을 수 없는 목표 · fault: 장애 주입 「실패로 답함」(판정 표 08 W2-30) */
+  readonly reason?: "unsupported" | "fault"
 }
 
 export type SimDevice = {

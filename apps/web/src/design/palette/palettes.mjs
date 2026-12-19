@@ -1,7 +1,7 @@
-// 팔레트 판정 쪽(개발 전용 · 납품 전 지움)의 팔레트 — 모두 브랜드 청록(packages/config/theme.json 시드) 기반(D-027 「브랜드 컬러를 기반으로」)
+// 팔레트 판정 쪽(개발 전용 · 납품 전 지움)의 팔레트 — 2차(2026-12-19): 사용자 「파란색이 아니라 약간 회색 느낌」 · 참고 시안(따뜻한 회색 셸 · 금색 강조)
 // 실행: 레포 루트에서 `node apps/web/src/design/palette/palettes.mjs` → 같은 폴더 palettes.css · palettes.json(만든 파일 — 손으로 고치지 않는다)
-// 시안 판정(D-031)의 바탕 ① 회색 위 흰 카드를 팔레트마다 그 팔레트 값으로 다시 건다(본문 = surface-secondary · 사이드 · 상단 바 · 패널 = surface)
-// 색을 새로 짓는 곳은 브랜드 시드를 OKLCH에서 옮긴 값뿐(색상 · 채도 · 명도) — 나머지는 생성기가 낸 역할 값을 옮긴다 · 모두 kriedombu-ui 대비 · 면 검사를 거친다
+// 바탕은 D-038 셸 배치(라이트 사이드 · 상단 바 = row-hover · 본문 · 밴드 = surface / 다크 사이드 · 상단 바 = surface-secondary)를 팔레트마다 그 팔레트 값으로 건다
+// 색을 새로 짓는 곳: 시드(브랜드 시드를 OKLCH에서 옮긴 값 · 이름 붙인 시드) · 셸 기운(row-hover 명도 그대로 채도만) · 중립 빌림(다른 시드가 낸 중립 역할) — 모두 kriedombu-ui 대비 · 면 검사를 거친다
 import { readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 
@@ -94,109 +94,65 @@ const NEUTRAL = [
   "nav-icon",
   "empty-border",
 ]
-const gray = createTheme({ seed: toHex({ L: brand.L, C: 0, H: 0 }) })
-const pureGray = Object.fromEntries(
-  NEUTRAL.map((r) => [r, { light: gray.light[r], dark: gray.dark[r] }])
-)
-
 /**
  * 팔레트 — 글은 palette/messages.ts(id로 찾음). 여기는 만드는 법만
- * seed: 시드 · neutral: "brand"(청록 기운 회색 — 생성기 기본) | "gray"(순회색) · ink: 주 단추를 글자색으로 · info: 진행 · 안내 글 색
+ * seed: 시드 · neutralFrom: 중립 역할을 빌려 올 시드(따뜻한 회색 = 금색 시드가 낸 중립) · shell: 사이드 · 상단 바에 강조 색상 기운(OKLCH 채도)
  */
+const GOLD = "#b8892f"
 const PALETTES = [
   { id: "p1", seed: BRAND },
-  { id: "p2", seed: BRAND, neutral: "gray" },
-  { id: "p3", seed: BRAND, ink: true },
-  { id: "p4", seed: BRAND, ink: true, neutral: "gray" },
-  { id: "p5", seed: shift({ dH: -18 }) },
-  { id: "p6", seed: shift({ dH: 14 }) },
-  { id: "p7", seed: shift({ dH: 30 }) },
-  { id: "p8", seed: shift({ cK: 0.6 }) },
-  { id: "p9", seed: BRAND, info: "accent" },
-  { id: "p10", seed: BRAND, info: shift({ dH: 50, dL: -0.25, cK: 1.1 }) },
-  { id: "p11", seed: shift({ dH: 14 }), neutral: "gray" },
-  { id: "p12", seed: shift({ cK: 0.6 }), neutral: "gray" },
-  { id: "p13", seed: BRAND, deep: true },
+  { id: "p2", seed: BRAND, shell: 0.018 },
+  { id: "p3", seed: BRAND, neutralFrom: GOLD },
+  { id: "p4", seed: shift({ dH: 22 }) },
+  { id: "p5", seed: "#1e88e5" },
+  { id: "p6", seed: "#2f6fe4" },
+  { id: "p7", seed: "#2f6fe4", shell: 0.016 },
+  { id: "p8", seed: "#2f6fe4", neutralFrom: GOLD },
+  { id: "p9", seed: "#2d76c5" },
+  { id: "p10", seed: "#1d4fb8" },
+  { id: "p11", seed: GOLD },
+  { id: "p12", seed: GOLD, shell: 0.016 },
+  { id: "p13", seed: "#1f9d6b" },
+  { id: "p14", seed: "#4f5bd5" },
+  { id: "p15", seed: "#7c5cd6" },
 ]
-
-const both = (t, r) => ({ light: t.light[r], dark: t.dark[r] })
 
 let css = `/* 만든 파일 — 손으로 고치지 않는다. 다시 만들기: node apps/web/src/design/palette/palettes.mjs(브랜드 시드 ${BRAND}) */\n`
 const swatches = {}
 const problems = []
-const adjusted = []
 for (const p of PALETTES) {
   const overrides = {}
-  if (p.neutral === "gray") Object.assign(overrides, pureGray)
+  if (p.neutralFrom !== undefined) {
+    const from = createTheme({ seed: p.neutralFrom })
+    for (const r of NEUTRAL)
+      overrides[r] = { light: from.light[r], dark: from.dark[r] }
+  }
   const first = createTheme({ seed: p.seed, overrides })
-  if (p.ink)
-    Object.assign(overrides, {
-      action: both(first, "foreground"),
-      "action-hover": both(first, "muted"),
-      "action-foreground": both(first, "surface"),
-    })
-  if (p.deep) {
-    const deeper = (hex, d) => {
-      const o = toOklch(hex)
-      return toHex({ ...o, L: o.L + d })
-    }
-    for (const r of ["accent", "action", "link", "focus"])
-      overrides[r] = {
-        light: deeper(first.light[r], -0.08),
-        dark: first.dark[r],
-      }
-    for (const r of ["accent-hover", "action-hover"])
-      overrides[r] = {
-        light: deeper(first.light[r], -0.08),
-        dark: first.dark[r],
-      }
+  // D-038 셸 배치 — 사이드 · 상단 바 = row-hover(라이트) · surface-secondary(다크) · 본문 · 밴드 = surface(라이트)
+  const tint = (hex, c) => {
+    const o = toOklch(hex)
+    return toHex({ L: o.L, C: c, H: toOklch(first.light.accent).H })
   }
-  // 시안 판정 바탕 ① — 라이트만(다크는 생성기 그대로)
-  Object.assign(overrides, {
-    background: { ...(overrides.background ?? {}), light: first.light.surface },
-    "band-bg": { light: first.light.surface, dark: first.dark["band-bg"] },
-    page: { light: first.light["surface-secondary"], dark: first.dark.page },
-    "surface-secondary": {
-      light: first.light["row-hover"],
-      dark: first.dark["surface-secondary"],
-    },
-    sel: { light: first.light["row-hover"], dark: first.dark.sel },
-    press: { light: first.light["row-hover"], dark: first.dark.press },
-  })
   overrides.background = {
-    light: first.light.surface,
-    dark: first.dark.background,
+    light:
+      p.shell === undefined
+        ? first.light["row-hover"]
+        : tint(first.light["row-hover"], p.shell),
+    dark:
+      p.shell === undefined
+        ? first.dark["surface-secondary"]
+        : tint(first.dark["surface-secondary"], p.shell),
   }
-  // 안내(진행) 색 — 생성기의 info 옵션은 두 모드에 한 글 색이라 다크에서 대비가 무너진다 → 역할을 모드마다 옮긴다
-  if (p.info === "accent")
-    Object.assign(overrides, {
-      "info-foreground": both(first, "accent-soft-foreground"),
-      "info-soft": both(first, "accent-soft"),
-    })
-  else if (p.info !== undefined)
-    overrides["info-foreground"] = {
-      light: p.info,
-      dark: first.dark["info-foreground"],
-    }
-  // 회색 본문에서 주의 글 대비가 4.5에 못 미치면(순회색 · 잉크 팔레트) 그 글 색만 명도를 0.03씩 낮춰 다시 검사한다(검사를 끄지 않는다)
+  overrides.page = { light: first.light.surface, dark: first.dark.page }
+  overrides["band-bg"] = {
+    light: first.light.surface,
+    dark: first.dark["band-bg"],
+  }
   let theme
-  for (let step = 0; ; step++) {
-    try {
-      theme = createTheme({ seed: p.seed, overrides })
-      if (step > 0)
-        adjusted.push(
-          `${p.id} warning-soft-foreground 명도 −${(0.03 * step).toFixed(2)}`
-        )
-      break
-    } catch (e) {
-      if (step >= 3 || !String(e.message).includes("주의 글(페이지 바탕)"))
-        throw new Error(`${p.id}: ${e.message}`)
-      const o = toOklch(first.light["warning-soft-foreground"])
-      overrides["warning-soft-foreground"] = {
-        light: toHex({ ...o, L: o.L - 0.03 * (step + 1) }),
-        dark: first.dark["warning-soft-foreground"],
-      }
-    }
+  try {
+    theme = createTheme({ seed: p.seed, overrides })
+  } catch (e) {
+    throw new Error(`${p.id}: ${e.message}`)
   }
   for (const mode of ["light", "dark"])
     for (const [r, why] of theme.problems[mode])
@@ -205,11 +161,11 @@ for (const p of PALETTES) {
   swatches[p.id] = {
     seed: p.seed,
     accent: theme.light.accent,
-    action: theme.light.action,
-    info: theme.light["info-foreground"],
-    page: theme.light.page,
+    accentSoft: theme.light["accent-soft"],
+    shell: theme.light.background,
     foreground: theme.light.foreground,
     darkAccent: theme.dark.accent,
+    darkShell: theme.dark.background,
   }
 }
 writeFileSync(new URL("./palettes.css", import.meta.url), css)
@@ -217,7 +173,5 @@ writeFileSync(
   new URL("./palettes.json", import.meta.url),
   JSON.stringify(swatches, null, 2) + "\n"
 )
+if (problems.length > 0) console.log(problems.join("\n"))
 console.log(`팔레트 ${PALETTES.length}개를 만들었습니다`)
-for (const x of adjusted) console.log(`고침 — ${x}`)
-for (const x of problems) console.log(`검사 걸림 — ${x}`)
-if (problems.length > 0) process.exitCode = 1

@@ -15,7 +15,9 @@ import {
   type FetchLike,
   type RealtimeClient,
   type RealtimeSnapshot,
+  type SendResult,
 } from "@vso/realtime/browser"
+import type { Target } from "@vso/core"
 import { createLocalSimulator } from "@vso/realtime/sim"
 import type { Session, SessionStore } from "./session.ts"
 import type { OfficeData } from "./types.ts"
@@ -50,7 +52,7 @@ export type LiveOptions = {
 
 type Account = Session["account"]
 
-/** 역할마다의 구독 — 관리자 · 운영자는 층 와일드카드(core 토픽 표) · 일반 사용자는 보이는 기기마다 · 방마다 재실 */
+/** 역할마다의 구독 — 관리자 · 운영자는 층 와일드카드(core 토픽 표) · 일반 사용자는 보이는 기기마다 · 방마다 재실 · 방마다 예약(W-3 다른 탭에도 실시간 — W3-2) */
 export function topicsFor(
   role: Account["role"],
   data: OfficeData | undefined
@@ -64,7 +66,34 @@ export function topicsFor(
     for (const d of data.devices.values())
       out.push(topics.state(d.floorId, d.id))
   for (const r of data.rooms.keys()) out.push(topics.occupancy(r))
+  for (const r of data.rooms.keys()) out.push(topics.reservation(r))
   return out
+}
+
+/**
+ * 새 토큰 — 같은 데모 계정으로 /api/login을 다시 불러 세션에 넣는다(사람이 정할 것 8번).
+ * 실시간 연결이 다시 붙을 때와 W-3 REST가 401을 받았을 때(15분 토큰 만료 — W3-51 점검 9)가 함께 쓴다
+ */
+export async function renewToken(
+  api: ReturnType<typeof createApiClient>,
+  sessions: SessionStore
+): Promise<string> {
+  const session = sessions.get()
+  if (session === undefined) throw new Error("no session")
+  const r = await api.login(session.account.userId)
+  sessions.renew({
+    token: r.token,
+    expiresAt: r.expiresAt,
+    generation: r.generation,
+    account: {
+      userId: r.account.userId,
+      role: r.account.role,
+      label: r.account.label,
+      name: r.account.name,
+      zoneIds: r.account.zoneIds,
+    },
+  })
+  return r.token
 }
 
 const isStateUrl = (url: string) => /\/api\/state(?:\?|$)/.test(url)
@@ -116,6 +145,19 @@ export class Live {
     this.unsubscribe?.()
     this.unsubscribe = undefined
     this.client.stop()
+  }
+
+  /**
+   * 제어 명령 — 목표 상태를 말한다(뒤집는 명령 없음 · core Target). 서버 모드는 맞춤이 끝난 때만 발행하고,
+   * 로컬 시뮬레이션이면 브라우저 안에서만 계산한다(realtime sendCommand — 판정 표 08 W2-34 · W2-35)
+   */
+  sendCommand(deviceId: string, target: Target): SendResult {
+    return this.client.sendCommand(deviceId, target)
+  }
+
+  /** 명령의 「다시 시도」 — 같은 기기 · 같은 목표의 새 명령(새 명령 ID — D-010 8번 · W2-36) */
+  retryCommand(commandId: string): SendResult {
+    return this.client.retryCommand(commandId)
   }
 
   /** 「다시 시도」 — 새 클라이언트로 처음부터(W1-32) */
@@ -210,19 +252,7 @@ export class Live {
       return { token: session.token }
     }
     try {
-      const r = await api.login(session.account.userId)
-      this.opts.sessions.renew({
-        token: r.token,
-        expiresAt: r.expiresAt,
-        generation: r.generation,
-        account: {
-          userId: r.account.userId,
-          role: r.account.role,
-          label: r.account.label,
-          name: r.account.name,
-        },
-      })
-      return { token: r.token }
+      return { token: await renewToken(api, this.opts.sessions) }
     } catch (e) {
       if (
         isApiError(e) &&

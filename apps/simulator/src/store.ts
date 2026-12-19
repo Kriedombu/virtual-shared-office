@@ -8,6 +8,7 @@ import {
   disconnectOccupancy,
   findConflict,
   checkRange,
+  type CheckIn,
   type CommandRecord,
   type Device,
   type DeviceLookup,
@@ -71,12 +72,16 @@ export type StoredReservation = Reservation & {
   }
   /** 키오스크에서 한 연장 수(D-010 5번 — 예약 하나에 2번까지) */
   readonly kioskExtensions: number
+  /** 체크인이 없어 풀림(R5 · 계약 1.5.0 · S-54) */
+  readonly released: boolean
+  /** 체크인 — 체크인 전이면 null(계약 1.5.0 · S-52 · S-53) */
+  readonly checkIn: CheckIn | null
 }
 
 export type AutomationEntry = {
   readonly at: number
   readonly generation: string
-  readonly kind: "start" | "end" | "emptyOff"
+  readonly kind: "start" | "end" | "emptyOff" | "release"
   readonly roomId: string
   readonly reservationId?: string
   readonly revision?: number
@@ -86,6 +91,10 @@ export type AutomationEntry = {
     readonly commandId: string
     readonly power: "on" | "off"
   }[]
+  /** 이미 그 상태라 명령을 내지 않은 기기(시작 때 이미 켜짐 · 종료 때 이미 꺼짐) — 화면 「그대로 두었습니다」(판정 표 09 W3-14 · [추가]) */
+  readonly kept: readonly string[]
+  /** 종료 · 풀림 때 같은 방 다음 예약이 15분 안에 이어져 그대로 둠(D-010 4번 ④ — 판정 표 09 W3-17 · [추가]) */
+  readonly keptForNext?: boolean
   readonly note: string
 }
 
@@ -120,6 +129,9 @@ function pushBounded<T>(list: T[], item: T): void {
 }
 
 const MINUTE = 60 * 1000
+
+/** 살아 있는 예약 — 취소 · 풀림이 아님(지금 예약 · 다음 예약 · 권한의 사실) */
+const isLive = (r: StoredReservation) => !r.cancelled && !r.released
 
 export class Store {
   readonly generation = randomUUID()
@@ -194,6 +206,8 @@ export class Store {
         ...(organizer ? { organizerContact: organizer.contact } : {}),
         createdBy: { kind: "user", id: r.organizerId },
         kioskExtensions: 0,
+        released: false,
+        checkIn: null,
       })
     }
   }
@@ -207,7 +221,7 @@ export class Store {
     const reserved = new Set<string>()
     const active = new Set<string>()
     for (const r of this.reservations.values()) {
-      if (r.cancelled || r.organizerId !== p.userId || r.endAt <= now) continue
+      if (!isLive(r) || r.organizerId !== p.userId || r.endAt <= now) continue
       reserved.add(r.roomId)
       if (r.startAt <= now) active.add(r.roomId)
     }
@@ -297,12 +311,7 @@ export class Store {
     now: number
   ): StoredReservation | undefined {
     for (const r of this.reservations.values())
-      if (
-        !r.cancelled &&
-        r.roomId === roomId &&
-        r.startAt <= now &&
-        now < r.endAt
-      )
+      if (isLive(r) && r.roomId === roomId && r.startAt <= now && now < r.endAt)
         return r
     return undefined
   }
@@ -315,7 +324,7 @@ export class Store {
   ): StoredReservation | undefined {
     let best: StoredReservation | undefined
     for (const r of this.reservations.values()) {
-      if (r.cancelled || r.roomId !== roomId || r.id === exceptId) continue
+      if (!isLive(r) || r.roomId !== roomId || r.id === exceptId) continue
       if (r.startAt < after) continue
       if (best === undefined || r.startAt < best.startAt) best = r
     }
@@ -365,22 +374,32 @@ export class Store {
         : { organizerContact: input.organizerContact }),
       createdBy: input.createdBy,
       kioskExtensions: 0,
+      released: false,
+      checkIn: null,
     }
     this.reservations.set(reservation.id, reservation)
     return { ok: true, reservation }
   }
 
-  /** 시간 변경 · 연장 — 같은 시간 규칙 · 겹침 검사 · 수정 순번 올림(한 덩어리) */
+  /**
+   * 시간 변경 · 연장 — 같은 시간 규칙 · 겹침 검사 · 수정 순번 올림(한 덩어리).
+   * 체크인은 그대로 두되 시작을 지금 뒤로 미루면 지운다(판정 표 09 「사람이 정할 것」 17번 · S-55)
+   */
   retimeReservation(
     id: string,
     range: TimeRange,
+    now: number,
     extra: Partial<Pick<StoredReservation, "kioskExtensions">> = {}
   ):
     | { ok: true; reservation: StoredReservation }
-    | { ok: false; reason: "notFound" | "cancelled" | "order" | "conflict" } {
+    | {
+        ok: false
+        reason: "notFound" | "cancelled" | "released" | "order" | "conflict"
+      } {
     const current = this.reservations.get(id)
     if (current === undefined) return { ok: false, reason: "notFound" }
     if (current.cancelled) return { ok: false, reason: "cancelled" }
+    if (current.released) return { ok: false, reason: "released" }
     const checked = checkRange(range)
     if (!checked.ok) return { ok: false, reason: "order" }
     if (
@@ -397,6 +416,7 @@ export class Store {
       startAt: checked.range.startAt,
       endAt: checked.range.endAt,
       revision: current.revision + 1,
+      checkIn: checked.range.startAt > now ? null : current.checkIn,
     }
     this.reservations.set(id, next)
     return { ok: true, reservation: next }
@@ -406,10 +426,11 @@ export class Store {
     id: string
   ):
     | { ok: true; reservation: StoredReservation }
-    | { ok: false; reason: "notFound" | "cancelled" } {
+    | { ok: false; reason: "notFound" | "cancelled" | "released" } {
     const current = this.reservations.get(id)
     if (current === undefined) return { ok: false, reason: "notFound" }
     if (current.cancelled) return { ok: false, reason: "cancelled" }
+    if (current.released) return { ok: false, reason: "released" }
     const next: StoredReservation = {
       ...current,
       cancelled: true,
@@ -419,6 +440,44 @@ export class Store {
     if (this.manualOverride.get(current.roomId) === id)
       this.manualOverride.delete(current.roomId)
     return { ok: true, reservation: next }
+  }
+
+  /** 체크인 — 수정 순번을 올리지 않는다(종료 작업이 그대로 돈다 · S-52). 이미 체크인했으면 그대로 */
+  checkInReservation(id: string, checkIn: CheckIn): StoredReservation {
+    const current = this.reservations.get(id)
+    if (current === undefined) throw new Error("없는 예약에 체크인")
+    if (current.checkIn !== null) return current
+    const next: StoredReservation = { ...current, checkIn }
+    this.reservations.set(id, next)
+    return next
+  }
+
+  /** 체크인이 없어 풂(R5) — 수정 순번 올림(종료 작업 무효) · 겹침 검사에서 빠짐 · 손 조작 풀림(S-54) */
+  releaseReservation(id: string): StoredReservation {
+    const current = this.reservations.get(id)
+    if (current === undefined) throw new Error("없는 예약을 풂")
+    const next: StoredReservation = {
+      ...current,
+      released: true,
+      revision: current.revision + 1,
+    }
+    this.reservations.set(id, next)
+    if (this.manualOverride.get(current.roomId) === id)
+      this.manualOverride.delete(current.roomId)
+    return next
+  }
+
+  /** 지금 끝내기 — 종료를 정한 때로 · 수정 순번 올림(S-56). 손 조작은 종료 작업이 푼다 */
+  finishReservation(id: string, endAt: number): StoredReservation {
+    const current = this.reservations.get(id)
+    if (current === undefined) throw new Error("없는 예약을 끝냄")
+    const next: StoredReservation = {
+      ...current,
+      endAt,
+      revision: current.revision + 1,
+    }
+    this.reservations.set(id, next)
+    return next
   }
 
   logAutomation(entry: AutomationEntry): void {

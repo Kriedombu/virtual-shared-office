@@ -75,6 +75,13 @@ export const useFaults = (api: ApiClient) =>
     queryFn: ({ signal }) => api.listFaults({ signal }),
   })
 
+/** 이상 기록(계약 1.6.0) — 다시 받는 간격(2초)은 앱이 정한다(판정 표 07 「사람이 정할 것」 14번) */
+export const useAnomalies = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.anomalies(api.scope()),
+    queryFn: ({ signal }) => api.listAnomalies({ signal }),
+  })
+
 // ── 명령 ──────────────────────────────────────────────────────────
 
 type Attempt<I> = { readonly input: I; readonly key: string }
@@ -155,6 +162,22 @@ export const useCancelReservation = (api: ApiClient) =>
     reservationKeys
   )
 
+export const useCheckInReservation = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string }, key) =>
+      api.checkInReservation(input.id, key),
+    reservationKeys
+  )
+
+export const useFinishReservation = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string }, key) =>
+      api.finishReservation(input.id, key),
+    reservationKeys
+  )
+
 export const useCreateKioskReservation = (api: ApiClient) =>
   useCommand(
     api,
@@ -202,6 +225,14 @@ export const useAdminReset = (api: ApiClient) =>
     api,
     (_: void, key) => api.adminReset(key),
     (scope) => [queryKeys.all(scope), queryKeys.demoAccounts()]
+  )
+
+/** 이상 확인 — 끝나면(성공 · 실패 모두) 이상 기록 키 무효(A-25) */
+export const useAckAnomaly = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string }, key) => api.ackAnomaly(input.id, key),
+    (scope) => [queryKeys.anomalies(scope)]
   )
 
 const faultKeys = (scope: string) => [

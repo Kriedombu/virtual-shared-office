@@ -48,6 +48,11 @@ export type CommandRecord = {
   readonly sentAt: number
   /** 실패 까닭(서버 거절 · 기기 실패) */
   readonly reason?: string
+  /**
+   * 반영 확인을 낸 보고의 「마지막으로 적용한 명령 순번」. 내 순번보다 크면 반영을 확인했을 때 이미 뒤 명령이 적용돼 있었다 —
+   * 기기가 내 명령을 superseded로 넘겼거나(앞 명령이 늦게 닿음 — D-014) 뒤 명령이 결과를 덮었다(판정 표 08 W2-21 「성공 + 경고」)
+   */
+  readonly confirmedSeq?: number
   /** 끝난 뒤에 온 사건 · 버린 사건 — 상태는 바꾸지 않고 기록만 한다 */
   readonly ignored: readonly IgnoredEvent[]
 }
@@ -213,7 +218,9 @@ export function stepCommand(
       if (event.generation !== record.generation)
         return ignore(record, event, "generation")
       if (!isAppliedBy(record, event)) return record
-      return move(record, "applied", event.at)
+      return move(record, "applied", event.at, {
+        confirmedSeq: event.appliedSeq,
+      })
   }
 }
 

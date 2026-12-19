@@ -1,5 +1,11 @@
-// 판정 표 07 W1-16-W1-21 · W1-23 · W1-24 · W1-35 · W1-46 10번 — 관제 계산(화면 없이). 값은 core(THRESHOLDS · DEVICE_STALE_MS)를 그대로 읽는다
-import { DEVICE_STALE_MS, THRESHOLDS } from "@vso/core"
+// 판정 표 07 W1-16-W1-21 · W1-23 · W1-24 · W1-35 · W1-46 10번 · W1-55 · W1-57 · W1-61 — 관제 계산(화면 없이). 값은 core(THRESHOLDS · DEVICE_STALE_MS)를 그대로 읽는다
+import {
+  ANOMALY_RESOLVE_WAIT_MS,
+  AnomalyLog,
+  DEVICE_STALE_MS,
+  OCCUPANCY_VALID_MS,
+  THRESHOLDS,
+} from "@vso/core"
 import { expect, test } from "vitest"
 import type {
   DeviceEntry,
@@ -7,7 +13,17 @@ import type {
   OfficeData,
   RoomEntry,
 } from "../types.ts"
-import { buildDashboard, clockText, deviceName, exceedText } from "./model.ts"
+import { messages } from "../messages.ts"
+import {
+  anomalyGroups,
+  buildDashboard,
+  clockText,
+  currentReservation,
+  deviceName,
+  exceedText,
+  fromLog,
+  fromServer,
+} from "./model.ts"
 
 const T0 = Date.parse("2026-12-18T14:03:12+09:00")
 const iso = (ms: number) => {
@@ -239,4 +255,275 @@ test("기기 이름 = 자리 + 종류 + 번호", () => {
     "회의실 A 냉난방",
     "라운지 콘센트 7",
   ])
+})
+
+// ── W1-55 기준 도움말 ─────────────────────────────────────────────
+
+test("W1-55 도움말 글의 숫자는 core 값과 같다(임계값 넷 · 끊김 · 재실 · 해소 대기) · 출처 줄이 있다", () => {
+  const h = messages.dashboard.help
+  const nums = (text: string) =>
+    (text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number)
+  expect(nums(h.pm25)).toContain(THRESHOLDS.pm25.max)
+  expect(nums(h.humidity)).toEqual(
+    expect.arrayContaining([THRESHOLDS.humidity.min, THRESHOLDS.humidity.max])
+  )
+  expect(nums(h.temperature)).toEqual(
+    expect.arrayContaining([
+      THRESHOLDS.temperature.min,
+      THRESHOLDS.temperature.max,
+    ])
+  )
+  expect(nums(h.outletWatts)).toContain(THRESHOLDS.outletWatts.max)
+  expect(nums(h.stale)).toEqual(
+    expect.arrayContaining([DEVICE_STALE_MS / 1000, OCCUPANCY_VALID_MS / 1000])
+  )
+  expect(nums(h.resolve)).toContain(ANOMALY_RESOLVE_WAIT_MS / 1000)
+  // 출처 · 데모가 정한 값 · 8시간 평균과의 차이
+  expect(h.pm25).toContain("출처")
+  expect(h.pm25).toContain("8시간 평균")
+  expect(h.humidity).toContain("출처")
+  expect(h.temperature).toContain("출처")
+  expect(h.temperature).toContain("데모가 정한 값")
+  expect(h.outletWatts).toContain("데모가 정한 값")
+})
+
+// ── W1-56 · W1-57 이상 기록 두 묶음 · 같은 이상 묶기 ────────────────────
+
+function anomalyLog() {
+  let clock = T0
+  const timers: { at: number; fn: () => void }[] = []
+  let n = 0
+  const log = new AnomalyLog({
+    now: () => clock,
+    after: (ms, fn) => void timers.push({ at: clock + ms, fn }),
+    newId: () => `a${++n}`,
+  })
+  const advance = (to: number) => {
+    clock = to
+    for (const t of timers.splice(0))
+      if (t.at <= to) t.fn()
+      else timers.push(t)
+  }
+  return { log, advance }
+}
+
+test("W1-57 다시 넘으면 새 줄 없이 「n번 다시 넘음」 · 기준 안이면 「해소 확인 중」 · 대기를 지나면 「오늘 해소됨」(한국 시간)", () => {
+  const sensor = device("room-a-env-1", env(22, 50, 82), T0, {
+    roomId: "room-a",
+  })
+  const data = office([sensor], [room("room-a", "회의실 A", "absent")])
+  const { log, advance } = anomalyLog()
+  const s = 1000
+  log.observe(sensor, env(22, 50, 82), T0)
+  let g = anomalyGroups(log.list().map(fromLog), data, T0)
+  expect(g.now).toHaveLength(1)
+  expect(g.now[0]!.state).toBe("over")
+  expect(g.now[0]!.name).toBe("회의실 A 환경 센서 1")
+  expect(g.now[0]!.text).toBe("미세먼지 82㎍/㎥ · 기준 넘음 · 14:03:12부터")
+
+  // 돌아옴 → 해소 확인 중(「지금」에 남음)
+  log.observe(sensor, env(22, 50, 12), T0 + 10 * s)
+  advance(T0 + 10 * s)
+  g = anomalyGroups(log.list().map(fromLog), data, T0 + 10 * s)
+  expect(g.now[0]!.state).toBe("waiting")
+  expect(g.resolved).toHaveLength(0)
+
+  // 대기 안에 다시 넘음 → 같은 줄 「1번 다시 넘음」 · 가장 높은 값은 91
+  log.observe(sensor, env(22, 50, 91), T0 + 20 * s)
+  g = anomalyGroups(log.list().map(fromLog), data, T0 + 20 * s)
+  expect(g.now).toHaveLength(1)
+  expect(g.now[0]!.text).toBe(
+    "미세먼지 82㎍/㎥ · 기준 넘음 · 14:03:12부터 · 1번 다시 넘음"
+  )
+
+  // 돌아와 대기(30초)를 지남 → 오늘 해소됨 · 넘은 때 - 해소된 때 · 가장 높음
+  const back = T0 + 30 * s
+  for (let t = back; t <= back + ANOMALY_RESOLVE_WAIT_MS; t += s) {
+    log.observe(sensor, env(22, 50, 12), t)
+    advance(t)
+  }
+  g = anomalyGroups(
+    log.list().map(fromLog),
+    data,
+    back + ANOMALY_RESOLVE_WAIT_MS
+  )
+  expect(g.now).toHaveLength(0)
+  expect(g.resolved).toHaveLength(1)
+  expect(g.resolved[0]!.text).toBe(
+    "미세먼지 · 14:03:12-14:03:42 · 가장 높음 91㎍/㎥ · 1번 다시 넘음"
+  )
+
+  // 해소 뒤 다시 넘으면 새 줄
+  log.observe(sensor, env(22, 50, 70), back + ANOMALY_RESOLVE_WAIT_MS + s)
+  g = anomalyGroups(
+    log.list().map(fromLog),
+    data,
+    back + ANOMALY_RESOLVE_WAIT_MS + s
+  )
+  expect(g.now).toHaveLength(1)
+  expect(g.now[0]!.id).not.toBe(g.resolved[0]!.id)
+})
+
+test("W1-56 서버 기록 — 「오늘 해소됨」은 해소된 날이 오늘(한국 시간)인 줄만 · 확인 글은 이름(역할) · 한국 시간", () => {
+  const sensor = device("room-a-env-1", env(22, 50, 12), T0, {
+    roomId: "room-a",
+  })
+  const data = office([sensor], [room("room-a", "회의실 A", "absent")])
+  const base = {
+    deviceId: "room-a-env-1",
+    roomId: "room-a",
+    metric: "pm25" as const,
+    side: "high" as const,
+    limit: 50,
+    worstValue: 91,
+    repeats: 0,
+    backInRangeAt: null,
+  }
+  const rows = [
+    {
+      ...base,
+      id: "open",
+      startedAt: "2026-12-18T14:00:00+09:00",
+      resolvedAt: null,
+      ack: {
+        userId: "demo-admin",
+        name: "정하늘",
+        role: "admin" as const,
+        at: "2026-12-18T05:04:00Z",
+      },
+    },
+    {
+      ...base,
+      id: "today",
+      startedAt: "2026-12-18T00:10:00+09:00",
+      resolvedAt: "2026-12-18T00:12:00+09:00",
+      ack: null,
+    },
+    {
+      ...base,
+      id: "yesterday",
+      startedAt: "2026-12-17T23:50:00+09:00",
+      resolvedAt: "2026-12-17T23:59:59+09:00",
+      ack: null,
+    },
+  ]
+  const g = anomalyGroups(rows.map(fromServer), data, T0)
+  expect(g.now.map((l) => l.id)).toEqual(["open"])
+  // 지금 값은 1초 보고의 값(12) — 넘은 뒤 가장 큰 값(91)이 아님
+  expect(g.now[0]!.text).toBe("미세먼지 12㎍/㎥ · 기준 넘음 · 14:00:00부터")
+  expect(g.now[0]!.ack).toBe("확인 · 정하늘(관리자) · 14:04:00")
+  expect(g.resolved.map((l) => l.id)).toEqual(["today"])
+  expect(g.resolved[0]!.text).toBe(
+    "미세먼지 · 00:10:00-00:12:00 · 가장 높음 91㎍/㎥"
+  )
+})
+
+// ── W1-61 방 카드 — 지금 예약 · 기기 수 ─────────────────────────────
+
+function reservation(
+  id: string,
+  startAt: string,
+  endAt: string,
+  extra: Record<string, unknown> = {}
+) {
+  return {
+    id,
+    roomId: "room-a",
+    revision: 1,
+    cancelled: false,
+    startAt,
+    endAt,
+    title: `예약 ${id}`,
+    status: "inUse",
+    ...extra,
+  }
+}
+
+test("W1-61 지금 예약 = [시작, 끝) 안 · 끝난 · 취소된 · 풀린 예약은 아님 · 자정을 넘는 예약도 한 예약", () => {
+  const data = office([], [room("room-a", "회의실 A", "present")])
+  const now = Date.parse("2026-12-18T23:30:00+09:00")
+  let current = data
+  const put = (...rs: ReturnType<typeof reservation>[]) => {
+    current = { ...data, reservations: new Map(rs.map((r) => [r.id, r])) }
+  }
+  // 자정을 넘는 예약 — 끝 시각 「00:30까지」
+  put(
+    reservation(
+      "night",
+      "2026-12-18T23:00:00+09:00",
+      "2026-12-19T00:30:00+09:00"
+    )
+  )
+  expect(currentReservation(current, "room-a", now)).toEqual({
+    id: "night",
+    title: "예약 night",
+    end: "00:30",
+  })
+  // 끝난 예약(끝 시각이 지남 · 상태 ended)
+  put(
+    reservation(
+      "done",
+      "2026-12-18T22:00:00+09:00",
+      "2026-12-18T23:30:00+09:00"
+    ),
+    reservation(
+      "ended",
+      "2026-12-18T23:00:00+09:00",
+      "2026-12-19T00:00:00+09:00",
+      { status: "ended" }
+    )
+  )
+  expect(currentReservation(current, "room-a", now)).toBeNull()
+  // 취소 · 풀림
+  put(
+    reservation(
+      "cancelled",
+      "2026-12-18T23:00:00+09:00",
+      "2026-12-19T00:00:00+09:00",
+      { cancelled: true, status: "cancelled" }
+    ),
+    reservation(
+      "released",
+      "2026-12-18T23:00:00+09:00",
+      "2026-12-19T00:00:00+09:00",
+      { status: "released" }
+    )
+  )
+  expect(currentReservation(current, "room-a", now)).toBeNull()
+  // 다른 방 예약은 아님
+  put(
+    reservation(
+      "other",
+      "2026-12-18T23:00:00+09:00",
+      "2026-12-19T00:00:00+09:00",
+      { roomId: "room-b" }
+    )
+  )
+  expect(currentReservation(current, "room-a", now)).toBeNull()
+})
+
+test("W1-61 방 카드 「기기 n대 · 끊김 m대」 — 끊긴 기기도 기기 수에 든다", () => {
+  const b = buildDashboard(
+    office(
+      [
+        device("room-a-light-1", { kind: "light", power: "on" }, T0, {
+          roomId: "room-a",
+        }),
+        device(
+          "room-a-light-2",
+          { kind: "light", power: "on" },
+          T0 - DEVICE_STALE_MS - 1,
+          { roomId: "room-a" }
+        ),
+        device("lounge-light-1", { kind: "light", power: "on" }, T0),
+      ],
+      [room("room-a", "회의실 A", "absent")]
+    )
+  )
+  const r = b.rooms[0]!
+  expect(r.devices).toBe(2)
+  expect(r.stale).toBe(1)
+  expect(messages.dashboard.room.deviceCount(r.devices, r.stale)).toBe(
+    "2대 · 끊김 1대"
+  )
 })

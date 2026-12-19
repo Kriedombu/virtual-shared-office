@@ -15,6 +15,7 @@ export async function run(ctx) {
     (await page.getByRole("button", { name: /로 들어가기$/ }).count()) === 0,
     "W1-2 목록을 받는 동안 단추가 보인다"
   )
+  await ctx.skeletonsShown(ctx, page, '[data-part="login-loading"]', "W1-2")
   await ctx.wide(ctx, page, "W1-2 목록 받는 중")
   await list.release()
   await page.getByRole("button", { name: "운영자로 들어가기" }).waitFor()

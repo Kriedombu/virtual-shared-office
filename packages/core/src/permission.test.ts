@@ -3,6 +3,7 @@ import { devices, F1, lookup } from "./__fixtures__/office.ts"
 import {
   authorizePublish,
   authorizeSubscribe,
+  canAckAnomaly,
   canControlDevice,
   canViewDevice,
   NO_ROOMS,
@@ -51,6 +52,23 @@ describe("C-10 권한 규칙: 역할 넷 × 기기 범위 × 동작", () => {
           `${canViewDevice(p, d, ctx) ? "V" : ""}${canControlDevice(p, d, ctx) ? "C" : ""}` ||
           "-"
         expect(got).toBe(want)
+      })
+    })
+  }
+
+  // C-13 이상 확인(판정 표 07 사람이 정할 것 13번) — A 확인할 수 있음 · - 없음. 기기 순서는 위와 같다
+  const ackExpected: Record<string, string[]> = {
+    admin: ["A", "A", "A", "A", "A", "A"],
+    operator: ["A", "A", "-", "A", "-", "-"], // 맡은 구역 z1의 기기만(센서 포함)
+    user: ["-", "-", "-", "-", "-", "-"], // 볼 수는 있어도 확인은 없음
+    user2: ["-", "-", "-", "-", "-", "-"],
+    kiosk: ["-", "-", "-", "-", "-", "-"],
+  }
+  for (const [name, { p }] of Object.entries(who)) {
+    devices.forEach((d, i) => {
+      const want = ackExpected[name]?.[i] ?? "?"
+      test(`C-13 ${name} × ${d.id} 이상 확인 → ${want}`, () => {
+        expect(canAckAnomaly(p, d) ? "A" : "-").toBe(want)
       })
     })
   }

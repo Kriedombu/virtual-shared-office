@@ -96,27 +96,59 @@ export async function startPreview(target) {
 
 /**
  * 한 쌍(simulator + 미리 보기). sim.stop() · sim.start()(같은 포트로 다시 띄움)는 흐름 모듈이 부른다(W1-37 · W1-41).
- * 끝나면 close()
+ * 실행 설정(`MOCK_SLOW_MS` 등 — 뜰 때만 읽음)이 다른 모듈은 `useEnv(env)`로 같은 포트에 다시 띄운다(판정 표 08 W2-11 · W2-12 · W2-13).
+ * 다음 모듈이 설정을 주지 않으면 실행기가 기본 설정({})으로 되돌린다. 끝나면 close()
  */
 export async function startPair() {
-  let sim = await startSimulator()
+  let env = {}
+  let sim = await startSimulator(0, env)
   const port = sim.port
   const preview = await startPreview(sim.url)
   let running = true
+  // 멈췄다 다시 띄울 때 넘길 시험 시계 옮김(ms) — 멈추기 전 시계(`/api/review/clock` shiftMs). 옮기지 않았으면 0이라 넘기지 않음(판정 표 09 W3-81 · 사람이 정할 것 11번)
+  let carry = 0
+  const same = (a, b) =>
+    JSON.stringify(Object.entries(a).sort()) ===
+    JSON.stringify(Object.entries(b).sort())
   const pair = {
     base: preview.url,
     simUrl: sim.url,
     get running() {
       return running
     },
+    get env() {
+      return env
+    },
+    /** 흐름 모듈이 멈춤 — 옮긴 시험 시계를 적어 두고 다시 띄울 때 넘긴다(시계를 옮긴 모듈이 다시 뜬 서버에서 시각이 뒤로 가지 않게) */
     async stopSim() {
+      carry = await fetch(`${sim.url}/api/review/clock`)
+        .then((r) => r.json())
+        .then((c) => (Number.isSafeInteger(c?.shiftMs) ? c.shiftMs : 0))
+        .catch(() => 0)
       await sim.stop()
       running = false
     },
     async startSim() {
       if (running) return
-      sim = await startSimulator(port)
+      sim = await startSimulator(
+        port,
+        carry === 0 ? env : { ...env, REVIEW_CLOCK_OFFSET_MS: String(carry) }
+      )
+      carry = 0
       running = true
+    },
+    /** 실행 설정이 다르면 같은 포트로 다시 띄운다(같으면 그대로) */
+    async useEnv(next) {
+      if (same(env, next) && running) return false
+      if (running) {
+        await sim.stop()
+        running = false
+      }
+      // 모듈 사이 다시 띄움은 시계를 넘기지 않음(모듈 앞 리셋이 실제 시각으로 되돌림)
+      carry = 0
+      env = { ...next }
+      await pair.startSim()
+      return true
     },
     async close() {
       await sim.stop().catch(() => {})
