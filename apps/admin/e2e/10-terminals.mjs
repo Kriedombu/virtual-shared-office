@@ -12,11 +12,39 @@
 // AD-47 다시 내주기 → 새 코드(10분) · 앞 갱신 자격 401 · 열린 연결 끊김 · 새 코드로 다시 등록하면 같은 단말이 「등록됨」
 // AD-49 내줄 때 고른 방 · 할 수 있는 일이 상세 · 키오스크 권한에 그대로(즉시 예약을 끈 단말은 서버 403)
 // AD-52 「코드 만들기」 두 번 → 같은 키로 단말 · 코드 하나 · 다른 문맥이 이미 폐기한 단말을 폐기 → 오류 없이 「폐기됨」(크롬)
-// AD-53 긴 단말 이름(40자에서 자름) · 맡을 방 넷 잘림 없음 · 10 코드 남은 시간이 한국 시간 기준
+// AD-53 긴 단말 이름(40자에서 자름 — 화면 칸과 서버 두 층을 따로) · 맡을 방 넷 잘림 없음 · 1 다른 화면 갔다 뒤로 · 앞으로(고른 단말 · 표 = 서버) ·
+//   2 새로고침 뒤 고른 단말 · 7 키보드만으로(자동 몫 — 「등록 코드 내주기」 열기 · 초점이 대화상자 안 · 닫으면 여는 단추로) · 9 15분 토큰이 끝난 뒤
+//   코드 내주기(새 토큰으로 같은 키 한 번 다시 · 코드가 보임) · 10 코드 남은 시간이 한국 시간 기준(브라우저 시간대 America/Los_Angeles) ·
+//   11 요청 하나 끊기 · 진짜 오프라인 · 12 320 · 640 · 15 엔진 셋
 export const name = "AD-42 - AD-47 · AD-49 · AD-50 · AD-52 · AD-53 A-3 단말"
 
 const LONG_NAME =
   "회의실 C 입구 왼쪽 벽에 붙인 두 번째 키오스크 단말 — 아주 긴 이름을 시험합니다"
+
+/** 실시간 연결 모드(server · offline · local …) */
+const connMode = (page) =>
+  page.evaluate(
+    () =>
+      document
+        .querySelector('[data-part="connection"]')
+        ?.getAttribute("data-mode") ?? null
+  )
+
+/** Tab을 눌러 가며 초점이 pred를 채울 때까지 — 닿으면 true(못 닿으면 tabTo.trail에 지나온 곳) */
+async function tabTo(page, pred, n = 60) {
+  tabTo.trail = []
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press("Tab")
+    if (await page.evaluate(pred)) return true
+    tabTo.trail.push(
+      await page.evaluate(() => {
+        const a = document.activeElement
+        return `${a?.tagName.toLowerCase()}「${(a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim().slice(0, 14)}」`
+      })
+    )
+  }
+  return false
+}
 
 /** 단말 목록(관리자 토큰) */
 async function terminalsOf(ctx) {
@@ -43,18 +71,42 @@ async function rowsMatch(ctx, page, where) {
       const n = status.terminals.find(
         (x) => x.terminalId === t.terminalId
       ).connections
-      for (const want of [
-        t.name,
-        room,
-        t.revoked ? "폐기됨" : "등록됨",
-        t.lastRefreshedAt ? ctx.hms(t.lastRefreshedAt) : "받은 적 없음",
-        `${n}개`,
+      // 칸마다 견준다(adminRows cells — 줄 전체 글이면 이름 「회의실 A 입구」가 맡은 방 칸을 채웠다)
+      if (r?.cells == null)
+        throw new Error(`${t.terminalId} 넓은 표 줄이 아님 — ${r?.text}`)
+      for (const [col, want] of [
+        ["이름", t.name],
+        ["맡은 방", room],
+        ["상태", t.revoked ? "폐기됨" : "등록됨"],
+        [
+          "마지막 갱신",
+          t.lastRefreshedAt ? ctx.hms(t.lastRefreshedAt) : "받은 적 없음",
+        ],
+        ["열린 연결", `${n}개`],
       ])
-        if (!r?.text.includes(want))
-          throw new Error(`${t.terminalId} 「${want}」 없음 — ${r?.text}`)
+        if (r.cells[col] !== want)
+          throw new Error(
+            `${t.terminalId} ${col} 칸 「${r.cells[col]}」 · 기대 「${want}」`
+          )
     }
     return list
   })
+}
+
+/** 단말 상세의 칸 — { dt 글: dd 글 }(상세 전체 글이면 단말 이름이 맡은 방 글을 채운다) */
+async function detailFields(page) {
+  return page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('[data-part="terminal-detail"] dt')].map(
+        (dt) => [
+          dt.textContent.trim(),
+          (dt.nextElementSibling?.textContent ?? "")
+            .replace(/\s+/g, " ")
+            .trim(),
+        ]
+      )
+    )
+  )
 }
 
 /** 「등록 코드 내주기」 → 대화상자 칸을 채우고 「코드 만들기」 */
@@ -210,7 +262,22 @@ async function rowAfter(ctx, page, { id, part, action, command, want }) {
 }
 
 export async function run(ctx) {
-  const { page, context } = await ctx.open()
+  // 점검 10 — 브라우저 시간대를 한국과 다르게 열어 코드 남은 시간 · 마지막 갱신이 한국 시간인지 가른다(04-status 꼴 · 기계 시간대가 한국이면 가르지 못함)
+  const { page, context } = await ctx.open({
+    timezoneId: "America/Los_Angeles",
+  })
+  // 점검 11 진짜 오프라인 — 브라우저 오프라인은 열린 WebSocket을 닫지 않는다 → 연결을 붙잡아 두고 닫는다(06-status-states 꼴)
+  let wsBlocked = false
+  const sockets = new Set()
+  await context.routeWebSocket(/\/mqtt$/, (ws) => {
+    if (wsBlocked) {
+      ws.close()
+      return
+    }
+    sockets.add(ws)
+    ws.onClose(() => sockets.delete(ws))
+    ws.connectToServer()
+  })
   const logs = []
   page.on("console", (m) => logs.push(m.text()))
   const creates = []
@@ -246,14 +313,19 @@ export async function run(ctx) {
     const detail = page.locator('[data-part="terminal-detail"]')
     const t = seed.find((x) => x.terminalId === "kiosk-trial")
     const text = (await detail.innerText()).replace(/\s+/g, " ")
-    ctx.check(text.includes("체험 단말"), "AD-42 체험 단말 표시 없음")
+    // 체험 단말 표시 · 맡은 방은 단말 이름(「체험 단말 · 회의실 B 입구」)과 따로 — 이름이 두 글을 채워 표시 · 칸을 빼도 초록일 수 있었다(위반 주입 2026-12-19)
+    ctx.check(
+      text.replaceAll(t.name, "").includes("체험 단말"),
+      "AD-42 체험 단말 표시 없음(이름 밖)"
+    )
     ctx.check(
       text.includes("시드에 고정 — 넓힐 수 없음"),
       "AD-42 「시드에 고정 — 넓힐 수 없음」 없음"
     )
+    const room = (await detailFields(page))["맡은 방"]
     ctx.check(
-      text.includes(st.rooms.find((r) => r.id === t.roomId).name),
-      "AD-42 맡은 방 없음"
+      room === st.rooms.find((r) => r.id === t.roomId).name,
+      `AD-42 상세 맡은 방 칸 「${room}」`
     )
     for (const a of ["instant", "extend", "cancel"])
       ctx.check(
@@ -269,6 +341,126 @@ export async function run(ctx) {
       "AD-48 검토 빌드인데 체험 단말 단추가 잠김"
     )
     await ctx.wide(ctx, page, "AD-42 체험 단말 상세")
+  }
+
+  // ── AD-53 2 새로고침 뒤 고른 단말 유지 ──
+  const trialName = seed.find((x) => x.terminalId === "kiosk-trial").name
+  const trialShown = async () =>
+    new URL(page.url()).searchParams.get("terminal") === "kiosk-trial" &&
+    (await page.locator('[data-part="terminal-detail"]').count()) === 1 &&
+    (await page.locator('[data-part="terminal-detail"]').innerText()).includes(
+      trialName
+    )
+  await page.reload()
+  await ctx.waitAdmin(page)
+  await ctx.waitFor("AD-53 2 새로고침 뒤 고른 단말", trialShown)
+
+  // ── AD-53 1 다른 화면 갔다 뒤로 · 앞으로 — 고른 단말 그대로 · 표 = 서버 ──
+  await ctx.goAdmin(page, "/status")
+  await page.goBack()
+  await page.waitForURL((u) => new URL(u).pathname === "/terminals")
+  await ctx.waitAdmin(page)
+  await ctx.waitFor("AD-53 1 뒤로 온 뒤 고른 단말", trialShown)
+  await rowsMatch(ctx, page, "AD-53 1 뒤로")
+  await page.goForward()
+  await page.waitForURL((u) => new URL(u).pathname === "/status")
+  await ctx.waitAdmin(page)
+  await page.goBack()
+  await page.waitForURL((u) => new URL(u).pathname === "/terminals")
+  await ctx.waitAdmin(page)
+
+  // ── AD-53 11 요청 하나만 끊기 — 열린 연결 · 마지막 갱신을 다시 받는 요청 하나가 끊겨도 표 · 상세 값 그대로 ──
+  {
+    const snap = async () =>
+      JSON.stringify({
+        rows: (await ctx.adminRows(page, "terminals-table")).map(
+          (r) => r.cells
+        ),
+        detail: await detailFields(page),
+      })
+    // 끊기 전 값은 서버와 같아진 뒤에 읽는다 — 앞 단계(새로 연 페이지)의 다시 받기가 아직 오는 중이면 그 응답이 값을 바꿔 끊김 탓처럼 보였다(파이어폭스 부하 10번 중 2번 · 2026-12-19)
+    await rowsMatch(ctx, page, "AD-53 11 끊기 전")
+    const before = await snap()
+    // 끊긴 뒤 다음 다시 받기는 응답 전에 붙잡아 둔 채 읽는다 — 풀어 두면 다음 응답이 먼저 와 칸을 되살려, 끊김에 칸을 비우는 꼴을
+    // 넣어도 초록이었다(위반 주입 2026-12-19)
+    let cutOnce = 0
+    let release
+    const held = new Promise((r) => (release = r))
+    await page.route("**/api/admin/status", async (route) => {
+      cutOnce += 1
+      if (cutOnce === 1) return route.abort("connectionreset")
+      if (cutOnce === 2) await held
+      return route.fallback()
+    })
+    await ctx.waitFor("AD-53 11 끊긴 요청 뒤 다음 요청", () => cutOnce >= 2, {
+      timeout: 10_000,
+    })
+    const after = await snap()
+    release()
+    ctx.check(
+      after === before,
+      `AD-53 11 요청 하나가 끊기자 값이 바뀜 — ${before} → ${after}`
+    )
+    await page.unroute("**/api/admin/status")
+  }
+
+  // ── AD-53 11 진짜 오프라인 → 끊김 · 코드 내주기 잠금 · 돌아오면 다시 맞춤 · 표 = 서버 ──
+  wsBlocked = true
+  await context.setOffline(true)
+  for (const ws of sockets) await ws.close()
+  await ctx.waitFor(
+    "AD-53 11 오프라인 → 끊김",
+    async () => ["offline", "local"].includes(await connMode(page)),
+    { timeout: 10_000 }
+  )
+  ctx.check(
+    await ctx.isLocked(page.locator('[data-part="issue-open"]')),
+    "AD-53 11 오프라인인데 「등록 코드 내주기」가 열림"
+  )
+  wsBlocked = false
+  await context.setOffline(false)
+  await ctx.waitAdmin(page, 45_000)
+  await rowsMatch(ctx, page, "AD-53 11 돌아온 뒤")
+
+  // ── AD-53 12 320 폭 · 확대 200%(640) ──
+  await ctx.layout3(page, "AD-53 12 320 · 640", [320, 640])
+
+  // ── AD-53 7 키보드만으로(자동 몫) — 「등록 코드 내주기」 열기 · 초점이 대화상자 안 · 「닫기」로 닫으면 여는 단추로 ──
+  {
+    await ctx.goAdmin(page, "/terminals")
+    ctx.check(
+      await tabTo(
+        page,
+        () => document.activeElement?.getAttribute("data-part") === "issue-open"
+      ),
+      `AD-53 7 Tab으로 「등록 코드 내주기」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+    )
+    await page.keyboard.press("Enter")
+    const d = page.locator('[data-part="issue-dialog"]')
+    await d.waitFor()
+    const inside = () =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector('[data-part="issue-dialog"]')
+            ?.contains(document.activeElement) ?? false
+      )
+    await ctx.waitFor("AD-53 7 열면 초점이 대화상자 안", inside)
+    ctx.check(
+      await tabTo(
+        page,
+        () => document.activeElement?.textContent?.trim() === "닫기",
+        20
+      ),
+      `AD-53 7 Tab으로 「닫기」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+    )
+    await page.keyboard.press("Enter")
+    await d.waitFor({ state: "detached" })
+    await ctx.waitFor("AD-53 7 닫으면 초점이 여는 단추로", () =>
+      page.evaluate(
+        () => document.activeElement?.getAttribute("data-part") === "issue-open"
+      )
+    )
   }
 
   // ── AD-43 · AD-49 · AD-53 코드 내주기 ──
@@ -295,11 +487,29 @@ export async function run(ctx) {
     await d.waitFor({ state: "detached" })
   }
   const roomC = st.rooms.find((r) => r.id === "room-c")
+  // AD-53 40자는 두 층을 따로 본다 — 화면 칸이 자른 이름을 보내는지(보낸 본문) · 보낸 이름을 긴 이름으로 바꿔도 서버가 자르는지(응답).
+  // 화면 칸이 자르면 서버의 자름을 빼도 응답이 40자라 초록이었다(위반 주입 2026-12-19)
+  let typed
+  const longer = async (route) => {
+    const q = route.request()
+    if (q.method() !== "POST") return route.fallback()
+    const sent = q.postDataJSON()
+    typed = sent.name
+    return route.continue({
+      postData: JSON.stringify({ ...sent, name: LONG_NAME }),
+    })
+  }
+  await page.route("**/api/admin/terminals", longer)
   const { res, body: made } = await issue(ctx, page, {
     name: LONG_NAME,
     room: roomC.name,
     off: ["즉시 예약"],
   })
+  await page.unroute("**/api/admin/terminals", longer)
+  ctx.check(
+    typed === LONG_NAME.slice(0, 40),
+    `AD-53 화면 칸이 40자에서 자르지 않음 — 보낸 이름 ${typed?.length}자`
+  )
   ctx.check(res.status() === 201, `AD-43 코드 내주기 응답 ${res.status()}`)
   const shown = await codeShown(page)
   ctx.check(
@@ -332,7 +542,7 @@ export async function run(ctx) {
   )
   ctx.check(
     made.terminal.name === LONG_NAME.slice(0, 40),
-    `AD-53 이름이 40자에서 잘리지 않음 — ${made.terminal.name}`
+    `AD-53 서버가 40자에서 자르지 않음(보낸 이름 ${LONG_NAME.length}자) — ${made.terminal.name}`
   )
   if (ctx.engine === "chromium") {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
@@ -365,10 +575,8 @@ export async function run(ctx) {
   await ctx.goAdmin(page, "/terminals", `?terminal=${id}`)
   {
     const detail = page.locator('[data-part="terminal-detail"]')
-    ctx.check(
-      (await detail.innerText()).includes(roomC.name),
-      "AD-49 상세 맡은 방"
-    )
+    const room = (await detailFields(page))["맡은 방"]
+    ctx.check(room === roomC.name, `AD-49 상세 맡은 방 칸 「${room}」`)
     const marks = {}
     for (const a of ["instant", "extend", "cancel"])
       marks[a] = (
@@ -411,7 +619,7 @@ export async function run(ctx) {
     const r = (await ctx.adminRows(page, "terminals-table")).find(
       (x) => x.id === id
     )
-    return r?.text.includes("등록됨") && r.text.includes("1개")
+    return r?.cells?.["상태"] === "등록됨" && r.cells["열린 연결"] === "1개"
   })
   await rowsMatch(ctx, page, "AD-44 등록 뒤")
 
@@ -540,7 +748,7 @@ export async function run(ctx) {
       const r = (await ctx.adminRows(page, "terminals-table")).find(
         (x) => x.id === id
       )
-      return r?.text.includes("등록됨") && r.text.includes("1개")
+      return r?.cells?.["상태"] === "등록됨" && r.cells["열린 연결"] === "1개"
     })
     const {
       r: second,
@@ -588,6 +796,79 @@ export async function run(ctx) {
     await rowsMatch(ctx, page, "AD-47 다시 등록 뒤")
     ctx.note(
       `AD-47 다시 내주기 → 끊음 ${c2.disconnected} · 앞 자격 ${old.status} ${old.body?.code} · 새 코드로 같은 단말 ${id} · 응답 뒤 목록 줄 「0개」 ${reissueMs}ms(앞 다시 받기 → 응답 ${reissueGap}ms)`
+    )
+  }
+
+  // ── AD-53 9 15분 토큰이 끝난 뒤 코드 내주기 → 새 토큰으로 같은 키 한 번 다시 · 코드가 보임 ──
+  // 누른 POST를 붙잡아 둔 채 시계를 옮기고 풀어 옛 토큰이 서버에 닿게 한다(08 AD-41 9 · web 48 점검 9 꼴)
+  {
+    await ctx.goAdmin(page, "/terminals")
+    const sent = []
+    let made9
+    const onSent = (r) => {
+      const q = r.request()
+      if (!/\/api\/admin\/terminals$/.test(r.url()) || q.method() !== "POST")
+        return
+      sent.push({ status: r.status(), key: q.headers()["idempotency-key"] })
+      if (r.status() === 201) made9 = r.json()
+    }
+    page.on("response", onSent)
+    let held = true
+    let arrived
+    const seen = new Promise((r) => (arrived = r))
+    let go
+    const gate = new Promise((r) => (go = r))
+    const hold = async (route) => {
+      if (route.request().method() === "POST" && held) {
+        held = false
+        arrived()
+        await gate
+      }
+      await route.fallback().catch(() => {})
+    }
+    await page.route("**/api/admin/terminals", hold)
+    const n0 = (await terminalsOf(ctx)).length
+    await page.locator('[data-part="issue-open"]').click()
+    const dialog = page.locator('[data-part="issue-dialog"]')
+    await dialog.waitFor()
+    await dialog
+      .getByRole("radio", { name: rooms[1], exact: true })
+      .locator("xpath=ancestor::label[1]")
+      .click()
+    await dialog.getByRole("button", { name: "코드 만들기" }).click()
+    await seen
+    await ctx.api.shift(15 * 60_000 + 5_000)
+    go()
+    await ctx
+      .waitFor(
+        "AD-53 9 만료 뒤 코드 내주기 성공",
+        () => sent.some((x) => x.status === 201),
+        { timeout: 20_000 }
+      )
+      .catch((e) => {
+        throw new Error(`${e.message} — POST ${JSON.stringify(sent)}`)
+      })
+    const body = await made9
+    await page.unroute("**/api/admin/terminals", hold)
+    page.off("response", onSent)
+    ctx.check(
+      sent.length === 2 &&
+        sent[0].status === 401 &&
+        sent[1].status === 201 &&
+        sent[0].key === sent[1].key,
+      `AD-53 9 POST ${JSON.stringify(sent)}(기대 401 → 새 토큰 → 같은 키로 201)`
+    )
+    const n1 = (await terminalsOf(ctx)).length
+    ctx.check(n1 === n0 + 1, `AD-53 9 단말 +${n1 - n0}(기대 +1)`)
+    const shown9 = await codeShown(page)
+    ctx.check(
+      shown9.code === body.registrationCode,
+      "AD-53 9 보인 코드가 응답과 다름"
+    )
+    await closeCode(page)
+    await ctx.waitAdmin(page, 30_000)
+    ctx.note(
+      `AD-53 9 POST를 붙잡은 채 시계 +15분 5초 → ${sent.map((x) => x.status).join(" → ")} · 같은 키 · 단말 +${n1 - n0} · 코드 대화상자 보임`
     )
   }
 

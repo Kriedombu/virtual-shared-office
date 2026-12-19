@@ -7,7 +7,8 @@
 // AD-36 없는 구역 · 없는 역할을 보냄(page.route로 본문 바꿈) → 400 errors[] → 칸 오류 · 「권한을 저장하지 못했습니다」 · 값 그대로
 // AD-40 저장 두 번 → 같은 Idempotency-Key로 한 번만 반영 · 다른 문맥이 먼저 바꾼 뒤 저장 → 저장 뒤 목록이 서버 값으로(크롬)
 // AD-38 바꾼 뒤 다른 문맥이 「처음 상태로」 → 「서버가 다시 떠 권한이 시드로 돌아갔습니다」 · 목록이 시드 값(크롬)
-// AD-41 2 새로고침 뒤 고른 사용자 유지 · 9 15분 토큰이 끝난 뒤에도 저장(새 토큰으로 한 번 다시) · 15 엔진 셋
+// AD-41 1 다른 화면 갔다 뒤로 · 앞으로(고른 사용자 · 표 = 서버) · 2 새로고침 뒤 고른 사용자 유지 · 7 키보드만으로(자동 몫 — 줄 고르기 ·
+//   「수정」 열기 · 「취소」로 닫기) · 9 15분 토큰이 끝난 뒤에도 저장(새 토큰으로 한 번 다시) · 11 요청 하나 끊기 · 진짜 오프라인 · 12 320 · 640 · 15 엔진 셋
 import {
   canAckAnomaly,
   canControlDevice,
@@ -61,6 +62,31 @@ async function shownPerms(page) {
   )
 }
 
+/** 실시간 연결 모드(server · offline · local …) */
+const connMode = (page) =>
+  page.evaluate(
+    () =>
+      document
+        .querySelector('[data-part="connection"]')
+        ?.getAttribute("data-mode") ?? null
+  )
+
+/** Tab을 눌러 가며 초점이 pred를 채울 때까지 — 닿으면 true */
+async function tabTo(page, pred, n = 60) {
+  tabTo.trail = []
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press("Tab")
+    if (await page.evaluate(pred)) return true
+    tabTo.trail.push(
+      await page.evaluate(() => {
+        const a = document.activeElement
+        return `${a?.tagName.toLowerCase()}${a?.getAttribute("href") ? `[${a.getAttribute("href")}]` : ""}「${(a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim().slice(0, 14)}」`
+      })
+    )
+  }
+  return false
+}
+
 const zoneText = (a) =>
   a.role === "admin"
     ? "모든 구역"
@@ -82,13 +108,39 @@ async function rowsMatch(ctx, page, admin, where) {
     for (const a of accounts) {
       const r = rows.find((x) => x.id === a.userId)
       const n = status.accounts.find((x) => x.userId === a.userId).connections
-      for (const want of [a.name, ROLE[a.role], zoneText(a), `${n}개`])
-        if (!r?.text.includes(want))
-          throw new Error(`${a.userId} 「${want}」 없음 — ${r?.text}`)
+      // 칸마다 견준다(adminRows cells — 줄 전체 글로는 다른 칸 글이 기대를 채울 수 있다 · 10-terminals와 같은 꼴)
+      if (r?.cells == null)
+        throw new Error(`${a.userId} 넓은 표 줄이 아님 — ${r?.text}`)
+      for (const [col, want] of [
+        ["이름", a.name],
+        ["역할", ROLE[a.role]],
+        ["구역", zoneText(a)],
+        ["열린 연결", `${n}개`],
+      ])
+        if (r.cells[col] !== want)
+          throw new Error(
+            `${a.userId} ${col} 칸 「${r.cells[col]}」 · 기대 「${want}」`
+          )
     }
     return true
   })
   return accounts
+}
+
+/** 고른 사용자 상세의 역할 · 맡은 구역 칸 — { dt 글: dd 글 } */
+async function roleFields(page) {
+  return page.evaluate(() =>
+    Object.fromEntries(
+      [
+        ...document.querySelectorAll(
+          '[data-part="user-detail"] :is([data-part="role-section"], [data-part="role-locked"]) dt'
+        ),
+      ].map((dt) => [
+        dt.textContent.trim(),
+        (dt.nextElementSibling?.textContent ?? "").replace(/\s+/g, " ").trim(),
+      ])
+    )
+  )
 }
 
 /** GET /api/admin/accounts(관리자 토큰) */
@@ -131,7 +183,19 @@ async function editZones(page, zones, { role } = {}) {
 }
 
 export async function run(ctx) {
-  const { page } = await ctx.open()
+  const { page, context } = await ctx.open()
+  // 점검 11 진짜 오프라인 — 브라우저 오프라인은 열린 WebSocket을 닫지 않는다 → 연결을 붙잡아 두고 닫는다(06-status-states 꼴)
+  let wsBlocked = false
+  const sockets = new Set()
+  await context.routeWebSocket(/\/mqtt$/, (ws) => {
+    if (wsBlocked) {
+      ws.close()
+      return
+    }
+    sockets.add(ws)
+    ws.onClose(() => sockets.delete(ws))
+    ws.connectToServer()
+  })
   const patches = []
   page.on("request", (r) => {
     if (/\/api\/admin\/accounts\//.test(r.url()) && r.method() === "PATCH")
@@ -164,13 +228,17 @@ export async function run(ctx) {
       async () => (await shownPerms(page))["view-all"] !== undefined
     )
     const text = (await detail.innerText()).replace(/\s+/g, " ")
+    ctx.check(text.includes(acc.name), `AD-32 ${userId} 상세 이름`)
+    // 역할 · 맡은 구역은 그 칸(dt 「역할」 · 「맡은 구역」 다음 dd)의 값으로 — 상세 전체 글이면 권한 표 줄 「동쪽 구역 …」이
+    // 맡은 구역 「동쪽 구역」을 채워 운영자 칸에 모든 구역을 보여도 초록이었다(위반 주입 2026-12-19)
+    const fields = await roleFields(page)
     ctx.check(
-      text.includes(acc.name) && text.includes(ROLE[acc.role]),
-      `AD-32 ${userId} 상세 이름 · 역할`
+      fields["역할"] === ROLE[acc.role],
+      `AD-32 ${userId} 상세 역할 칸 「${fields["역할"]}」 · 기대 「${ROLE[acc.role]}」`
     )
     ctx.check(
-      text.includes(zoneText(acc)),
-      `AD-32 ${userId} 맡은 구역 ${zoneText(acc)}`
+      fields["맡은 구역"] === zoneText(acc),
+      `AD-32 ${userId} 맡은 구역 칸 「${fields["맡은 구역"]}」 · 기대 「${zoneText(acc)}」`
     )
     const want = expectedPerms(acc, st.devices)
     const got = await shownPerms(page)
@@ -196,6 +264,160 @@ export async function run(ctx) {
     ),
     "AD-41 2 새로고침 뒤 고른 사용자가 풀림"
   )
+
+  // ── AD-41 1 다른 화면 갔다 뒤로 · 앞으로 — 고른 사용자 그대로 · 표 = 서버 ──
+  await ctx.goAdmin(page, "/status")
+  await page.goBack()
+  await page.waitForURL((u) => new URL(u).pathname === "/users")
+  await ctx.waitAdmin(page)
+  await ctx.waitFor(
+    "AD-41 1 뒤로 온 뒤 고른 사용자",
+    async () =>
+      new URL(page.url()).searchParams.get("user") === "demo-operator" &&
+      (await roleFields(page))["역할"] === ROLE.operator
+  )
+  await rowsMatch(ctx, page, admin, "AD-41 1 뒤로")
+  await page.goForward()
+  await page.waitForURL((u) => new URL(u).pathname === "/status")
+  await ctx.waitAdmin(page)
+  await page.goBack()
+  await page.waitForURL((u) => new URL(u).pathname === "/users")
+  await ctx.waitAdmin(page)
+
+  // ── AD-41 7 키보드만으로(자동 몫) — 줄 고르기 · 「수정」 열기 · 「취소」로 닫기 ──
+  {
+    await ctx.goAdmin(page, "/users")
+    // 표는 칸 이동 꼴(grid) — Tab은 표의 줄에 한 번 들어가고 줄 사이는 화살표. 파이어폭스는 스크롤되는 표 감싸개도 Tab 자리라
+    // (키보드로 스크롤할 수 있는 칸) 표 안이 아니라 줄에 닿을 때까지 간다
+    ctx.check(
+      await tabTo(
+        page,
+        () =>
+          document.activeElement?.closest(
+            '[data-part="users-table"] [data-row-id]'
+          ) != null
+      ),
+      `AD-41 7 Tab으로 사용자 표에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+    )
+    const rowNow = () =>
+      page.evaluate(
+        () =>
+          document.activeElement
+            ?.closest("[data-row-id]")
+            ?.getAttribute("data-row-id") ?? null
+      )
+    for (let i = 0; i < 6 && (await rowNow()) !== "demo-user"; i++)
+      await page.keyboard.press("ArrowDown")
+    ctx.check(
+      (await rowNow()) === "demo-user",
+      `AD-41 7 화살표로 일반 사용자 줄에 닿지 않음 — ${await rowNow()}`
+    )
+    await page.keyboard.press("Enter")
+    await page.waitForURL(
+      (u) => new URL(u).searchParams.get("user") === "demo-user"
+    )
+    await ctx.waitFor(
+      "AD-41 7 Enter로 고른 사용자",
+      async () => (await roleFields(page))["역할"] === ROLE.user
+    )
+    ctx.check(
+      await tabTo(page, () => {
+        const a = document.activeElement
+        return (
+          (a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim() ===
+          "역할 · 맡은 구역 수정"
+        )
+      }),
+      `AD-41 7 Tab으로 「역할 · 맡은 구역 수정」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+    )
+    await page.keyboard.press("Enter")
+    const section = page.locator('[data-part="role-section"]')
+    await section
+      .getByRole("radio", { name: ROLE.user, exact: true })
+      .waitFor({ state: "attached" })
+    ctx.check(
+      await page.evaluate(
+        () =>
+          document
+            .querySelector('[data-part="role-section"]')
+            ?.contains(document.activeElement) ?? false
+      ),
+      "AD-41 7 수정을 열었는데 초점이 섹션 밖"
+    )
+    ctx.check(
+      await tabTo(
+        page,
+        () => document.activeElement?.textContent?.trim() === "취소",
+        20
+      ),
+      `AD-41 7 Tab으로 「취소」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+    )
+    await page.keyboard.press("Enter")
+    await ctx.waitFor(
+      "AD-41 7 「취소」로 닫힘",
+      async () => (await section.getByRole("radio").count()) === 0
+    )
+    ctx.note(
+      `AD-41 7 Tab → 표 → 화살표로 일반 사용자 줄 Enter → 「역할 · 맡은 구역 수정」 Enter(초점 섹션 안) → 「취소」 Enter → 닫힘 · 닫은 뒤 초점 「${await page.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 20))}」`
+    )
+    await ctx.goAdmin(page, "/users", "?user=demo-operator")
+  }
+
+  // ── AD-41 11 요청 하나만 끊기 — 열린 연결 수를 다시 받는 요청 하나가 끊겨도 표 · 상세 값 그대로 ──
+  {
+    const snap = async () =>
+      JSON.stringify({
+        rows: (await ctx.adminRows(page, "users-table")).map((r) => r.cells),
+        open: (
+          await page.locator('[data-part="open-connections"]').innerText()
+        ).replace(/\s+/g, " "),
+      })
+    // 끊기 전 값은 서버와 같아진 뒤에 읽는다 — 앞 단계(새로 연 페이지)의 다시 받기가 아직 오는 중이면 그 응답이 값을 바꿔 끊김 탓처럼 보였다(파이어폭스 부하 10번 중 2번 · 2026-12-19)
+    await rowsMatch(ctx, page, admin, "AD-41 11 끊기 전")
+    const before = await snap()
+    // 끊긴 뒤 다음 다시 받기는 응답 전에 붙잡아 둔 채 읽는다 — 풀어 두면 다음 응답이 먼저 와 칸을 되살려, 끊김에 칸을 비우는 꼴을
+    // 넣어도 초록이었다(위반 주입 2026-12-19)
+    let cutOnce = 0
+    let release
+    const held = new Promise((r) => (release = r))
+    await page.route("**/api/admin/status", async (route) => {
+      cutOnce += 1
+      if (cutOnce === 1) return route.abort("connectionreset")
+      if (cutOnce === 2) await held
+      return route.fallback()
+    })
+    await ctx.waitFor("AD-41 11 끊긴 요청 뒤 다음 요청", () => cutOnce >= 2, {
+      timeout: 10_000,
+    })
+    const after = await snap()
+    release()
+    ctx.check(
+      after === before,
+      `AD-41 11 요청 하나가 끊기자 값이 바뀜 — ${before} → ${after}`
+    )
+    await page.unroute("**/api/admin/status")
+  }
+
+  // ── AD-41 11 진짜 오프라인 → 끊김 · 「수정」 잠금 · 돌아오면 다시 맞춤 · 표 = 서버 ──
+  wsBlocked = true
+  await context.setOffline(true)
+  for (const ws of sockets) await ws.close()
+  await ctx.waitFor(
+    "AD-41 11 오프라인 → 끊김",
+    async () => ["offline", "local"].includes(await connMode(page)),
+    { timeout: 10_000 }
+  )
+  ctx.check(
+    (await page.locator('[data-part="role-section"]').count()) === 0,
+    "AD-41 11 오프라인인데 「수정」이 열림"
+  )
+  wsBlocked = false
+  await context.setOffline(false)
+  await ctx.waitAdmin(page, 45_000)
+  await rowsMatch(ctx, page, admin, "AD-41 11 돌아온 뒤")
+
+  // ── AD-41 12 320 폭 · 확대 200%(640) ──
+  await ctx.layout3(page, "AD-41 12 320 · 640", [320, 640])
 
   // ── AD-33 · AD-37 · AD-61 운영자 구역 바꿈 — 그 운영자의 web 문맥 · 다른 사용자의 연결 ──
   const { page: opWeb } = await ctx.open()
@@ -368,20 +590,84 @@ export async function run(ctx) {
   }
 
   // ── AD-41 9 15분 토큰이 끝난 뒤 저장 → 새 토큰으로 한 번 다시 · 성공 ──
+  // 시계만 옮기고 누르면 실시간 연결이 먼저 새 토큰을 받아 저장 요청이 401을 만나지 않았다 — REST의 「401이면 새 토큰으로 한 번 다시」를 빼도
+  // 초록이었다(위반 주입 2026-12-19). web 48 점검 9 꼴(sendAfterExpiry): 누른 PATCH를 붙잡아 둔 채 시계를 옮기고 풀어 옛 토큰이 서버에 닿게 한다
   {
-    await ctx.api.shift(15 * 60_000 + 5_000)
+    const sent = []
+    const onSent = (r) => {
+      const q = r.request()
+      if (/\/api\/admin\/accounts\//.test(r.url()) && q.method() === "PATCH")
+        sent.push({ status: r.status(), key: q.headers()["idempotency-key"] })
+    }
+    const logins = []
+    const onLogin = (r) => {
+      if (r.url().endsWith("/api/login") && r.request().method() === "POST")
+        logins.push(r.status())
+    }
+    page.on("response", onSent)
+    page.on("response", onLogin)
+    let held = true
+    let arrived
+    const seen = new Promise((r) => (arrived = r))
+    let go
+    const gate = new Promise((r) => (go = r))
+    const hold = async (route) => {
+      if (route.request().method() === "PATCH" && held) {
+        held = false
+        arrived()
+        await gate
+      }
+      await route.fallback().catch(() => {})
+    }
+    await page.route("**/api/admin/accounts/demo-operator", hold)
     const s = await editZones(page, ["z-east"])
     await s.getByRole("button", { name: "저장", exact: true }).click()
-    await ctx.waitFor(
-      "AD-41 9 만료 뒤 저장 성공",
-      async () => (await s.innerText()).includes("권한을 바꿨습니다"),
-      { timeout: 20_000 }
+    await seen
+    await ctx.api.shift(15 * 60_000 + 5_000)
+    let sawLock = false
+    go()
+    // 성공은 요청(401 → 같은 키로 200)과 다시 그린 칸 값으로 본다. 시계를 15분 넘기면 실시간 연결도 토큰이 끝나 끊기고 다시 맞추는 동안
+    // 역할 섹션이 잠금 패널로 바뀌어(lockedSync) 저장 결과 글은 사라진다 — 값은 반영된다(2026-12-19 기준 실행 · 협업 요청 후보)
+    await ctx
+      .waitFor(
+        "AD-41 9 만료 뒤 저장 성공",
+        async () => {
+          if (
+            (await page.locator('[data-part="role-lock-reason"]').count()) > 0
+          )
+            sawLock = true
+          return (
+            sent.some((x) => x.status === 200) &&
+            (await roleFields(page))["맡은 구역"] === ZONE["z-east"]
+          )
+        },
+        { timeout: 20_000 }
+      )
+      .catch(async (e) => {
+        throw new Error(
+          `${e.message} — PATCH ${JSON.stringify(sent)} · 로그인 ${JSON.stringify(logins)} · 칸 ${JSON.stringify(await roleFields(page))}`
+        )
+      })
+    await ctx.waitAdmin(page, 30_000)
+    await page.unroute("**/api/admin/accounts/demo-operator", hold)
+    page.off("response", onSent)
+    page.off("response", onLogin)
+    ctx.check(
+      sent.length === 2 &&
+        sent[0].status === 401 &&
+        sent[1].status === 200 &&
+        sent[0].key === sent[1].key &&
+        logins.includes(200),
+      `AD-41 9 PATCH ${JSON.stringify(sent)} · 로그인 ${JSON.stringify(logins)}(기대 401 → 새 토큰 → 같은 키로 200)`
     )
     ctx.check(
       JSON.stringify(
         (await operatorOf(ctx, await ctx.tokenOf(ctx.api, "admin"))).zoneIds
       ) === JSON.stringify(["z-east"]),
       "AD-41 9 만료 뒤 저장이 반영되지 않음"
+    )
+    ctx.note(
+      `AD-41 9 PATCH를 붙잡은 채 시계 +15분 5초 → ${sent.map((x) => x.status).join(" → ")} · 같은 키 · 로그인 ${logins.join(",")} · 기다리는 동안 잠금 패널 ${sawLock ? "보임" : "안 보임"}`
     )
   }
 

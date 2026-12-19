@@ -105,18 +105,36 @@ export async function goAdmin(page, path, query = "") {
   await waitAdmin(page)
 }
 
-/** 보이는 표 줄(넓은 표 또는 좁은 목록) — [{ id, text, current }] */
+/**
+ * 보이는 표 줄(넓은 표 또는 좁은 목록) — [{ id, text, current, cells }]. cells는 넓은 표일 때 { 머리 글: 칸 글 }(좁은 목록이면 null).
+ * 줄 전체 글로만 견주면 다른 칸 글이 기대를 채운다 — 단말 이름 「회의실 A 입구」가 맡은 방 칸 「회의실 A」를 채워 맡은 방 칸을 방 ID로 바꿔도 초록이었다(위반 주입 2026-12-19)
+ */
 export async function adminRows(page, part) {
   return page.evaluate((part) => {
     const table = document.querySelector(`[data-part="${part}"]`)
     if (!table) return []
+    const clean = (el) => (el?.textContent ?? "").replace(/\s+/g, " ").trim()
+    // 칸 · 머리 글은 aria-hidden(머리의 너비 맞춤 글 kui-table-fit 「등록됨폐기됨」 등)을 뺀 글
+    const shown = (el) => {
+      const c = el.cloneNode(true)
+      for (const h of c.querySelectorAll('[aria-hidden="true"]')) h.remove()
+      return clean(c)
+    }
+    const heads = [...table.querySelectorAll("thead th")].map(shown)
     return [...table.querySelectorAll("[data-row-id]")]
       .filter((r) => r.checkVisibility())
-      .map((r) => ({
-        id: r.getAttribute("data-row-id"),
-        text: (r.textContent ?? "").replace(/\s+/g, " ").trim(),
-        current: r.hasAttribute("data-current"),
-      }))
+      .map((r) => {
+        const own = [...r.children].filter((c) => /^T[DH]$/.test(c.tagName))
+        return {
+          id: r.getAttribute("data-row-id"),
+          text: clean(r),
+          current: r.hasAttribute("data-current"),
+          cells:
+            r.tagName === "TR" && own.length === heads.length
+              ? Object.fromEntries(heads.map((h, i) => [h, shown(own[i])]))
+              : null,
+        }
+      })
   }, part)
 }
 

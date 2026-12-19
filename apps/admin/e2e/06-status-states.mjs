@@ -268,18 +268,34 @@ export async function run(ctx) {
 
   // ── AD-31 11 요청 하나만 끊기 — 장애 기록 · 열린 연결을 다시 받는 요청 하나를 끊어도 값 그대로 ──
   {
+    // 끊기 전 값은 서버와 같아진 뒤에 읽는다 — 앞 단계(새로 연 페이지)의 다시 받기가 아직 오는 중이면 그 응답이 값을 바꿔 끊김 탓처럼 보였다(파이어폭스 부하 10번 중 2번 · 2026-12-19)
+    const token = await ctx.tokenOf(ctx.api, "admin")
+    await ctx.waitFor(
+      "AD-31 11 끊기 전 열린 연결 = 서버",
+      async () =>
+        (await ctx.statusTile(page, "열린 연결")) ===
+        `열린 연결 ${(await ctx.adminStatus(ctx.sim.simUrl, token)).connections}개`
+    )
     const before = await ctx.statusTile(page, "열린 연결")
+    // 끊긴 뒤 다음 다시 받기는 응답 전에 붙잡아 둔 채 읽는다 — 풀어 두면 다음 응답이 먼저 와 칸을 되살려, 끊김에 칸을 비우는 꼴을
+    // 넣어도 초록이었다(위반 주입 2026-12-19)
     let cutOnce = 0
-    await page.route("**/api/admin/status", (route) => {
+    let release
+    const held = new Promise((r) => (release = r))
+    await page.route("**/api/admin/status", async (route) => {
       cutOnce += 1
-      return cutOnce === 1 ? route.abort("connectionreset") : route.fallback()
+      if (cutOnce === 1) return route.abort("connectionreset")
+      if (cutOnce === 2) await held
+      return route.fallback()
     })
     await ctx.waitFor("AD-31 11 끊긴 요청 뒤 다음 요청", () => cutOnce >= 2, {
       timeout: 10_000,
     })
+    const after = await ctx.statusTile(page, "열린 연결")
+    release()
     ctx.check(
-      (await ctx.statusTile(page, "열린 연결")) === before,
-      "AD-31 11 요청 하나가 끊기자 열린 연결 칸이 바뀜"
+      after === before,
+      `AD-31 11 요청 하나가 끊기자 열린 연결 칸이 바뀜 — ${before} → ${after}`
     )
     await page.unroute("**/api/admin/status")
   }
