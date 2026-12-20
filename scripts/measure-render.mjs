@@ -3,6 +3,8 @@
 // 차례(공개 — 약 2시간 15분 · 추정):
 //   0. 시작 — 서버를 깨우고 로그인해 세대를 읽는다(서버가 다시 뜨면 세대가 바뀐다 → 잠들었다 깼는지 가르는 신호)
 //   A. DR-13 MQTT만 — 연결 하나(Keep Alive 10초마다 PINGREQ) 말고 아무 요청 없이 17분 → 닫고 곧바로 세대를 읽는다
+//      한계: 서버는 붙어 있는 동안 토큰(15분)이 만료되면 끊는다(DISCONNECT 0x87) — 토큰을 새로 받으면 HTTP 요청이라 시험이 깨지므로
+//      공개 판에서는 15분에 끊겨 「판정 불가」가 나온다(검증기록 13 §11-6 · WebSocket 메시지가 깨워 두는지는 Render 변경 기록 2026-02-24)
 //   B. DR-13 보이는 탭 — web 관제 화면(관리자) 하나를 17분 → 닫고 곧바로 세대를 읽는다. 화면이 서버로 보낸 요청을 분마다 센다
 //      A · B가 「깨어 있음」이면 그 자리에서 알림(DR-13 「바로 보고」 — 열린 탭 하나가 하루 24시간을 씀)
 //   C. DR-14 · DR-20 · DR-16 — web 회의실 화면을 연 채 예약 하나(서버가 잠든 뒤 시작해 끝나는 15분 칸)를 만들고 탭을 숨긴다
@@ -25,7 +27,7 @@ import { APPS, SERVER_URL } from "./deploy/targets.mjs"
 import { ROOT } from "./deploy/vercel-config.mjs"
 import { load } from "./lib/flow-env.mjs"
 import { startLocalPublic } from "./lib/local-public.mjs"
-import { login, openMqtt, wake } from "./lib/server-probe.mjs"
+import { login, mqttVerdict, openMqtt, wake } from "./lib/server-probe.mjs"
 
 const MIN = 60_000
 const SLOT_MS = 15 * MIN
@@ -230,31 +232,38 @@ async function phaseMqtt() {
   const code = await conn.connack
   if (code !== 0) throw new Error(`CONNACK ${code}`)
   const started = Date.now()
-  let droppedAt = null
+  let dropped = null
   void conn.closed.then((c) => {
     if (!c.byUs) {
-      droppedAt = c.at
-      record("A-dropped", {
+      dropped = {
+        at: c.at,
         afterMin: ((c.at - started) / MIN).toFixed(1),
         code: c.code,
+        serverReason: c.serverReason,
+      }
+      record("A-dropped", {
+        afterMin: dropped.afterMin,
+        code: c.code,
+        serverReason: c.serverReason,
       })
     }
   })
   await idle(idleMs, "A", () => ({
     ...conn.counts(),
-    open: droppedAt === null,
+    open: dropped === null,
   }))
   const counts = conn.counts()
   conn.close()
   const c = await check("A", before)
+  const v = mqttVerdict({ slept: c.slept, dropped })
   const r = {
     id: "DR-13 MQTT 연결만",
-    verdict: c.slept ? "잠듦" : "깨어 있음",
-    detail: `${(idleMs / MIN).toFixed(1)}분 · PINGREQ ${counts.pingSent} · PINGRESP ${counts.pingGot} · 서버가 끊은 때 ${droppedAt === null ? "끊지 않음" : `${((droppedAt - started) / MIN).toFixed(1)}분`} · 깨우기 ${sec(c.wakeMs)}`,
-    wakeMs: c.slept ? c.wakeMs : null,
+    verdict: v.verdict,
+    detail: `${(idleMs / MIN).toFixed(1)}분 · PINGREQ ${counts.pingSent} · PINGRESP ${counts.pingGot} · 서버가 끊은 때 ${dropped === null ? "끊지 않음" : `${dropped.afterMin}분`} · 깨우기 ${sec(c.wakeMs)}`,
+    wakeMs: c.slept && dropped === null ? c.wakeMs : null,
   }
   results.push(r)
-  if (!c.slept) urgent(r)
+  if (v.urgent) urgent(r)
 }
 
 async function phaseTab() {

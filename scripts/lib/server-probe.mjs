@@ -71,13 +71,14 @@ function remainingLength(n) {
 /**
  * MQTT over WebSocket 연결 하나 — CONNACK을 받고, 0이면 Keep Alive마다 PINGREQ를 보낸다
  * 브로커(aedes)는 패킷을 여러 WebSocket 메시지로 나눠 보낸다(잰 것: 1바이트씩) — 이어 붙여 패킷 단위로 읽는다
- * 돌려줌: connack(이유 코드 약속) · closed(닫힌 때 · 우리가 닫았는지) · counts() · close()
+ * 돌려줌: connack(이유 코드 약속) · closed(닫힌 때 · 우리가 닫았는지 · 서버 DISCONNECT 이유 코드 — 없으면 null) · counts() · close()
  */
 export function openMqtt(server, token, { keepAlive = 10 } = {}) {
   const ws = new WebSocket(`${server.replace(/^http/, "ws")}/mqtt`, ["mqtt"])
   ws.binaryType = "arraybuffer"
   const counts = { pingSent: 0, pingGot: 0 }
   let byUs = false
+  let serverReason = null
   let acked = false
   let timer
   let ack
@@ -95,42 +96,30 @@ export function openMqtt(server, token, { keepAlive = 10 } = {}) {
       clearInterval(timer)
       clearTimeout(giveUp)
       fail(new Error("CONNACK 전에 닫힘"))
-      resolve({ at: Date.now(), code: e.code, byUs })
+      resolve({ at: Date.now(), code: e.code, byUs, serverReason })
     }
   })
   ws.onerror = () => fail(new Error("WebSocket 오류"))
   ws.onopen = () => ws.send(connectPacket(token, keepAlive))
   let got = Buffer.alloc(0)
   ws.onmessage = (e) => {
-    got = Buffer.concat([got, Buffer.from(e.data)])
-    for (;;) {
-      if (got.length < 2) return
-      let i = 1
-      let len = 0
-      let mul = 1
-      while (i < got.length) {
-        len += (got[i] & 127) * mul
-        mul *= 128
-        if ((got[i] & 128) === 0) break
-        i += 1
-      }
-      if (i >= got.length || got.length < i + 1 + len) return
-      const type = got[0] & 0xf0
-      if (type !== 0x20 && !acked)
-        fail(new Error(`CONNACK이 아닌 첫 패킷 ${got[0]}`))
-      if (type === 0x20) {
+    const read = readPackets(Buffer.concat([got, Buffer.from(e.data)]))
+    got = read.rest
+    for (const p of read.packets) {
+      if (p.type !== 0x20 && !acked)
+        fail(new Error(`CONNACK이 아닌 첫 패킷 ${p.type}`))
+      if (p.type === 0x20) {
         acked = true
         clearTimeout(giveUp)
-        const code = got[i + 2]
-        ack(code)
-        if (code === 0)
+        ack(p.reason)
+        if (p.reason === 0)
           timer = setInterval(() => {
             if (ws.readyState !== WebSocket.OPEN) return
             ws.send(new Uint8Array([0xc0, 0]))
             counts.pingSent += 1
           }, keepAlive * 1000)
-      } else if (type === 0xd0) counts.pingGot += 1
-      got = got.subarray(i + 1 + len)
+      } else if (p.type === 0xd0) counts.pingGot += 1
+      else if (p.type === 0xe0) serverReason = p.reason
     }
   }
   return {
@@ -145,4 +134,55 @@ export function openMqtt(server, token, { keepAlive = 10 } = {}) {
       ws.close()
     },
   }
+}
+
+/**
+ * 이어 붙인 바이트에서 다 온 MQTT 패킷만 꺼낸다 — 종류(윗 4비트)와 이유 코드
+ * CONNACK은 셋째 바이트(이유 코드) · DISCONNECT는 남은 길이가 0이면 0(정상), 아니면 첫 바이트(MQTT 5 3.14.2.1)
+ */
+export function readPackets(buf) {
+  const packets = []
+  let got = buf
+  for (;;) {
+    if (got.length < 2) break
+    let i = 1
+    let len = 0
+    let mul = 1
+    while (i < got.length) {
+      len += (got[i] & 127) * mul
+      mul *= 128
+      if ((got[i] & 128) === 0) break
+      i += 1
+    }
+    if (i >= got.length || got.length < i + 1 + len) break
+    const type = got[0] & 0xf0
+    const body = got.subarray(i + 1, i + 1 + len)
+    const reason =
+      type === 0x20 ? (body[1] ?? null) : type === 0xe0 ? (body[0] ?? 0) : null
+    packets.push({ type, reason })
+    got = got.subarray(i + 1 + len)
+  }
+  return { packets, rest: got }
+}
+
+/**
+ * DR-13 「MQTT 연결만」 판정 — 연결이 쉬는 시간 끝까지 붙어 있었을 때만 잠듦 · 깨어 있음을 가른다
+ * 서버가 먼저 끊었으면(예: 붙어 있는 동안 토큰 만료 0x87 — 토큰 15분 = Render 수면 기준 15분) 그 뒤로는 연결이 없었으므로 「판정 불가」
+ */
+export function mqttVerdict({ slept, dropped }) {
+  if (dropped !== null) {
+    const why =
+      dropped.serverReason === 0x87
+        ? "토큰 만료 0x87"
+        : dropped.serverReason === null
+          ? `DISCONNECT 없음 · 닫힘 ${dropped.code}`
+          : `DISCONNECT 0x${dropped.serverReason.toString(16)}`
+    return {
+      verdict: `판정 불가 — 서버가 ${dropped.afterMin}분에 끊음(${why})`,
+      urgent: false,
+    }
+  }
+  return slept
+    ? { verdict: "잠듦", urgent: false }
+    : { verdict: "깨어 있음", urgent: true }
 }
