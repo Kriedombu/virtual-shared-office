@@ -422,6 +422,83 @@ describe("함께 쓰는 상태 · 다시 뜸", () => {
     ]).toEqual([["room-b-env"], ["room-b"]])
   })
 
+  describe("S-66 [추가] 패킷 하나 = WebSocket 프레임 하나(검증기록 13 §11-11)", () => {
+    /** 원시 WebSocket으로 붙어 상태 토픽을 구독하고, 1초 보고 몇 번 동안 받은 프레임 수와 MQTT 패킷 수 */
+    const framesPerPacket = async (writeTogether: boolean) => {
+      const { server, clock } = await start({
+        periodicReports: true,
+        writeTogether,
+      })
+      const token = await login(server, "demo-admin")
+      const ws = new WebSocket(server.wsUrl, "mqtt")
+      const parser = mqttPacket.parser({ protocolVersion: 5 })
+      const seen = { frames: 0, packets: 0, publishes: 0 }
+      let counting = false
+      const subscribed = new Promise<void>((resolve, reject) => {
+        parser.on("packet", (p) => {
+          if (counting) seen.packets += 1
+          if (counting && p.cmd === "publish") seen.publishes += 1
+          if (p.cmd === "connack") {
+            if (p.reasonCode !== 0) reject(new Error(`CONNACK ${p.reasonCode}`))
+            else
+              ws.send(
+                mqttPacket.generate(
+                  {
+                    cmd: "subscribe",
+                    messageId: 1,
+                    subscriptions: [{ topic: "vso/state/f3/+", qos: 0 }],
+                  },
+                  { protocolVersion: 5 }
+                )
+              )
+          }
+          if (p.cmd === "suback") resolve()
+        })
+      })
+      ws.on("message", (d: Buffer) => {
+        if (counting) seen.frames += 1
+        parser.parse(d)
+      })
+      ws.on("error", () => {})
+      ws.on("open", () =>
+        ws.send(
+          mqttPacket.generate(
+            {
+              cmd: "connect",
+              protocolId: "MQTT",
+              protocolVersion: 5,
+              clientId: "",
+              clean: true,
+              keepalive: 60,
+              username: "demo",
+              password: Buffer.from(token),
+            },
+            { protocolVersion: 5 }
+          )
+        )
+      )
+      await subscribed
+      counting = true
+      await clock.advance(3_000)
+      await waitFor(() => seen.publishes >= 60, "S-66 상태 보고 60개")
+      counting = false
+      ws.terminate()
+      return seen
+    }
+
+    test("S-66 상태 보고 — 받은 프레임 수가 MQTT 패킷 수와 같음", async () => {
+      const seen = await framesPerPacket(true)
+      expect(seen.publishes).toBeGreaterThanOrEqual(60)
+      expect(seen.frames).toBe(seen.packets)
+    })
+
+    test("S-66 묶기를 빼면(위반 주입) 패킷 하나가 프레임 여럿", async () => {
+      const seen = await framesPerPacket(false)
+      expect(seen.publishes).toBeGreaterThanOrEqual(60)
+      expect(seen.frames).toBeGreaterThan(seen.packets * 2)
+    })
+  })
+
   describe("S-43 [추가] Node 26 스트림 감싸기(aedes #1181)", () => {
     /** 브라우저 꼴: CONNECT를 여러 WebSocket 메시지로 쪼개 한 번에 보낸다 — CONNACK이 오는지 */
     const splitConnect = (wsUrl: string, token: string, budgetMs: number) =>

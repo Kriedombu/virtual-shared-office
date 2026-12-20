@@ -27,6 +27,32 @@ export function drainAllOnRead<T extends Duplex>(stream: T): T {
   return stream
 }
 
+/**
+ * 패킷 하나를 WebSocket 프레임 하나로 — mqtt-packet은 패킷을 머리 · 길이 · 토픽 · 본문으로 나눠 쓰고 그동안 스트림을 cork한다
+ * (`writeToStream.js` — 다음 틱에 uncork). 그런데 ws `createWebSocketStream`에는 `_write`만 있어 묶인 쓰기가 다시 하나씩
+ * `ws.send`로 나가 패킷 하나가 프레임 약 여섯이 됐다(관제 화면 하나가 초당 MQTT 패킷 64 · 프레임 384를 받음 — 브라우저는 프레임마다
+ * 메시지 사건 · firefox는 프레임마다 프로세스 사이 전달 → CI 2코어에서 주 스레드 포화 · 검증기록 13 §11-11).
+ * `_writev`를 두면 Node가 uncork 때 묶인 쓰기를 한 번에 넘긴다 → 이어 붙여 한 번 보낸다(mqtt-websocket-stream의 `_writev`와 같은 꼴).
+ * MQTT over WebSocket은 패킷과 프레임 경계가 맞지 않아도 되므로(MQTT 5 6장) 받는 쪽 계약은 그대로다
+ */
+export function writeTogether<T extends Duplex>(stream: T): T {
+  const s = stream as T & {
+    _writev?: (
+      chunks: { chunk: Buffer }[],
+      cb: (error?: Error | null) => void
+    ) => void
+  }
+  s._writev = (chunks, cb) => {
+    const one =
+      chunks.length === 1
+        ? chunks[0]!.chunk
+        : Buffer.concat(chunks.map((c) => c.chunk))
+    // Node가 Buffer 쓰기에 넘기는 값과 같게(형 정의의 BufferEncoding에는 없음 — ws는 읽지 않음)
+    stream._write(one, "buffer" as BufferEncoding, cb)
+  }
+  return stream
+}
+
 /** MQTT 5 이유 코드 — 쓰는 것만 */
 export const REASON = {
   /** CONNACK 134 Bad User Name or Password — aedes returnCode 4가 이것으로 나감(첫날 확인) */
@@ -140,6 +166,8 @@ export type WsOptions = {
   readonly maxPayload: number
   /** Node 26 스트림 감싸기 — 시험의 위반 주입(S-43)에서만 끈다 */
   readonly streamFix: boolean
+  /** 패킷 하나 = 프레임 하나(`writeTogether`) — 시험의 위반 주입(S-66)에서만 끈다 */
+  readonly writeTogether: boolean
 }
 
 /** 같은 포트의 HTTP 서버에 MQTT over WebSocket(`/mqtt`)을 붙인다 */
@@ -169,6 +197,7 @@ export function attachWebSocket(
       sockets.add(ws)
       ws.on("close", () => sockets.delete(ws))
       const stream = createWebSocketStream(ws)
+      if (opts.writeTogether) writeTogether(stream)
       stream.on("error", () => {})
       broker.handle(opts.streamFix ? drainAllOnRead(stream) : stream, req)
     })

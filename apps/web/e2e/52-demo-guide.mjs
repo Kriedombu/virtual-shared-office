@@ -140,6 +140,8 @@ export async function run(ctx) {
     !(await seenBox(fresh, "live-refresh").isChecked()),
     "W1-52 「다 봄」이 새 브라우저 문맥에 있다(서버나 다른 저장소에 남음)"
   )
+  // 다 쓴 문맥은 닫는다 — 무거운 실시간 화면 셋 이하(실행기 HEAVY_MAX · 검증기록 13 §11-11)
+  await fresh.context().close()
 
   // ── 일반 사용자 — 관리자 줄 안내 ──
   const { page: user } = await ctx.open()

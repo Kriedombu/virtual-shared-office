@@ -58,6 +58,8 @@ export type ServerOptions = {
   readonly dailyReset?: boolean
   /** Node 26 스트림 감싸기 — 기본 켬. 시험의 위반 주입(S-43)에서만 끈다 */
   readonly streamFix?: boolean
+  /** 패킷 하나 = WebSocket 프레임 하나 — 기본 켬. 시험의 위반 주입(S-66)에서만 끈다 */
+  readonly writeTogether?: boolean
   /** 빈도 한도의 시계(밀리초) — 기본은 실제 단조 시계. 시험은 손으로 움직이는 시계를 넘긴다(실제 시간에 기대지 않게) */
   readonly rateNow?: () => number
   /** 시험용 — 접수 단계 사이 실패 주입(S-13) */
@@ -440,6 +442,7 @@ export async function startServer(
   const ws = attachWebSocket(httpServer, broker, {
     maxPayload: WS_MAX_PAYLOAD,
     streamFix: options.streamFix ?? true,
+    writeTogether: options.writeTogether ?? true,
   })
 
   function setPeople(roomId: string, count: number | undefined): void {

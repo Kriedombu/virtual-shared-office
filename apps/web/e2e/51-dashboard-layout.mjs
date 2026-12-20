@@ -205,6 +205,8 @@ export async function run(ctx) {
     const { page } = await ctx.open()
     await ctx.signIn(page, ctx.base, role)
     await sameDescription(ctx, page, role)
+    // 다 쓴 문맥은 닫는다 — 무거운 실시간 화면 셋 이하(실행기 HEAVY_MAX · 검증기록 13 §11-11)
+    await page.context().close()
   }
 
   // ── W1-53 로딩 · 빈 · 전체 상태 오류 ──
@@ -216,6 +218,7 @@ export async function run(ctx) {
     await page.locator('[data-part="dashboard-loading"]').waitFor()
     await sameDescription(ctx, page, "로딩")
     await hold.release()
+    await page.context().close()
   }
   {
     const { page } = await ctx.open()
@@ -230,6 +233,7 @@ export async function run(ctx) {
     await page.getByRole("button", { name: "일반 사용자로 들어가기" }).click()
     await page.locator('[data-part="dashboard-empty"]').waitFor()
     await sameDescription(ctx, page, "빈")
+    await page.context().close()
   }
   {
     const { page } = await ctx.open()
@@ -246,6 +250,7 @@ export async function run(ctx) {
       .locator('[data-part="state-failed"]')
       .waitFor({ timeout: 30_000 })
     await sameDescription(ctx, page, "전체 상태 오류")
+    await page.context().close()
   }
 
   // ── W1-54 배치 · W1-55 기준 ──

@@ -205,6 +205,10 @@ export async function run(ctx) {
       `반영 확인 ${targets.length} · 실패 0 · 시간 초과 0`
   )
 
+  // 운영자 화면 둘은 여기까지 — 닫아 무거운 실시간 화면 셋 이하(실행기 HEAVY_MAX · 검증기록 13 §11-11)
+  await w1.context().close()
+  await w2.context().close()
+
   // ── W2-55(가) 일반 사용자 — 보기만 되는 방 → 줄마다 서버 거절 ──
   const user = (await ctx.open()).page
   await ctx.signIn(user, ctx.base, "user")

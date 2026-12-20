@@ -418,6 +418,10 @@ function quietClose(context) {
  * 한 페이지의 멈춤인지 브라우저 · 실행기 전체의 멈춤인지 가를 수 없었다(§11-11). 페이지 타이머 기록(아래 TIMER_PROBE)도 함께 읽는다
  */
 const SNAPSHOT_MS = 10_000
+/** 무거운 실시간 화면의 기준 — 최근 5초 실시간 메시지 수(초당 10개 넘음). 기기 흐름 전체를 받는 화면은 초당 약 64개 */
+const HEAVY_PER_5S = 50
+/** 한 모듈이 함께 살려 둘 수 있는 무거운 실시간 화면 수 — 넷이면 CI 2코어 firefox에서 주 스레드가 포화(50 · §11-11). 다 쓴 문맥은 닫는다 */
+const HEAVY_MAX = 3
 /** UTC 시:분:초 — 작업 기록의 브라우저 출력(DEBUG=pw:browser 줄의 시각)과 맞대려고 모듈 시작 · 죽음에 붙인다(§11-10) */
 const utc = (ms = Date.now()) => new Date(ms).toISOString().slice(11, 19)
 async function focusSnapshot(contexts) {
@@ -564,6 +568,9 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     )
   const contexts = []
   const errors = []
+  /** 무거운 실시간 화면(페이지 → 최근 5초 프레임 시각) · 함께 있던 최대 */
+  const heavy = new Map()
+  const heavyMax = { n: 0 }
   // 시간 초과 때 끊는 신호 — 끊긴 뒤 모듈의 ctx 도우미 · ctx.api 부름은 곧바로 던진다(flow-fence.mjs)
   const stopper = new AbortController()
   const raw = {
@@ -653,6 +660,27 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       // 엔진이 죽이거나 닫은 페이지 — 그 뒤 부름의 오류(「Target crashed」 · 「… has been closed」)만으로는 어디서 왜인지 모른다
       // (admin 05 CI 웹킷 「has been closed」 — 모듈 · 실행기는 닫지 않았다 · 재현 안 됨). 사건 자리에서 따로 적는다
       const watchEnd = (p) => {
+        // 무거운 실시간 화면 수 — 최근 5초에 실시간 메시지(/mqtt WebSocket 프레임)를 HEAVY_PER_5S개 넘게 받는 페이지.
+        // 기기 흐름 전체를 받는 화면(관제 · 제어 — 초당 약 64개) 하나가 빠른 코어의 약 18%를 꾸준히 쓰고, 2코어 CI에서 그런 화면이
+        // 넷이면 firefox 주 스레드가 포화해 타이머 · 작업이 수십 초 밀렸다(§11-11). 방 하나만 받는 키오스크 문 앞 · 로그인 화면은 세지 않음
+        const seen = []
+        p.on("websocket", (ws) => {
+          if (!/\/mqtt(\?|$)/.test(new URL(ws.url()).pathname)) return
+          ws.on("framereceived", () => {
+            const now = Date.now()
+            seen.push(now)
+            while (seen.length && now - seen[0] > 5_000) seen.shift()
+            if (seen.length > HEAVY_PER_5S) heavy.set(p, seen)
+            // 다른 무거운 화면도 지금 시각으로 다시 봄 — 조용해진 화면은 뺀다
+            for (const [q, w] of heavy) {
+              while (w.length && now - w[0] > 5_000) w.shift()
+              if (w.length <= HEAVY_PER_5S) heavy.delete(q)
+            }
+            heavyMax.n = Math.max(heavyMax.n, heavy.size)
+          })
+          ws.on("close", () => heavy.delete(p))
+        })
+        p.on("close", () => heavy.delete(p))
         p.on("crash", () =>
           errors.push(
             `페이지가 죽음(crash · ${((Date.now() - t0) / 1000).toFixed(1)}초 · ${utc()} UTC) — ${p.url().slice(0, 120)}`
@@ -686,8 +714,17 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
         }, MODULE_TIMEOUT_MS)
       }),
     ])
+    if (heavyMax.n > HEAVY_MAX)
+      errors.push(
+        `무거운 실시간 화면을 ${heavyMax.n}개 함께 살려 둠 — 한도 ${HEAVY_MAX}(CI 2코어에서 firefox 주 스레드 포화 · 다 쓴 문맥은 닫는다 · 검증기록 13 §11-11)`
+      )
     if (errors.length) throw new Error(errors.join(" · "))
-    return { ok: true, secs: (Date.now() - t0) / 1000, at: utc(t0) }
+    return {
+      ok: true,
+      secs: (Date.now() - t0) / 1000,
+      at: utc(t0),
+      heavy: heavyMax.n,
+    }
   } catch (e) {
     // 모듈이 던졌어도 페이지 사건 기록(죽음 · 저절로 닫힘 · 페이지 오류)을 함께 — 던진 까닭이 그 사건일 때가 많다
     // (고치기 전: 기록이 모듈이 통과할 때만 나와 CI 웹킷 47 「has been closed」에서 까닭이 빠짐 · 검증기록 13 §11-4)
@@ -697,7 +734,12 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     failures.push(
       `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""} · ${loop.text()}`
     )
-    return { ok: false, secs: (Date.now() - t0) / 1000, at: utc(t0) }
+    return {
+      ok: false,
+      secs: (Date.now() - t0) / 1000,
+      at: utc(t0),
+      heavy: heavyMax.n,
+    }
   } finally {
     clearTimeout(timer)
     loop.stop()
@@ -749,7 +791,7 @@ try {
             const r = await runOne(pair, browsers[i], engine, m, round)
             if (r.ok) passed++
             lines.push(
-              `  ${engine} ${m.file}${REPEAT > 1 ? ` #${round}` : ""} ${r.ok ? "통과" : "실패"} ${r.secs.toFixed(1)}초(${r.at} UTC 시작)`
+              `  ${engine} ${m.file}${REPEAT > 1 ? ` #${round}` : ""} ${r.ok ? "통과" : "실패"} ${r.secs.toFixed(1)}초(${r.at} UTC 시작 · 무거운 화면 최대 ${r.heavy})`
             )
           }
         })

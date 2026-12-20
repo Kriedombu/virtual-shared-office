@@ -228,6 +228,9 @@ export async function run(ctx) {
   )
   await ctx.wide(ctx, user, "W1-58 확인 표시(일반 사용자 · 펼침)")
 
+  // 일반 사용자 화면은 여기까지 — 닫아 무거운 화면을 셋 이하로(실행기 HEAVY_MAX · 검증기록 13 §11-11)
+  await user.context().close()
+
   // ── 시간대가 달라도 확인 시각은 한국 시간 ──
   const { page: la } = await ctx.open({ timezoneId: "America/Los_Angeles" })
   await ctx.signIn(la, ctx.base, "operator")
@@ -235,6 +238,7 @@ export async function run(ctx) {
   await ctx.waitFor("W1-58 LA 시간대 문맥 확인 시각", async () =>
     (await rowText(la, ROOM_A)).includes(shown)
   )
+  await la.context().close()
 
   // ── 응답만 끊김 → 까닭 + 다시 시도(같은 키) ──
   // 서버는 처리했으므로 다음 목록 다시 받기에 확인이 보인다(그러면 까닭 대신 확인 표시 — 맞는 동작). 까닭 · 다시 시도를 보려고
