@@ -60,6 +60,7 @@
   - 고르기(Select)의 선택지는 `ctx.chooseOption`(키보드)으로 고른다 — 마우스로 누르면 펼치는 움직임 중 포인터 누름이 멈췄다(W-2 28 · 동시 3에서 열에 넷). 실행기가 모듈 · 도우미의 선택지 마우스 누름을 막는다
   - W-2 카드를 Esc로 닫기 전에는 `ctx.restPointer`(포인터를 치우고 툴팁이 닫힐 때까지 — 기기 표시 툴팁이 열려 있으면 Esc는 툴팁만 닫음) · 카드 안을 누르기 전에는 `ctx.cardSettled`(열리고 닫히는 움직임이 끝날 때까지 — 움직임 중 누름이 문서를 스크롤해 비모달 카드가 닫힘). 움직임을 기다리는 곳은 도우미 `animationsDone` 하나(끝없이 도는 스피너를 뺌 — 실행기가 다른 곳의 `getAnimations`를 막음)
   - 누름 · 올림(Locator `click` · `dblclick` · `hover` · `tap` · `check` · `uncheck`)은 실행기가 한 번 감싸 누르기 전에 과녁을 보이게 두고 자리가 멈추기를 기다린다(`installSteadyClick` — 웹킷이 Playwright의 누름 안 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · D-041). 페이지 · 프레임 누름(`page.click("…")`) · ElementHandle은 실행기가 막는다
+  - 모듈이 실패하면 실행기가 열린 페이지마다 타이머 밀림(1초 주기가 3초 넘게 늦은 적 — 「P0 최대 n초 · 3초 넘음 k번」)을 실패 글에 붙인다 · Playwright 시간 초과는 멈춘 단계(「waiting for element to be visible, enabled and stable」 등)까지 남긴다(검증기록 13 §11-8)
   - ResizeObserver 알림: 한 페이지 20번을 넘으면 고리로 실패 · 웹킷이 내는 페이지 오류 한 번(react-aria 패널 위치 잡기)은 받고 시험 기록에 적는다(D-036)
   - 키는 `page.keyboard`로만 누른다 — 실행기가 키 동작과 `Locator.focus`를 감싸, 대화상자 · 목록이 뜬 뒤 · 빠진 뒤 늦게 옮기는 초점(rAF · setTimeout 0)이 먼저 돌게 한다(`installSteadyKeys` · 검증기록 09 §7-4). Locator · 페이지의 `press(` · `type(` · `pressSequentially(`는 실행기가 막는다. 페이지 안에서 초점을 옮기는 도우미는 `settleFocus`를 먼저
   - 웹킷이 문서를 내리는 동안 시작된 같은 출처 fetch를 막으며 남기는 「Fetch API cannot load … due to access control checks」는 시험 기록으로 돌린다(`isWebkitUnloadFetch` · 다른 출처는 그대로 실패 · 검증기록 07 §13-1). 엔진이 죽이거나 닫은 페이지는 「페이지가 죽음」 · 「페이지가 저절로 닫힘」으로 실패한다(검증기록 10 §13-2 · 모듈이 던져도 실패 글 끝에 「페이지 사건: …」 — 검증기록 13 §11-4)
