@@ -36,6 +36,7 @@
 - 「한 번에 바꿈」은 `applySync` 동기 함수 하나 · `commit` 한 번(알림 한 번). 그 안에 기다림(await)을 넣지 않는다
 - 늦게 온 비동기 결과는 `linkSeq`(연결 시도) · `round`(맞춤 차례)로 버린다
 - 시계 · 타이머 · 난수 · 소켓 · REST · 한살이는 주입한다. 시험은 가짜 시계로 감고 고정 시간을 기다리지 않는다
+- 숨겨 · 뒤로 가 연결을 놓은 동안(released)은 화면의 REST 주기도 멈춘다 — 판정은 `mayPoll(snap)` 하나(앱은 `src/poll.ts`로 부름 · 모바일도 같은 함수를 씀 · 판정 표 13 DR-14 · 검증기록 13 §11-2)
 - 화면 문장은 앱의 `src/messages.ts`가 정한다 — 여기서는 까닭 코드(`LocalReason` · `RealtimeError.code` · `LogKind`)만 낸다
 
 ## 시험

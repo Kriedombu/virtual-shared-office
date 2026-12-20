@@ -18,6 +18,7 @@
 | `config.ts`                               | 서버 주소(같은 출처) · 테마 저장 키 · 데모 배포 빌드인가(`demoDeploy`)                                                                                              |
 | `session.ts`                              | 데모 로그인 토큰을 sessionStorage(`vso-admin-session`)에 · 다른 탭 로그아웃은 BroadcastChannel · 앞서 본 세대와 다르면 「방금 다시 뜸」                             |
 | `live.ts` · `connection.ts`               | realtime 클라이언트 감싸기 — 새 토큰 받기(같은 데모 계정 · 세션마다 한 번에 하나) · 인증 거절 · 권한 바뀜 · 세대 바뀜 · 연결 표시                                   |
+| `poll.ts`                                 | REST 주기 요청 한 곳 `useServerPoll` — 숨겨 연결을 놓은 동안(realtime `mayPoll`) 멈춤(web과 같은 꼴 · DR-14 · 검증기록 13 §11-2)                                    |
 | `renewing.ts`                             | 사람이 부르는 REST가 401(15분 토큰 끝)이면 새 토큰으로 같은 인자(같은 Idempotency-Key)로 한 번 다시                                                                 |
 | `router.ts` · `router-link.tsx`           | 주소 바꾸기 · AriaRouter 링크                                                                                                                                       |
 | `status.ts` · `types.ts`                  | 상태 → tone 한 곳 · 앱 안 타입                                                                                                                                      |

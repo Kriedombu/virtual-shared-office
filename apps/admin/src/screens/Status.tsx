@@ -33,7 +33,9 @@ import {
   seoulHms,
   type FaultRow,
 } from "../model.ts"
+import { useServerPoll } from "../poll.ts"
 import type { SessionStore } from "../session.ts"
+import type { RealtimeSnapshot } from "../types.ts"
 import {
   ChangesNote,
   commonNotices,
@@ -64,20 +66,14 @@ const FAULT_COLUMNS: Column<FaultRow>[] = [
   { id: "source", label: s.faultCols.source, cell: (r) => r.source },
 ]
 
-/** 서버 모드로 맞춰져 있는 동안 간격마다 · 세대가 바뀌면 곧바로 다시 받는다 */
+/** 서버 모드로 맞춰져 있는 동안 간격마다(poll.ts — 숨겨 연결을 놓은 동안은 멈춤) · 세대가 바뀌면 곧바로 다시 받는다 */
 function usePolling(
+  snap: Pick<RealtimeSnapshot, "phase">,
   active: boolean,
   generation: string | undefined,
   refetch: (options?: { readonly cancelRefetch?: boolean }) => unknown
 ) {
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(
-      () => void refetch({ cancelRefetch: false }),
-      POLL_MS
-    )
-    return () => clearInterval(id)
-  }, [active, refetch])
+  useServerPoll(snap, active, POLL_MS, refetch)
   const last = useRef(generation)
   useEffect(() => {
     if (generation === last.current) return
@@ -115,8 +111,8 @@ export function Status({
   })
   const faults = useFaults(api)
   const serverGen = snap.mode.kind === "server" ? data?.generation : undefined
-  usePolling(isAdmin && settled, serverGen, status.refetch)
-  usePolling(settled, serverGen, faults.refetch)
+  usePolling(snap, isAdmin && settled, serverGen, status.refetch)
+  usePolling(snap, settled, serverGen, faults.refetch)
 
   const [open, setOpen] = useState(false)
   const [done, setDone] = useState<ResetDone | undefined>(undefined)

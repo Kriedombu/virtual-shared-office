@@ -77,6 +77,15 @@ export const SYNCING_PHASES: ReadonlySet<Phase> = new Set([
   "waiting",
 ])
 
+/**
+ * 화면이 REST 주기 요청(목록 다시 받기)을 해도 되는가 — 숨겨 · 뒤로 가 연결을 놓은 동안(released)은 묻지 않는다.
+ * 실시간 연결만 놓고 REST 주기가 돌면 숨긴 탭이 서버를 깨워 둔다(Render 무료는 들어오는 요청이 15분 없어야 잠듦 —
+ * D-010 2번 · 판정 표 13 DR-14 · 검증기록 13 §11-2). 다시 보이면 1단계부터 붙으며 이 값도 참으로 돌아온다
+ */
+export function mayPoll(snap: Pick<RealtimeSnapshot, "phase">): boolean {
+  return snap.phase !== "released"
+}
+
 /** 로컬 시뮬레이션으로 넘어간 까닭 — 문장은 앱의 messages.ts가 정한다 */
 export type LocalReason = "network" | "timeout" | "serverUnavailable"
 

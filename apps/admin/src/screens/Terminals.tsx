@@ -63,6 +63,7 @@ import { demoDeploy } from "../config.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
 import { codeDue, codeNow, seoulHms, serverNow } from "../model.ts"
+import { useServerPoll } from "../poll.ts"
 import { pickOf, terminalsHref, useSearch } from "../router.ts"
 import type { SessionStore } from "../session.ts"
 import {
@@ -158,15 +159,8 @@ function AdminTerminals({
   })
   const { refetch: refetchStatus } = status
   const { refetch: refetchTerminals } = terminals
-  // 열린 연결 · 마지막 갱신은 키오스크가 붙고 떨어질 때 바뀐다 — 맞춰져 있는 동안 2초마다(AD-44)
-  useEffect(() => {
-    if (!settled) return
-    const id = setInterval(() => {
-      void refetchStatus({ cancelRefetch: false })
-      void refetchTerminals({ cancelRefetch: false })
-    }, POLL_MS)
-    return () => clearInterval(id)
-  }, [settled, refetchStatus, refetchTerminals])
+  // 열린 연결 · 마지막 갱신은 키오스크가 붙고 떨어질 때 바뀐다 — 맞춰져 있는 동안 2초마다(AD-44 · 숨겨 놓은 동안은 멈춤 — poll.ts)
+  useServerPoll(view.snap, settled, POLL_MS, refetchStatus, refetchTerminals)
 
   // 세대가 바뀌면 시드에 없는 단말이 사라진다 — 바뀌기 전 목록에서 센 수를 알린다(AD-50)
   const list = terminals.data?.terminals

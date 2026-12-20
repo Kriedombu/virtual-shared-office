@@ -21,33 +21,13 @@ import { APPS, SERVER_URL } from "./deploy/targets.mjs"
 import { ROOT } from "./deploy/vercel-config.mjs"
 import { load } from "./lib/flow-env.mjs"
 import { startLocalPublic } from "./lib/local-public.mjs"
+import { openMqtt, wake } from "./lib/server-probe.mjs"
 
-const WAKE_LIMIT_MS = 180_000
 const STEP_MS = 30_000
 const log = (event, fields = {}) =>
   console.log(
     JSON.stringify({ at: new Date().toISOString(), event, ...fields })
   )
-
-/** 서버가 답할 때까지 — 처음 부른 때부터 첫 200까지 */
-async function wake(server) {
-  const started = Date.now()
-  let tries = 0
-  for (;;) {
-    tries += 1
-    try {
-      const r = await fetch(`${server}/api/demo-accounts`, {
-        signal: AbortSignal.timeout(60_000),
-      })
-      if (r.status === 200) return { ms: Date.now() - started, tries }
-    } catch {
-      // 잠든 서버 — 다시
-    }
-    if (Date.now() - started > WAKE_LIMIT_MS)
-      throw new Error(`서버가 ${WAKE_LIMIT_MS / 1000}초 안에 깨지 않음`)
-    await new Promise((r) => setTimeout(r, 2_000))
-  }
-}
 
 /** 시험 약속이 닫혀 있는가 — check-review-off.mjs를 그 주소로 */
 function reviewOff(server) {
@@ -107,53 +87,11 @@ async function rest(server, origins) {
 
 /** MQTT 5 CONNECT(사용자 이름 vso · 비밀번호 토큰 — packages/realtime client.ts와 같은 꼴) → CONNACK 이유 코드 */
 async function mqtt(server, token) {
-  const utf8 = (s) => {
-    const b = Buffer.from(s, "utf8")
-    return Buffer.concat([Buffer.from([b.length >> 8, b.length & 255]), b])
-  }
-  const body = Buffer.concat([
-    utf8("MQTT"),
-    Buffer.from([5, 0xc2, 0, 10, 0]), // 판 5 · 사용자 이름 · 비밀번호 · 새로 시작 · Keep Alive 10 · 속성 0
-    utf8(""),
-    utf8("vso"),
-    utf8(token),
-  ])
-  const len = []
-  for (let n = body.length; ;) {
-    let byte = n % 128
-    n = Math.floor(n / 128)
-    if (n > 0) byte |= 128
-    len.push(byte)
-    if (n === 0) break
-  }
-  const packet = Buffer.concat([Buffer.from([0x10, ...len]), body])
-  const url = `${server.replace(/^http/, "ws")}/mqtt`
-  const ws = new WebSocket(url, ["mqtt"])
-  ws.binaryType = "arraybuffer"
+  const conn = openMqtt(server, token)
   try {
-    return await new Promise((done, fail) => {
-      const timer = setTimeout(
-        () => fail(new Error("CONNACK 시간 초과")),
-        STEP_MS
-      )
-      ws.onerror = () => fail(new Error("WebSocket 오류"))
-      ws.onopen = () => ws.send(packet)
-      // 브로커(aedes)는 패킷을 여러 WebSocket 메시지로 나눠 보낸다(잰 것: 1바이트씩) — 이어 붙여 CONNACK 머리를 읽는다
-      let got = Buffer.alloc(0)
-      ws.onmessage = (e) => {
-        got = Buffer.concat([got, Buffer.from(e.data)])
-        if (got[0] !== 0x20)
-          return fail(new Error(`CONNACK이 아닌 첫 패킷 ${got[0]}`))
-        let i = 1
-        while (i < got.length && got[i] & 128) i += 1
-        if (got.length < i + 3) return
-        clearTimeout(timer)
-        ws.send(new Uint8Array([0xe0, 0]))
-        done(got[i + 2])
-      }
-    })
+    return await conn.connack
   } finally {
-    ws.close()
+    conn.close()
   }
 }
 

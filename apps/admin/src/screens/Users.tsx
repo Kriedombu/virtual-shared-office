@@ -47,6 +47,7 @@ import {
   zonesOf,
   type Zone,
 } from "../model.ts"
+import { useServerPoll } from "../poll.ts"
 import { pickOf, usersHref, useSearch } from "../router.ts"
 import type { SessionStore } from "../session.ts"
 import {
@@ -129,14 +130,8 @@ function AdminUsers({
   })
   const { refetch: refetchStatus } = status
   const { refetch: refetchAccounts } = accounts
-  useEffect(() => {
-    if (!settled) return
-    const id = setInterval(
-      () => void refetchStatus({ cancelRefetch: false }),
-      POLL_MS
-    )
-    return () => clearInterval(id)
-  }, [settled, refetchStatus])
+  // 숨겨 연결을 놓은 동안은 멈춤(poll.ts · DR-14)
+  useServerPoll(view.snap, settled, POLL_MS, refetchStatus)
   // 세대가 바뀌면(처음 상태로 · 다시 뜸) 목록을 곧바로 다시 받는다 — 바꾼 권한이 시드로 돌아감(AD-38)
   const generation =
     view.snap.mode.kind === "server" ? data?.generation : undefined

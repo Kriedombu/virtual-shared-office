@@ -27,6 +27,7 @@ import {
 } from "kriedombu-ui"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { messages } from "../messages.ts"
+import { useServerPoll } from "../poll.ts"
 import type { SessionAccount } from "../session.ts"
 import { anomalyTone } from "../status.ts"
 import type { OfficeData, RealtimeSnapshot } from "../types.ts"
@@ -61,14 +62,8 @@ function useServerRecords(
   const q = useAnomalies(api)
   const { refetch } = q
   const polling = snap.mode.kind === "server" && !isDisconnected(snap)
-  useEffect(() => {
-    if (!polling) return
-    const id = setInterval(
-      () => void refetch({ cancelRefetch: false }),
-      POLL_MS
-    )
-    return () => clearInterval(id)
-  }, [polling, refetch])
+  // 숨겨 연결을 놓은 동안도 묻지 않음(DR-14 — poll.ts)
+  useServerPoll(snap, polling, POLL_MS, refetch)
   // 세대가 바뀌면(관리자 처음 상태로 · 서버 다시 뜸) 다음 주기를 기다리지 않고 곧바로 — 처음 그릴 때는 첫 조회가 이미 나감
   const generation = data?.generation
   const lastGeneration = useRef(generation)

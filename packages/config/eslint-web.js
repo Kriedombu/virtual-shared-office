@@ -102,22 +102,43 @@ export const pollSelectors = [
 ]
 
 /**
+ * REST 주기 요청은 앱의 `src/poll.ts`(`useServerPoll`) 한 곳에서만 — 숨겨 실시간 연결을 놓은 동안(released)은 멈춰야 한다.
+ * 화면마다 setInterval로 다시 받으면 숨긴 탭이 2초마다 서버를 불러 Render 무료 서버가 잠들지 못했다(실시간 연결만 놓음 ·
+ * web W-3 예약 · W-1 이상 기록 · W-2 장애 판 — 판정 표 13 DR-14 · 검증기록 13 §11-2)
+ */
+const POLL_HOOK_MESSAGE =
+  "REST 주기 요청은 src/poll.ts의 useServerPoll로 — 숨겨 실시간 연결을 놓은 동안 멈춘다(DR-14 · 화면마다 setInterval이면 숨긴 탭이 서버를 깨워 둠)"
+export const pollHookSelectors = [
+  {
+    selector:
+      "CallExpression[callee.name='setInterval'] CallExpression[callee.name=/^refetch/]",
+    message: POLL_HOOK_MESSAGE,
+  },
+  {
+    selector:
+      "CallExpression[callee.name='setInterval'] CallExpression[callee.property.name=/^refetch/]",
+    message: POLL_HOOK_MESSAGE,
+  },
+]
+
+/**
  * 웹 앱의 eslint.config.js 끝에 펼친다.
- * - src(messages.ts · 시험 뺌): 값 + 문구
- * - src 시험: 값
+ * - [0] src(messages.ts · poll.ts · 시험 뺌): 값 + 문구 + 주기 꼴 + 주기 훅
+ * - [1] src 시험: 값
+ * - [2] src/poll.ts: 값 + 문구 + 주기 꼴(주기 훅 그 자체)
  */
 export function appParts() {
+  const srcRules = [
+    ...valueSelectors(APP_VALUE_MESSAGE),
+    ...textSelectors(APP_TEXT_MESSAGE),
+    ...pollSelectors,
+  ]
   return [
     {
       files: ["src/**/*.{ts,tsx}"],
-      ignores: ["src/messages.ts", "src/**/*.test.{ts,tsx}"],
+      ignores: ["src/messages.ts", "src/poll.ts", "src/**/*.test.{ts,tsx}"],
       rules: {
-        "no-restricted-syntax": [
-          "error",
-          ...valueSelectors(APP_VALUE_MESSAGE),
-          ...textSelectors(APP_TEXT_MESSAGE),
-          ...pollSelectors,
-        ],
+        "no-restricted-syntax": ["error", ...srcRules, ...pollHookSelectors],
       },
     },
     {
@@ -125,6 +146,11 @@ export function appParts() {
       rules: {
         "no-restricted-syntax": ["error", ...valueSelectors(APP_VALUE_MESSAGE)],
       },
+    },
+    // 끝에 둔다 — apps/web eslint.config.js가 [1](시험 블록)을 번호로 꺼내 쓴다
+    {
+      files: ["src/poll.ts"],
+      rules: { "no-restricted-syntax": ["error", ...srcRules] },
     },
   ]
 }

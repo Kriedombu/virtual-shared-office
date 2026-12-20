@@ -37,3 +37,5 @@ playwright-report/
 
 # 사람이 돌린 게이트 기록(pnpm gate:run — 전체 출력 · 요약)
 .gate-runs/
+# 사람이 돌린 Render 측정 기록(pnpm measure:render)
+.measure-runs/

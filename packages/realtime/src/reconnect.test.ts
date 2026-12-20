@@ -8,7 +8,7 @@ import {
 import { describe, expect, test } from "vitest"
 import { reconnectDelay } from "./backoff.ts"
 import { createBrowserRealtime } from "./browser.ts"
-import type { LocalReason, RealtimeSnapshot } from "./client.ts"
+import { mayPoll, type LocalReason, type RealtimeSnapshot } from "./client.ts"
 import { createNativeRealtime } from "./native.ts"
 import { shouldResend } from "./resend.ts"
 import { createLocalSimulator } from "./sim.ts"
@@ -186,6 +186,8 @@ describe("숨겨진 화면", () => {
     expect(first.sent.at(-1)?.type).toBe("disconnect")
     expect(h.client.getSnapshot().phase).toBe("released")
     expect(h.client.getSnapshot().controlsLocked).toBe(true)
+    // 놓은 동안에는 화면의 REST 주기도 멈춘다(DR-14 — 숨긴 탭이 서버를 깨워 두지 않게)
+    expect(mayPoll(h.client.getSnapshot())).toBe(false)
     // 놓은 동안에는 다시 붙지 않는다
     await h.clock.advance(10 * 60_000)
     expect(h.broker.sockets).toHaveLength(1)
@@ -198,6 +200,7 @@ describe("숨겨진 화면", () => {
     ])
     expect(h.rest.calls).toHaveLength(2)
     expect(h.client.getSnapshot().phase).toBe("live")
+    expect(mayPoll(h.client.getSnapshot())).toBe(true)
   })
 
   test("R-20 키오스크(늘 보이는 화면)는 이 규칙을 끈다", async () => {

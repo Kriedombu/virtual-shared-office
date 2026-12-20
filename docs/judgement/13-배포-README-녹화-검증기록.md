@@ -188,6 +188,22 @@
 - Render 시작 로그(사람이 대시보드 Logs에서 옮김): `"event":"runtime"` · `timeZone` UTC · `tzEnv` false · `node` v26.15.1 · `allowedOrigins` = Vercel 세 주소 → DR-5 Node 판 통과(`engines` `>=26.13.1 <27`을 Render가 골랐음 — 판을 바꾸지 않음) · DR-19 시간대 UTC(서버는 Asia/Seoul을 코드에서 정해 씀 — simulator 시험이 TZ=UTC · America/Los_Angeles · Pacific/Kiritimati에서 돎) · 허용 출처 목록이 `render.yaml`대로
 - 남은 것: DR-13 - DR-16 · DR-18 - DR-20 측정(깨어나는 시간 3번은 15분씩 잠들기를 기다림) · 사람 줄 DR-11 · DR-12 · DR-23 · DR-24 · DR-27 · DR-57 · 녹화(C-36)
 
+## 11-2. 숨긴 탭이 REST 주기로 서버를 깨워 둠(web 결함 · DR-14 · 2026-12-20)
+
+- 증상: 측정 스크립트(§11-3)를 로컬 공개 꼴로 돌린 C 차례 — web 회의실 화면을 숨기고(visibilityState 흉내) 2분 15초가 지난 뒤에도 화면이 서버로 REST 요청을 18초에 9건 보냄. MQTT 프레임은 멈춤(실시간 연결은 놓았음)
+- 원인: realtime은 숨긴 지 2분이면 `phase: "released"`로 연결을 놓지만 `mode.kind`는 `"server"` 그대로다. web의 REST 주기 셋이 이 단계를 보지 않았다 — W-3 예약 목록(`mode.kind === "server"`만) · W-1 이상 기록(`isDisconnected`는 released를 끊김으로 보지 않음) · W-2 장애 판(조건 없음). 실제 브라우저도 숨긴 탭의 타이머를 늦출 뿐(Chrome은 5분 뒤 1분에 한 번) 멈추지 않으므로 15분 안에 요청이 들어가 Render 무료 서버가 잠들지 못한다 → DR-14 · D-010 2번(숨긴 탭은 연결을 놓아 서버가 잠들게)과 어긋남. admin은 `serverSettled`(live 단계만)라 이미 멈췄고, kiosk는 늘 보이는 화면이라 일부러 놓지 않는다(KI-6)
+- 고침(한 번에): realtime `mayPoll(snap)`(released면 거짓 · `reconnect.test.ts` R-20에 놓은 동안 거짓 · 다시 보이면 참) → 앱마다 `src/poll.ts` `useServerPoll(snap, active, ms, refetch)` 한 곳 · web 셋과 admin 셋(Status · Users · Terminals)을 모두 옮김
+- 막는 검사: `@vso/config/eslint-web` `pollHookSelectors` — `src/poll.ts` 밖 `setInterval` 안의 `refetch…()`(이름 · 속성 둘 다)를 막음. 주입: web src에 두 꼴을 넣은 파일 → 오류 2 · 종료 1 → 걷음
+- 확인: 같은 C 차례를 고친 뒤 다시 → 놓은 뒤 REST 0건 · MQTT 프레임 0개(고치기 전 9건). `pnpm gate:fast` 0 · `smoke:local` 0. 공개 판은 같은 주소에 다시 배포(web · admin)
+- 남는 것: 숨긴 탭 흉내는 헤드리스에서 `document.visibilityState`를 덮은 것이다 — 실제 탭을 숨겨 보는 몫(DR-14 사람)은 그대로. 보이는 탭은 W-1 · W-3이 2초마다 REST를 불러 서버를 깨워 둘 것으로 본다(승인된 주기 — 사람이 정할 것 14번) → DR-13 측정이 「깨어 있음」이면 그 자리에서 알림(§11-3)
+
+## 11-3. Render 측정 명령 `pnpm measure:render`(DR-13 · DR-14 · DR-15 · DR-16 · DR-20)
+
+- 사람이 터미널에서 부르는 명령 — 게이트 · CI에 넣지 않음(DR-7). `scripts/measure-render.mjs` · 공용 `scripts/lib/server-probe.mjs`(깨우기 · 로그인 · MQTT — `smoke.mjs`와 함께 씀)
+- 차례(약 2시간 15분 — 추정): 시작(깨우고 세대) → A MQTT 연결만 17분 → B 보이는 web 관제 탭 17분 → C 회의실 탭을 숨기고 예약 하나(잠든 뒤 시작하는 15분 칸) · 끝 + 1분까지 · 다시 보이게 → R1-R3 아무 요청 없이 17분씩. 차례가 끝날 때마다 깨우고(첫 요청 → 첫 200) 세대를 읽어 바뀌었으면 「잠듦」
+- 출력: `.measure-runs/<시각>.log`(JSON 줄) · `<시각>-요약.txt`(세션은 요약만 읽음) · 끝에 알림 도우미 · A · B가 「깨어 있음」이면 `-바로보고.txt`와 알림을 그 자리에서(DR-13)
+- 로컬 배선 확인 `pnpm measure:render --local`(공개 꼴 빌드 · 로컬 서버는 잠들지 않으므로 판정은 「깨어 있음」 · 「확인 필요」가 맞음): A PINGREQ 1 · PINGRESP 1 · B 요청 11 · 프레임 6 · C 놓은 뒤 0 · 0 · 화면 · REST에 예약 있음(잡는 장치가 도는 것) · 종료 0
+
 ## 12. 추적표 — 판정 줄 → 시험 · 증거
 
 | ID          | 결과                   | 시험 · 증거                                                                                                                         |

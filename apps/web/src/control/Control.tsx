@@ -79,6 +79,7 @@ import { usePaintedMarks } from "../dashboard/measure.ts"
 import { deviceName } from "../dashboard/model.ts"
 import type { Live, LiveState } from "../live.ts"
 import { messages } from "../messages.ts"
+import { useServerPoll } from "../poll.ts"
 import { DemoPage } from "../shell/DemoPage.tsx"
 import {
   controlHref,
@@ -231,7 +232,7 @@ export function Control({
   const [roomOpen, setRoomOpen] = useState<string | undefined>(undefined)
   const [runs, setRuns] = useState<ReadonlyMap<string, RoomRun>>(new Map())
   const [body, setBody] = useState<HTMLDivElement | null>(null)
-  const faults = useFaultBoard(api)
+  const faults = useFaultBoard(api, snap)
   // 카드(팝오버)는 그 기기 자리가 보인 뒤에 연다 — 확대했거나 긴 방 이름으로 도면이 넓어져 도면 칸 안에서 가려진 기기
   // (주소 `?device=` · 표의 아래쪽 줄)에 팝오버를 열면 기준점이 화면 밖이라 카드가 페이지 밖으로 나가 가로 스크롤이 생긴다(W2-38 · W2-8).
   // 자리를 도면 칸 · 페이지 안으로 스크롤한 다음 그림에서 연다(팝오버는 열 때 자리를 잰다). 도면 배율(맞춤 · 확대)이 바뀌면
@@ -671,16 +672,14 @@ type FaultBoardView = {
   }[]
 }
 
-function useFaultBoard(api: ApiClient): FaultBoardView {
+function useFaultBoard(
+  api: ApiClient,
+  snap: Pick<RealtimeSnapshot, "phase">
+): FaultBoardView {
   const q = useFaults(api)
   const { refetch } = q
-  useEffect(() => {
-    const id = setInterval(
-      () => void refetch({ cancelRefetch: false }),
-      FAULT_POLL_MS
-    )
-    return () => clearInterval(id)
-  }, [refetch])
+  // 숨겨 연결을 놓은 동안은 묻지 않음(DR-14 — poll.ts)
+  useServerPoll(snap, true, FAULT_POLL_MS, refetch)
   const labels = new Map(
     (q.data?.scenarios ?? []).map((s) => [s.name, s.label] as const)
   )
