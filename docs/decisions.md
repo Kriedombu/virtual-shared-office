@@ -514,6 +514,6 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 ## D-049 Keep Alive PINGREQ를 받을 때도 확인 (2026-12-20)
 
 - 결정: `MqttLink`는 PINGREQ 시각(마지막으로 보낸 뒤 Keep Alive)을 주입한 시계로 적어 두고, 쉼 타이머와 함께 패킷을 받을 때마다 그 시각이 지났는지 본다. PINGREQ를 보내면 남은 쉼 타이머를 지운다. D-010 2번(Keep Alive 10초 · PINGRESP 기한 Keep Alive 한 번)은 그대로다
-- 까닭: 바쁜 firefox가 메시지 처리는 돌리면서 타이머만 20초 굶겨 PINGREQ가 나가지 않았고, 서버가 15초에 끊었다(CI admin 08 「끊은 연결 0」)
+- 까닭: 바쁜 firefox가 메시지 처리는 돌리면서 타이머만 20초 실행하지 않아(기아 상태 — starvation) PINGREQ가 나가지 않았고, 서버가 15초에 끊었다(CI admin 08 「끊은 연결 0」)
 - 대안: Web Worker 타이머(mqtt.js `timerVariant` 꼴) — 배포 CSP에 `worker-src blob:`을 더해야 해서(판정 표 13 DR-9) 하지 않음
 - 근거: 검증기록 13 §11-5
