@@ -4,6 +4,8 @@
 // - MOCK_SLOW_MS — 검토 모드에서만 읽는다(기본 600). 명령 응답을 그만큼 늦춘다(web `lib/mock/http.ts:77-83` · B-14)
 // - REVIEW_CLOCK_OFFSET_MS — 검토 모드에서만 읽는다(기본 0). 시험 시계를 실제 시각에서 그만큼 옮겨 시작한다 — 실행기가 멈췄다 다시 띄울 때 옮긴 시계를 넘김(판정 표 09 「사람이 정할 것」 11번 [추가]). 일반 실행에서는 무시(정수가 아니면 검토 모드에서 시작을 멈춤)
 // 데모 모드와 검토 모드는 함께 켜지 않는다 — 시험 약속(처음 상태로 · 시계)이 공개 주소에 열린다(backend `src/config.ts:241-245`)
+// - ALLOWED_ORIGINS — REST를 부를 수 있는 다른 출처(쉼표로 나눈 출처 목록 · 판정 표 13 DR-5 · 공개 배포는 Vercel 세 주소). 없으면 D-017의 CORS `*` 그대로(로컬 · 시험).
+//   있으면 요청의 Origin이 목록에 있을 때만 그 출처를 돌려준다. 와일드카드(`*` · `https://*.…`) · 경로가 붙은 주소 · https가 아닌 주소(이 기계 http 빼고)는 시작에서 멈춘다
 
 export type Config = {
   readonly demoMode: boolean
@@ -12,6 +14,45 @@ export type Config = {
   readonly slowMs: number
   /** 시험 시계의 시작 옮김(밀리초) — 검토 모드가 아니면 0 */
   readonly reviewClockOffsetMs: number
+  /** REST 허용 출처 — undefined면 CORS `*`(D-017) */
+  readonly allowedOrigins: readonly string[] | undefined
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"])
+
+/** ALLOWED_ORIGINS 읽기 — 비었으면 undefined(`*`) · 꼴이 틀리면 던진다(시작에서 멈춤) */
+export function parseAllowedOrigins(
+  raw: string | undefined
+): readonly string[] | undefined {
+  const text = value(raw)
+  if (text === undefined) return undefined
+  const origins = text
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "")
+  if (origins.length === 0) return undefined
+  for (const o of origins) {
+    if (o.includes("*"))
+      throw new Error(
+        `ALLOWED_ORIGINS에 와일드카드를 쓰지 않습니다 — 출처를 하나씩 적습니다: ${o}`
+      )
+    let u: URL
+    try {
+      u = new URL(o)
+    } catch {
+      throw new Error(`ALLOWED_ORIGINS의 값이 주소가 아닙니다: ${o}`)
+    }
+    if (u.origin !== o)
+      throw new Error(
+        `ALLOWED_ORIGINS에는 출처만 적습니다(경로 · 끝 / 없이): ${o}`
+      )
+    const local = u.protocol === "http:" && LOOPBACK.has(u.hostname)
+    if (u.protocol !== "https:" && !local)
+      throw new Error(
+        `ALLOWED_ORIGINS는 https 출처만 받습니다(이 기계의 http 빼고): ${o}`
+      )
+  }
+  return [...new Set(origins)]
 }
 
 /** 늦춤 기본값 — 처리 중 상태가 눈에 보이도록(web `lib/mock/http.ts:79`) */
@@ -49,5 +90,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       `REVIEW_CLOCK_OFFSET_MS는 밀리초 정수여야 합니다: ${env.REVIEW_CLOCK_OFFSET_MS}`
     )
   const reviewClockOffsetMs = reviewMode ? offset : 0
-  return { demoMode, reviewMode, slowMs, reviewClockOffsetMs }
+  const allowedOrigins = parseAllowedOrigins(env.ALLOWED_ORIGINS)
+  return { demoMode, reviewMode, slowMs, reviewClockOffsetMs, allowedOrigins }
 }

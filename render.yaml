@@ -1,0 +1,30 @@
+# Render Blueprint — 모의 기기 서버(apps/simulator) 무료 웹 서비스 하나(판정 표 13 DR-3 · DR-5 · DR-6 · DR-7 · 사람이 정할 것 1 · 3번 — D-029 권고대로)
+# 출처(공식 문서 2026-12-20 확인): Blueprint 명세 https://render.com/docs/blueprint-spec — runtime · plan · region · autoDeployTrigger · envVars
+#   - autoDeployTrigger: off — push마다 다시 배포하지 않는다(다시 배포 = 서버가 다시 뜸 · 방문자 상태가 시드로 · 빌드 시간을 씀). simulator가 바뀐 커밋만 세션이 손으로 다시 배포
+#     (판정 표 기대 칸의 「autoDeploy: false」는 명세에서 지원 중단된 옛 이름 — 같은 뜻의 지금 이름을 쓴다)
+#   - region: singapore — 명세의 지역 다섯(oregon · ohio · virginia · frankfurt · singapore) 가운데 한국에서 가장 가까운 곳(만든 뒤 바꿀 수 없음)
+#   - Node 판: 이 파일에 적지 않는다 — Render는 NODE_VERSION · .node-version · .nvmrc가 없으면 package.json engines(>=26.13.1 <27)를 읽는다
+#     (https://render.com/docs/node-version) · 실제로 쓴 판은 시작 로그 `"event":"runtime"`의 node 칸으로 확인한다(배포 뒤 — DR-5)
+#   - Node 26에는 Corepack이 없어 pnpm을 npx로 받는다(packageManager와 같은 판)
+#   - healthCheckPath를 두지 않는다 — 서버를 깨워 두는 주기 요청을 어디에도 두지 않는다(DR-7 · scripts/checks/check-wake.mjs가 이 파일도 본다)
+#   - ALLOWED_ORIGINS: REST를 부를 Vercel 세 주소(scripts/deploy/targets.mjs와 같아야 한다 — vercel-config 시험이 견줌). 실제 주소가 다르면 이 줄과 targets를 함께 고친다
+services:
+  - type: web
+    name: virtual-shared-office-simulator
+    runtime: node
+    plan: free
+    region: singapore
+    autoDeployTrigger: "off"
+    buildCommand: npx --yes pnpm@11.29.1 install --frozen-lockfile --filter "@vso/simulator..."
+    startCommand: node apps/simulator/src/main.ts
+    envVars:
+      - key: DEMO_MODE
+        value: "1"
+      - key: REVIEW_MODE
+        value: "0"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: HOST
+        value: 0.0.0.0
+      - key: ALLOWED_ORIGINS
+        value: https://virtual-shared-office-web.vercel.app,https://virtual-shared-office-admin.vercel.app,https://virtual-shared-office-kiosk.vercel.app

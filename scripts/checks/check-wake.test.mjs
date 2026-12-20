@@ -1,0 +1,55 @@
+// 판정 표 13 DR-7 — 깨워 두는 주기 요청 검사(check-wake.mjs)의 시험 · 지금 레포가 깨끗한지
+// 위반은 레포 밖 임시 폴더에 만든다(레포 파일을 바꾸지 않음)
+import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
+import { test } from "node:test"
+
+import { findWake, repoFiles } from "./check-wake.mjs"
+
+const ROOT = resolve(import.meta.dirname, "../..")
+
+function fixture(files) {
+  const dir = mkdtempSync(join(tmpdir(), "vso-wake-"))
+  for (const [f, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true })
+    writeFileSync(join(dir, f), text)
+  }
+  return findWake(dir, Object.keys(files))
+}
+
+test("DR-7 지금 레포 — 깨워 두는 주기 요청 0", () => {
+  assert.deepEqual(findWake(ROOT, repoFiles(ROOT)), [])
+})
+
+test("DR-7 위반마다 빨강 — CI schedule · vercel crons · render cron · healthCheckPath · 깨워 두기 낱말", () => {
+  const bad = fixture({
+    ".github/workflows/x.yml":
+      "on:\n  schedule:\n    - cron: '*/5 * * * *'\njobs: {}\n",
+    "apps/web/vercel.json": JSON.stringify({
+      crons: [{ path: "/api/x", schedule: "*/5 * * * *" }],
+    }),
+    "render.yaml":
+      "services:\n  - type: cron\n    name: a\n  - type: web\n    name: b\n    healthCheckPath: /api/state\n",
+    "scripts/ping.mjs": "// keep-awake every 5 minutes\n",
+  })
+  assert.equal(bad.length, 5, bad.join("\n"))
+  assert.match(bad.join("\n"), /schedule/)
+  assert.match(bad.join("\n"), /crons/)
+  assert.match(bad.join("\n"), /cron 서비스/)
+  assert.match(bad.join("\n"), /healthCheckPath/)
+  assert.match(bad.join("\n"), /scripts\/ping\.mjs:1/)
+})
+
+test("DR-7 깨끗한 꼴은 통과 — push만 받는 CI · crons 없는 vercel.json · 웹 서비스 하나 · 문서의 낱말", () => {
+  assert.deepEqual(
+    fixture({
+      ".github/workflows/x.yml": "on:\n  push:\njobs: {}\n",
+      "apps/web/vercel.json": JSON.stringify({ rewrites: [] }),
+      "render.yaml": "services:\n  - type: web\n    name: b\n",
+      "docs/x.md": "keep-awake를 두지 않는다\n",
+    }),
+    []
+  )
+})

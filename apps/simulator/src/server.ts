@@ -28,7 +28,7 @@ import { Intake } from "./intake.ts"
 import { AnomalyLog } from "./anomalies.ts"
 import { Automation } from "./automation.ts"
 import { INTERNAL_PROBLEM } from "./problems.ts"
-import { handleRest, publishReservationEvent } from "./rest.ts"
+import { corsHeaders, handleRest, publishReservationEvent } from "./rest.ts"
 import { CommandTrace } from "./trace.ts"
 import { DEVICES, FLOOR, SEED_ATTENDEES, SEED_RNG } from "./seed.ts"
 import { Store } from "./store.ts"
@@ -72,6 +72,8 @@ export type ServerOptions = {
   readonly slowMs?: number
   /** 검토 모드의 시작 시계 옮김(밀리초) — 기본은 REVIEW_CLOCK_OFFSET_MS(없으면 0). 검토 모드가 아니면 쓰지 않는다 */
   readonly reviewClockOffsetMs?: number
+  /** REST 허용 출처 — 기본은 ALLOWED_ORIGINS(없으면 CORS `*` — D-017 · 판정 표 13 DR-5) */
+  readonly allowedOrigins?: readonly string[] | undefined
 }
 
 /** 한 세대의 메모리 전부 — 다시 뜨면 통째로 새로 만든다 */
@@ -113,6 +115,8 @@ export async function startServer(
   options: ServerOptions = {}
 ): Promise<SimulatorServer> {
   const config = loadConfig()
+  const allowedOrigins =
+    "allowedOrigins" in options ? options.allowedOrigins : config.allowedOrigins
   const demo = options.demo ?? isDemo()
   const reviewMode = options.review ?? config.reviewMode
   if (demo && reviewMode)
@@ -417,6 +421,7 @@ export async function startServer(
       trace,
       slow,
       setPeople,
+      allowedOrigins,
     }).catch((err: unknown) => {
       log("rest-error", {
         message: err instanceof Error ? err.message : "unknown",
@@ -426,7 +431,7 @@ export async function startServer(
         res.writeHead(500, {
           "content-type": "application/problem+json; charset=utf-8",
           "cache-control": "no-store",
-          "access-control-allow-origin": "*",
+          ...corsHeaders(allowedOrigins, req.headers.origin),
         })
         res.end(JSON.stringify(INTERNAL_PROBLEM))
       }

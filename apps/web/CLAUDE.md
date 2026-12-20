@@ -7,6 +7,7 @@
 - 화면 문구는 `src/messages.ts` 한 파일에 합니다체로(린트가 그 밖의 한글 글을 막는다 — `@vso/config/eslint-web` `appParts()` · W1-14). 색 · 크기 숫자를 앱 코드에 직접 쓰지 않는다(같은 린트 · W1-15)
 - CSS 순서는 `src/css/index.css`(공통 앞부분 → 테마 `@vso/config/theme.css` → 앱 CSS)
 - 상태 → tone은 `src/status.ts` 한 곳(ui `toneMap` — D-025). 임계값 · 끊김 판정 값은 core에서만 읽는다(D-026)
+- 배포(판정 표 13): `src/csp.ts` `contentSecurityPolicy`(kiosk와 같은 꼴 — `vite.config.ts`가 vite preview 머리글에 싣고 인라인 스크립트는 해시 · `csp.test.ts`) · 앱 뿌리 `vercel.json`(공개 판의 CSP · 보안 머리글 여섯 · noindex · 모든 주소를 `index.html`로 — 세 앱이 같은 글 · 루트 `scripts/deploy/vercel-config.mjs`가 정한 꼴과 견줌). 공개 꼴 빌드는 `dist-deploy/`(git이 무시)
 
 ## 파일
 

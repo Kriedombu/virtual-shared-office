@@ -496,6 +496,21 @@ const ACTIONS = {
     "W-3 로컬 시뮬레이션 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬 · 여기서 만든 예약은 저장되지 않음 · 다시 누르면 풀림)",
     toggle("cut", true, "REST · WebSocket 끊기를"),
   ],
+  // ── 웹 시연 녹화(판정 표 13 DR-54 · DR-56 — 차례는 docs/녹화-차례.md) ──
+  60: [
+    "녹화 준비 — 처음 상태로(값 · 시계 · 장애를 시드로) · 세 주소와 녹화 차례 문서 · 기록할 조건(세대 · 시드 판)",
+    async () => {
+      await call("POST", "/review/reset")
+      const status = await call("GET", "/admin/status", {
+        token: await adminToken(),
+      })
+      return [
+        "처음 상태로 돌렸습니다(장애 주입 꺼짐). 차례: docs/녹화-차례.md",
+        `사용자 웹 ${webUrl} · 관리자 웹 ${adminUrl} · 키오스크 ${kioskUrl}`,
+        `녹화 조건 칸에 적을 것 — 세대 ${status.generation} · 뜬 시각 ${status.startedAt} · 시드 판은 apps/simulator/src/seed.ts SEED_VERSION · 커밋은 git log -1`,
+      ].join("\n")
+    },
+  ],
   50: [
     "키오스크 K-1 등록 — 관리자가 회의실 C 문 앞 단말을 내줌(등록 코드를 키오스크 등록 칸에 넣음 · 10분 · 한 번)",
     async () => {

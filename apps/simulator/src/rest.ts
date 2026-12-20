@@ -73,6 +73,8 @@ export type RestContext = {
   readonly slow: () => Promise<void>
   /** 그 방의 사람 수를 정한다(재실 센서가 곧바로 보고) — undefined면 시드 규칙(예약 중이면 기본 인원)으로 */
   readonly setPeople: (roomId: string, count: number | undefined) => void
+  /** REST 허용 출처(ALLOWED_ORIGINS — 판정 표 13 DR-5) — 없으면 CORS `*`(D-017) */
+  readonly allowedOrigins?: readonly string[] | undefined
 }
 
 /** 바꾸는 요청의 재전송 키 머리글(backend 계약 `parameters/IdempotencyKey` — 선택) */
@@ -118,13 +120,33 @@ const fail = (
   throw new HttpError(status, code, detail, errors)
 }
 
-function send(res: ServerResponse, status: number, body: unknown): void {
+/**
+ * CORS 응답 머리글 — 토큰은 Authorization 머리글로만 오가고 쿠키를 쓰지 않는다.
+ * 허용 목록이 없으면 출처를 묶지 않는다(`*` — D-017 [추가]) · 있으면(ALLOWED_ORIGINS — 판정 표 13 DR-5) 목록의 출처만 그대로 돌려주고
+ * 목록 밖 출처에는 허용 머리글을 싣지 않는다(브라우저가 응답을 막음). 출처마다 응답이 다르므로 `Vary: Origin`
+ */
+export function corsHeaders(
+  allowed: readonly string[] | undefined,
+  origin: string | undefined
+): Record<string, string> {
+  if (allowed === undefined) return { "access-control-allow-origin": "*" }
+  if (origin !== undefined && allowed.includes(origin))
+    return { "access-control-allow-origin": origin, vary: "Origin" }
+  return { vary: "Origin" }
+}
+
+function send(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  cors: Record<string, string>
+): void {
   // 응답 전에 끊긴 요청(B-15) — 처리 결과는 기록에 남았고 보낼 곳이 없다
   if (res.destroyed || res.writableEnded) return
   if (status === 204) {
     res.writeHead(204, {
       "cache-control": "no-store",
-      "access-control-allow-origin": "*",
+      ...cors,
     })
     res.end()
     return
@@ -137,8 +159,7 @@ function send(res: ServerResponse, status: number, body: unknown): void {
         : "application/json; charset=utf-8",
     // 전체 상태는 캐시하지 않는다(플랜 3장 3번) — 다른 응답도 같은 머리글
     "cache-control": "no-store",
-    // 토큰은 Authorization 머리글로만 오가고 쿠키를 쓰지 않는다 — 출처를 묶지 않는다 [추가]
-    "access-control-allow-origin": "*",
+    ...cors,
   })
   res.end(JSON.stringify(body))
 }
@@ -1600,9 +1621,10 @@ export async function handleRest(
   ctx: RestContext
 ): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost")
+  const cors = corsHeaders(ctx.allowedOrigins, req.headers.origin)
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
-      "access-control-allow-origin": "*",
+      ...cors,
       "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
       "access-control-allow-headers":
         "authorization, content-type, idempotency-key",
@@ -1619,12 +1641,12 @@ export async function handleRest(
     if (m === null) continue
     try {
       const [status, body] = await r.run(ctx, req, m.slice(1), url)
-      send(res, status, body)
+      send(res, status, body, cors)
     } catch (e) {
-      if (e instanceof HttpError) send(res, e.status, e.body())
+      if (e instanceof HttpError) send(res, e.status, e.body(), cors)
       else throw e
     }
     return
   }
-  send(res, 404, NO_ROUTE.body())
+  send(res, 404, NO_ROUTE.body(), cors)
 }

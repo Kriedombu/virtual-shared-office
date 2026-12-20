@@ -25,6 +25,8 @@
 | `door/Door.tsx` · `door/dialogs.tsx`    | K-2 — 상태 띠 · 방 이름 · 지금 예약 · 재실 · 방 환경 · 단추 줄 · 오늘 일정(넘치면 「그 뒤 n건」) / K-3 — FormDialog · ConfirmDialog(응답 꼴 검사 · 잠금 글)                                                               |
 | `floor/Floor.tsx`                       | K-4 — 도면 칠하기 + 방 목록 · 로딩 · 빈 · 오류 · 끊김 · 로컬(재실 숨김)                                                                                                                                                   |
 
+- 배포(판정 표 13): 앱 뿌리 `vercel.json`(공개 판 응답 머리글 — `csp.ts`와 같은 정책에 Render 출처 https · wss · 보안 머리글 여섯 · noindex · 모든 주소를 `index.html`로 — 세 앱이 같은 글 · 루트 `scripts/deploy/vercel-config.mjs`가 정한 꼴과 견줌). Electron은 이 머리글이 실린 문서만 띄운다(DT-19). 공개 꼴 빌드는 `dist-deploy/`(git이 무시)
+
 ## 시험
 
 - 단위: `pnpm --filter @vso/kiosk test`(vitest — 문구 · 모델 · 연결 모드)

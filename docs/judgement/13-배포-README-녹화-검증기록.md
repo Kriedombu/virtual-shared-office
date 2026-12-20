@@ -1,0 +1,222 @@
+# 검증 기록 — 먼저 순서 13: 웹 배포 · README · 웹 시연 녹화(DR-58 · DR-59)
+
+> 판정 표 `13-배포-README-녹화.md`의 검증 기록 · 추적표 문서. 절마다 AI 첫 구현 → 첫 시험 결과 → 디버깅 → 틀린 원인 → 사람의 결정 → 고친 구현 → 재시험 차례로 적는다. 추적표는 이 문서 끝(§12)에 둔다.
+> 이번 몫은 **첫 배포 없이 할 수 있는 줄**이다. 배포 명령(`vercel deploy` · `vercel link` · Render 서비스 만들기)은 돌리지 않았고 공개 주소도 부르지 않았다. 배포 뒤에만 볼 수 있는 줄은 추적표에 「배포 뒤」로 두고 그때 돌릴 명령을 적었다(§11).
+> 「사람이 정할 것」 1-12는 모두 권고대로 승인됐다(D-029). 「사람의 결정」 칸의 「권고안으로 진행 · 답 기다림」은 답을 기다리지 않고 권고안으로 만든 것이다. 답이 다르면 그 절의 고친 구현 · 재시험을 다시 한다.
+> 표시: 〔문서〕 = 공식 문서로 확인한 것(주소를 함께) · 〔돌려 봄〕 = 이 기계에서 직접 돌려 확인한 것(DR-40). 커밋 해시는 메인 세션이 커밋한 뒤 그 커밋이다. 판정 표 13의 증거 칸은 고치지 않고 증거를 이 문서에 둔다.
+
+## 표 1. 부하 — 새 시험 · 고친 시험 10번
+
+새 시험은 모두 한 줄로 10번 되풀이했다. 이 시험들에는 시험 도구의 동시 실행 설정이 없고(node 시험 · 스크립트), 같은 포트 범위 · 같은 빌드 폴더를 쓰므로 함께 돌리지 않았다.
+
+| 묶음                                                                                                     | 결과  | 한 번 걸린 시간               |
+| -------------------------------------------------------------------------------------------------------- | ----- | ----------------------------- |
+| node 시험 넷(`vercel-config` · `vercel` · `check-wake` · `check-readme`)                                 | 10/10 | 1초 안팎                      |
+| `check:headers`(세 앱 빌드 결과에 vercel.json 머리글을 얹어 봄)                                          | 10/10 | 35ms 안팎                     |
+| simulator `vitest run test/cors.test.ts test/main.test.ts`(TZ=UTC)                                       | 10/10 | 약 13초(사례 7)               |
+| `node scripts/smoke.mjs --local`(공개 꼴 빌드 + 정적 서버 셋 + 일반 실행 simulator · 브라우저 화면 다섯) | 10/10 | 약 5초(깨움 10ms · CONNACK 0) |
+
+## 표 2. 디버깅 사례 — 칸별
+
+| 칸       | 사례                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 네트워크 | §1 다른 출처 정적 서버에서 REST 응답의 `Access-Control-Allow-Origin` · `Vary: Origin` · 미리 묻기(OPTIONS)를 출처마다 읽음 |
+| 네트워크 | §2 MQTT over WebSocket CONNACK이 한 바이트씩 WebSocket 메시지로 옴 — 받은 메시지를 이어 붙여 읽음                          |
+| DOM      | §3 W-2 · W-3에서 「지원자 개인 데모」는 서랍 안 · 늘 보이는 것은 배지 「함께 쓰는 데모」                                   |
+| DOM      | §4 대표 화면 — 로그인이 끝나기 전 이동 · 처음 들어오면 열리는 안내 서랍 · Escape 뒤 남은 초점 고리                         |
+| 머리글   | §5 vite preview가 CSP 머리글을 보내는지 · 빌드 결과 인라인 스크립트 0                                                      |
+| 콘솔     | 연기 시험(로컬)의 화면 다섯에서 CSP 위반 · 콘솔 오류 0(`securitypolicyviolation` · `console` error를 모음)                 |
+
+## 1. 허용 출처 — 배포 판은 `*`가 아니라 목록(D-017 · DR-5 · DR-9 · 연기 시험)
+
+- AI 첫 구현: simulator REST가 D-017대로 늘 `Access-Control-Allow-Origin: *`.
+- 첫 시험 결과: 브리프 「CORS 허용 출처를 환경 변수 허용 목록으로(와일드카드 금지)」에 맞지 않음 — 공개 판에서 아무 출처나 REST를 부를 수 있음.
+- 디버깅: 세 앱이 서로 다른 Vercel 출처라 같은 출처가 아님. 토큰은 머리글(Authorization)로 가므로 쿠키 위조 위험은 아니지만, 공개 판에서 부를 수 있는 출처를 세 앱으로 좁히는 것이 브리프 요구.
+- 틀린 원인: 허용 출처를 실행 설정으로 받지 않았음.
+- 사람의 결정: 브리프 지시(배포는 허용 목록). 로컬 · 검토 실행은 D-017대로 `*`를 그대로 둠 — 권고안으로 진행 · 답 기다림(§10 C-1).
+- 고친 구현: `config.ts` `parseAllowedOrigins`(`ALLOWED_ORIGINS` 쉼표 목록 · 와일드카드 · 경로 · 끝 `/` · https 아닌 바깥 주소 · 주소 아님 → 시작에서 멈춤 · 127.0.0.1 · localhost만 http 허용) · `rest.ts` `corsHeaders`(목록에 있는 출처만 그대로 돌려줌 · `Vary: Origin` · 목록 밖은 허용 머리글 없음 · 오류 응답도 같음) · `render.yaml` `ALLOWED_ORIGINS` = Vercel 세 주소(`scripts/deploy/targets.mjs`와 같은지 시험이 견줌).
+- 재시험: `test/cors.test.ts` 6 통과 · 주입 I5 · I6 빨강(§9).
+
+## 2. 연기 시험 — CONNACK이 나뉘어 옴(시험 결함 · DR-17 · DR-25)
+
+- AI 첫 구현: 연기 시험이 WebSocket으로 MQTT CONNECT를 보내고 첫 메시지 하나를 CONNACK으로 읽음.
+- 첫 시험 결과: 빨강 — 첫 메시지가 1바이트(`0x20`)라 반환 코드를 읽지 못함.
+- 디버깅: 받은 메시지를 차례로 찍음 — aedes가 CONNACK 네 바이트를 바이트마다 WebSocket 메시지로 보냄.
+- 틀린 원인: WebSocket 메시지 하나 = MQTT 패킷 하나라고 가정함. MQTT over WebSocket은 바이트 흐름이라 패킷이 메시지에 걸쳐 올 수 있음.
+- 사람의 결정: 필요 없음(시험 도구 쪽).
+- 고친 구현: `scripts/smoke.mjs`가 받은 메시지를 이어 붙이고 길이(남은 길이 칸)를 다 받을 때까지 읽음.
+- 재시험: 연기 시험(로컬) 통과 · 10/10(표 1).
+
+## 3. 공개 꼴 화면의 「지원자 개인 데모」(시험 기대 · DR-11)
+
+- AI 첫 구현: 연기 시험이 화면마다 「지원자 개인 데모」 글이 보이는지 기다림.
+- 첫 시험 결과: web W-2 · W-3에서 시간 초과.
+- 디버깅: 화면 DOM을 읽음 — W-2 · W-3은 그 글이 닫힌 안내 서랍 안에 있고, 늘 보이는 것은 배지 「함께 쓰는 데모」(W1-11 · D-037). W-1은 처음 들어오면 서랍이 저절로 열림.
+- 틀린 원인: 아래 층 W1-11의 승인 꼴(서랍 + 배지)을 시험 기대가 따르지 않음.
+- 사람의 결정: 아래 층 그대로(W1-11 · D-037). DR-11 「모든 화면에」는 공개 주소에서 사람이 볼 때 서랍을 열어 본다 — 권고안으로 진행 · 답 기다림(§10 C-6).
+- 고친 구현: 연기 시험 기대를 `/지원자 개인 데모|함께 쓰는 데모/`로.
+- 재시험: 통과(표 1).
+
+## 4. 대표 화면 4장 — 로그인 전 이동 · 서랍 · 초점 고리(스크립트 결함 · DR-30)
+
+- AI 첫 구현: `scripts/capture-screens.mjs`가 「관리자로 들어가기」를 누르고 곧바로 `/control`로 이동해 찍음.
+- 첫 시험 결과: EXIT=1 — web-control 「서버 연결」 기다림 30초 초과.
+- 디버깅: 이동한 화면이 S-1 로그인 — 로그인 응답 전 이동해 세션이 저장되지 않음. 고친 뒤 그림을 열어 봄: 관제 그림을 안내 서랍이 덮음 · Escape로 닫은 뒤 닫기 단추로 돌아간 초점 고리가 남음(`blur()`로 지워지지 않음).
+- 틀린 원인: 걸음마다 화면이 준비된 것을 기다리지 않음 · 처음 들어오면 서랍이 열리는 앱 동작(W1-11)을 스크립트가 다루지 않음.
+- 사람의 결정: 필요 없음(정할 것 10번 — 4장 · 1280 폭 · 라이트 · 시드 그대로).
+- 고친 구현: 걸음마다 「서버 연결」을 기다림 · 「데모 안내」 대화상자가 보이면 Escape → 닫힘 대기 → 상단 바 빈 자리를 마우스로 눌러 초점 고리를 지움 · 글꼴 준비 · 움직임 끔(`reducedMotion: reduce` · `animations: disabled`).
+- 재시험: `pnpm capture:screens` EXIT=0 · 네 장을 열어 봄 — 서랍 닫힘 · 초점 고리 없음 · 시드 가상 인물 이름만. 그림 속 글자 확인은 사람 몫(DR-30).
+
+## 5. web · admin의 CSP · 머리글(DR-9 · DR-10 · 정할 것 4 · 5번)
+
+- AI 첫 구현: kiosk만 `csp.ts`(vite preview 머리글)와 인라인 스크립트 해시를 가짐.
+- 첫 시험 결과: 정할 것 4번 승인(web · admin에도 같은 꼴) — web · admin preview에 CSP가 없음.
+- 디버깅: `vite preview`의 응답 머리글을 읽음(scratchpad 탐침) — web · admin은 CSP 없음 · kiosk는 있음.
+- 틀린 원인: 정할 것 4번이 kiosk만 말한 플랜을 넓힌 것 — 아직 옮기지 않음.
+- 사람의 결정: D-029 정할 것 4 · 5번 권고대로.
+- 고친 구현: `apps/web/src/csp.ts` · `apps/admin/src/csp.ts`(kiosk와 같은 함수 꼴)와 `vite.config.ts`의 `cspHeader` 플러그인 · 세 앱 `vercel.json`(같은 글 — CSP에 Render 출처 https · wss + 보안 머리글 여섯 · SPA 되돌림) · `scripts/checks/check-headers.mjs`(로컬: 빌드 결과를 정적 서버로 띄워 vercel.json 머리글을 얹어 봄 / `--public`: 공개 주소 셋).
+- 재시험: `check:headers` 0 · vite preview 세 앱 모두 CSP · 주입 I1 · I2 빨강.
+
+## 6. 린트 — 브라우저에서 도는 함수(린트 설정 · 연기 시험 · 대표 화면)
+
+- AI 첫 구현: `scripts/smoke.mjs` · `scripts/capture-screens.mjs`의 `page.evaluate` 안에서 `document` · `window`를 씀.
+- 첫 시험 결과: `pnpm lint` 1 — no-undef 5.
+- 디버깅: 루트 ESLint 설정은 scripts를 Node 전역으로만 봄. 브라우저 전역 파일 목록이 따로 있음(흐름 실행기 꼴).
+- 틀린 원인: 새 파일을 그 목록에 넣지 않음.
+- 사람의 결정: 필요 없음.
+- 고친 구현: `eslint.config.js` 브라우저 전역 파일 목록에 두 파일을 더함.
+- 재시험: LINT=0.
+
+## 7. README 차례 검사가 없는 링크로 빨강(문서 차례 · DR-28 · DR-41)
+
+- AI 첫 구현: README가 이 검증 기록을 링크했으나 기록을 아직 쓰지 않음.
+- 첫 시험 결과: `check:readme` 1 「링크한 파일이 없습니다: docs/judgement/13-배포-README-녹화-검증기록.md」.
+- 틀린 원인: 문서를 만드는 차례(README 먼저) — 검사가 맞게 잡음.
+- 고친 구현: 이 기록을 씀.
+- 재시험: `check:readme` 0(채울 자리 셋만 알림 — 공개 주소 · 시연 영상 · 시나리오의 영상 시각) · 주입 I7 빨강.
+
+### 7-2. admin 시험이 README 옛 제목으로 표를 찾음(시험 결함 · AD-14 · DR-43)
+
+- AI 첫 구현: README를 첫 화면 아홉 · 아래 열셋 차례로 다시 쓰며 「서버가 다시 뜰 때 처음으로 돌아가는 것」(셋째 단계 제목)을 플랜 487행 글대로 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」(둘째 단계)으로 바꿈.
+- 첫 시험 결과: `pnpm gate:fast` 1 — `apps/admin/src/messages.test.ts` 「AD-14 「다시 뜨면 돌아가는 것」 줄이 README 표(플랜 3장 3번)와 같다」 `expect(table).toBeTruthy()` 실패.
+- 디버깅: 레포에서 README 제목을 글자로 찾는 곳을 모두 훑음 — 이 시험 한 곳(`### 서버가 다시 뜰 때 …`로 나눔). 표 자체(열한 줄)는 그대로.
+- 틀린 원인: 시험이 README 제목을 글자 그대로 붙잡고 있었는데 README를 고칠 때 그 시험을 보지 않음.
+- 사람의 결정: 필요 없음(제목은 DR-43 · 플랜 487행).
+- 고친 구현: 시험의 제목을 새 제목으로 · `model.ts` 주석의 제목도 같게. 다시 생기지 않게: 그 제목은 `check:readme`(gate:fast · 시험보다 먼저 돎)가 지키므로 제목을 바꾸면 차례 검사가 먼저 빨강.
+- 재시험: `pnpm --filter @vso/admin test` 30/30 · `pnpm gate:fast` 0.
+
+## 8. 그 밖에 잰 것
+
+- 시작 로그 한 줄(정할 것 7번): `{"event":"runtime","timeZone":…,"tzEnv":있음 · 없음(값 없음),"node":…,"allowedOrigins":…}` — `test/cors.test.ts` 「시작 로그 한 줄」이 실제 `node src/main.ts`로 봄. 공개 판의 값은 배포 뒤 Render 로그에서 읽음(DR-19).
+- 배포 스크립트 `--dry`: 세 앱 모두 「빌드 · 검사 통과」(계정 · 올리기 없이 공개 꼴 빌드 → 인라인 스크립트 0 · 번들에 Render 주소 있음 · 이 기계 주소 없음). 주입 I1에서 「멈춤: apps/web/vercel.json이 … expectedConfig와 다릅니다」.
+- 깨워 두는 주기 요청(DR-7): `check:wake`가 CI `schedule` · vercel.json `crons` · render.yaml cron · worker · `healthCheckPath` · 바깥 주기 호출 서비스 낱말을 봄 — 지금 레포 0.
+- `pnpm demo` 키 60 「녹화 준비」: 처음 상태로 → 세 주소 · 세대 · 뜬 때 · 시드 판 위치를 찍음(녹화 조건 기록 DR-56의 재료).
+- gitleaks(`pnpm check:secrets`): 0 「no leaks found」.
+
+## 9. 위반 주입 — 판정 줄마다(사본 cp로 되돌림 · cmp 같음)
+
+| 주입 | 판정 줄                 | 주입(파일)                                                            | 실패 글(검사)                                                                                                                                                                                         |
+| ---- | ----------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I1   | DR-10 · DR-4 · DR-9     | `apps/web/vercel.json`에서 `X-Robots-Tag`를 뺌                        | `check:headers` 「web /: X-Robots-Tag noindex 없음」 · 시험 「DR-4 · DR-9 · DR-10 앱마다 vercel.json = 정한 꼴」 · `deploy:web --dry` 「멈춤: apps/web/vercel.json이 … expectedConfig와 다릅니다」    |
+| I2   | DR-9                    | `apps/admin/vercel.json` CSP `script-src`에 `'unsafe-eval'`           | `check:headers` 「admin /: CSP script-src에 'unsafe-eval'」                                                                                                                                           |
+| I3   | DR-7 · DR-3 · DR-5-DR-6 | `render.yaml`에 `healthCheckPath`                                     | `check:wake` 「render.yaml: virtual-shared-office-simulator에 healthCheckPath(Render가 주기로 부름)」 · 시험 「DR-7 지금 레포 — 깨워 두는 주기 요청 0」 · 「DR-3 · DR-5 · DR-6 · DR-7 render.yaml …」 |
+| I4   | DR-28                   | `README.md` 「대표 화면」과 「공개 주소」 제목 차례를 바꿈            | `check:readme` 「첫 화면 2번째 제목이 「대표 화면」가 아닙니다(받은 것: 「공개 주소」)」                                                                                                              |
+| I5   | DR-5 · DR-9             | `rest.ts` `corsHeaders` — 목록이 있어도 늘 `*`                        | `cors.test` 「허용 목록 → 목록 출처만 그대로 …」 실패 1                                                                                                                                               |
+| I6   | DR-17 · DR-25           | `scripts/lib/local-public.mjs` `ALLOWED_ORIGINS`에서 kiosk를 뺌       | `smoke:local` 「rest: CORS http://127.0.0.1:… → null」 · 「browser: kiosk: locator.waitFor: Timeout」                                                                                                 |
+| I7   | DR-28                   | `README.md` 「대표 화면」 제목을 「대표 그림」으로(이 기록이 생긴 뒤) | `check:readme` 「첫 화면 2번째 제목이 「대표 화면」가 아닙니다(받은 것: 「대표 그림」)」 · 실패 1                                                                                                     |
+
+주입하지 않은 줄: 문서 · 사람 · 배포 뒤 줄. DR-19의 시작 로그는 시험 「시작 로그 한 줄」이 칸을 하나하나 견줌.
+
+## 10. 판정 표의 방법과 달라진 것 · 못 밝힌 것 · 답 기다림
+
+달라진 것:
+
+- DR-6 「`autoDeploy: false`」: Blueprint 명세에서 지원 중단된 옛 이름이라 같은 뜻의 지금 이름 `autoDeployTrigger: "off"`를 씀 〔문서 https://render.com/docs/blueprint-spec〕.
+- DR-48 「kriedombu-ui v0.9.1」: 레포가 실제로 쓰는 판은 v0.10.0 — README에는 실제 판을 적음.
+- 플랜 487행 「그 아래 열넷」: 행에 든 항목을 세면 열셋 — README · 차례 검사는 항목 열셋을 모두 둠.
+- DR-11: web W-2 · W-3의 「지원자 개인 데모」는 서랍 안(§3 · 아래 층 W1-11).
+- DR-35 스택: 레포에 없는 Zustand · EAS는 스택 줄에 적지 않음(「쓰지 않은 것은 적지 않음」) — 대조표에 「쓰지 않음」 · 「미충족」으로만.
+- DR-54 녹화: 로컬 서버 연결 모드(정할 것 12번).
+- Vercel 올리는 길: GitHub 연결이 아니라 로컬 빌드 폴더를 CLI로 올림(정할 것 2번) — vercel.json을 그 폴더 뿌리에 복사.
+
+공식 문서로 확인한 것(2026-12-20):
+
+- 〔문서 https://render.com/docs/free〕 들어오는 트래픽이 15분 없으면 잠듦 — 트래픽에 「HTTP 요청과 이미 열린 연결의 WebSocket 메시지」가 들어감 · 깨어나는 데 약 1분 · 워크스페이스 달 750시간(다 쓰면 달이 바뀔 때까지 무료 웹 서비스가 모두 멈춤) · 파일 시스템은 사라짐 · 영구 디스크 없음.
+- 〔문서 https://render.com/docs/node-version〕 Node 판을 고르는 차례 `NODE_VERSION` → `.node-version` → `.nvmrc` → `package.json` `engines`. 지원 판 목록은 쪽에 없음.
+- 〔문서 https://render.com/docs/blueprint-spec〕 runtime · plan · region(다섯) · `autoDeployTrigger` · envVars.
+- 〔문서 https://vercel.com/docs/cli/deploy〕 `vercel deploy [폴더] --prod --yes` · 표준 출력이 배포 주소.
+- 〔문서 https://vercel.com/docs/project-configuration/vercel-json〕 headers · rewrites · 올리는 폴더 뿌리의 vercel.json.
+- 〔문서 https://developer.mozilla.org/docs/Web/HTTP/CSP〕 CSP 지시어.
+
+직접 돌려 확인한 것: 표 1 · §8 · §9 · §12 끝 「다시 잰 것」.
+
+못 밝힌 것(배포 뒤에 잼):
+
+- **Render가 Node 26을 고르는지** — `engines`(`>=26.13.1 <27`)로 고를 것으로 보이나 지원 목록이 문서에 없음. 판을 바꾸지 않았고, 배포 로그와 시작 로그 `runtime` 줄의 `node` 칸으로 확인(DR-5). 26을 못 쓰면 그때 막힘으로 보고.
+- **`vercel deploy --project`가 없는 프로젝트를 만드는지** — 문서가 분명하지 않아 스크립트가 `vercel project inspect`로 보고 없으면 `--create`일 때만 `vercel project create`.
+- **폴더를 그대로 올렸을 때 Vercel이 빌드를 하지 않는지** — vercel.json `framework: null` · `installCommand: ""`로 막음. 배포 로그로 확인.
+- **Vercel이 기본으로 HSTS를 붙여 vercel.json의 값과 겹치는지** — `public:headers`가 값을 봄.
+- **DR-13** — 문서 문장대로면 화면이 보이는 동안의 MQTT 연결 유지 신호(10초)가 WebSocket 메시지라 서버를 깨워 둘 수 있음. 실측은 배포 뒤 · 「깨워 둔다」로 나오면 바로 보고.
+
+답 기다림(권고안으로 진행):
+
+| 번호 | 무엇                                                                         | 권고안(진행한 것)                | 답이 다르면 다시 할 범위                                             |
+| ---- | ---------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------- |
+| C-1  | 배포 판 CORS = 허용 목록(로컬 · 검토는 D-017 `*` 그대로)                     | 그대로                           | `config.ts` · `rest.ts` · `cors.test.ts` · `render.yaml` · 연기 시험 |
+| C-2  | `autoDeployTrigger: "off"`(옛 이름 `autoDeploy`)                             | 그대로                           | `render.yaml` · `check-wake` 시험                                    |
+| C-3  | 실제 주소가 정한 이름과 다르면 targets · vercel.json 셋 · render.yaml을 고침 | 이름 그대로 만들기를 먼저 해 봄  | 세 파일 · 세 앱 다시 배포 · Render 다시 배포                         |
+| C-4  | Node 26을 Render가 못 고르면                                                 | 막힘으로 보고 · 판은 바꾸지 않음 | 사람 결정                                                            |
+| C-5  | HSTS가 Vercel 기본과 겹치면                                                  | vercel.json 값 그대로            | vercel.json 셋 · `check-headers`                                     |
+| C-6  | DR-11 web W-2 · W-3은 서랍 안 · 배지 「함께 쓰는 데모」                      | 아래 층 W1-11 그대로             | web 셸 · 흐름 E2E                                                    |
+| C-7  | 플랜 487행 「열넷」 ↔ 항목 열셋                                              | 열셋                             | README · `check-readme`                                              |
+
+## 11. 배포 때 할 것(첫 배포 승인 뒤)
+
+1. 사람: Render 대시보드에서 Blueprint(`render.yaml`)로 서비스 하나를 만듦 → 주소가 `https://virtual-shared-office-simulator.onrender.com`인지 확인.
+2. 사람: `vercel login`(계정 kriedombu).
+3. 세션: `pnpm deploy:web --create` · `pnpm deploy:admin --create` · `pnpm deploy:kiosk --create`(첫 줄에서 `vercel whoami` = kriedombu가 아니면 멈춤). 실제 주소가 다르면 C-3.
+4. 세션: `pnpm public:headers` · `pnpm smoke:public`(사람이 부르는 명령 — 게이트 · CI에 넣지 않음) → 끝에 연결을 닫음 · 깨운 때와 걸린 시간을 이 문서에.
+5. 사람과 세션: DR-13 · DR-14 · DR-15(3번) · DR-18 · DR-19 · DR-20 측정 · DR-11 · DR-12 · DR-16 · DR-23 · DR-24 · DR-27 · DR-57을 공개 주소에서 · DR-21 사용량.
+6. README 「공개 주소」 · 「2-3분 시연 영상」 자리를 채움(`check:readme`는 자리 표시가 남았으면 알림만 — 차례는 그대로 봄).
+
+## 12. 추적표 — 판정 줄 → 시험 · 증거
+
+| ID          | 결과                   | 시험 · 증거                                                                                                                         |
+| ----------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| DR-1        | 배포 뒤                | `scripts/deploy/vercel.mjs` 첫 걸음 `vercel whoami` = `kriedombu` · 다르면 멈춤(--scope로 돌리지 않음) · Render 워크스페이스는 사람 |
+| DR-2        | 사람                   | 첫 배포 승인 — §11                                                                                                                  |
+| DR-3        | 통과                   | `scripts/deploy/targets.mjs` · `render.yaml` 이름 · 시험 「DR-3 · DR-5 · DR-6 · DR-7 render.yaml …」                                |
+| DR-4        | 통과                   | vercel.json 셋(SPA 되돌림 · Pro 기능 없음) · 시험 「DR-4 · DR-9 · DR-10 …」 · `deploy --dry` 공개 꼴 빌드 · 주입 I1                 |
+| DR-5        | 배포 뒤                | `render.yaml`(DEMO_MODE 1 · REVIEW_MODE 0 · TRUST_PROXY 1 · HOST) 시험 통과 · Node 26은 배포 로그(§10)                              |
+| DR-6        | 통과                   | `autoDeployTrigger: "off"` · 시험 · §10 달라진 것                                                                                   |
+| DR-7        | 통과                   | `check:wake` 0 · 시험 · 주입 I3                                                                                                     |
+| DR-8        | 배포 뒤                | `check:review-off`(공개 주소 인자) · `smoke:public`                                                                                 |
+| DR-9        | 통과(로컬)             | `check:headers` 0 · `csp.test.ts` 셋 · 주입 I1 · I2 · 공개 판 위반 0은 배포 뒤 `public:headers` · `smoke:public`                    |
+| DR-10       | 통과(로컬)             | `X-Robots-Tag: noindex` · 주입 I1 · 공개 판은 배포 뒤                                                                               |
+| DR-11-DR-16 | 배포 뒤                | 공개 주소에서 사람 · 측정(§11 5번)                                                                                                  |
+| DR-17       | 통과(로컬)             | `smoke:local` CONNACK 0 · `/api/state` 200 · 공개 판은 배포 뒤                                                                      |
+| DR-18       | 배포 뒤                | 다시 배포 뒤 표 줄마다                                                                                                              |
+| DR-19       | 통과(줄) · 배포 뒤(값) | 시작 로그 `runtime` 줄 · 시험 「시작 로그 한 줄」 · 공개 판 값은 Render 로그                                                        |
+| DR-20       | 배포 뒤                | 공개 주소 수면 실험                                                                                                                 |
+| DR-21       | 사람                   | 배포 보고마다 사용량                                                                                                                |
+| DR-22       | 통과(스크립트) · 사람  | 연기 시험 · 대표 화면 스크립트가 끝에 브라우저 · 서버를 닫음 · 공개 주소 탭은 사람                                                  |
+| DR-23-DR-24 | 배포 뒤                | 공개 주소에서 사람 · 아래 층 KI-68                                                                                                  |
+| DR-25       | 통과(로컬) · 배포 뒤   | `smoke:local` 10/10 · 주입 I6 · `smoke:public`은 배포 뒤 한 번                                                                      |
+| DR-26-DR-27 | 배포 뒤                | 공개 주소 측정 · 사람                                                                                                               |
+| DR-28       | 통과                   | `check:readme`(gate:fast) · `check-readme.test.mjs` · 주입 I4                                                                       |
+| DR-29       | 통과                   | README 「한 줄 설명」                                                                                                               |
+| DR-30       | 통과 · 사람            | `docs/screenshots/` 네 장 · `pnpm capture:screens` · 그림 속 글자는 사람                                                            |
+| DR-31       | 배포 뒤                | README 「공개 주소」 자리 표시                                                                                                      |
+| DR-32       | 사람                   | README 「2-3분 시연 영상」 자리 표시 · 영상은 레포 밖(정할 것 11번)                                                                 |
+| DR-33-DR-37 | 통과                   | README 절 · 실행 명령은 돌린 것만                                                                                                   |
+| DR-38-DR-39 | 통과 · 사람            | README 대조표 ① ② ③ · 정직 표시                                                                                                     |
+| DR-40       | 통과                   | README 〔문서〕 · 〔돌려 봄〕 표시 · 이 문서 §10                                                                                    |
+| DR-41-DR-49 | 통과                   | README 절(차례 검사가 제목을 봄) · DR-43 표는 플랜 281-304행 그대로 · DR-48 판은 실제 판(§10)                                       |
+| DR-50-DR-52 | 통과                   | README 가드 절 그대로 · 「하지 않는 것」 · 다른 항목 자리 · 데스크톱 절은 고치지 않음                                               |
+| DR-53       | 게이트 · 사람          | `check:secrets` 0 · 가드는 커밋 훅이 봄 · 레포 이름과 설명은 사람                                                                   |
+| DR-54-DR-56 | 사람                   | `docs/녹화-차례.md` · `pnpm demo` 키 60 · 녹화 조건 기록 표                                                                         |
+| DR-57       | 배포 뒤 · 사람         | 공개 주소 독립 검증                                                                                                                 |
+| DR-58-DR-59 | 통과                   | 이 문서                                                                                                                             |
+| DR-60       | 사람                   | 비공개 면접 노트(레포 밖)                                                                                                           |
+
+다시 잰 것(이 문서를 쓴 뒤 · 원시 종료 코드): `pnpm gate:fast` 0(67초 — node 시험 51 · workspace vitest 모두 통과) · `pnpm check:readme` 0 · `pnpm check:lock` 0 · `pnpm check:secrets` 0. 화면 흐름 E2E 전체(앱 셋 × 엔진 셋)와 `pnpm gate`는 돌리지 않았다 — 이번에 돌린 것은 web `05-dashboard-values`(chromium · webkit) · admin `04-status`(webkit)뿐이고 나머지는 CI에 맡긴다.

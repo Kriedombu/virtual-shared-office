@@ -211,7 +211,7 @@ export const sessionAsAccount = (
   zoneIds: [...(a.zoneIds ?? [])],
 })
 
-// ── 다시 뜨면 돌아가는 것(AD-14 — 플랜 3장 3번 표 283-295행 · README 「서버가 다시 뜰 때 처음으로 돌아가는 것」) ──
+// ── 다시 뜨면 돌아가는 것(AD-14 — 플랜 3장 3번 표 283-295행 · README 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」) ──
 
 export type RevertKind = "seed" | "gone"
 export type RevertRow = {

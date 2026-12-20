@@ -34,3 +34,6 @@ playwright-report/
 
 # 디자인 게이트 기록(사용자 말 원문 · 세션 ID) — 로컬에만 둔다(공개 레포 · 장부 C-047)
 /docs/디자인-게이트.md
+
+# 사람이 돌린 게이트 기록(pnpm gate:run — 전체 출력 · 요약)
+.gate-runs/

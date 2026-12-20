@@ -496,3 +496,9 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 승인 대기: `docs/협업-요청.md` C-30(§20 C-7-C-11) · 사람 몫 확인 C-31 · 릴리스 C-32
 - 다시 할 범위(답이 권고안과 다르면): C-7 · C-8 → `forge.config.js` · `test/layers.mjs` · `test/run.mjs` · 묶음 층 시험 전체 / C-9 → `forge.config.js` postPackage · DT-24 · DT-30b / C-10 → README · DT-9 / C-11 → makers · DT-36
 - 영향: `apps/desktop/forge.config.js` · `pack.mjs` · `test/*` · `eslint.config.js` · `package.json` · 루트 `package.json` · `.github/workflows/gate.yml` · README desktop 절 · 검증기록 12 §13-§20
+
+## D-047 첫 배포 승인 · 사람이 돌리는 게이트 `pnpm gate:run` (사용자 결정 2026-12-20)
+
+- 첫 배포: 사용자 「배포승인」(2026-12-20) — Vercel 프로젝트 셋(`virtual-shared-office-web` · `-admin` · `-kiosk` · 계정 kriedombu)과 Render 무료 웹 서비스 하나(`virtual-shared-office-simulator` · push 자동 배포 끔 · `render.yaml`). 판정 표 13 DR-2. 같은 프로젝트 · 같은 주소로 다시 올리는 것은 묻지 않는다(전역 규칙)
+- 게이트: 사용자 「게이트가 토큰을 너무 많이 잡아먹어서 그런데, pnpm명령어로 현재 프로젝트에서 터미널로 수행할 수 있도록할 수 있나?」 → `pnpm gate:run`(`scripts/gate-run.mjs`) — `pnpm gate` 사슬을 package.json에서 펼쳐 차례로 돌리고 실패해도 끝까지 · 요약 한 장을 세션이 읽는다. 로컬 전체 게이트는 사람이 이 명령으로 돌리고, 세션은 재현 · 바꾼 것만 돌린다. 회귀 확인은 push마다 도는 CI(작업마다 한 줄 요약)로 받는다
+- 영향: 루트 `package.json`(`gate:run` · `test`) · `.gitignore`(`.gate-runs/`) · 레포 `CLAUDE.md` 게이트 표

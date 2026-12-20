@@ -16,6 +16,9 @@ export default [
       "scripts/lib/flow-helpers.mjs",
       "scripts/lib/flow-admin.mjs",
       "scripts/lib/flow-kiosk.mjs",
+      // 판정 표 13 — 연기 시험 · 대표 화면도 page.evaluate · addInitScript로 브라우저 함수를 둔다
+      "scripts/smoke.mjs",
+      "scripts/capture-screens.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

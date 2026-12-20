@@ -8,6 +8,7 @@
 - 화면 문구는 `src/messages.ts` 한 파일에 합니다체로(린트가 그 밖의 한글 글을 막는다 — `@vso/config/eslint-web`). 문구 둘(AD-13)은 플랜 글자 그대로. 색 · 크기 숫자를 앱 코드에 직접 쓰지 않는다
 - CSS 순서는 `src/css/index.css`(공통 앞부분 → 테마 `@vso/config/theme.css` — D-040 → 앱 CSS). 앱 CSS로 패키지 부품을 덮지 않는다
 - 빌드는 둘: `dist`(검토 · 일반) · `dist-demo`(`vite build --mode demo` — 공개 데모 배포 꼴 · 체험 단말 단추를 화면이 잠금 · AD-48)
+- 배포(판정 표 13): `src/csp.ts` `contentSecurityPolicy`(kiosk와 같은 꼴 — `vite.config.ts`가 vite preview 머리글에 싣고 인라인 스크립트는 해시 · `csp.test.ts`) · 앱 뿌리 `vercel.json`(공개 판의 CSP · 보안 머리글 여섯 · noindex · 모든 주소를 `index.html`로 — 세 앱이 같은 글 · 루트 `scripts/deploy/vercel-config.mjs`가 정한 꼴과 견줌). 공개 꼴 빌드는 `--mode demo`로 `dist-deploy/`(git이 무시)
 
 ## 파일
 
