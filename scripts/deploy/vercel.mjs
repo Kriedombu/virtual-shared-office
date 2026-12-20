@@ -1,5 +1,5 @@
 // 앱 하나를 Vercel에 올린다 — 로컬에서 공개 꼴로 빌드한 정적 폴더를 그대로 올림(판정 표 13 DR-1 - DR-4 · DR-9 · DR-10 · 사람이 정할 것 2번 — D-029)
-// 실행: `pnpm deploy:web` · `pnpm deploy:admin` · `pnpm deploy:kiosk`(첫 배포 — 프로젝트가 없을 때만 끝에 ` --create`)
+// 실행: `pnpm deploy:web` · `pnpm deploy:admin` · `pnpm deploy:kiosk` · `pnpm deploy:mobile`(모바일 웹 내보내기 — `expo export -p web` · 판정 표 16 MS-9)(첫 배포 — 프로젝트가 없을 때만 끝에 ` --create`)
 //       `pnpm deploy:<앱> --dry`는 계정 · 올리기 없이 빌드와 견줌만(로컬 확인 — 게이트에는 넣지 않음)
 // 🔴 첫 배포(새 프로젝트 · 새 주소)는 대화에서 따로 승인받은 뒤에만 부른다(DR-2). 같은 프로젝트에 다시 올리는 것은 묻지 않는다
 // 차례 — 하나라도 어긋나면 올리지 않고 0이 아닌 값으로 끝난다
@@ -16,7 +16,7 @@ import { copyFileSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 
-import { APPS, SERVER_URL, VERCEL_ACCOUNT, crossLinks } from "./targets.mjs"
+import { DEPLOY, SERVER_URL, VERCEL_ACCOUNT, crossLinks } from "./targets.mjs"
 import { ROOT, expectedConfig, readConfig } from "./vercel-config.mjs"
 
 const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi
@@ -62,8 +62,32 @@ function stop(message) {
 
 /** 공개 꼴 빌드 — 돌려주는 값: 결과 폴더 */
 export function buildForDeploy(app) {
-  const a = APPS[app]
+  const a = DEPLOY[app]
   const outDir = `dist-deploy/${a.project}`
+  // 모바일: 같은 앱 코드를 웹으로 내보냄(MS-8) — 서버 주소는 EXPO_PUBLIC_SERVER_URL(apps/mobile config.ts)
+  if (app === "mobile") {
+    const r = run(
+      "pnpm",
+      [
+        "--filter",
+        a.pkg,
+        "exec",
+        "expo",
+        "export",
+        "--platform",
+        "web",
+        "--output-dir",
+        outDir,
+        "--clear",
+      ],
+      {
+        stdio: "inherit",
+        env: { ...process.env, EXPO_PUBLIC_SERVER_URL: SERVER_URL },
+      }
+    )
+    if (r.status !== 0) stop(`expo export web 실패(종료 ${r.status})`)
+    return join(ROOT, a.dir, outDir)
+  }
   const args = [
     "--filter",
     a.pkg,
@@ -85,11 +109,11 @@ export function buildForDeploy(app) {
 
 async function main() {
   const [app, ...flags] = process.argv.slice(2)
-  if (!app || !(app in APPS))
-    stop(`앱 이름이 필요합니다(${Object.keys(APPS).join(" · ")})`)
+  if (!app || !(app in DEPLOY))
+    stop(`앱 이름이 필요합니다(${Object.keys(DEPLOY).join(" · ")})`)
   const dry = flags.includes("--dry")
   const create = flags.includes("--create")
-  const a = APPS[app]
+  const a = DEPLOY[app]
 
   // 1. 계정
   if (!dry) {
@@ -141,7 +165,10 @@ async function main() {
     { stdio: ["ignore", "pipe", "inherit"] }
   )
   if (deployed.status !== 0) stop(`vercel deploy 실패(종료 ${deployed.status})`)
-  const url = (deployed.stdout ?? "").trim().split("\n").at(-1)
+  // stdout의 마지막 줄이 주소가 아닐 때가 있다(2026-12-21 첫 mobile 배포 — CLI가 JSON 꼴을 함께 내 「}」가 찍힘) → 주소 꼴 중 마지막
+  const url =
+    (deployed.stdout ?? "").match(/https:\/\/[^\s"']+\.vercel\.app/g)?.at(-1) ??
+    "(stdout에 주소 없음)"
   console.log(`배포 주소 ${url}`)
   console.log(
     `공개 주소 ${a.url} — 다음: pnpm public:headers · pnpm smoke:public`

@@ -34,6 +34,7 @@
     "deploy:web": "node scripts/deploy/vercel.mjs web",
     "deploy:admin": "node scripts/deploy/vercel.mjs admin",
     "deploy:kiosk": "node scripts/deploy/vercel.mjs kiosk",
+    "deploy:mobile": "node scripts/deploy/vercel.mjs mobile",
     "capture:screens": "node scripts/capture-screens.mjs",
     "capture:mobile-pairs": "node scripts/capture-mobile-pairs.mjs",
     "mobile:phone": "node scripts/mobile-phone.mjs",

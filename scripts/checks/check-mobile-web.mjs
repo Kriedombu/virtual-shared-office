@@ -18,6 +18,7 @@ import { ROOT, load, startSimulator } from "../lib/flow-env.mjs"
 import { simApi } from "../lib/flow-helpers.mjs"
 import { partSize, sheetParts } from "../lib/part-size.mjs"
 import { startStatic } from "../lib/static-vercel.mjs"
+import { readConfig, withServer } from "../deploy/vercel-config.mjs"
 import { density } from "../../packages/tokens/src/values.ts"
 
 const MOBILE = join(ROOT, "apps/mobile")
@@ -27,7 +28,8 @@ const STEP_MS = 30_000
 const MIN_TARGET_PX = 24
 /** 글 여백 — 화면 · 시트 모두 이 선에서 글과 가로 줄의 첫 항목이 시작한다(apps/mobile theme.ts의 size = compact) */
 const GUTTER_PX = density.compact.gut
-const SPA = { rewrites: [{ source: "/(.*)", destination: "/index.html" }] }
+/** 배포와 같은 응답 머리글(apps/mobile/vercel.json — CSP · 보안 머리글 · SPA 되돌림). 서버 있음 쪽은 CSP 서버 출처만 로컬 simulator로 */
+const DEPLOYED = readConfig("mobile")
 
 const pick = (mod, name) => mod[name] ?? mod.default?.[name] ?? mod.default
 const log = (event, fields = {}) =>
@@ -143,12 +145,17 @@ async function measure(page, AxeBuilder, where, failures) {
         '[data-testid^="reported-"],[data-testid^="connection-"]'
       ))
         if (v.closest(LIVE) !== null) live.push(v.getAttribute("data-testid"))
-      return { scroll, small, rows, live }
+      // 페이지 언어(WCAG 3.1.1) — Expo 웹 내보내기는 앱 설정 web.lang이 없으면 en이었다(판정 표 16 길 1)
+      return { scroll, small, rows, live, lang: document.documentElement.lang }
     },
     [MIN_TARGET_PX, GUTTER_PX]
   )
   const axe = await new AxeBuilder({ page }).analyze()
   if (geo.scroll > 0) failures.push(`${where}: 가로 스크롤 ${geo.scroll}px`)
+  if (geo.lang !== "ko")
+    failures.push(
+      `${where}: 페이지 언어 ${geo.lang || "없음"} — ko여야 함(app.config web.lang)`
+    )
   for (const r of geo.rows)
     failures.push(
       `${where}: 가로 줄 여백 — ${r}(칸 0 · 첫 항목 ${GUTTER_PX}이어야 함)`
@@ -224,6 +231,11 @@ async function main() {
     const errors = []
     const posts = []
     p.on("pageerror", (e) => errors.push(e.message))
+    // CSP 위반은 페이지 오류가 아니라 콘솔 오류로만 온다(판정 표 16 MS-9 — 배포 CSP 아래에서 화면 21이 도는지)
+    p.on("console", (m) => {
+      if (m.type() === "error" && /Content Security Policy/.test(m.text()))
+        errors.push(`CSP 위반 — ${m.text().slice(0, 200)}`)
+    })
     p.on("request", (r) => {
       if (r.method() === "POST") posts.push(new URL(r.url()).pathname)
     })
@@ -231,7 +243,7 @@ async function main() {
   }
   try {
     // ── 서버 없음(게이트의 dist-web) ──
-    const plain = await startStatic(join(MOBILE, "dist-web"), () => SPA)
+    const plain = await startStatic(join(MOBILE, "dist-web"), () => DEPLOYED)
     opened.push(plain)
     {
       const { p, errors, close } = await page()
@@ -245,10 +257,15 @@ async function main() {
     }
 
     // ── 서버 있음 ──
-    const site = await startStatic(join(MOBILE, "dist-web-check"), () => SPA)
+    let siteConfig = DEPLOYED
+    const site = await startStatic(
+      join(MOBILE, "dist-web-check"),
+      () => siteConfig
+    )
     opened.push(site)
     const sim = await startSimulator(0, { ALLOWED_ORIGINS: site.url })
     opened.push(sim)
+    siteConfig = await withServer("mobile", DEPLOYED, sim.url)
     const started = Date.now()
     await exportWeb("dist-web-check", sim.url)
     log("export", { ms: Date.now() - started })

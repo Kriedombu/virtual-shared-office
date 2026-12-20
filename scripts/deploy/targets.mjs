@@ -38,6 +38,26 @@ export const APPS = {
   },
 }
 
+/**
+ * 모바일 앱의 웹 내보내기(판정 표 16 길 1 · MS-9 — 첫 배포 승인 2026-12-21) — 빌드가 vite가 아니라 `expo export -p web`이라
+ * APPS(vite 앱 셋 — 로컬 공개 꼴 · 머리글 검사가 도는 목록)와 따로 둔다. 배포 · vercel.json 꼴 · 허용 출처는 DEPLOY를 본다
+ */
+export const MOBILE = {
+  dir: "apps/mobile",
+  pkg: "@vso/mobile",
+  project: "virtual-shared-office-mobile",
+  url: "https://virtual-shared-office-mobile.vercel.app",
+  mode: undefined,
+  // .mts — 모바일 package.json에 "type"이 없어(Expo · Metro) .ts를 Node가 읽으면 모듈 꼴 경고가 남
+  csp: "src/csp.mts",
+}
+
+/** Vercel에 올리는 것 모두 — 앱 셋 + 모바일 웹 내보내기 */
+export const DEPLOY = { ...APPS, mobile: MOBILE }
+
+/** simulator가 REST CORS를 허용할 출처 — render.yaml ALLOWED_ORIGINS와 같아야 한다(vercel-config 시험) */
+export const ORIGINS = Object.values(DEPLOY).map((a) => a.url)
+
 /** 앱 빌드에 넣는 다른 앱 주소(데모 안내 서랍 · 판정 표 링크) — config.ts가 읽는 이름 그대로 */
 export function crossLinks(
   urls = { web: APPS.web.url, admin: APPS.admin.url, kiosk: APPS.kiosk.url }

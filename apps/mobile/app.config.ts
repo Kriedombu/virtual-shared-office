@@ -20,7 +20,8 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
   },
-  web: { favicon: "./assets/favicon.png" },
+  // 웹 내보내기의 <html lang> — 기본 en이면 스크린 리더가 한국어 문구를 영어 규칙으로 읽는다(WCAG 3.1.1 · check:mobile-web이 봄)
+  web: { favicon: "./assets/favicon.png", lang: "ko" },
   plugins: ["expo-font"],
 }
 

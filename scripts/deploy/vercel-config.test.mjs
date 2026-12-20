@@ -9,10 +9,11 @@ import { test } from "node:test"
 
 import yaml from "js-yaml"
 
-import { APPS, RENDER_SERVICE, SERVER_URL } from "./targets.mjs"
+import { DEPLOY, ORIGINS, RENDER_SERVICE, SERVER_URL } from "./targets.mjs"
 import { ROOT, cspOf, expectedConfig, readConfig } from "./vercel-config.mjs"
 
-const apps = Object.keys(APPS)
+// 앱 셋 + 모바일 웹 내보내기(판정 표 16 MS-9)
+const apps = Object.keys(DEPLOY)
 
 test("DR-4 · DR-9 · DR-10 앱마다 vercel.json = 정한 꼴(CSP는 그 앱 csp.ts · 서버 출처 = SERVER_URL)", async () => {
   for (const app of apps)
@@ -48,7 +49,7 @@ test("DR-3 · DR-5 · DR-6 · DR-7 render.yaml — 서비스 하나 · 무료 ·
     REVIEW_MODE: "0",
     TRUST_PROXY: "1",
     HOST: "0.0.0.0",
-    ALLOWED_ORIGINS: apps.map((a) => APPS[a].url).join(","),
+    ALLOWED_ORIGINS: ORIGINS.join(","),
   })
   assert.equal(s.startCommand, "node apps/simulator/src/main.ts")
   // pnpm 판 = 레포 packageManager

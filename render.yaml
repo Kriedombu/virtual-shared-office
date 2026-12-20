@@ -7,7 +7,7 @@
 #     (https://render.com/docs/node-version) · 실제로 쓴 판은 시작 로그 `"event":"runtime"`의 node 칸으로 확인한다(배포 뒤 — DR-5)
 #   - Node 26에는 Corepack이 없어 pnpm을 npx로 받는다(packageManager와 같은 판)
 #   - healthCheckPath를 두지 않는다 — 서버를 깨워 두는 주기 요청을 어디에도 두지 않는다(DR-7 · scripts/checks/check-wake.mjs가 이 파일도 본다)
-#   - ALLOWED_ORIGINS: REST를 부를 Vercel 세 주소(scripts/deploy/targets.mjs와 같아야 한다 — vercel-config 시험이 견줌). 실제 주소가 다르면 이 줄과 targets를 함께 고친다
+#   - ALLOWED_ORIGINS: REST를 부를 Vercel 주소 넷(앱 셋 + 모바일 웹 내보내기 — 판정 표 16 MS-9)(scripts/deploy/targets.mjs와 같아야 한다 — vercel-config 시험이 견줌). 실제 주소가 다르면 이 줄과 targets를 함께 고친다
 services:
   - type: web
     name: virtual-shared-office-simulator
@@ -27,4 +27,4 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: ALLOWED_ORIGINS
-        value: https://virtual-shared-office-web.vercel.app,https://virtual-shared-office-admin.vercel.app,https://virtual-shared-office-kiosk.vercel.app
+        value: https://virtual-shared-office-web.vercel.app,https://virtual-shared-office-admin.vercel.app,https://virtual-shared-office-kiosk.vercel.app,https://virtual-shared-office-mobile.vercel.app

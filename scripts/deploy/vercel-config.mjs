@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { APPS, SERVER_URL } from "./targets.mjs"
+import { DEPLOY, SERVER_URL } from "./targets.mjs"
 
 export const ROOT = resolve(import.meta.dirname, "../..")
 
@@ -24,7 +24,7 @@ export const SECURITY_HEADERS = [
 
 /** 앱의 CSP 함수(`apps/<앱>/src/csp.ts` — Node 타입 지우기로 바로 불러옴) */
 export async function cspOf(app) {
-  const file = join(ROOT, APPS[app].dir, "src/csp.ts")
+  const file = join(ROOT, DEPLOY[app].dir, DEPLOY[app].csp ?? "src/csp.ts")
   return (await import(pathToFileURL(file).href)).contentSecurityPolicy
 }
 
@@ -51,7 +51,7 @@ export async function expectedConfig(app, serverUrl = SERVER_URL) {
 /** 레포의 vercel.json */
 export function readConfig(app) {
   return JSON.parse(
-    readFileSync(join(ROOT, APPS[app].dir, "vercel.json"), "utf8")
+    readFileSync(join(ROOT, DEPLOY[app].dir, "vercel.json"), "utf8")
   )
 }
 
