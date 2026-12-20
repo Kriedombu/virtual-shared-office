@@ -11,6 +11,17 @@ export const RENDER_SERVICE = "virtual-shared-office-simulator"
 export const SERVER_URL = `https://${RENDER_SERVICE}.onrender.com`
 
 /**
+ * EAS — Expo 계정 · 프로젝트 ID(2026-12-21 `eas init` · 첫 배포 승인) · CLI 판(그날 잰 판으로 고정) · 업데이트 채널
+ * (판정 표 16 MS-5 · MS-6 · MS-14 · 사람이 정할 것 1 · 2 · 4 — 권고대로). `apps/mobile/app.config.ts` · `eas.json`이 같은 값인지 `eas.test.mjs`가 본다
+ */
+export const EAS = {
+  account: "kriedombu",
+  projectId: "913f285d-dd24-40bb-bbd7-94067986ec90",
+  cli: "28.5.0",
+  channel: "preview",
+}
+
+/**
  * 앱마다: 폴더 · 워크스페이스 이름 · Vercel 프로젝트 · 공개 주소 · 빌드 모드(admin은 공개 데모 배포 꼴 `--mode demo` — AD-48)
  * @type {Record<"web" | "admin" | "kiosk", { dir: string, pkg: string, project: string, url: string, mode: string | undefined }>}
  */

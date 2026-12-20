@@ -1,0 +1,23 @@
+{
+  "cli": { "version": "28.5.0", "appVersionSource": "local" },
+  "build": {
+    "apk-preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "node": "26.13.1",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_SERVER_URL": "https://virtual-shared-office-simulator.onrender.com"
+      }
+    },
+    "ios-simulator": {
+      "distribution": "internal",
+      "channel": "preview",
+      "node": "26.13.1",
+      "ios": { "simulator": true },
+      "env": {
+        "EXPO_PUBLIC_SERVER_URL": "https://virtual-shared-office-simulator.onrender.com"
+      }
+    }
+  }
+}
