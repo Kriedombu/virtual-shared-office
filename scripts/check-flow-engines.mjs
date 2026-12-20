@@ -411,6 +411,8 @@ function quietClose(context) {
  * 로컬 재현 안 됨 · 검증기록 13 §11-10). 죽거나 닫힌 페이지는 건너뛰고, 멈춘 페이지는 한도 안에서 놓는다
  */
 const SNAPSHOT_MS = 2_000
+/** UTC 시:분:초 — 작업 기록의 브라우저 출력(DEBUG=pw:browser 줄의 시각)과 맞대려고 모듈 시작 · 죽음에 붙인다(§11-10) */
+const utc = (ms = Date.now()) => new Date(ms).toISOString().slice(11, 19)
 async function focusSnapshot(contexts) {
   const out = []
   for (const c of contexts)
@@ -585,7 +587,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       const watchEnd = (p) => {
         p.on("crash", () =>
           errors.push(
-            `페이지가 죽음(crash · ${((Date.now() - t0) / 1000).toFixed(1)}초) — ${p.url().slice(0, 120)}`
+            `페이지가 죽음(crash · ${((Date.now() - t0) / 1000).toFixed(1)}초 · ${utc()} UTC) — ${p.url().slice(0, 120)}`
           )
         )
         p.on("close", () => {
@@ -616,7 +618,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       }),
     ])
     if (errors.length) throw new Error(errors.join(" · "))
-    return { ok: true, secs: (Date.now() - t0) / 1000 }
+    return { ok: true, secs: (Date.now() - t0) / 1000, at: utc(t0) }
   } catch (e) {
     // 모듈이 던졌어도 페이지 사건 기록(죽음 · 저절로 닫힘 · 페이지 오류)을 함께 — 던진 까닭이 그 사건일 때가 많다
     // (고치기 전: 기록이 모듈이 통과할 때만 나와 CI 웹킷 47 「has been closed」에서 까닭이 빠짐 · 검증기록 13 §11-4)
@@ -626,7 +628,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     failures.push(
       `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""}`
     )
-    return { ok: false, secs: (Date.now() - t0) / 1000 }
+    return { ok: false, secs: (Date.now() - t0) / 1000, at: utc(t0) }
   } finally {
     clearTimeout(timer)
     for (const c of contexts) await c.close().catch(() => {})
@@ -677,7 +679,7 @@ try {
             const r = await runOne(pair, browsers[i], engine, m, round)
             if (r.ok) passed++
             lines.push(
-              `  ${engine} ${m.file}${REPEAT > 1 ? ` #${round}` : ""} ${r.ok ? "통과" : "실패"} ${r.secs.toFixed(1)}초`
+              `  ${engine} ${m.file}${REPEAT > 1 ? ` #${round}` : ""} ${r.ok ? "통과" : "실패"} ${r.secs.toFixed(1)}초(${r.at} UTC 시작)`
             )
           }
         })
