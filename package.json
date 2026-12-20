@@ -28,6 +28,7 @@
     "smoke:local": "node scripts/smoke.mjs --local",
     "smoke:public": "node scripts/smoke.mjs --public",
     "measure:render": "node scripts/measure-render.mjs",
+    "check:restart": "node scripts/check-restart.mjs",
     "public:headers": "node scripts/checks/check-headers.mjs --public",
     "deploy:web": "node scripts/deploy/vercel.mjs web",
     "deploy:admin": "node scripts/deploy/vercel.mjs admin",
