@@ -37,6 +37,7 @@
     "deploy:mobile": "node scripts/deploy/vercel.mjs mobile",
     "eas:update": "node scripts/deploy/eas.mjs update",
     "eas:build": "node scripts/deploy/eas.mjs build",
+    "eas:qr": "node scripts/deploy/eas.mjs qr",
     "capture:screens": "node scripts/capture-screens.mjs",
     "capture:mobile-pairs": "node scripts/capture-mobile-pairs.mjs",
     "mobile:phone": "node scripts/mobile-phone.mjs",

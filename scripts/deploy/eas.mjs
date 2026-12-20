@@ -1,5 +1,5 @@
 // 모바일 앱을 EAS에 올린다 — 업데이트(길 2 · Expo Go QR) · 빌드(길 3 Android 설치 파일 · 길 4 iOS 시뮬레이터)(판정 표 16 MS-5 · MS-6 · MS-14 · MS-23 · MS-29)
-// 실행: `pnpm eas:update` · `pnpm eas:build apk-preview` · `pnpm eas:build ios-simulator`
+// 실행: `pnpm eas:qr`(README의 Expo Go QR 그림 — 올리지 않음) · `pnpm eas:update` · `pnpm eas:build apk-preview` · `pnpm eas:build ios-simulator`
 // 🔴 EAS 프로젝트 만들기(`eas init`)는 첫 배포라 대화에서 승인받은 뒤 한 번(2026-12-21 승인 · 끝남). 같은 프로젝트에 업데이트 · 빌드를 다시 올리는 것은 묻지 않는다
 //    빌드는 무료 횟수(Android 15 · iOS 15 — 플랜 573행)를 쓴다 — 빌드 전에 로컬 내보내기 · `expo-doctor`가 초록인지 본다(MS-3)
 // 차례 — 하나라도 어긋나면 올리지 않고 0이 아닌 값으로 끝난다
@@ -23,8 +23,12 @@ import {
   readEasJson,
 } from "./eas-config.mjs"
 import { EAS, SERVER_URL } from "./targets.mjs"
+import { ROOT } from "./vercel-config.mjs"
 
 const LOCAL_ADDRESS = /127\.0\.0\.1|localhost:8787/
+/** Expo Go가 여는 채널 주소(런타임 = SDK 판 정책 — app.config.ts runtimeVersion · 검증기록 16 §2-2) */
+export const CHANNEL_URL = `exp://u.expo.dev/${EAS.projectId}?channel-name=${EAS.channel}&runtime-version=exposdk:58.0.0`
+const QR_FILE = "docs/screenshots/mobile-expo-go-qr.png"
 const OUT = "dist-update"
 
 const eas = (args, opts = {}) =>
@@ -49,8 +53,19 @@ function stop(message) {
 }
 
 const [command, profile] = process.argv.slice(2)
+if (command === "qr") {
+  // README 길 2의 QR(채널 주소 — 업데이트마다 바뀌지 않음 · 판정 표 16 MS-22 · 사람이 정할 것 6 — 권고: 둠). 계정 · 올리기 없음
+  const r = spawnSync(
+    "pnpm",
+    ["dlx", "qrcode@1.5.4", "-o", QR_FILE, "-w", "360", "-q", "2", CHANNEL_URL],
+    { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"] } // 표준 입력을 닫음 — qrcode CLI는 터미널이 아닌 입력이 열려 있으면 그 입력을 기다린다
+  )
+  if (r.status !== 0) stop(`qrcode 종료 ${r.status}`)
+  console.log(`QR ${QR_FILE} — ${CHANNEL_URL}`)
+  process.exit(0)
+}
 if (command !== "update" && command !== "build")
-  stop("명령은 update 또는 build <프로필>")
+  stop("명령은 update · build <프로필> · qr")
 if (command === "build" && !(profile in PROFILES))
   stop(`빌드 프로필은 ${Object.keys(PROFILES).join(" · ")} 중에서`)
 
