@@ -12,8 +12,13 @@ const config: ExpoConfig = {
   icon: "./assets/icon.png",
   // 라이트 고정(정할 것 9 — 모드 단추를 두지 않음)
   userInterfaceStyle: "light",
-  ios: { supportsTablet: true },
+  // 앱 식별자(EAS 빌드가 요구 — 판정 표 16 MS-23 · MS-29) — 값은 scripts/deploy/targets.mjs EAS.appId와 같게
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: "com.kriedombu.virtualsharedoffice",
+  },
   android: {
+    package: "com.kriedombu.virtualsharedoffice",
     adaptiveIcon: {
       backgroundColor: color.light.background,
       foregroundImage: "./assets/android-icon-foreground.png",

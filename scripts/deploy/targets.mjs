@@ -19,6 +19,8 @@ export const EAS = {
   projectId: "913f285d-dd24-40bb-bbd7-94067986ec90",
   cli: "28.5.0",
   channel: "preview",
+  /** Android 패키지 · iOS 번들 식별자(EAS 빌드가 요구 — 계정 이름 + 레포 이름) */
+  appId: "com.kriedombu.virtualsharedoffice",
 }
 
 /**

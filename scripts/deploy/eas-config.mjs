@@ -48,6 +48,8 @@ export function easMismatches(app, eas) {
     app.runtimeVersion?.policy,
     "sdkVersion"
   )
+  want("app.config android.package", app.android?.package, EAS.appId)
+  want("app.config ios.bundleIdentifier", app.ios?.bundleIdentifier, EAS.appId)
   want("eas.json cli.version", eas.cli?.version, EAS.cli)
   const names = Object.keys(eas.build ?? {}).sort()
   if (names.join(",") !== Object.keys(PROFILES).sort().join(","))
