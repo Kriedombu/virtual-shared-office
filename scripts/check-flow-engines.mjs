@@ -511,8 +511,24 @@ async function focusSnapshot(contexts) {
                 `목록 ${opts.length}칸 · 초점 칸 ${opts.findIndex((o) => o.getAttribute("data-focused") === "true")} · 활성 칸 ${opts.indexOf(a)} · 스크롤 ${Math.round(sc.scrollTop)}/${sc.scrollHeight - sc.clientHeight}`
               )
             }
-            const d = document.querySelectorAll('[role="dialog"]').length
-            if (d) parts.push(`대화상자 ${d}`)
+            const dialogs = document.querySelectorAll('[role="dialog"]')
+            if (dialogs.length) {
+              // 맨 위 대화상자의 글 · 오류 칸 — 「누른 뒤 아무 일 없음」과 「폼 오류로 막힘」을 가른다(36 W3-52 CI 웹킷 · 검증기록 13 §11-13)
+              const top = dialogs[dialogs.length - 1]
+              const invalid = [...top.querySelectorAll("[data-invalid]")]
+                .map(
+                  (el) =>
+                    el.getAttribute("data-part") ?? el.tagName.toLowerCase()
+                )
+                .join(",")
+              const alerts = [...top.querySelectorAll('[role="alert"]')]
+                .map((el) => el.innerText.replace(/\s+/g, " ").trim())
+                .filter(Boolean)
+                .join(" / ")
+              parts.push(
+                `대화상자 ${dialogs.length}(맨 위 「${top.innerText.replace(/\s+/g, " ").trim().slice(0, 160)}」${invalid ? ` · 오류 칸 ${invalid}` : ""}${alerts ? ` · 경고 「${alerts.slice(0, 160)}」` : ""})`
+              )
+            }
             return parts.join(" · ")
           })
           .catch(
