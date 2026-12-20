@@ -22,7 +22,14 @@
 
 ## 공개 주소
 
-(채울 자리 — 첫 배포 · 녹화 뒤)
+| 앱                            | 주소                                                 |
+| ----------------------------- | ---------------------------------------------------- |
+| 사용자 웹(관제 · 제어 · 예약) | https://virtual-shared-office-web.vercel.app         |
+| 관리자 웹                     | https://virtual-shared-office-admin.vercel.app       |
+| 키오스크                      | https://virtual-shared-office-kiosk.vercel.app       |
+| 모의 기기 서버(REST · MQTT)   | https://virtual-shared-office-simulator.onrender.com |
+
+- 2026-12-20 첫 배포 뒤 공개 주소 연기 시험(`pnpm smoke:public`)이 통과했습니다〔돌려 봄〕 — 응답 머리글 · 시험 약속 닫힘 · 다른 출처 REST · MQTT over WebSocket 연결 · 세 앱 화면 다섯을 데모 계정 단추로 엶
 
 - 사용자 웹 · 관리자 웹 · 키오스크(Vercel 정적 사이트 셋)와 모의 기기 서버(Render 무료 웹 서비스 하나)를 띄웁니다. 이름과 설정은 `scripts/deploy/targets.mjs` · 앱마다 `vercel.json` · `render.yaml`에 있습니다
 - **데모 계정 단추로 바로 들어갑니다.** 비밀번호를 옮겨 적는 단계가 없습니다

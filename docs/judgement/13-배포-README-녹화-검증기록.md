@@ -179,6 +179,14 @@
 5. 사람과 세션: DR-13 · DR-14 · DR-15(3번) · DR-18 · DR-19 · DR-20 측정 · DR-11 · DR-12 · DR-16 · DR-23 · DR-24 · DR-27 · DR-57을 공개 주소에서 · DR-21 사용량.
 6. README 「공개 주소」 · 「2-3분 시연 영상」 자리를 채움(`check:readme`는 자리 표시가 남았으면 알림만 — 차례는 그대로 봄).
 
+## 11-1. 첫 배포 결과(2026-12-20 — 사용자 승인 「배포승인」 · D-047)
+
+- Vercel(메인 세션 · `vercel whoami` = kriedombu): `pnpm deploy:web --create` · `deploy:admin --create` · `deploy:kiosk --create` 모두 0 → 정한 주소 그대로 `https://virtual-shared-office-web.vercel.app` · `-admin` · `-kiosk`(DR-1 · DR-3 · DR-4)
+- Render(사람 — 대시보드 New → Blueprint · 이름 `virtual-shared-office` · 브랜치 main): 서비스 `virtual-shared-office-simulator` Free · Live · 주소 `https://virtual-shared-office-simulator.onrender.com`(정한 이름 그대로 → 세 앱 다시 빌드 없음) · 첫 빌드 58.9초 · 계기 Blueprint · 커밋 bd643b2(DR-2 · DR-3 · DR-5)
+- `pnpm public:headers` 0(4983ms — 앱 셋 응답마다 CSP · 머리글 다섯 · Permissions-Policy · noindex · SPA 되돌림 · DR-9 · DR-10)
+- `pnpm smoke:public` 0(05:07:47Z 시작 · 깨움 172ms 1번(방금 떠 깨어 있었음) · 머리글 2114ms · 시험 약속 닫힘 `check:review-off` 0 · REST 기기 60 · MQTT over wss CONNACK 0 · 브라우저 화면 다섯 — web 관제 · 도면 제어 · 회의실 예약 · admin 서버 상태 · kiosk 문 앞 현황판 · 끝에 연결 닫음) → DR-8 · DR-17 · DR-25 통과(공개)
+- 남은 것: DR-5 Node 판(시작 로그 `"event":"runtime"`의 node 칸 — 대시보드 Logs · 사람) · DR-13 - DR-16 · DR-18 - DR-20 측정(깨어나는 시간 3번은 15분씩 잠들기를 기다림) · 사람 줄 DR-11 · DR-12 · DR-23 · DR-24 · DR-27 · DR-57 · 녹화(C-36)
+
 ## 12. 추적표 — 판정 줄 → 시험 · 증거
 
 | ID          | 결과                   | 시험 · 증거                                                                                                                         |
