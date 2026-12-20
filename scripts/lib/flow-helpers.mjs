@@ -235,6 +235,90 @@ export function installSteadyClick(page) {
   proto[STEADY_CLICK] = true
 }
 
+/**
+ * 웹킷 페이지 오류 중 「문서를 내리는 동안 시작된 같은 출처 fetch를 막은 기록」인가 — 예외가 아니라 엔진의 콘솔 오류다.
+ * 웹킷은 새로고침 · 이동으로 문서를 내리는 사이 시작된 fetch를 막으며 「Fetch API cannot load <주소> due to access control checks.」를
+ * 콘솔(출처 JS · 단계 error)에 남기고, Playwright 웹킷은 그런 콘솔 메시지를 모두 페이지 오류로 넘긴다(playwright-core wkPage
+ * _onConsoleMessage). 최소 재현(5ms마다 fetch하는 쪽을 새로고침 · 이동 · 새 탭 열 번): 웹킷 맥 25 · 리눅스 22 · 크로뮴 · 파이어폭스 0 ·
+ * fetch 거절은 쪽 안에서 잡힘(52 W1-52 CI 웹킷 — 검증기록 07 §13-1). 다른 출처면 진짜 접근 제어 실패이므로 거르지 않는다 ·
+ * 잡지 않은 거절은 따로 「Unhandled Promise Rejection」 페이지 오류로 오므로 그대로 실패한다
+ */
+export function isWebkitUnloadFetch(error, pageUrl) {
+  const line =
+    String(error?.stack ?? "").split("\n")[0] ||
+    `${error?.name ?? ""}: ${error?.message ?? ""}`
+  const m =
+    /^Fetch API cannot load (\S+) due to access control checks\.?$/.exec(line)
+  if (m === null) return false
+  try {
+    return new URL(m[1]).origin === new URL(pageUrl).origin
+  } catch {
+    return false
+  }
+}
+
+/** 키 누름 감쌈을 깐 표시(페이지의 keyboard 하나에 한 번) */
+export const STEADY_KEYS = Symbol.for("vso.steadyKeys")
+/** 누르기 전에 페이지에 걸린 초점 옮김을 먼저 돌리는 키 동작(page.keyboard에서 감쌈) */
+export const STEADY_KEY_ACTIONS = ["press", "type", "down", "insertText"]
+
+/**
+ * 키를 누르기 전 · 초점을 옮기기 전에 페이지에 걸려 있는 초점 옮김을 먼저 돌린다 — page.keyboard의 키 동작과 Locator.focus를 한 번 감싼다\n * (실행기가 페이지를 만들 때 · 같은 문맥의 새 탭도). 페이지 안에서 초점을 옮기는 도우미(closeDialogs · holdToast)는 settleFocus를 먼저 부른다.
+ * 까닭: 대화상자 · 목록 · 팝오버는 뜬 뒤 · 빠진 뒤 초점을 한 박자 늦게 옮긴다(React Aria FocusScope · useDialog는 rAF ·
+ * kriedombu-ui overlay restore는 setTimeout 0). 그 틈에 누른 키는 아직 초점이 있는 곳(연 칸 · 본문 · 목록 단추)으로 간다 —
+ * 대화상자가 뜨자마자 누른 Esc가 칸으로 가 「닫으면 연 칸으로 초점」 15초(48 점검 7 · CI 웹킷) · 닫자마자 붙잡은 토스트의 초점을
+ * 늦게 돌아온 초점이 빼앗음(47 W3-50) · 목록이 뜨자마자 누른 화살표가 목록 단추로 감(48 시각 고르기 · 로컬 웹킷).
+ * 주입(페이지의 rAF · setTimeout 0을 300ms 늦춤)으로 크롬 · 웹킷 모두 매번 재현했다(검증기록 09 §7-4).
+ * 키를 누르기 전에 페이지 안에서 rAF → setTimeout 0을 두 번 기다리면 그때까지 걸려 있던 rAF · setTimeout 0 콜백이 먼저 돈다
+ * (같은 늦춤을 받아도 차례가 같음). 숨은 탭 · 멈춘 페이지 시계(page.clock)는 rAF가 돌지 않으므로 2초면 그대로 누른다(Node 쪽 시계) · 문서가 바뀌는 중이면 기다리지 않는다
+ */
+export function installSteadyKeys(page) {
+  // Locator.focus도 — 늦게 돌아오는 초점이 방금 옮긴 초점을 빼앗지 않게(같은 원형이라 모든 페이지에 한 번)
+  const proto = Object.getPrototypeOf(page.locator("body"))
+  if (!proto[STEADY_KEYS]) {
+    const focus = proto.focus
+    proto.focus = async function steadyFocus(options) {
+      await settleFocus(this.page())
+      return focus.call(this, options)
+    }
+    proto[STEADY_KEYS] = true
+  }
+  const keyboard = page.keyboard
+  if (keyboard[STEADY_KEYS]) return
+  for (const name of STEADY_KEY_ACTIONS) {
+    const original = keyboard[name].bind(keyboard)
+    keyboard[name] = async (...args) => {
+      await settleFocus(page)
+      return original(...args)
+    }
+  }
+  keyboard[STEADY_KEYS] = true
+}
+
+/** 페이지에 걸린 rAF · setTimeout 0 콜백(늦은 초점 옮김)이 돌 때까지 — 숨은 탭 · 바뀌는 문서는 기다리지 않음 */
+export async function settleFocus(page) {
+  // 포기 시계는 Node 쪽에 — 페이지 시계를 멈춘 모듈(page.clock · kiosk 15 KI-46)에서는 페이지 안 rAF · setTimeout이 돌지 않아
+  // 페이지 안 포기 시계로는 끝없이 기다렸다(그때는 늦은 초점 옮김도 돌지 않으므로 기다릴 것이 없음)
+  let give
+  await Promise.race([
+    page
+      .evaluate(async () => {
+        const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
+        const task = () => new Promise((r) => setTimeout(r, 0))
+        for (let i = 0; i < 2; i++) {
+          await frame()
+          await task()
+        }
+      })
+      .catch(() => {}),
+    new Promise((r) => (give = setTimeout(r, SETTLE_GIVE_MS))),
+  ])
+  clearTimeout(give)
+}
+
+/** settleFocus가 기다리는 상한 — 숨은 탭(rAF 멈춤) · 멈춘 페이지 시계 */
+export const SETTLE_GIVE_MS = 2_000
+
 /** 과녁을 보이게 두고(가장 가까운 쪽 · 바깥 칸까지) 자리가 두 그림 연달아 같을 때까지(약 1초 넘으면 그대로 — 끝없이 도는 움직임) */
 async function settleInView(locator, timeout) {
   await locator.waitFor({ state: "visible", timeout })
@@ -1568,6 +1652,7 @@ export async function closeDialogs(page) {
   for (let i = 0; i < 8; i++) {
     if ((await open.count()) === 0) break
     const before = await sig()
+    await settleFocus(page)
     // 초점이 대화상자 밖이면(폭 셋 검사로 창 폭이 바뀐 뒤 등) 맨 위 대화상자에 두고 Esc — Esc는 초점이 든 대화상자가 받는다
     await page.evaluate(() => {
       const left = [
@@ -1603,6 +1688,8 @@ export async function closeDialogs(page) {
     async () => (await page.getByRole("dialog").count()) === 0,
     { timeout: 5_000 }
   )
+  // 마지막 대화상자의 초점 되돌림까지 — 뒤에서 옮긴 초점(토스트 붙잡기 등)을 빼앗지 않게
+  await settleFocus(page)
 }
 
 /** 방 상세(주소 `?room=`)를 열어 그날 예약 줄 — [{ id, status, cancelled, local, text }] · 열었던 방 상세는 닫는다 */
@@ -1738,6 +1825,8 @@ export async function toasts(page) {
  * 부하 아래에서 3초를 넘겨 닫히는 중인 토스트를 잡았다(47 W3-50 — 「맨 앞 토스트에 초점이 없음」). 실행기가 모듈의 토스트 직접 초점을 막는다
  */
 export async function holdToast(page, where, text) {
+  // 방금 닫은 대화상자의 초점 되돌림이 붙잡은 토스트의 초점을 빼앗지 않게(47 W3-50 — installSteadyKeys)
+  await settleFocus(page)
   const held = await page.evaluate((text) => {
     const t = document.querySelector(
       '[data-slot="toast"][data-frontmost]:not([data-exiting]):not([data-hidden])'

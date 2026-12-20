@@ -299,6 +299,12 @@
 - 주기 다시 받기: admin Users(서버 상태) · Status(서버 상태 · 장애 기록) · Terminals(서버 상태 · 단말 목록)의 `setInterval` 안 `refetch()`가 기본 `cancelRefetch: true`로 진행 중인 조회를 끊었다 — 원인 · 근거 · 막는 린트는 검증기록 07 §13(web W1-58에서 서버 기록으로 확정). `refetch({ cancelRefetch: false })`로 고침 · Status `usePolling`의 형에 선택 인자. admin 흐름 chromium 13/13 · gate:fast 0
 - CI 8b15b5c admin firefox 08 「locator.click: Timeout 30000ms … role-section … 저장」: 시험 기록 줄로 보아 AD-36 둘째 바퀴(없는 역할 → 400) 앞의 「저장」 누름. 로컬 firefox 동시 2 되풀이 4번은 모두 통과 · 실행기가 오류 첫 줄만 적어 「찾지 못함」인지 「눌리지 않음」인지 가를 수 없었다 → 실행기 `brief()`가 Playwright Call log의 마지막 상태 줄 셋(찾음 · 보이지 않음 · 눌리지 않음 · 가림)을 덧붙임(임시 모듈로 「locator resolved to … · element is not enabled」 확인). 위 주기 다시 받기 고침이 같은 화면(Users — 서버 상태 2초)에 걸려 있어 함께 바뀌었을 수 있다 — 다음 CI에서 다시 나면 새 실패 글로 원인을 잡는다(추정 단계 · 원인 미확정)
 
+## 13-2. CI 웹킷 05 「locator.evaluate: Target page, context or browser has been closed」(못 밝힘 · 기록 장치 더함)
+
+- CI fb35231 admin 웹킷 05 AD-15 흐름 16.8초에 그 글로 실패 · 같은 쌍의 06-11은 통과(브라우저는 살아 있음) · 앞선 CI의 admin 웹킷은 통과. 로컬 웹킷 동시 3 되풀이 10번 10/10 통과 — 재현 안 됨
+- 가른 것: 모듈 · 실행기는 그 사이 페이지 · 문맥을 닫지 않음(05에 `close` 없음 · 실행기는 모듈 끝에만 닫음). 페이지 프로세스가 죽으면 Playwright 글은 「Target crashed」(크롬 `chrome://crash`로 확인)이므로 죽음과도 다름 → **엔진이 페이지를 닫은 것**으로 좁혀지나 그 까닭은 CI 기록(오류 첫 줄뿐)으로 볼 수 없다(추정 단계)
+- 실행기에 기록 장치: 페이지마다 `crash` → 「페이지가 죽음(crash)」 · 모듈 · 실행기가 닫지 않은 `close` → 「페이지가 저절로 닫힘(… 초) — 주소」(quietClose가 닫는 길에 표시). 임시 모듈 주입 셋(원형 close로 엔진 닫힘 흉내 → 그 글로 실패 · 모듈이 닫음 → 통과 · `chrome://crash` → 죽음 글로 실패) · 임시 모듈은 지움. 다음 CI에서 다시 나면 이 글로 원인을 좁힌다
+
 ## 14. 남은 25줄 위반 주입 — 초록이던 단언 열 곳 · 없던 점검 시험(⑤ · 시험 결함)
 
 | 칸           | 내용                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

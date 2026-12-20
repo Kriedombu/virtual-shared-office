@@ -182,6 +182,22 @@ if (bypassClicks.length) {
   process.exit(2)
 }
 
+// 키는 page.keyboard로만 — 실행기가 page.keyboard에 늦은 초점 옮김 돌리기(installSteadyKeys)를 깐다. Locator · ElementHandle · 페이지의
+// press(선택자, 키) · pressSequentially · type은 그 감쌈을 비켜 가 대화상자 · 목록이 초점을 옮기기 전에 키를 보낸다(48 · 47 · 57 — 검증기록 09 §7-4)
+const bypassKeys = flowSources
+  .filter(([, path]) =>
+    /(?<!keyboard)\.(press|type)\(|\.pressSequentially\(/.test(
+      readFileSync(path, "utf8")
+    )
+  )
+  .map(([f]) => f)
+if (bypassKeys.length) {
+  console.error(
+    `page.keyboard를 거치지 않는 키 — locator.focus() 뒤 page.keyboard.press(키)로 바꿉니다: ${bypassKeys.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 데모 안내 서랍의 저장 키 · 값(ctx.open이 미리 넣음)이 앱과 같은지 — 다르면 모든 모듈이 W-1에서 열린 서랍(모달)에 막힌다(W1-11 · D-037)
 const demoSource = readFileSync(join(WEB, "src/shell/DemoPage.tsx"), "utf8")
 if (
@@ -341,12 +357,16 @@ function brief(e) {
  * 그 사이 돌던 손잡이가 「Response has been disposed」로 기다리지 않은 실패가 된다 — 시험이 본 화면과 무관한 닫는 때의 경합.
  * 모듈이 부르는 context.close() · page.close()와 실행기 끝 닫기가 모두 여기를 지난다.
  */
+/** 모듈 · 실행기가 닫은 페이지 표시(그 밖의 닫힘은 엔진이 닫은 것 — ctx.open이 적음) */
+const CLOSED_BY_US = Symbol("closedByUs")
+
 function quietClose(context) {
   const unroute = (target) =>
     target.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {})
   const wrapPage = (page) => {
     const close = page.close.bind(page)
     page.close = async (options) => {
+      page[CLOSED_BY_US] = true
       await unroute(page)
       return close(options)
     }
@@ -354,6 +374,7 @@ function quietClose(context) {
   context.on("page", wrapPage)
   const close = context.close.bind(context)
   context.close = async (options) => {
+    for (const page of context.pages()) page[CLOSED_BY_US] = true
     for (const page of context.pages()) await unroute(page)
     await unroute(context)
     return close(options)
@@ -450,12 +471,14 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       const page = await context.newPage()
       // 누르기 전 자리 잡기(flow-helpers installSteadyClick — 웹킷이 Playwright의 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · 47 W3-80)
       helpers.installSteadyClick(page)
+      // 키 누르기 전 늦은 초점 옮김 돌리기(flow-helpers installSteadyKeys — 대화상자 · 목록이 뜬 뒤 · 빠진 뒤 rAF · setTimeout 0에 초점이 옮겨 감 · 48 · 47)
+      helpers.installSteadyKeys(page)
       // 파이어폭스 unroute 경합(flow-helpers keepInterception) — 같은 문맥에서 모듈이 연 다른 페이지도
       await helpers.keepInterception(page, engine)
-      context.on(
-        "page",
-        (p) => void helpers.keepInterception(p, engine).catch(() => {})
-      )
+      context.on("page", (p) => {
+        helpers.installSteadyKeys(p)
+        void helpers.keepInterception(p, engine).catch(() => {})
+      })
       // 페이지 오류 — 첫 줄 + 스택 첫 자리(어느 코드가 던졌는지 · 검증기록 W2)
       page.on("pageerror", (e) => {
         // 웹킷은 ResizeObserver 알림이 남으면 페이지 오류를 한 번 낸다 — 번들 안 react-aria 패널 위치 잡기(Select 96칸 목록)가
@@ -466,10 +489,32 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
           )
           return
         }
+        // 웹킷이 문서를 내리는 동안 시작된 같은 출처 fetch를 막으며 남기는 콘솔 오류 — 예외가 아님(flow-helpers isWebkitUnloadFetch · 52 W1-52)
+        if (engine === "webkit" && helpers.isWebkitUnloadFetch(e, page.url())) {
+          notes.push(
+            `${where} — 웹킷: 문서를 내리는 동안 시작된 같은 출처 fetch 막힘(받음 · 쪽이 거절을 잡음)`
+          )
+          return
+        }
         errors.push(
           `페이지 오류 ${String(e).slice(0, 200)}${e.stack ? ` @ ${e.stack.split("\n").slice(0, 3).join(" ← ").slice(0, 300)}` : ""}`
         )
       })
+      // 엔진이 죽이거나 닫은 페이지 — 그 뒤 부름의 오류(「Target crashed」 · 「… has been closed」)만으로는 어디서 왜인지 모른다
+      // (admin 05 CI 웹킷 「has been closed」 — 모듈 · 실행기는 닫지 않았다 · 재현 안 됨). 사건 자리에서 따로 적는다
+      const watchEnd = (p) => {
+        p.on("crash", () =>
+          errors.push(`페이지가 죽음(crash) — ${p.url().slice(0, 120)}`)
+        )
+        p.on("close", () => {
+          if (!p[CLOSED_BY_US])
+            errors.push(
+              `페이지가 저절로 닫힘(모듈 · 실행기가 닫지 않음 · ${((Date.now() - t0) / 1000).toFixed(1)}초) — ${p.url().slice(0, 120)}`
+            )
+        })
+      }
+      watchEnd(page)
+      context.on("page", watchEnd)
       return { context, page }
     },
   }

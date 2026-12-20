@@ -3,7 +3,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { dailyResetShift, SEED_SPAN_MS } from "./flow-helpers.mjs"
+import {
+  dailyResetShift,
+  isWebkitUnloadFetch,
+  SEED_SPAN_MS,
+} from "./flow-helpers.mjs"
 
 const SEOUL = 9 * 3_600_000
 const MIN = 60_000
@@ -40,5 +44,40 @@ test("저녁 · 새벽은 다음 04:00:30으로", () => {
   assert.equal(
     dailyResetShift(DAY0 + 3 * 3_600_000 + 30 * MIN)?.to,
     DAY0 + 4 * 3_600_000 + 30_000
+  )
+})
+
+test("웹킷 — 문서를 내리는 동안 막힌 같은 출처 fetch만 거름(다른 출처 · 다른 오류는 그대로)", () => {
+  // Playwright 웹킷이 넘기는 꼴 그대로(name은 「http」 앞까지 — 첫 「:」에서 자름 · stack 첫 줄이 원문)
+  const blocked = (url) => {
+    const e = new Error("")
+    e.name = "Fetch API cannot load http"
+    e.message = `${url.slice(5)} due to access control checks.`
+    e.stack = `Fetch API cannot load ${url} due to access control checks.\n    at unknown (x.js:1:1)`
+    return e
+  }
+  const page = "http://127.0.0.1:4173/dashboard"
+  assert.equal(
+    isWebkitUnloadFetch(blocked("http://127.0.0.1:4173/api/anomalies"), page),
+    true
+  )
+  assert.equal(
+    isWebkitUnloadFetch(blocked("http://127.0.0.1:9999/api/anomalies"), page),
+    false
+  )
+  assert.equal(
+    isWebkitUnloadFetch(blocked("http://127.0.0.1:4173/api/x"), "about:blank"),
+    false
+  )
+  assert.equal(
+    isWebkitUnloadFetch(
+      new Error("Unhandled Promise Rejection: TypeError: Load failed"),
+      page
+    ),
+    false
+  )
+  assert.equal(
+    isWebkitUnloadFetch(new TypeError("x is undefined"), page),
+    false
   )
 })
