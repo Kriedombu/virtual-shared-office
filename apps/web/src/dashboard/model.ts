@@ -1,9 +1,9 @@
 // W-1 관제 대시보드의 계산 — 화면 없는 함수(같은 입력이면 같은 결과 · 단위 시험 model.test.ts)
 // 입력은 realtime 스냅숏의 데이터(OfficeData) 하나. 시각은 서버가 적은 ISO(+09:00) 글에서 자른다 — 브라우저 시간대와 무관(W1-46 10번)
-// 기준(사람이 정할 것 — D-026): 전력 = 콘센트 watts 합 ÷ 1000 소수 한 자리(1번) · 끊김 = 가장 늦은 보고보다 DEVICE_STALE_MS 넘게 늦음(4번)
+// 기준(사람이 정할 것 — D-026): 전력 = 콘센트 watts 합 ÷ 1000 소수 한 자리(1번) · 끊김 = 가장 늦은 보고보다 DEVICE_STALE_MS 넘게 늦음(4번 — core deviceStale)
 //   평균 = 산술 평균 소수 한 자리(W1-18) · 임계값 = core THRESHOLDS(2번)
 import {
-  DEVICE_STALE_MS,
+  deviceStale,
   exceedOf,
   parseInstant,
   seoulDate,
@@ -225,11 +225,9 @@ export function buildDashboard(data: OfficeData): Dashboard {
     const t = reportMs(d)
     if (t !== undefined && (latest === undefined || t > latest)) latest = t
   }
-  const linkOf = (d: DeviceEntry): Link => {
-    const t = reportMs(d)
-    if (t === undefined || latest === undefined) return "stale"
-    return latest - t > DEVICE_STALE_MS ? "stale" : "connected"
-  }
+  // 끊김 판정은 core 한 벌(모바일 이상 알림과 함께 씀 — 판정 표 15 사람이 정할 것 12번)
+  const linkOf = (d: DeviceEntry): Link =>
+    deviceStale(reportMs(d), latest) ? "stale" : "connected"
 
   const rows: DeviceRow[] = devices.map((d) => ({
     id: d.id,
