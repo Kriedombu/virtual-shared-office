@@ -554,3 +554,16 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 까닭: react-native-web 0.21은 `accessibilityState`를 DOM 속성으로 옮기지 않는다(`createDOMProps`가 받는 이름에 없음) — 웹 내보내기에서 어느 칩이 골라졌는지 · 단추가 바쁜지가 낭독기에 전해지지 않았다(check:mobile-web이 칩 선택을 읽지 못해 찾음). React Native는 0.71부터 `aria-*`를 받아 네이티브에도 같은 뜻이 간다. 칩을 「선택됨」 단추로 두면 ARIA에서 `aria-selected`는 단추에 쓸 수 없는 속성이라 `radio`가 맞다(kriedombu-ui StatusTabs는 주소 링크 꼴이라 짝의 역할은 옮기지 않음)
 - 막음: 앱 코드에 `accessibilityState`를 다시 쓰지 않게 모바일 린트가 막는다 · 누르는 자리 24px 검사에 `radio`를 넣었다
 - 근거: 검증기록 15 §5-1
+
+## D-054 모바일을 보여 주는 길 넷 — EAS 설정 · 런타임 · 받는 길 (2026-12-21 · 판정 표 16 MS-37 · 사람이 정할 것 1-12 권고대로 — D-029)
+
+- EAS 프로젝트: 계정 kriedombu · 이름 `virtual-shared-office`(ID `913f285d-…` · 첫 배포 승인 2026-12-21). 앱 설정이 동적(`app.config.ts`)이라 `eas init`이 ID를 쓰지 못해 손으로 적음. 값 한 곳은 `scripts/deploy/targets.mjs` `EAS` — `app.config.ts` · `eas.json`과 `eas.test.mjs`가 견줌
+- CLI 판: 첫날 잰 eas-cli 28.5.0을 `eas.json` `cli.version` · 부르는 명령 · `targets.mjs`에 같이 고정
+- 업데이트: 채널 · 갈래 `preview` 하나 · 메시지는 커밋 해시와 제목 · `--environment preview`(SDK 55부터 필요) · 런타임 정책 `sdkVersion`(`exposdk:58.0.0`) — 공식 문서는 런타임을 단 업데이트를 Expo Go가 못 연다고 적지만 이 값으로 Expo Go 58.0.9가 열었다(검증기록 16 §2-2 · 사람이 정할 것 5의 「멈추고 알림」은 일어나지 않음). 대가: SDK가 바뀌면 런타임이 바뀌어 옛 빌드는 새 업데이트를 받지 않는다(SDK마다 빌드를 다시 함)
+- 빌드 프로필: `apk-preview`(internal · apk) · `ios-simulator`(internal · 시뮬레이터 · 서명 없음) · 둘 다 Node 26.13.1(빌드 이미지 기본 22를 바꿔 깖 — 사람이 정할 것 9의 대안은 쓰지 않음) · 서버 주소는 프로필 `env`
+- 앱 식별자: `com.kriedombu.virtualsharedoffice`(Android 패키지 · iOS 번들 같은 값 — EAS 빌드가 요구) · Android 서명 키는 EAS가 만들어 보관
+- iOS 시뮬레이터 빌드: EAS 원격 한 번 · iOS 27.3 시뮬레이터(iPhone 18 Pro)
+- 웹 내보내기 어댑터: `./browser`(Metro 플랫폼 확장자 — D-051 · 번들 경계 검사)
+- 받는 길(MS-28): 권고 GitHub 릴리스 자산은 태그가 들어가 승인 대기(`docs/협업-요청.md` C-50) — 그 전까지 README는 EAS 산출물 주소(기한 있음)
+- 빌드 횟수: EAS 빌드 목록 둘(Android 1 · iOS 1). 설정이 모자라 올리기 전에 멈춘 시도는 빌드가 만들어지지 않음(MS-4 — 요금 사용량 화면은 미확인)
+- 근거: 검증기록 16 §1-6 · README 「모바일 보는 길 넷」
