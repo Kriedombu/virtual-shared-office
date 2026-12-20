@@ -173,8 +173,8 @@ export async function run(ctx) {
   ctx.check(
     accepted.commandId === off.commandId &&
       next !== undefined &&
-      next.at - acc.at >= 2_500,
-    `W2-11 접수됨이 3초 보이지 않음 — ${next && acc ? Math.round(next.at - acc.at) : "?"}ms`
+      ctx.stateSpan(acc, next) >= 2_500,
+    `W2-11 접수됨이 3초 보이지 않음 — ${next && acc ? Math.round(ctx.stateSpan(acc, next)) : "?"}ms(앱 시각)`
   )
   ctx.check(!mine.some((s) => s.status === "timedOut"), "W2-11 시간 초과가 남")
   ctx.check(
@@ -322,6 +322,6 @@ export async function run(ctx) {
   }
   await ctx.wide(ctx, page, "W2-6 막음")
   ctx.note(
-    `W2-3 누른 뒤 두 그림 안 「${afterClick}」 · W2-27 상태 ${seq1.join("→")} · W2-11 접수됨 ${Math.round(next.at - acc.at)}ms · W2-26 ${seq26.join("→")}`
+    `W2-3 누른 뒤 두 그림 안 「${afterClick}」 · W2-27 상태 ${seq1.join("→")} · W2-11 접수됨 ${Math.round(ctx.stateSpan(acc, next))}ms · W2-26 ${seq26.join("→")}`
   )
 }

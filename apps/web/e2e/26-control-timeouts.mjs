@@ -29,8 +29,10 @@ export async function run(ctx) {
     `W2-12(나) 그림 기록에 시간 초과가 없음 — ${JSON.stringify(log.map((s) => [Math.round(s.at), s.command?.slice(0, 6), s.status]))}`
   )
   ctx.check(
-    acc !== undefined && out.at - acc.at >= 4_800 && out.at - acc.at < 6_000,
-    `W2-12(나) 접수됨에서 시간 초과까지 ${acc ? Math.round(out.at - acc.at) : "?"}ms(기대 5,000)`
+    acc !== undefined &&
+      ctx.stateSpan(acc, out) >= 5_000 &&
+      ctx.stateSpan(acc, out) < 6_000,
+    `W2-12(나) 접수됨에서 시간 초과까지 ${acc ? Math.round(ctx.stateSpan(acc, out)) : "?"}ms(기대 5,000 · 앱 시각)`
   )
   ctx.check(
     (await ctx.shownPower(page, LIGHT)).detail === "off",
@@ -132,8 +134,10 @@ export async function run(ctx) {
   )
   const before = target === "on" ? "off" : "on"
   ctx.check(
-    resp !== undefined && to.at - resp.at >= 4_800 && to.at - resp.at < 6_000,
-    `W2-16 응답 성공에서 시간 초과까지 ${resp ? Math.round(to.at - resp.at) : "?"}ms(기대 5,000)`
+    resp !== undefined &&
+      ctx.stateSpan(resp, to) >= 5_000 &&
+      ctx.stateSpan(resp, to) < 6_000,
+    `W2-16 응답 성공에서 시간 초과까지 ${resp ? Math.round(ctx.stateSpan(resp, to)) : "?"}ms(기대 5,000 · 앱 시각)`
   )
   ctx.check(
     log16
@@ -155,6 +159,6 @@ export async function run(ctx) {
     "W2-16 적용 보고 뒤에도 명령은 시간 초과 그대로"
   )
   ctx.note(
-    `W2-12(나) 접수됨 → 시간 초과 ${Math.round(out.at - acc.at)}ms · W2-16 응답 성공 → 시간 초과 ${Math.round(to.at - resp.at)}ms · 응답 성공 상태 다시 만든 수 ${reentered}`
+    `W2-12(나) 접수됨 → 시간 초과 ${Math.round(ctx.stateSpan(acc, out))}ms · W2-16 응답 성공 → 시간 초과 ${Math.round(ctx.stateSpan(resp, to))}ms · 응답 성공 상태 다시 만든 수 ${reentered}`
   )
 }

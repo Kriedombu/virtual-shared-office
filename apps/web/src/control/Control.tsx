@@ -1395,6 +1395,7 @@ function LatestCommand({
       gap="tight"
       data-part="latest-command"
       data-status={view.status}
+      data-status-at={view.statusAt}
       data-command={view.commandId}
     >
       <CommandProgress

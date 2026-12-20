@@ -311,6 +311,8 @@ export type CommandView = {
   /** 「다시 시도」를 보임(실패 · 시간 초과 — 새 명령 ID · W2-36) */
   readonly canRetry: boolean
   readonly local: boolean
+  /** 지금 상태가 된 때(ms · 앱 시계) — 시험이 단계 길이를 그림 시각이 아니라 이 값으로 잼(검증기록 13 §11-7) */
+  readonly statusAt: number
 }
 
 /**
@@ -357,6 +359,7 @@ export function commandView(
     ),
     canRetry: !local && (rec.status === "failed" || rec.status === "timedOut"),
     local,
+    statusAt: rec.statusAt,
   }
 }
 

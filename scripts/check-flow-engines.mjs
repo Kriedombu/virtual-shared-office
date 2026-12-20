@@ -198,6 +198,27 @@ if (bypassKeys.length) {
   process.exit(2)
 }
 
+// 단계 길이는 ctx.stateSpan(앞 줄, 뒤 줄)로만 — 그림 시각(at)끼리 빼면 앞 상태를 그린 때가 늦을수록 짧게 잡혀 타이머 판정이 갈린다
+// (CI 웹킷 26 W2-16 「5초 타이머 4718ms」 — 검증기록 13 §11-7). 그림 기록이 아닌 시각(브로커 발행 시각 등)이나 그림 순서만 적는 줄은
+// 끝에 「// 단계 길이 아님: 까닭」을 단다
+const paintSpans = flowSources
+  .filter(([, path]) =>
+    readFileSync(path, "utf8")
+      .split("\n")
+      .some(
+        (line) =>
+          /\.at\s*-\s*[\w$.[\]]+\.at\b/.test(line) &&
+          !/\/\/ 단계 길이 아님: \S/.test(line)
+      )
+  )
+  .map(([f]) => f)
+if (paintSpans.length) {
+  console.error(
+    `그림 시각끼리 뺀 단계 길이 — ctx.stateSpan(앞 줄, 뒤 줄)로 바꿉니다: ${paintSpans.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 데모 안내 서랍의 저장 키 · 값(ctx.open이 미리 넣음)이 앱과 같은지 — 다르면 모든 모듈이 W-1에서 열린 서랍(모달)에 막힌다(W1-11 · D-037)
 const demoSource = readFileSync(join(WEB, "src/shell/DemoPage.tsx"), "utf8")
 if (

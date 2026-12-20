@@ -1368,6 +1368,8 @@ export async function watchControl(page, deviceId) {
       return {
         command: el?.getAttribute("data-command") ?? null,
         status: el?.getAttribute("data-status") ?? null,
+        // 앱이 그 상태로 바꾼 때(앱 시계 ms) — 단계 길이는 이것으로(stateSpan)
+        statusAt: el ? Number(el.getAttribute("data-status-at")) : null,
         text:
           el
             ?.querySelector('[data-part="command-state"]')
@@ -1428,6 +1430,19 @@ export async function watched(page) {
     window.__w2flush?.()
     return window.__w2 ?? []
   })
+}
+
+/**
+ * 그림 기록 두 줄 사이의 단계 길이(ms) — 앱이 상태를 바꾼 때(`data-status-at` · 앱 시계)끼리 뺀다. 그림 시각(`at`)끼리 빼면 앞 상태를
+ * 그린 때가 늦을수록(화면 알림 간격 · 바쁜 주 스레드) 길이가 짧게 잡혀, 5초 타이머가 4718ms로 보였다(CI 웹킷 26 W2-16 — 검증기록 13 §11-7).
+ * 실행기가 모듈의 그림 시각 빼기를 막는다
+ */
+export function stateSpan(from, to) {
+  if (!Number.isFinite(from?.statusAt) || !Number.isFinite(to?.statusAt))
+    throw new Error(
+      `단계 길이 — 그림 기록에 statusAt이 없음(${JSON.stringify([from, to])})`
+    )
+  return to.statusAt - from.statusAt
 }
 
 /** 관리자 토큰으로 /api/state의 기기 하나 */

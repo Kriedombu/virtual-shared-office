@@ -81,7 +81,7 @@ export async function run(ctx) {
   const obLog = (await ctx.watched(other)).filter(
     (s) => s.command === ob.commandId
   )
-  const obMs = obLog.at(-1).at - obLog[0].at
+  const obMs = ctx.stateSpan(obLog[0], obLog.at(-1))
   ctx.check(
     obMs < 2_500,
     `W2-10 보통 기기 명령이 장애에 걸림 — ${Math.round(obMs)}ms`

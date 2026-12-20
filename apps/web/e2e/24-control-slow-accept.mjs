@@ -20,7 +20,7 @@ export async function run(ctx) {
     sent !== undefined && after !== undefined,
     `W2-11(가) 그림 기록에 보냄 · 다음 상태가 없음 — ${JSON.stringify(log.slice(0, 6))}`
   )
-  const sentMs = after.at - sent.at
+  const sentMs = ctx.stateSpan(sent, after)
   ctx.check(
     sentMs >= 1_500 && sentMs < 3_000,
     `W2-11(가) 보냄이 보인 시간 ${Math.round(sentMs)}ms(기대 약 2,000)`
@@ -30,9 +30,10 @@ export async function run(ctx) {
     "W2-11(가) 시간 초과가 남"
   )
   const firstOn = log.find((s) => s.detail === "on" || s.plan === "on")
+  const onGap = firstOn ? firstOn.at - sent.at : undefined // 단계 길이 아님: 기기 표시와 명령 칸의 그림 순서
   ctx.check(
     firstOn !== undefined && firstOn.at >= sent.at + 1_500,
-    `W2-11(가) 보냄 동안 기기 표시가 켜짐으로 바뀜 — ${firstOn ? Math.round(firstOn.at - sent.at) : "?"}ms`
+    `W2-11(가) 보냄 동안 기기 표시가 켜짐으로 바뀜 — ${onGap === undefined ? "?" : Math.round(onGap)}ms`
   )
   ctx.note(
     `MOCK_SLOW_MS 2000 · 보냄 ${Math.round(sentMs)}ms → ${mine

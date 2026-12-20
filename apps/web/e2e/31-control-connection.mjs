@@ -144,8 +144,9 @@ export async function run(ctx) {
     sent13.length === 2 && s1.appliedSeq === s0.appliedSeq + 1,
     `W2-13(나) 발행 ${sent13.length}번(기대 2 — 처음 + 다시 보냄 1) · 순번 ${s0.appliedSeq} → ${s1.appliedSeq}`
   )
+  const resendGap = sent13[1].at - sent13[0].at // 단계 길이 아님: 브로커가 받은 발행 시각
   ctx.note(
-    `W2-13(나) 발행 직후 끊음 → 다시 붙음 ${Math.round(sent13[1].at - sent13[0].at)}ms 뒤 같은 ID 다시 보냄 · 끝 상태 ${r13.status}${r13.status === "timedOut" ? "(다시 붙기가 접수 대기 3초를 넘김 — D-020 기대)" : ""}`
+    `W2-13(나) 발행 직후 끊음 → 다시 붙음 ${Math.round(resendGap)}ms 뒤 같은 ID 다시 보냄 · 끝 상태 ${r13.status}${r13.status === "timedOut" ? "(다시 붙기가 접수 대기 3초를 넘김 — D-020 기대)" : ""}`
   )
 
   // ── W2-20 (가) 관리자 「처음 상태로」 ──

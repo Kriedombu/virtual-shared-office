@@ -16,10 +16,10 @@ export async function run(ctx) {
   const mine = log.filter((s) => s.command === c.commandId)
   const sent = mine.find((s) => s.status === "sent")
   const out = mine.find((s) => s.status === "timedOut")
-  const waited = out.at - sent.at
+  const waited = ctx.stateSpan(sent, out)
   ctx.check(
-    waited >= 2_800 && waited < 3_900,
-    `W2-12(가) 보냄에서 시간 초과까지 ${Math.round(waited)}ms(기대 3,000)`
+    waited >= 3_000 && waited < 3_900,
+    `W2-12(가) 보냄에서 시간 초과까지 ${Math.round(waited)}ms(기대 3,000 · 앱 시각)`
   )
   ctx.check(
     mine.filter(
