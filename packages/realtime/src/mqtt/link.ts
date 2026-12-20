@@ -1,6 +1,7 @@
 // MQTT 5 연결 하나 — WebSocket 표준 API 위에서 CONNECT → CONNACK → 구독 · 발행 · Keep Alive · 끊김 판정
 // 다시 붙기는 하지 않는다(연결 하나의 한살이만). 다시 붙기 · 다시 맞추기는 client.ts가 한다
 // 끊김 판정(D-010 2번): 소켓이 닫히면 곧바로 · 닫히지 않고 PINGRESP가 없으면 Keep Alive 한 번 뒤 · 서버가 보낸 DISCONNECT는 받자마자 스스로 닫음(R-19)
+// PINGREQ: 마지막으로 보낸 뒤 Keep Alive가 지나면 — 쉼 타이머 + 받을 때마다 시각 확인(바쁜 브라우저가 타이머만 굶겨도 메시지를 받는 동안은 나감 · D-049)
 import type { Clock, SocketFactory, SocketLike, TimerId } from "../env.ts"
 import {
   encodeConnect,
@@ -83,6 +84,8 @@ export class MqttLink {
   private connected = false
   private keepaliveMs: number
   private idleTimer: TimerId | undefined
+  /** PINGREQ를 보낼 시각(주입한 시계) — 쉼 타이머가 늦게 돌아도 받을 때 확인 */
+  private idleDue: number | undefined
   private pingDeadline: TimerId | undefined
   private connectTimer: TimerId | undefined
   private nextId = 1
@@ -177,12 +180,15 @@ export class MqttLink {
   private armIdle(): void {
     const { clock } = this.opts
     if (this.idleTimer !== undefined) clock.clearTimeout(this.idleTimer)
+    this.idleDue = clock.now() + this.keepaliveMs
     this.idleTimer = clock.setTimeout(() => this.ping(), this.keepaliveMs)
   }
 
   private ping(): void {
     if (this.closed) return
     const { clock } = this.opts
+    if (this.idleTimer !== undefined) clock.clearTimeout(this.idleTimer)
+    this.idleTimer = this.idleDue = undefined
     // PINGREQ는 Keep Alive 타이머를 다시 걸지 않는다 — 판정은 PINGRESP 기한 하나
     this.write(encodePingreq(), false)
     this.opts.onPing?.(clock.now())
@@ -211,6 +217,13 @@ export class MqttLink {
       if (this.closed) return
       this.handle(p)
     }
+    // 타이머가 밀려도(바쁜 브라우저가 타이머만 굶김) 받는 패킷이 있으면 기한을 여기서 본다 — 검증기록 13 §11-5
+    if (
+      this.connected &&
+      this.idleDue !== undefined &&
+      this.opts.clock.now() >= this.idleDue
+    )
+      this.ping()
   }
 
   private handle(p: ServerPacket): void {
@@ -289,6 +302,7 @@ export class MqttLink {
     for (const t of [this.idleTimer, this.pingDeadline, this.connectTimer])
       if (t !== undefined) clock.clearTimeout(t)
     this.idleTimer = this.pingDeadline = this.connectTimer = undefined
+    this.idleDue = undefined
     for (const w of this.pending.values()) w.resolve([-1])
     this.pending.clear()
     this.sock.onopen = null

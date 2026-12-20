@@ -13,6 +13,7 @@ import {
   fakeFetch,
   fakeWebSocket,
   fullState,
+  settle,
 } from "./testing/fakes.ts"
 import { DEVICES, TOPICS } from "./testing/harness.ts"
 
@@ -154,5 +155,29 @@ describe.each(ADAPTERS)("R-27 같은 연결 인터페이스 — %s", (_name, mak
     expect(client.getSnapshot().connection.lastClose).toEqual({
       kind: "pingTimeout",
     })
+  })
+
+  test("R-27 Keep Alive — 타이머가 밀려도 받는 패킷이 있으면 기한이 지난 뒤 첫 받음에 PINGREQ 하나", async () => {
+    const { broker, clock } = await live(make)
+    const s = broker.last
+    const pings = () => s.sent.filter((p) => p.type === "pingreq").length
+    // 타이머는 돌지 않고 시간만 흐름(바쁜 브라우저가 타이머를 굶김 — 검증기록 13 §11-5)
+    clock.jump(9_999)
+    broker.sendTo(s, "vso/gen", { type: "generation", generation: "g1" })
+    await settle()
+    expect(pings()).toBe(0)
+    broker.silentPings = true
+    clock.jump(1)
+    broker.sendTo(s, "vso/gen", { type: "generation", generation: "g1" })
+    await settle()
+    expect(pings()).toBe(1)
+    // 밀린 쉼 타이머가 뒤늦게 돌아도 두 번 보내지 않는다(PINGRESP가 늦을 때)
+    await clock.advance(0)
+    expect(pings()).toBe(1)
+    // 판정 기한은 받을 때 보낸 PINGREQ부터 10초
+    await clock.advance(9_999)
+    expect(s.open).toBe(true)
+    await clock.advance(1)
+    expect(s.closedByClient).toBe(true)
   })
 })
