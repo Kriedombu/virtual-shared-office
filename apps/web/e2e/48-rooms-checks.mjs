@@ -461,7 +461,7 @@ export async function run(ctx) {
       (await off.count()) > 0
         ? ((await off.textContent()) ?? "")
         : "(대화상자 없음)"
-    if (!text.includes("서버에 닿지 않아 결과를 알 수 없습니다"))
+    if (!text.includes("서버에 연결할 수 없어 결과를 알 수 없습니다"))
       throw new Error(text.replace(/\s+/g, " ").slice(0, 200))
     return true
   })

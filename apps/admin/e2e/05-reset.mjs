@@ -1,7 +1,7 @@
 // 판정 표 10 AD-15 · AD-16 · AD-17 · AD-24(처음 상태로 500) · AD-25 — 「처음 상태로」(엔진 셋 +3폭 · AD-16 · AD-17 · AD-25는 크롬)
 // AD-15 확인 대화상자 → POST /api/admin/reset 한 번 → 「다시 맞추는 중」을 거쳐 새 세대 타일 · 「데모를 처음 상태로 돌렸습니다. 새 세대 7c1d…」 ·
 //   다른 브라우저 문맥 web W-1이 「데모가 처음 상태로 돌아갔습니다…」 · web W-2의 끝나지 않은 명령은 「알 수 없음」
-// AD-25 web 문맥 둘이 붙은 채 → 「붙어 있던 화면 n개가 다시 맞추고 있습니다」 · n = 누를 때 「열린 연결」 타일(AD-21과 같은 값)
+// AD-25 web 문맥 둘이 붙은 채 → 「붙어 있던 화면 n개가 다시 맞추고 있습니다」 · n = 누를 때 「활성 연결」 타일(AD-21과 같은 값)
 // AD-16 확인 단추 두 번 → 요청 하나 · 세대 한 번 / 응답만 끊김 → 다시 시도 → 앞 세대 토큰은 401 → 새 토큰 · 세대가 바뀐 것을 보고 성공(오류로 끝나지 않음 — 사람이 정할 것 7)
 // AD-17 운영자 — 단추는 보이되 잠김 + 「처음 상태로 돌리기는 관리자만 할 수 있습니다」
 // AD-24 POST /api/admin/reset 500 → 「처음 상태로 돌리지 못했습니다」 · 세대 그대로
@@ -52,8 +52,8 @@ export async function run(ctx) {
       (await dialog.innerText()).includes("처음 상태로 돌리지 못했습니다")
     )
     ctx.check(
-      (await dialog.innerText()).includes("세대는 그대로입니다"),
-      "AD-24 「세대는 그대로입니다」 없음"
+      (await dialog.innerText()).includes("초기화 회차는 그대로입니다"),
+      "AD-24 「초기화 회차는 그대로입니다」 없음"
     )
     ctx.check((await generationOf(ctx)) === gen0, "AD-24 500인데 세대가 바뀜")
     await ctx.wide(ctx, page, "AD-24 처음 상태로 실패")
@@ -75,8 +75,8 @@ export async function run(ctx) {
   // ── AD-15 · AD-25 ──
   const admin = await ctx.tokenOf(ctx.api, "admin")
   const n = (await ctx.adminStatus(ctx.sim.simUrl, admin)).connections
-  await ctx.waitFor("AD-25 열린 연결 타일 = 서버 목록", async () =>
-    (await ctx.statusTile(page, "열린 연결"))?.includes(`${n}`)
+  await ctx.waitFor("AD-25 활성 연결 타일 = 서버 목록", async () =>
+    (await ctx.statusTile(page, "활성 연결"))?.includes(`${n}`)
   )
   const gen0 = await generationOf(ctx)
   const hold = await ctx.holdRoute(page, "**/api/state")
@@ -91,7 +91,7 @@ export async function run(ctx) {
     })
   ctx.check(
     await ctx.isLocked(ctx.resetButton(page)),
-    "AD-15 다시 맞추는 동안 「처음 상태로」가 열림"
+    "AD-15 동기화하는 동안 「처음 상태로」가 열림"
   )
   await hold.release()
   const done = page.locator('[data-part="reset-done"]')
@@ -104,14 +104,14 @@ export async function run(ctx) {
   )
   ctx.check(
     (await done.innerText()).includes(
-      `데모를 처음 상태로 돌렸습니다. 새 세대 ${gen1.slice(0, 4)}…`
+      `데모를 처음 상태로 돌렸습니다. 새 초기화 회차 ${gen1.slice(0, 4)}…`
     ),
     `AD-15 결과 글 — ${await done.innerText()}`
   )
   await ctx.waitAdmin(page)
   ctx.check(
-    (await ctx.statusTile(page, "지금 세대")) ===
-      `지금 세대 ${gen1.slice(0, 4)}…`,
+    (await ctx.statusTile(page, "초기화 회차")) ===
+      `초기화 회차 ${gen1.slice(0, 4)}…`,
     "AD-15 새 세대 타일 아님"
   )
   // 다른 문맥 — web W-1 안내 · web W-2 끝나지 않은 명령은 알 수 없음
@@ -136,14 +136,14 @@ export async function run(ctx) {
     await warn.waitFor()
     ctx.check(
       (await warn.innerText()).includes(
-        `처음 상태로 돌렸습니다. 붙어 있던 화면 ${n}개가 다시 맞추고 있습니다`
+        `처음 상태로 돌렸습니다. 연결되어 있던 화면 ${n}개가 동기화하고 있습니다`
       ),
       `AD-25 n = ${n} 글 — ${await warn.innerText()}`
     )
   }
   await ctx.wide(ctx, page, "AD-15 처음 상태로 뒤")
   ctx.note(
-    `AD-15 세대 ${gen0.slice(0, 8)} → ${gen1.slice(0, 8)} · 요청 ${posts.length}번 · /api/state를 붙잡아 다시 맞추는 중을 봄 · web W-2 ${unknown.text} · AD-25 누를 때 열린 연결 ${n}`
+    `AD-15 세대 ${gen0.slice(0, 8)} → ${gen1.slice(0, 8)} · 요청 ${posts.length}번 · /api/state를 붙잡아 다시 맞추는 중을 봄 · web W-2 ${unknown.text} · AD-25 누를 때 활성 연결 ${n}`
   )
   // 다 쓴 web 문맥 둘을 닫는다 — 무거운 실시간 화면은 한 모듈에 셋까지(검증기록 13 §11-11 · AD-17 운영자 문맥이 넷째가 됨)
   await w1.context().close()
@@ -164,7 +164,7 @@ export async function run(ctx) {
     })
     await ctx.waitFor("AD-16 결과 글이 새 세대", async () =>
       (await page.locator('[data-part="reset-done"]').innerText()).includes(
-        `새 세대 ${after.slice(0, 4)}…`
+        `새 초기화 회차 ${after.slice(0, 4)}…`
       )
     )
     await ctx.waitAdmin(page)
@@ -214,7 +214,8 @@ export async function run(ctx) {
     await ctx.waitFor("AD-16 다시 시도 → 결과 글", async () => {
       const t = await ok.innerText()
       return (
-        t.includes("새 세대") && !t.includes(`새 세대 ${before.slice(0, 4)}…`)
+        t.includes("새 초기화 회차") &&
+        !t.includes(`새 초기화 회차 ${before.slice(0, 4)}…`)
       )
     })
     ctx.check(
@@ -222,7 +223,7 @@ export async function run(ctx) {
       "AD-16 다시 시도가 한 번 더 되돌림(세대가 또 바뀜)"
     )
     ctx.check(
-      (await ok.innerText()).includes(`새 세대 ${changed.slice(0, 4)}…`),
+      (await ok.innerText()).includes(`새 초기화 회차 ${changed.slice(0, 4)}…`),
       `AD-16 다시 시도 결과 글이 처리된 세대가 아님 — ${await ok.innerText()}`
     )
     await page.unroute("**/api/admin/reset")

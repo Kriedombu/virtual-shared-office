@@ -94,7 +94,7 @@ export async function run(ctx) {
       sleep: document
         .querySelector('[data-part="rooms-sleep"]')
         ?.textContent?.includes(
-          "서버가 잠들면 예약 자동화가 돌지 않을 수 있습니다"
+          "서버가 잠들면 예약 자동화가 실행되지 않을 수 있습니다"
         ),
     }
   })
@@ -145,7 +145,7 @@ export async function run(ctx) {
     "W3-64 자동화 실행 기록 칸 없음"
   )
   ctx.check(
-    seed.actions.join(",") === "바꾸기,연장,취소",
+    seed.actions.join(",") === "시간 변경,연장,취소",
     `W3-3 · W3-64 내 예약(시작 전)의 단추 — ${seed.actions.join(",")}`
   )
   // 닫은 뒤 초점은 연 막대로 — 폭 셋 검사(360은 격자 대신 카드라 막대가 새로 그려짐)보다 먼저 본다
@@ -387,7 +387,7 @@ export async function run(ctx) {
     .waitFor()
   await ctx.wide(ctx, page, "W3-3 바꾸기 양식")
   await ctx.fillTimes(detail, { startTime: "15:00", endTime: "16:00" })
-  await submit(detail, "바꾸기")
+  await submit(detail, "변경")
   await waitToast(
     ctx,
     page,

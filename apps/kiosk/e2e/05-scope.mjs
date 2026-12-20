@@ -1,7 +1,7 @@
 // 판정 표 11 KI-16 · KI-27 · KI-29 · KI-49 · KI-57 · KI-61 · KI-76 · KI-77(범위 거절) — 화면을 거치지 않는 REST 직접 · MQTT(크롬)
 // 서버 판정이 기준(머리 「판정」) — 화면이 그 단추를 보이지 않아도 서버가 거절하는지 본다
-// KI-16 · KI-57 맡지 않은 방 예약의 연장 · 취소 · 체크인 · 지금 끝내기 → 403 · 할 수 있는 일을 끈 단말 → 403 · 화면은 그 단추를 보이지 않음
-// KI-29 체험 토큰 — 다른 방 예약 → 403 · 범위 밖 길이 → 400(데모 모드 폐기 · 다시 내주기 403 DEMO_LOCKED은 아래 층 B-2 · AD-48)
+// KI-16 · KI-57 맡지 않은 방 예약의 연장 · 취소 · 체크인 · 지금 끝내기 → 403 · 허용 기능을 끈 단말 → 403 · 화면은 그 단추를 보이지 않음
+// KI-29 체험 토큰 — 다른 방 예약 → 403 · 범위 밖 길이 → 400(데모 모드 폐기 · 재발급 403 DEMO_LOCKED은 아래 층 B-2 · AD-48)
 // KI-49 화면 길이는 30 · 60뿐 · REST 45분 → 400
 // KI-61 층 입구 토큰 — 방 넷의 재실 · 예약만(기기 없음 · 사람 칸 없음) · 예약 연산 다섯 403 FORBIDDEN · MQTT 명령 발행 거절
 // KI-27 서버 시계로 만료된 토큰 → REST 401 · MQTT CONNACK 거절(화면 계산과 무관)
@@ -47,7 +47,7 @@ export async function run(ctx) {
     undefined,
     "KI-77 맡지 않은 방 지금 끝내기"
   )
-  // 할 수 있는 일을 끈 단말(사람이 정할 것 2번)
+  // 허용 기능을 끈 단말(사람이 정할 것 2번)
   const off = await ctx.issueTerminal(ctx, "room-d", {
     abilities: { instant: false, extend: false, cancel: false },
     name: "E2E 끈 단말",
@@ -66,7 +66,7 @@ export async function run(ctx) {
   const actions = (await ctx.doorView(page)).actions.map((a) => a.part)
   ctx.check(
     actions.length === 0,
-    `KI-16 할 수 있는 일이 꺼졌는데 단추가 보임 — ${actions.join(" · ")}`
+    `KI-16 허용 기능이 꺼졌는데 단추가 보임 — ${actions.join(" · ")}`
   )
 
   // ── KI-29 · KI-49 체험 토큰 ──

@@ -250,22 +250,22 @@ export type LengthOption = {
 }
 
 export type DoorActions = {
-  /** 즉시 예약 — 지금 진행 중인 예약이 없고 할 수 있는 일 instant가 켜져 있을 때 */
+  /** 즉시 예약 — 지금 진행 중인 예약이 없고 허용 기능 instant가 켜져 있을 때 */
   readonly book: boolean
   readonly lengths: readonly LengthOption[]
   /** 고를 길이가 없음 — 다음 예약 시작(KI-50 빈) */
   readonly bookEmptyAt: number | undefined
-  /** 연장 — 진행 중 예약 · 할 수 있는 일 extend. 막힌 까닭(2번 · 다음 예약)은 단추를 잠그고 글로 */
+  /** 연장 — 진행 중 예약 · 허용 기능 extend. 막힌 까닭(2번 · 다음 예약)은 단추를 잠그고 글로 */
   readonly extend: boolean
   readonly extendBlocked: "limit" | "conflict" | undefined
   readonly extendTo: number | undefined
   /**
-   * 취소 — 이 단말이 만든 예약 · 할 수 있는 일 cancel · 시작 전이나 진행 중 둘 다(KI-56 · 0-다 5번).
+   * 취소 — 이 단말이 만든 예약 · 허용 기능 cancel · 시작 전이나 진행 중 둘 다(KI-56 · 0-다 5번).
    * 진행 중 예약이 이 단말 것이면 그것, 진행 중 예약이 없고 다음 예약이 이 단말 것이면 그것
    */
   readonly cancel: boolean
   readonly cancelTarget: Booking | undefined
-  /** 지금 끝내기 — 이 단말이 만든 진행 중 예약 · 할 수 있는 일 cancel(KI-77) */
+  /** 지금 끝내기 — 이 단말이 만든 진행 중 예약 · 허용 기능 cancel(KI-77) */
   readonly end: boolean
   /** 체크인 — 진행 중 · 체크인 전(누가 만들었든 — KI-76) */
   readonly checkIn: boolean

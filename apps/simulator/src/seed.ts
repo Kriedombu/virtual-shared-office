@@ -169,18 +169,18 @@ export type SeedTerminal = {
   readonly floorId: string
   /** 체험 단말 — 「체험 단말로 시작」 단추로 15분 토큰만 받는다 · 방과 범위는 시드에 고정 */
   readonly trial: boolean
-  /** 할 수 있는 일(계약 1.7.0 · 판정 표 10 「사람이 정할 것」 2번) — 시드 단말은 시드에 고정(바꾸는 연산 없음) */
+  /** 허용 기능(계약 1.7.0 · 판정 표 10 「사람이 정할 것」 2번) — 시드 단말은 시드에 고정(바꾸는 연산 없음) */
   readonly abilities: KioskAbilities
 }
 
-/** 시드 문 앞 단말의 할 수 있는 일 — 즉시 예약 · 연장 · 취소 모두(D-010 5번의 키오스크 동작 그대로) */
+/** 시드 문 앞 단말의 허용 기능 — 즉시 예약 · 연장 · 취소 모두(D-010 5번의 키오스크 동작 그대로) */
 const DOOR_ABILITIES: KioskAbilities = {
   instant: true,
   extend: true,
   cancel: true,
 }
 
-/** 층 입구 단말의 할 수 있는 일 — 모두 꺼짐(읽기만 — D-045 · 판정 표 11 「사람이 정할 것」 2번) */
+/** 층 입구 단말의 허용 기능 — 모두 꺼짐(읽기만 — D-045 · 판정 표 11 「사람이 정할 것」 2번) */
 const FLOOR_ABILITIES: KioskAbilities = {
   instant: false,
   extend: false,

@@ -2,7 +2,7 @@
 // AD-23 /api/state 응답을 page.route로 붙잡는 동안 스켈레톤 「서버 상태를 불러오는 중입니다」(07 W1-30 꼴)
 // AD-24 /api/state 500 · 끊김 → 오류 글 + 다시 시도 · 로컬로 넘어가지 않음 · 다시 시도로 회복
 // AD-26 MQTT 끊음(page.routeWebSocket — 07 사람이 정할 것 10) → 모드 표시 경고 · 다음 시도까지 남은 초 · 세대 칸은 마지막 값 + 「확인 못 함」 · 「처음 상태로」 잠금
-// AD-27 다시 붙은 직후 /api/state를 붙잡는 동안 「다시 맞추는 중입니다」 · 「처음 상태로」 잠금 · 타일이 반쯤 바뀐 모습 없음(끊긴 때 그대로)
+// AD-27 다시 붙은 직후 /api/state를 붙잡는 동안 「동기화하는 중입니다」 · 「처음 상태로」 잠금 · 타일이 반쯤 바뀐 모습 없음(끊긴 때 그대로)
 // AD-31 1 다른 화면 갔다 뒤로 · 앞으로 · 2 새로고침에 처음부터 다시 맞춤 · 7 키보드만으로 확인 대화상자(초점 가둠 · 닫으면 여는 단추로) ·
 //   11 진짜 오프라인(context.setOffline)과 요청 하나만 끊기 · 12 320 폭 · 확대 200%(1280의 반 640) · 15 엔진 셋
 export const name = "AD-23 · AD-24 · AD-26 · AD-27 · AD-31 A-1 상태 갈래"
@@ -98,8 +98,8 @@ export async function run(ctx) {
     ws.connectToServer()
   })
   await ctx.adminSignIn(page, ctx.base, "admin")
-  const genTile = await ctx.statusTile(page, "지금 세대")
-  const startedTile = await ctx.statusTile(page, "뜬 시각")
+  const genTile = await ctx.statusTile(page, "초기화 회차")
+  const startedTile = await ctx.statusTile(page, "시작 시각")
   const cut = async () => {
     blocked = true
     for (const ws of open) await ws.close()
@@ -116,20 +116,20 @@ export async function run(ctx) {
     /\d+초 뒤 다시 연결합니다|지금 다시 연결합니다/.test(off),
     "AD-26 남은 초 없음"
   )
-  const g = await ctx.statusTile(page, "지금 세대")
+  const g = await ctx.statusTile(page, "초기화 회차")
   ctx.check(
     g?.startsWith(genTile) && g.includes("확인 못 함"),
     `AD-26 세대 칸 마지막 값 + 확인 못 함 — ${g}`
   )
   ctx.check(
-    (await ctx.statusTile(page, "뜬 시각"))?.startsWith(startedTile),
-    "AD-26 뜬 시각 칸이 마지막 값이 아님"
+    (await ctx.statusTile(page, "시작 시각"))?.startsWith(startedTile),
+    "AD-26 시작 시각 칸이 마지막 값이 아님"
   )
   ctx.check(
-    (await ctx.statusTile(page, "열린 연결"))?.includes(
+    (await ctx.statusTile(page, "활성 연결"))?.includes(
       "연결이 끊겨 연결 수가 멈췄습니다"
     ),
-    "AD-26 열린 연결 멈춤 글 없음"
+    "AD-26 활성 연결 멈춤 글 없음"
   )
   ctx.check(
     await ctx.isLocked(ctx.resetButton(page)),
@@ -137,7 +137,7 @@ export async function run(ctx) {
   )
   ctx.check(
     off.includes(
-      "다시 맞추는 동안 · 연결이 끊긴 동안은 처음 상태로 돌릴 수 없습니다"
+      "동기화하는 동안 · 연결이 끊긴 동안은 처음 상태로 돌릴 수 없습니다"
     ),
     "AD-26 잠금 까닭 글 없음"
   )
@@ -170,7 +170,7 @@ export async function run(ctx) {
   await enter27()
   ctx.check(
     (await page.locator('[data-part="syncing"]').innerText()).includes(
-      "다시 맞추는 중입니다"
+      "동기화하는 중입니다"
     ),
     "AD-27 진행 글"
   )
@@ -178,7 +178,7 @@ export async function run(ctx) {
     await ctx.isLocked(ctx.resetButton(page)),
     "AD-27 「처음 상태로」가 열림"
   )
-  const heldGen = await ctx.statusTile(page, "지금 세대")
+  const heldGen = await ctx.statusTile(page, "초기화 회차")
   ctx.check(
     heldGen?.startsWith(genTile) && (await syncing()),
     `AD-27 맞추는 동안 세대 칸이 바뀜 — ${heldGen} · 화면 ${heldGen === null ? (await ctx.bodyText(page)).slice(0, 400) : ""}`
@@ -266,17 +266,17 @@ export async function run(ctx) {
     )
   }
 
-  // ── AD-31 11 요청 하나만 끊기 — 장애 기록 · 열린 연결을 다시 받는 요청 하나를 끊어도 값 그대로 ──
+  // ── AD-31 11 요청 하나만 끊기 — 장애 기록 · 활성 연결을 다시 받는 요청 하나를 끊어도 값 그대로 ──
   {
     // 끊기 전 값은 서버와 같아진 뒤에 읽는다 — 앞 단계(새로 연 페이지)의 다시 받기가 아직 오는 중이면 그 응답이 값을 바꿔 끊김 탓처럼 보였다(파이어폭스 부하 10번 중 2번 · 2026-12-19)
     const token = await ctx.tokenOf(ctx.api, "admin")
     await ctx.waitFor(
-      "AD-31 11 끊기 전 열린 연결 = 서버",
+      "AD-31 11 끊기 전 활성 연결 = 서버",
       async () =>
-        (await ctx.statusTile(page, "열린 연결")) ===
-        `열린 연결 ${(await ctx.adminStatus(ctx.sim.simUrl, token)).connections}개`
+        (await ctx.statusTile(page, "활성 연결")) ===
+        `활성 연결 ${(await ctx.adminStatus(ctx.sim.simUrl, token)).connections}개`
     )
-    const before = await ctx.statusTile(page, "열린 연결")
+    const before = await ctx.statusTile(page, "활성 연결")
     // 끊긴 뒤 다음 다시 받기는 응답 전에 붙잡아 둔 채 읽는다 — 풀어 두면 다음 응답이 먼저 와 칸을 되살려, 끊김에 칸을 비우는 꼴을
     // 넣어도 초록이었다(위반 주입 2026-12-19)
     let cutOnce = 0
@@ -291,11 +291,11 @@ export async function run(ctx) {
     await ctx.waitFor("AD-31 11 끊긴 요청 뒤 다음 요청", () => cutOnce >= 2, {
       timeout: 10_000,
     })
-    const after = await ctx.statusTile(page, "열린 연결")
+    const after = await ctx.statusTile(page, "활성 연결")
     release()
     ctx.check(
       after === before,
-      `AD-31 11 요청 하나가 끊기자 열린 연결 칸이 바뀜 — ${before} → ${after}`
+      `AD-31 11 요청 하나가 끊기자 활성 연결 칸이 바뀜 — ${before} → ${after}`
     )
     await page.unroute("**/api/admin/status")
   }

@@ -1,7 +1,7 @@
 // 판정 표 07 W1-2 · W1-3 · W1-7 — S-1 로딩 · 빈 · 성공 + 경고(크롬 +3폭)
 // W1-2 데모 계정 목록 · 로그인 응답을 page.route로 붙잡아 두는 동안 스켈레톤 · 누른 단추 안 「들어가는 중입니다」 · 풀면 W-1(끝없는 로딩 없음)
 // W1-3 page.route가 빈 목록 → 「들어갈 데모 계정이 없습니다…」
-// W1-7 이 탭이 앞서 본 세대와 로그인 뒤 세대가 다르면(simulator가 다시 뜸) 「서버가 방금 다시 떠 데모가 처음 상태입니다」(사람이 정할 것 9번)
+// W1-7 이 탭이 앞서 본 세대와 로그인 뒤 세대가 다르면(simulator가 다시 뜸) 「서버가 방금 재시작되어 데모가 처음 상태입니다」(사람이 정할 것 9번)
 export const name = "W1-2 · W1-3 · W1-7 S-1 로딩 · 빈 · 성공 + 경고"
 export const only = "chromium"
 
@@ -85,7 +85,7 @@ export async function run(ctx) {
   await warn.waitFor()
   const warnText = await warn.innerText()
   ctx.check(
-    warnText.includes("서버가 방금 다시 떠 데모가 처음 상태입니다"),
+    warnText.includes("서버가 방금 재시작되어 데모가 처음 상태입니다"),
     `W1-7 경고 글 — ${warnText}`
   )
   ctx.note(

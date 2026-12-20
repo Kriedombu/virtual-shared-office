@@ -341,7 +341,7 @@ export const lifeCases = (L) => {
         }))
         check(
           shown.url === "vso-desktop://notice/" &&
-            shown.title === "네트워크에 닿지 않습니다" &&
+            shown.title === "네트워크에 연결할 수 없습니다" &&
             /^(\d+초 뒤 다시 엽니다|지금 다시 엽니다)$/.test(
               shown.countdown ?? ""
             ) &&

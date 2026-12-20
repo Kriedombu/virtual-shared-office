@@ -3,7 +3,7 @@
 // W2-33 끊으면 「연결이 끊겨 제어할 수 없습니다」 · 단추 잠김 · 끝나지 않은 명령은 그대로(접수됨) · 다시 붙으면 같은 세대 → 다시 맞춤
 // W2-34 다시 붙은 직후 /api/state를 붙잡아 둔 동안 「다시 맞추는 중」 · 단추 잠김 · 눌러도 브로커로 명령이 나가지 않음
 // W2-13(나) 명령 PUBLISH를 서버로 넘긴 직후 WebSocket을 끊음 → 같은 세대로 다시 붙음 → 같은 명령 ID로 1번 다시 보냄(기록 글) → appliedSeq 한 번만
-// W2-20 접수됨 명령이 있을 때 (가) 관리자 「처음 상태로」 (나) simulator를 멈췄다 같은 포트로 다시 띄움 → 내 명령 「알 수 없음(서버가 다시 떴습니다)」 ·
+// W2-20 접수됨 명령이 있을 때 (가) 관리자 「처음 상태로」 (나) simulator를 멈췄다 같은 포트로 다시 띄움 → 내 명령 「알 수 없음(서버가 재시작되었습니다)」 ·
 //   다시 보내지 않음(새 세대 appliedSeq 그대로) · 기기 표시는 시드 처음 상태
 export const name =
   "W2-33 · W2-34 · W2-13(나) · W2-20 끊김 · 다시 맞춤 · 다시 뜸"
@@ -98,7 +98,7 @@ export async function run(ctx) {
   await enter34()
   const l34 = await locked()
   ctx.check(
-    l34.on && l34.text?.includes("다시 맞추는 중입니다"),
+    l34.on && l34.text?.includes("동기화하는 중입니다"),
     `W2-34 잠금 — ${JSON.stringify(l34)}`
   )
   const pubs = gate.published.length
@@ -166,7 +166,7 @@ export async function run(ctx) {
       { timeout: 30_000 }
     )
     ctx.check(
-      u.text === "켜기 — 알 수 없음(서버가 다시 떴습니다)",
+      u.text === "켜기 — 알 수 없음(서버가 재시작되었습니다)",
       `W2-20 글 — ${u.text}`
     )
     await ctx.waitControl(page, 30_000)

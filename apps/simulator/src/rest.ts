@@ -176,7 +176,7 @@ async function readBody(
       fail(
         413,
         "TOO_LARGE",
-        "본문이 16KB를 넘습니다. 본문을 줄여 다시 보내 주십시오"
+        "요청 본문이 16KB를 넘습니다. 요청 본문을 줄여 다시 보내 주십시오"
       )
     chunks.push(buf)
   }
@@ -187,7 +187,7 @@ async function readBody(
       fail(
         400,
         "BAD_REQUEST",
-        "본문이 JSON 객체가 아닙니다. JSON 객체로 다시 보내 주십시오"
+        "요청 본문이 JSON 객체가 아닙니다. JSON 객체로 다시 보내 주십시오"
       )
     return parsed as Record<string, unknown>
   } catch (e) {
@@ -195,7 +195,7 @@ async function readBody(
     return fail(
       400,
       "BAD_REQUEST",
-      "본문을 JSON으로 읽지 못했습니다. JSON 객체로 다시 보내 주십시오"
+      "요청 본문을 JSON으로 읽지 못했습니다. JSON 객체로 다시 보내 주십시오"
     )
   }
 }
@@ -626,7 +626,7 @@ function publishReservation(ctx: RestContext, r: StoredReservation): void {
 }
 
 const TIME_FORMAT =
-  "시간대가 적힌 ISO 8601 꼴이 아닙니다. 예: 2026-12-17T10:00:00+09:00 꼴로 다시 보내 주십시오"
+  "시간대가 적힌 ISO 8601 형식이 아닙니다. 예: 2026-12-17T10:00:00+09:00 형식으로 다시 보내 주십시오"
 const TIME_ORDER =
   "종료 시각이 시작 시각보다 늦지 않습니다. 종료 시각을 시작 시각 뒤로 고쳐 다시 보내 주십시오"
 
@@ -637,7 +637,7 @@ const EXTEND_MINUTES =
 const INSTANT_MINUTES =
   "즉시 예약은 30분 또는 60분입니다. minutes를 30이나 60으로 보내 주십시오"
 const TRIAL_KIND =
-  "단말 꼴이 door · floor 가운데 하나가 아닙니다. 둘 가운데 하나로 보내거나 비워 주십시오"
+  "단말 유형이 door · floor 가운데 하나가 아닙니다. 둘 가운데 하나로 보내거나 비워 주십시오"
 const BAD_ROLE =
   "역할 값이 admin · operator · user 가운데 하나가 아닙니다. 셋 가운데 하나로 다시 보내 주십시오"
 const BAD_ZONE =
@@ -647,7 +647,7 @@ const BAD_SCENARIO =
 const SHIFT_MS =
   "shiftMs가 정수(밀리초)가 아닙니다. 밀리초 정수로 다시 보내 주십시오"
 const BAD_ABILITIES =
-  "할 수 있는 일(abilities)은 instant · extend · cancel 세 칸을 true나 false로 담은 객체입니다. 세 칸을 모두 담아 다시 보내 주십시오"
+  "허용 기능(abilities)은 instant · extend · cancel 세 칸을 true나 false로 담은 객체입니다. 세 칸을 모두 담아 다시 보내 주십시오"
 
 /** 예약 규칙 R1-R4(계약 1.5.0 · S-57) — 칸 오류 글(이유 + 다음에 할 일) */
 const RULE_TEXT: Record<BookingRuleCode, string> = {
@@ -705,7 +705,7 @@ function rangeFrom(body: Record<string, unknown>) {
     return fail(
       400,
       "BAD_TIME",
-      "시각 꼴이 틀렸습니다. errors[]의 칸을 고쳐 다시 보내 주십시오",
+      "시각 형식이 올바르지 않습니다. errors[]의 칸을 고쳐 다시 보내 주십시오",
       errors
     )
   }

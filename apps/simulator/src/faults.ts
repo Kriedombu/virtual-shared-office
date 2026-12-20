@@ -1,5 +1,5 @@
 // 장애 주입 시나리오 — 플랜 3장 3번 「장애 주입」 · 설계 초안 5-13
-// ① 이름 붙인 시나리오(정해진 것) ② 시드를 고정한 무작위(core randomFaultPlan). 자동 시험은 이 둘만 쓴다.
+// ① 지정 시나리오(정해진 것) ② 시드를 고정한 무작위(core randomFaultPlan). 자동 시험은 이 둘만 쓴다.
 // 시드 없는 무작위는 데모 화면 스위치(REST)에서만 — 그때 서버가 시드를 뽑아 기록에 남긴다.
 // 「시연용」 기기 넷에만 건다(D-010 9번 · core canInjectFault)
 import type { FaultStep } from "@vso/core/sim"

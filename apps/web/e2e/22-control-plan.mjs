@@ -346,7 +346,7 @@ export async function run(ctx) {
       "보고 없음",
       "장애 주입 켜짐",
       "방 칠",
-      "기준 넘음",
+      "기준 초과",
     ].every((w) => plan.legend?.includes(w)),
     `W2-7 범례 — ${plan.legend}`
   )

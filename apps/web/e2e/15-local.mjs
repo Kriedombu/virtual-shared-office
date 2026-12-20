@@ -50,7 +50,7 @@ export async function run(ctx) {
   const localAfter = Date.now() - stoppedAt
   const body = await page.locator("body").innerText()
   ctx.check(body.includes("로컬 시뮬레이션"), "W1-37 로컬 제목")
-  const reason = /까닭: 서버(?:가|에) 10초 넘게 [^.]+\./.exec(body)?.[0]
+  const reason = /원인: (?:서버가 )?10초 넘게 [^.]+\./.exec(body)?.[0]
   ctx.check(reason !== undefined, "W1-37 까닭 글 없음")
   ctx.check(
     body.includes("다른 화면과 맞춰지지 않습니다"),

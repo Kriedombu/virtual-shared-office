@@ -38,7 +38,7 @@ const STEP_MS = 30_000
 const ROOMS = ["room-a", "room-b", "room-c", "room-d"]
 const TEXT = {
   local: "로컬 시뮬레이션",
-  reset: ["데모가 처음 상태로 돌아갔습니다", "서버가 방금 다시 떠"],
+  reset: ["데모가 처음 상태로 돌아갔습니다", "서버가 방금 재시작되어"],
   connected: "서버 연결",
 }
 

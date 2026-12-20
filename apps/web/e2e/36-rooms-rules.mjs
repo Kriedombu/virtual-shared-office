@@ -377,7 +377,9 @@ export async function run(ctx) {
     endTime: "19:00",
   })
   await ctx.waitFor("W3-8 결과를 모름 + 다시 시도", async () =>
-    (await dialogText(page)).includes("서버에 닿지 않아 결과를 알 수 없습니다")
+    (await dialogText(page)).includes(
+      "서버에 연결할 수 없어 결과를 알 수 없습니다"
+    )
   )
   const again = page.waitForResponse(
     (r) =>

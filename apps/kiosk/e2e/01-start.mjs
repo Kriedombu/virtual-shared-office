@@ -156,7 +156,7 @@ export async function run(ctx) {
   })
   ctx.check(k1.h1 === "키오스크 시작", `KI-33 제목 「${k1.h1}」`)
   ctx.check(
-    k1.text.includes("이 화면에 단말 자격을 받습니다"),
+    k1.text.includes("이 기기를 키오스크로 등록합니다"),
     "KI-33 제목 아래 설명 한 줄(D3) 없음"
   )
   ctx.check(
@@ -175,7 +175,7 @@ export async function run(ctx) {
   )
   ctx.check(
     k1.notes.join(" | ") ===
-      "탭을 닫으면 다시 등록해야 합니다 | 체험 단말은 데모용 입구입니다. 실제 단말은 관리자 웹이 내준 등록 코드로 등록합니다",
+      "탭을 닫으면 다시 등록해야 합니다 | 체험 단말은 데모용 입구입니다. 실제 단말은 관리자 웹에서 발급한 등록 코드로 등록합니다",
     `KI-25 · KI-30 K-1 안내 글 — ${k1.notes.join(" | ")}`
   )
   await ctx.fixedSize(ctx, page, "KI-33 K-1", "door")
@@ -185,7 +185,7 @@ export async function run(ctx) {
   const door = page.locator('[data-part="trial-door"]')
   await door.dblclick()
   await ctx.waitFor("KI-33 누른 단추 안 처리 중 글", async () =>
-    (await door.innerText()).includes("단말 자격을 받는 중입니다")
+    (await door.innerText()).includes("단말을 등록하는 중입니다")
   )
   ctx.check(
     await ctx.isLocked(page.locator('[data-part="trial-floor"]')),

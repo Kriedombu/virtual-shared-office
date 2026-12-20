@@ -234,7 +234,7 @@ describe("문 앞 단말 — 맡은 방 환경 센서 한 대 보기(판정 표 
 })
 
 describe("키오스크 체크인 · 지금 끝내기(판정 표 11 KI-76 · KI-77 · 협업 요청 C-9 권고안)", () => {
-  test("KI-76 체크인 — 문 앞 단말은 맡은 방의 예약이면 누가 만들었든(할 수 있는 일을 모두 꺼도) · 다른 방 단말 · 층 입구는 403", async () => {
+  test("KI-76 체크인 — 문 앞 단말은 맡은 방의 예약이면 누가 만들었든(허용 기능을 모두 꺼도) · 다른 방 단말 · 층 입구는 403", async () => {
     const { server, clock } = await start()
     const start15 = slot(T0 + 15 * MIN)
     const made = await api(server, "/api/reservations", {
@@ -329,7 +329,7 @@ describe("키오스크 체크인 · 지금 끝내기(판정 표 11 KI-76 · KI-7
 })
 
 describe("체험 층 입구도 시드 고정(판정 표 11 KI-29 · 계약 1.8.0)", () => {
-  test("KI-29 데모 모드 — 체험 층 입구 폐기 · 다시 내주기 403 DEMO_LOCKED · 일반 실행에서 폐기하면 층 입구 체험만 401 · 문 앞 체험은 그대로", async () => {
+  test("KI-29 데모 모드 — 체험 층 입구 폐기 · 재발급 403 DEMO_LOCKED · 일반 실행에서 폐기하면 층 입구 체험만 401 · 문 앞 체험은 그대로", async () => {
     const demo = await start({ demo: true })
     const dAdmin = await login(demo.server, "demo-admin")
     for (const op of ["revoke", "reissue"])

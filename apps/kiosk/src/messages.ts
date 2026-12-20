@@ -4,9 +4,9 @@ import type { LocalReason } from "@vso/realtime/browser"
 
 /** 로컬 시뮬레이션이 된 까닭(realtime LocalReason) */
 const localReasons: Readonly<Record<LocalReason, string>> = {
-  timeout: "까닭: 서버가 10초 넘게 답하지 않습니다.",
-  network: "까닭: 서버에 10초 넘게 닿지 않습니다.",
-  serverUnavailable: "까닭: 서버가 10초 넘게 응답하지 못합니다.",
+  timeout: "원인: 서버가 10초 넘게 응답하지 않습니다.",
+  network: "원인: 10초 넘게 서버에 연결할 수 없습니다.",
+  serverUnavailable: "원인: 서버가 10초 넘게 요청을 처리하지 못합니다.",
 }
 
 export const messages = {
@@ -99,32 +99,32 @@ export const messages = {
     title: "키오스크 시작",
     // D3 — 제목 아래 「이 화면은 무엇인가」 한 줄(협업 요청 C-10 권고안)
     description:
-      "이 화면에 단말 자격을 받습니다. 체험 단말로 바로 시작하거나 관리자 웹이 내준 등록 코드를 넣습니다",
+      "이 기기를 키오스크로 등록합니다. 체험 단말로 바로 시작하거나 관리자 웹에서 발급한 등록 코드를 입력합니다",
     trialDoor: "문 앞 현황판으로 시작",
     trialFloor: "층 입구 안내로 시작",
     trialGroup: "체험 단말로 시작",
     codeLabel: "등록 코드",
-    codeHelp: "관리자 웹 단말 화면이 내준 8글자입니다",
+    codeHelp: "관리자 웹 단말 화면에서 발급한 8글자 코드입니다",
     codeRequired: "등록 코드를 넣습니다",
     register: "등록",
-    pending: "단말 자격을 받는 중입니다",
+    pending: "단말을 등록하는 중입니다",
     tabNote: "탭을 닫으면 다시 등록해야 합니다",
     // Electron(apps/desktop) 안 — 갱신 자격을 운영체제 보안 저장소에 둔다(판정 표 12 DT-30 · DT-33 · 쓸 수 없으면 메모리에만)
     desktopNote:
       "등록은 이 기계의 보안 저장소에 둡니다. 저장소를 쓸 수 없으면 앱을 다시 띄울 때 다시 등록해야 합니다",
     trialNote:
-      "체험 단말은 데모용 입구입니다. 실제 단말은 관리자 웹이 내준 등록 코드로 등록합니다",
-    unreachableTitle: "서버에 닿지 않습니다",
+      "체험 단말은 데모용 입구입니다. 실제 단말은 관리자 웹에서 발급한 등록 코드로 등록합니다",
+    unreachableTitle: "서버에 연결할 수 없습니다",
     unreachable:
-      "서버에 닿지 않습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다",
+      "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다",
     badCode: "이 등록 코드는 쓸 수 없습니다",
-    failedTitle: "단말 자격을 받지 못했습니다",
+    failedTitle: "단말을 등록하지 못했습니다",
     // 거절 — 화면 정리 K-1 · KI-14 · KI-17 · KI-18
     notRegistered: "단말 등록이 없습니다",
     revoked:
       "이 단말의 등록이 폐기되었습니다. 관리자 웹에서 새 등록 코드를 받아야 합니다",
     seedReset:
-      "서버가 처음 상태로 돌아가 이 단말을 다시 등록해야 합니다. 관리자 웹의 『다시 내주기』로 코드를 받습니다",
+      "서버가 처음 상태로 돌아가 이 단말을 다시 등록해야 합니다. 관리자 웹의 『재발급』으로 코드를 받습니다",
   },
 
   // ── 화면 K-2 문 앞 현황판(KI-37-KI-47) ──
@@ -179,8 +179,8 @@ export const messages = {
     lockedOffline: "연결이 끊겨 예약할 수 없습니다",
     lockedSyncing: "다시 맞추는 중이라 예약할 수 없습니다",
     lockedLocal:
-      "로컬 시뮬레이션에서는 예약할 수 없습니다. 서버에 다시 닿으면 예약할 수 있습니다",
-    noRoomTitle: "이 단말이 맡은 방을 찾지 못했습니다",
+      "로컬 시뮬레이션에서는 예약할 수 없습니다. 서버에 다시 연결되면 예약할 수 있습니다",
+    noRoomTitle: "이 단말의 지정 방을 찾지 못했습니다",
     noRoom: "단말 정보와 서버 상태가 맞지 않습니다. 다시 등록해야 합니다",
   },
 

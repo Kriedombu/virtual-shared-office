@@ -1,12 +1,12 @@
 // 판정 표 10 AD-2 — admin S-1 로딩 · 빈 · 오류(로딩 · 빈은 크롬 +3폭 · 오류는 엔진 셋 +3폭)
 // 로딩: page.route로 /api/demo-accounts · /api/login을 붙잡아 두는 동안 스켈레톤 · 누른 단추 안 「들어가는 중입니다」 · 풀면 A-1
 // 빈: page.route가 빈 목록 → 「들어갈 데모 계정이 없습니다…」
-// 오류: route.abort("connectionreset") · simulator를 멈춘 채 다시 시도 → 「서버에 닿지 않습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다」 + 다시 시도 ·
+// 오류: route.abort("connectionreset") · simulator를 멈춘 채 다시 시도 → 「서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다」 + 다시 시도 ·
 //   로컬 시뮬레이션으로 들어가는 길 없음 · 띄운 뒤 다시 시도로 들어감
 export const name = "AD-2 admin S-1 로딩 · 빈 · 오류"
 
 const UNREACHABLE =
-  "서버에 닿지 않습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다"
+  "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다"
 
 async function unreachable(ctx, page, what) {
   const alert = page.locator('[data-part="login-unreachable"]')

@@ -339,7 +339,7 @@ export async function run(ctx) {
     rowA.text.includes("회의실 A") &&
       rowA.text.includes(STATUS_TEXT[rowA.status] ?? "?") &&
       !rowA.text.includes("수정 순번") &&
-      rowA.actions.join(",") === "바꾸기,연장,취소",
+      rowA.actions.join(",") === "시간 변경,연장,취소",
     `W3-70 시드 A 줄 — ${JSON.stringify(rowA)}`
   )
   ctx.check(

@@ -1,7 +1,7 @@
 // 판정 표 09 W3-40 · W3-42 — 멈춘 뒤 다시 붙음 · 돌지 않은 자동화가 어느 화면에도 돈 것처럼 보이지 않음(엔진 셋 +3폭)
 // W3-40 simulator를 멈춤 → 연결 끊김 → 10초 넘으면 로컬 시뮬레이션(까닭과 함께) → 다시 띄우면 붙어 로컬 상태를 버리고 다시 맞춤(맞추는 동안 로컬 값이 보이지 않음) · 새 세대 · 새 토큰 ·
 //   「데모가 처음 상태로 돌아갔습니다…」. 끝나지 않은 내 명령의 「알 수 없음」은 W-2 쪽 판정 표 08 W2-33(31-control-connection)이 같은 멈춤으로 본다
-// W3-42 시작 자동화가 돈 뒤 멈췄다 다시 띄움 → W-1 · W-2 · W-3 어디에도 「자동으로 켰습니다/껐습니다」 없음 · 회의실 B 시드에 「자동화가 돌지 않았습니다」
+// W3-42 시작 자동화가 돈 뒤 멈췄다 다시 띄움 → W-1 · W-2 · W-3 어디에도 「자동으로 켰습니다/껐습니다」 없음 · 회의실 B 시드에 「자동화가 실행되지 않았습니다」
 export const name = "W3-40 · W3-42 멈춘 뒤 다시 붙음 · 돌지 않은 자동화"
 
 const AUTO_TEXT = /자동으로 (켰|껐)습니다/
@@ -62,7 +62,7 @@ export async function run(ctx) {
   )
   const localAfter = Date.now() - stoppedAt
   const body = await page.locator("body").innerText()
-  const reason = /까닭: 서버(?:가|에) 10초 넘게 [^.]+\./.exec(body)?.[0]
+  const reason = /원인: (?:서버가 )?10초 넘게 [^.]+\./.exec(body)?.[0]
   ctx.check(
     body.includes("로컬 시뮬레이션") && reason !== undefined,
     "W3-40 로컬 제목 · 까닭 글 없음"
@@ -112,10 +112,13 @@ export async function run(ctx) {
   ctx.check(!AUTO_TEXT.test(w3), "W3-42 W-3에 「자동으로 켰습니다/껐습니다」")
   const seedB = await ctx.reservationNow(ctx.api, "rsv-seed-2")
   await ctx.showDayOf(page, ctx.base, seedB)
-  await ctx.waitFor("W3-42 회의실 B 「자동화가 돌지 않았습니다」", async () => {
-    const r = await ctx.dayItem(page, "rsv-seed-2", "room-b")
-    return r?.missed?.includes("자동화는 돌지 않았습니다") === true
-  })
+  await ctx.waitFor(
+    "W3-42 회의실 B 「자동화가 실행되지 않았습니다」",
+    async () => {
+      const r = await ctx.dayItem(page, "rsv-seed-2", "room-b")
+      return r?.missed?.includes("자동화가 실행되지 않았습니다") === true
+    }
+  )
   await ctx.wide(ctx, page, "W3-42 회의실 B 돌지 않음")
   await page.goto(`${ctx.base}/dashboard`)
   await ctx.waitLive(page)

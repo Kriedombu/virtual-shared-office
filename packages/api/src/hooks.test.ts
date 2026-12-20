@@ -224,7 +224,7 @@ const CASES: {
     input: { terminalId: "t-1" },
   },
   {
-    name: "단말 다시 내주기 — 서버 상태도(AD-47 열린 연결이 끊김)",
+    name: "단말 재발급 — 서버 상태도(AD-47 열린 연결이 끊김)",
     command: hooks.useAdminReissueTerminal,
     list: hooks.useAdminStatus,
     path: "/admin/status",

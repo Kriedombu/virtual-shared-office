@@ -26,16 +26,16 @@ const metrics: Readonly<
 }
 
 const localReasons: Readonly<Record<LocalReason, string>> = {
-  timeout: "까닭: 서버가 10초 넘게 답하지 않습니다.",
-  network: "까닭: 서버에 10초 넘게 닿지 않습니다.",
-  serverUnavailable: "까닭: 서버가 10초 넘게 응답하지 못합니다.",
+  timeout: "원인: 서버가 10초 넘게 응답하지 않습니다.",
+  network: "원인: 10초 넘게 서버에 연결할 수 없습니다.",
+  serverUnavailable: "원인: 서버가 10초 넘게 요청을 처리하지 못합니다.",
 }
 
 /** 명령 진행 일곱의 글(화면 정리 W-2) */
 const commandStatus: Readonly<Record<CommandStatus, string>> = {
   sent: "보냄",
   accepted: "접수됨",
-  responded: "응답 성공",
+  responded: "응답 받음",
   applied: "반영 확인",
   failed: "실패",
   timedOut: "시간 초과",
@@ -172,9 +172,9 @@ export const messages = {
     loadingLabel: "데모 계정을 불러오는 중입니다",
     empty:
       "들어갈 데모 계정이 없습니다. 서버가 처음 상태로 돌아가는 중일 수 있습니다",
-    unreachableTitle: "서버에 닿지 않습니다",
+    unreachableTitle: "서버에 연결할 수 없습니다",
     unreachable:
-      "서버에 닿지 않습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다",
+      "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다",
     retry: "다시 시도",
     shared:
       "이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다",
@@ -210,7 +210,7 @@ export const messages = {
     units: { kw: "kW", of: (total: number) => `/ ${total}` },
     lastSeen: (t: string) => `마지막 수신 ${t}`,
     noReport: "보고 없음",
-    over: "기준 넘음",
+    over: "기준 초과",
     disconnected: "끊김",
     chart: {
       title: "전력 추이",
@@ -226,7 +226,7 @@ export const messages = {
       label: "기준을 넘은 값",
       empty: "기준을 넘은 값이 없습니다",
       line: (metric: string, value: string, unit: string) =>
-        `${metric} ${value}${unit} · 기준 넘음`,
+        `${metric} ${value}${unit} · 기준 초과`,
       // 서버 이상 기록(W1-56-W1-60)
       region: "이상 목록과 기준",
       now: "지금",
@@ -237,7 +237,7 @@ export const messages = {
       resolvedEmpty: "오늘 해소된 값이 없습니다",
       since: (t: string) => `${t}부터`,
       waiting: "기준 안 · 해소 확인 중",
-      over: "기준 넘음",
+      over: "기준 초과",
       done: "해소됨",
       range: (from: string, to: string) => `${from}-${to}`,
       worstHigh: (v: string) => `가장 높음 ${v}`,
@@ -248,7 +248,7 @@ export const messages = {
       acked: (name: string, role: string, t: string) =>
         `확인 · ${name}(${role}) · ${t}`,
       ackNetwork:
-        "서버에 닿지 않아 확인했는지 알 수 없습니다. 다시 시도를 누르면 같은 요청을 다시 보냅니다",
+        "서버에 연결할 수 없어 확인했는지 알 수 없습니다. 다시 시도를 누르면 같은 요청을 다시 보냅니다",
       ackServer:
         "서버가 확인을 처리하지 못했습니다. 다시 시도를 누르면 같은 요청을 다시 보냅니다",
       ackForbidden: "이 기기의 이상을 확인할 권한이 없습니다",
@@ -260,7 +260,7 @@ export const messages = {
       failedTitle: "이상 기록을 받지 못했습니다",
       failed:
         "서버가 이상 기록을 보내지 못했습니다. 다시 시도를 누르면 다시 받습니다",
-      localResolved: "서버에 다시 붙으면 보입니다",
+      localResolved: "서버에 다시 연결되면 보입니다",
     },
     help: {
       title: "기준",
@@ -324,7 +324,7 @@ export const messages = {
       "데모가 처음 상태로 돌아갔습니다. 끝나지 않은 명령은 『알 수 없음』으로 닫았습니다",
     permissionTitle: "권한이 바뀌어 연결을 다시 맺었습니다",
     permission: "새 권한으로 보이는 기기가 바뀌었을 수 있습니다",
-    restartedTitle: "서버가 방금 다시 떠 데모가 처음 상태입니다",
+    restartedTitle: "서버가 방금 재시작되어 데모가 처음 상태입니다",
     restarted: "앞서 이 탭에서 본 데모와 다른 처음 상태입니다",
     signInTitle: "로그인 시간이 끝났습니다",
     signIn: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어갈 수 있습니다",
@@ -360,14 +360,14 @@ export const messages = {
     },
     // 방 칠 글(방 이름 옆 — 색만으로 말하지 않음)
     paint: {
-      over: (n: number) => `기준 넘음 ${n}`,
+      over: (n: number) => `기준 초과 ${n}`,
       stale: (n: number) => `끊김 ${n}`,
       normal: "정상",
       noOccupancy: "재실 센서 없음",
       unknown: (time: string) => `알 수 없음 · 마지막 정상 보고 ${time}`,
       unknownNone: "알 수 없음 · 마지막 정상 보고 없음",
       // 범례의 tone 글
-      legendOver: "기준 넘음",
+      legendOver: "기준 초과",
       legendStale: "끊김 · 보고 없음",
     },
     // 기기 카드(폭과 관계없이 비모달 팝오버 — W2-50 · D-038)
@@ -442,11 +442,11 @@ export const messages = {
     progress: (action: string, status: string, at: string) =>
       `${action} — ${status} ${at}`,
     unknownRestart: (action: string) =>
-      `${action} — 알 수 없음(서버가 다시 떴습니다)`,
+      `${action} — 알 수 없음(서버가 재시작되었습니다)`,
     progressLabel: "명령 진행",
     noCommand: "아직 낸 명령이 없습니다",
     // 성공 + 경고 · 실패 · 잠금
-    respondedTitle: "응답 성공 — 아직 반영을 확인하지 못했습니다",
+    respondedTitle: "응답 받음 — 아직 반영을 확인하지 못했습니다",
     responded:
       "기기가 명령을 받았다고 답했습니다. 기기 표시는 기기가 바뀐 상태를 보고할 때 바뀝니다",
     timedOutTitle: "시간 초과 — 기기가 바뀌지 않았다는 뜻은 아닙니다",
@@ -465,13 +465,14 @@ export const messages = {
     invalidTarget:
       "서버가 이 목표 값을 받지 않았습니다. 16-30도 정수로 넣습니다",
     staleGeneration:
-      "서버가 다시 떠 이 명령을 받지 않았습니다. 다시 시도를 누르면 새 명령으로 보냅니다",
+      "서버가 재시작되어 이 명령을 받지 않았습니다. 다시 시도를 누르면 새 명령으로 보냅니다",
     retry: "다시 시도",
     offlineLock: "연결이 끊겨 제어할 수 없습니다",
-    syncingLock: "다시 맞추는 중입니다. 끝날 때까지 제어할 수 없습니다",
+    syncingLock:
+      "최신 상태로 동기화하는 중입니다. 완료될 때까지 제어할 수 없습니다",
     localTitle: "로컬 시뮬레이션 — 이 명령은 서버로 보내지 않습니다",
     local:
-      "이 브라우저 안에서만 계산합니다. 서버에 다시 붙으면 로컬에서 바꾼 것은 모두 버립니다",
+      "이 브라우저 안에서만 계산합니다. 서버에 다시 연결되면 로컬에서 바꾼 것은 모두 버립니다",
     localTag: "로컬",
     // 최근 명령 기록
     historyTitle: "최근 명령 기록",
@@ -506,7 +507,8 @@ export const messages = {
     offlineReason: "값은 마지막으로 받은 그대로입니다.",
     retryIn: (s: number) =>
       s === 0 ? "지금 다시 연결합니다" : `${s}초 뒤 다시 연결합니다`,
-    syncing: "다시 맞추는 중입니다. 끝날 때까지 제어할 수 없습니다",
+    syncing:
+      "최신 상태로 동기화하는 중입니다. 완료될 때까지 제어할 수 없습니다",
   },
 
   // ── W-3 회의실 예약 · 재실(화면 정리 W-3 · 판정 표 09) ──
@@ -521,9 +523,9 @@ export const messages = {
     loadFailed:
       "서버가 예약 목록을 보내지 못했습니다. 다시 시도를 누르면 다시 받습니다",
     retry: "다시 시도",
-    sleepTitle: "서버가 잠들면 예약 자동화가 돌지 않을 수 있습니다",
+    sleepTitle: "서버가 잠들면 예약 자동화가 실행되지 않을 수 있습니다",
     sleepNote:
-      "무료 서버는 들어오는 요청이 없으면 잠들고, 다시 뜨면 예약과 기기 상태가 처음 상태로 돌아갑니다",
+      "무료 서버는 들어오는 요청이 없으면 잠들고, 재시작되면 예약과 기기 상태가 처음 상태로 돌아갑니다",
     dateLabel: "날짜",
     book: "예약하기",
     today: "오늘",
@@ -558,10 +560,10 @@ export const messages = {
     // 상태 글(서버 status — W3-62 · W3-75)
     status: {
       scheduled: "예약됨",
-      awaitingCheckIn: (n: number) => `체크인 전 — ${n}분 뒤 풀림`,
+      awaitingCheckIn: (n: number) => `체크인 전 — ${n}분 뒤 자동 해제`,
       inUse: "사용 중",
       ended: "끝남",
-      released: "풀림",
+      released: "자동 해제",
       cancelled: "취소됨",
       free: "빈 시간",
       vacant: "비어 있음",
@@ -601,7 +603,7 @@ export const messages = {
     keepGoing: "계속 쓰기",
     // 풀리기 전 토스트(B13 — W3-76)
     releaseSoon: (time: string, room: string) =>
-      `${time} ${room} 예약이 5분 뒤 풀립니다. 체크인을 눌러 주십시오`,
+      `${time} ${room} 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오`,
     range: (s: string, e: string) => `${s}-${e}`,
     rangeNextDay: (s: string, e: string) => `${s}-다음 날 ${e}`,
     joiner: " · ",
@@ -621,13 +623,13 @@ export const messages = {
     lastOk: (time: string) => `마지막 정상 보고 ${time}`,
     lastOkNone: "마지막 정상 보고 없음",
     people: (n: number) => `${n}명`,
-    unknownHold: "알 수 없음인 동안 재실 0명이라 끄는 자동화가 돌지 않습니다",
+    unknownHold: "알 수 없음인 동안에는 재실 0명 자동 끄기가 실행되지 않습니다",
     frozen: (time: string) =>
       `연결이 끊겨 재실 정보가 멈췄습니다 · 마지막 수신 ${time}`,
     frozenNone: "연결이 끊겨 재실 정보가 멈췄습니다 · 받은 정보 없음",
     autoState: {
-      manual: "손 조작이 앞섭니다 — 이 예약이 끝날 때까지 자동 제어를 멈춥니다",
-      missed: "자동화가 돌지 않았습니다",
+      manual: "수동 제어 우선 — 이 예약이 끝날 때까지 자동 제어를 중지합니다",
+      missed: "자동화가 실행되지 않았습니다",
       active: "예약 자동 제어 중",
       idle: "진행 중인 예약 없음",
     },
@@ -652,9 +654,9 @@ export const messages = {
     automationLabel: (title: string) => `${title} 자동화 실행 기록`,
     automationEmpty: "서버가 남긴 실행 기록이 없습니다",
     missed: (time: string) =>
-      `서버가 다시 떠 ${time} 예약의 자동화는 돌지 않았습니다`,
+      `서버가 재시작되어 ${time} 예약의 자동화가 실행되지 않았습니다`,
     manualNote:
-      "사람이 이 방 기기를 조작해 이 예약이 끝날 때까지 손 조작이 앞섭니다. 재실 0명 10분 끄기도 멈춥니다",
+      "사람이 이 방 기기를 조작해 이 예약이 끝날 때까지 수동 제어가 우선 적용됩니다. 재실 0명 10분 자동 끄기도 중지합니다",
     auto: {
       on: (at: string) => `자동으로 켰습니다 ${at}`,
       off: (at: string) => `자동으로 껐습니다 ${at}`,
@@ -672,12 +674,12 @@ export const messages = {
         `이미 꺼져 있던 기기는 그대로 두었습니다 · ${names}`,
     },
     // 단추 · 대화상자
-    retime: "바꾸기",
+    retime: "시간 변경",
     extend: "연장",
     cancel: "취소",
     form: {
       createTitle: "회의실 예약",
-      retimeTitle: "예약 시각 바꾸기",
+      retimeTitle: "예약 시간 변경",
       extendTitle: "예약 연장",
       room: "방",
       titleLabel: "제목",
@@ -690,7 +692,7 @@ export const messages = {
       minutes: "늘릴 시간",
       minutesOption: (n: number) => `${n}분`,
       submit: "예약",
-      retimeSubmit: "바꾸기",
+      retimeSubmit: "변경",
       extendSubmit: "연장",
       close: "닫기",
       pending: "보내는 중입니다",
@@ -707,7 +709,7 @@ export const messages = {
     },
     cancelConfirm: (title: string, range: string) =>
       `${range} ${title} 예약을 취소합니까?`,
-    cancelNote: "취소하면 이 예약의 자동화도 돌지 않습니다",
+    cancelNote: "취소하면 이 예약의 자동화도 실행되지 않습니다",
     cancelAction: "예약 취소",
     keep: "그대로 두기",
     // 결과(토스트) — 성공 · 성공 + 경고(W3-2 · W3-47)
@@ -722,7 +724,7 @@ export const messages = {
       `${range} ${room} 예약을 취소했습니다`,
     localBookedTitle: "로컬 시뮬레이션 — 여기서 만든 예약은 저장되지 않습니다",
     localBooked:
-      "이 브라우저 안에만 있습니다. 서버에 다시 붙으면 로컬에서 만든 예약은 버립니다",
+      "이 브라우저 안에만 있습니다. 서버에 다시 연결되면 로컬에서 만든 예약은 버립니다",
     localLocked: "로컬 시뮬레이션 중에는 서버 예약을 바꿀 수 없습니다",
     // 거절 · 오류(대화상자 안 — W3-6 · W3-8 · W3-9)
     errors: {
@@ -738,7 +740,7 @@ export const messages = {
       forbiddenNote:
         "서버가 거절했습니다. 일반 사용자는 자기 예약만 바꿀 수 있습니다",
       notFound: "예약을 찾을 수 없습니다. 다른 화면에서 지웠을 수 있습니다",
-      network: "서버에 닿지 않아 결과를 알 수 없습니다",
+      network: "서버에 연결할 수 없어 결과를 알 수 없습니다",
       networkNote:
         "서버가 이미 처리했을 수 있습니다. 다시 시도를 누르면 같은 요청을 다시 보내고, 서버는 한 번만 처리합니다",
       auth: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어가 주십시오",

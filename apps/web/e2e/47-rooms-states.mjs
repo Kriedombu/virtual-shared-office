@@ -137,7 +137,7 @@ export async function run(ctx) {
     if ((await ctx.modeOf(page)) === "offline") cutActions = read
   }
   ctx.check(
-    cutActions.actions.join(",") === "체크인,지금 끝내기,바꾸기,연장,취소" &&
+    cutActions.actions.join(",") === "체크인,지금 끝내기,시간 변경,연장,취소" &&
       cutActions.enabled === 5,
     `W3-80 · W3-48 끊긴 동안 단추 — ${cutActions.actions.join(",")} · 열림 ${cutActions.enabled}`
   )

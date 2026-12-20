@@ -1028,8 +1028,8 @@ describe("A-2 · A-24 1.6.0 이상 기록", () => {
   })
 })
 
-describe("A-2 1.7.0 관리자 서버 상태 · 단말의 할 수 있는 일(판정 표 10 「사람이 정할 것」 1 · 2번)", () => {
-  test("A-2 · AD-21 · AD-49 adminGetStatus(200 · 401 · 403) · Terminal abilities · lastRefreshedAt · 할 수 있는 일 400 · 꺼진 일 403이 계약과 맞음", async () => {
+describe("A-2 1.7.0 관리자 서버 상태 · 단말의 허용 기능(판정 표 10 「사람이 정할 것」 1 · 2번)", () => {
+  test("A-2 · AD-21 · AD-49 adminGetStatus(200 · 401 · 403) · Terminal abilities · lastRefreshedAt · 허용 기능 400 · 꺼진 일 403이 계약과 맞음", async () => {
     const { server } = await start()
     const token = await admin(server)
     const operator = await login(server, "demo-operator")

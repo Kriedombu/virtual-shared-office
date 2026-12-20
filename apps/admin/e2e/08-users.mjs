@@ -1,12 +1,12 @@
 // 판정 표 10 AD-32 · AD-33 · AD-36 · AD-37 · AD-38 · AD-40 · AD-41 · AD-56 · AD-61 — 화면 A-2 사용자 · 권한(엔진 셋 +3폭 · AD-38 · AD-40 · AD-56은 크롬)
-// AD-32 사용자 표 셋 = /api/admin/accounts(이름 · 역할 · 구역 요약 · 열린 연결 수 = /api/admin/status) · 고르면 상세에 역할 · 맡은 구역 · 권한 표(core 권한 규칙 결과) ·
-//   열린 연결 목록 / 빈 「사용자를 고르면 권한을 볼 수 있습니다」
-// AD-33 · AD-37 · AD-61 운영자 구역을 바꿔 저장 → 200 · 「권한을 바꿨습니다. 이 사용자의 열린 연결 n개를 끊었습니다」(n = 응답 disconnected) ·
-//   「…다른 방문자에게도 걸리고, 서버가 다시 뜨면 시드로 돌아갑니다」 · 그 운영자의 web 문맥이 곧바로 끊기고 새 토큰으로 새 권한 · 다른 사용자의 연결은 그대로
+// AD-32 사용자 표 셋 = /api/admin/accounts(이름 · 역할 · 구역 요약 · 활성 연결 수 = /api/admin/status) · 고르면 상세에 역할 · 담당 구역 · 권한 표(core 권한 규칙 결과) ·
+//   활성 연결 목록 / 빈 「사용자를 고르면 권한을 볼 수 있습니다」
+// AD-33 · AD-37 · AD-61 운영자 구역을 바꿔 저장 → 200 · 「권한을 바꿨습니다. 이 사용자의 활성 연결 n개를 끊었습니다」(n = 응답 disconnected) ·
+//   「…다른 방문자에게도 적용되고, 서버가 재시작되면 시드로 돌아갑니다」 · 그 운영자의 web 문맥이 곧바로 끊기고 새 토큰으로 새 권한 · 다른 사용자의 연결은 그대로
 // AD-56 바꾼 뒤 그 운영자의 새 연결 — 옛 구역 기기 vso/cmd/…에 발행하면 거절(접수 기록 0) · 새 구역 기기는 접수(크롬)
 // AD-36 없는 구역 · 없는 역할을 보냄(page.route로 본문 바꿈) → 400 errors[] → 칸 오류 · 「권한을 저장하지 못했습니다」 · 값 그대로
 // AD-40 저장 두 번 → 같은 Idempotency-Key로 한 번만 반영 · 다른 문맥이 먼저 바꾼 뒤 저장 → 저장 뒤 목록이 서버 값으로(크롬)
-// AD-38 바꾼 뒤 다른 문맥이 「처음 상태로」 → 「서버가 다시 떠 권한이 시드로 돌아갔습니다」 · 목록이 시드 값(크롬)
+// AD-38 바꾼 뒤 다른 문맥이 「처음 상태로」 → 「서버가 재시작되어 권한이 시드로 돌아갔습니다」 · 목록이 시드 값(크롬)
 // AD-41 1 다른 화면 갔다 뒤로 · 앞으로(고른 사용자 · 표 = 서버) · 2 새로고침 뒤 고른 사용자 유지 · 7 키보드만으로(자동 몫 — 줄 고르기 ·
 //   「수정」 열기 · 「취소」로 닫기) · 9 15분 토큰이 끝난 뒤에도 저장(새 토큰으로 한 번 다시) · 11 요청 하나 끊기 · 진짜 오프라인 · 12 320 · 640 · 15 엔진 셋
 import {
@@ -94,7 +94,7 @@ const zoneText = (a) =>
       ? "구역 없음"
       : a.zoneIds.map((z) => ZONE[z]).join(" · ")
 
-/** 줄마다 이름 · 역할 · 구역 요약 · 열린 연결 수 = 서버 */
+/** 줄마다 이름 · 역할 · 구역 요약 · 활성 연결 수 = 서버 */
 /** 서버 값은 기다리는 동안 매번 다시 읽는다 — 처음 상태로 뒤 다른 문맥(운영자 web)이 늦게 다시 붙으면 기다리기 전에 읽은 연결 수가 옛 값이 되어
  *  화면(2초마다 다시 받음)이 서버와 같아도 맞지 않았다(10-terminals rowsMatch와 같은 꼴 · 2026-12-19 AD-38 「0개」 없음 — 운영자 1개) */
 async function rowsMatch(ctx, page, admin, where) {
@@ -115,7 +115,7 @@ async function rowsMatch(ctx, page, admin, where) {
         ["이름", a.name],
         ["역할", ROLE[a.role]],
         ["구역", zoneText(a)],
-        ["열린 연결", `${n}개`],
+        ["활성 연결", `${n}개`],
       ])
         if (r.cells[col] !== want)
           throw new Error(
@@ -127,7 +127,7 @@ async function rowsMatch(ctx, page, admin, where) {
   return accounts
 }
 
-/** 고른 사용자 상세의 역할 · 맡은 구역 칸 — { dt 글: dd 글 } */
+/** 고른 사용자 상세의 역할 · 담당 구역 칸 — { dt 글: dd 글 } */
 async function roleFields(page) {
   return page.evaluate(() =>
     Object.fromEntries(
@@ -155,10 +155,10 @@ async function accountsOf(ctx, admin) {
 const operatorOf = async (ctx, admin) =>
   (await accountsOf(ctx, admin)).find((a) => a.userId === "demo-operator")
 
-/** 고른 사용자 상세 — 「역할 · 맡은 구역 수정」 → 칸 고침 → 저장(응답을 돌려줌) */
+/** 고른 사용자 상세 — 「역할 · 담당 구역 수정」 → 칸 고침 → 저장(응답을 돌려줌) */
 async function editZones(page, zones, { role } = {}) {
   const section = page.locator('[data-part="role-section"]')
-  await section.getByRole("button", { name: "역할 · 맡은 구역 수정" }).click()
+  await section.getByRole("button", { name: "역할 · 담당 구역 수정" }).click()
   // 고르기 칸의 input은 React Aria가 감춰 둔다(보이는 것은 감싼 label) — label을 누른다
   const labelOf = (input) => input.locator("xpath=ancestor::label[1]")
   if (role !== undefined)
@@ -217,7 +217,7 @@ export async function run(ctx) {
     ctx.check(notes.includes(line), `AD-13 A-2 문구 없음 — ${line}`)
   await ctx.wide(ctx, page, "AD-32 A-2 빈")
 
-  // ── AD-32 고름 → 상세(역할 · 구역 · 권한 표 = core · 열린 연결) ──
+  // ── AD-32 고름 → 상세(역할 · 구역 · 권한 표 = core · 활성 연결) ──
   const st = await ctx.api.state(admin)
   for (const userId of ["demo-admin", "demo-user", "demo-operator"]) {
     await ctx.goAdmin(page, "/users", `?user=${userId}`)
@@ -229,16 +229,16 @@ export async function run(ctx) {
     )
     const text = (await detail.innerText()).replace(/\s+/g, " ")
     ctx.check(text.includes(acc.name), `AD-32 ${userId} 상세 이름`)
-    // 역할 · 맡은 구역은 그 칸(dt 「역할」 · 「맡은 구역」 다음 dd)의 값으로 — 상세 전체 글이면 권한 표 줄 「동쪽 구역 …」이
-    // 맡은 구역 「동쪽 구역」을 채워 운영자 칸에 모든 구역을 보여도 초록이었다(위반 주입 2026-12-19)
+    // 역할 · 담당 구역은 그 칸(dt 「역할」 · 「담당 구역」 다음 dd)의 값으로 — 상세 전체 글이면 권한 표 줄 「동쪽 구역 …」이
+    // 담당 구역 「동쪽 구역」을 채워 운영자 칸에 모든 구역을 보여도 초록이었다(위반 주입 2026-12-19)
     const fields = await roleFields(page)
     ctx.check(
       fields["역할"] === ROLE[acc.role],
       `AD-32 ${userId} 상세 역할 칸 「${fields["역할"]}」 · 기대 「${ROLE[acc.role]}」`
     )
     ctx.check(
-      fields["맡은 구역"] === zoneText(acc),
-      `AD-32 ${userId} 맡은 구역 칸 「${fields["맡은 구역"]}」 · 기대 「${zoneText(acc)}」`
+      fields["담당 구역"] === zoneText(acc),
+      `AD-32 ${userId} 담당 구역 칸 「${fields["담당 구역"]}」 · 기대 「${zoneText(acc)}」`
     )
     const want = expectedPerms(acc, st.devices)
     const got = await shownPerms(page)
@@ -325,10 +325,10 @@ export async function run(ctx) {
         const a = document.activeElement
         return (
           (a?.getAttribute("aria-label") ?? a?.textContent ?? "").trim() ===
-          "역할 · 맡은 구역 수정"
+          "역할 · 담당 구역 수정"
         )
       }),
-      `AD-41 7 Tab으로 「역할 · 맡은 구역 수정」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+      `AD-41 7 Tab으로 「역할 · 담당 구역 수정」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
     )
     await page.keyboard.press("Enter")
     const section = page.locator('[data-part="role-section"]')
@@ -358,12 +358,12 @@ export async function run(ctx) {
       async () => (await section.getByRole("radio").count()) === 0
     )
     ctx.note(
-      `AD-41 7 Tab → 표 → 화살표로 일반 사용자 줄 Enter → 「역할 · 맡은 구역 수정」 Enter(초점 섹션 안) → 「취소」 Enter → 닫힘 · 닫은 뒤 초점 「${await page.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 20))}」`
+      `AD-41 7 Tab → 표 → 화살표로 일반 사용자 줄 Enter → 「역할 · 담당 구역 수정」 Enter(초점 섹션 안) → 「취소」 Enter → 닫힘 · 닫은 뒤 초점 「${await page.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 20))}」`
     )
     await ctx.goAdmin(page, "/users", "?user=demo-operator")
   }
 
-  // ── AD-41 11 요청 하나만 끊기 — 열린 연결 수를 다시 받는 요청 하나가 끊겨도 표 · 상세 값 그대로 ──
+  // ── AD-41 11 요청 하나만 끊기 — 활성 연결 수를 다시 받는 요청 하나가 끊겨도 표 · 상세 값 그대로 ──
   {
     const snap = async () =>
       JSON.stringify({
@@ -431,7 +431,7 @@ export async function run(ctx) {
     opBefore.connections === 1,
     `AD-33 운영자 연결 ${opBefore.connections}`
   )
-  await ctx.waitFor("AD-32 열린 연결 목록에 운영자 연결", async () =>
+  await ctx.waitFor("AD-32 활성 연결 목록에 운영자 연결", async () =>
     (await page.locator('[data-part="open-connections"]').innerText()).includes(
       opBefore.open[0].connectionId
     )
@@ -448,13 +448,13 @@ export async function run(ctx) {
   const { disconnected } = await res.json()
   await ctx.waitFor("AD-33 저장 결과 글", async () =>
     (await section.innerText()).includes(
-      `권한을 바꿨습니다. 이 사용자의 열린 연결 ${disconnected}개를 끊었습니다`
+      `권한을 바꿨습니다. 이 사용자의 활성 연결 ${disconnected}개를 끊었습니다`
     )
   )
   ctx.check(disconnected === 1, `AD-33 끊은 연결 ${disconnected}(기대 1)`)
   ctx.check(
     (await section.innerText()).includes(
-      "권한을 바꿨습니다. 다른 방문자에게도 걸리고, 서버가 다시 뜨면 시드로 돌아갑니다"
+      "권한을 바꿨습니다. 다른 방문자에게도 적용되고, 서버가 재시작되면 시드로 돌아갑니다"
     ),
     "AD-37 경고 글 없음"
   )
@@ -567,11 +567,11 @@ export async function run(ctx) {
     await ctx.waitFor(`AD-36 ${field} 실패 글`, async () =>
       (await s.innerText()).includes("권한을 저장하지 못했습니다")
     )
-    // 칸 오류는 그 칸(역할 radiogroup · 맡은 구역 group) 안에 — 서버 detail이 칸 글과 같아 섹션 전체 글로는 칸 연결을 빼도 초록이었다(위반 주입 2026-12-19)
+    // 칸 오류는 그 칸(역할 radiogroup · 담당 구역 group) 안에 — 서버 detail이 칸 글과 같아 섹션 전체 글로는 칸 연결을 빼도 초록이었다(위반 주입 2026-12-19)
     const group =
       field === "role"
         ? s.getByRole("radiogroup", { name: "역할" })
-        : s.getByRole("group", { name: "맡은 구역" })
+        : s.getByRole("group", { name: "담당 구역" })
     await ctx.waitFor(`AD-36 ${field} 칸 오류가 그 칸에`, async () =>
       (await group.innerText()).includes(fe.message)
     )
@@ -626,7 +626,7 @@ export async function run(ctx) {
     await ctx.api.shift(15 * 60_000 + 5_000)
     let sawLock = false
     go()
-    // 성공은 요청(401 → 같은 키로 200)과 다시 그린 칸 값으로 본다. 시계를 15분 넘기면 실시간 연결도 토큰이 끝나 끊기고 다시 맞추는 동안
+    // 성공은 요청(401 → 같은 키로 200)과 다시 그린 칸 값으로 본다. 시계를 15분 넘기면 실시간 연결도 토큰이 끝나 끊기고 동기화하는 동안
     // 역할 섹션이 잠금 패널로 바뀌어(lockedSync) 저장 결과 글은 사라진다 — 값은 반영된다(2026-12-19 기준 실행 · 협업 요청 후보)
     await ctx
       .waitFor(
@@ -638,7 +638,7 @@ export async function run(ctx) {
             sawLock = true
           return (
             sent.some((x) => x.status === 200) &&
-            (await roleFields(page))["맡은 구역"] === ZONE["z-east"]
+            (await roleFields(page))["담당 구역"] === ZONE["z-east"]
           )
         },
         { timeout: 20_000 }
@@ -745,7 +745,7 @@ export async function run(ctx) {
   await reverted.waitFor({ timeout: 20_000 })
   ctx.check(
     (await reverted.innerText()).includes(
-      "서버가 다시 떠 권한이 시드로 돌아갔습니다"
+      "서버가 재시작되어 권한이 시드로 돌아갔습니다"
     ),
     "AD-38 안내 글"
   )

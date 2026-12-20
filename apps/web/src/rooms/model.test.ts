@@ -597,12 +597,12 @@ test("W3-75 · W3-62 상태 글 — 체크인 전은 서버 releaseAt − 서버
   expect(releaseMinutes(r, at("2026-12-18T14:09:59+09:00"))).toBe(1)
   expect(releaseMinutes(r, at("2026-12-18T14:12:00+09:00"))).toBe(0)
   expect(statusText(r, at("2026-12-18T14:03:12+09:00"))).toBe(
-    "체크인 전 — 7분 뒤 풀림"
+    "체크인 전 — 7분 뒤 자동 해제"
   )
   expect(statusText({ ...r, status: "inUse" }, 0)).toBe("사용 중")
   expect(statusText({ ...r, status: "scheduled" }, 0)).toBe("예약됨")
   expect(statusText({ ...r, status: "ended" }, 0)).toBe("끝남")
-  expect(statusText({ ...r, status: "released" }, 0)).toBe("풀림")
+  expect(statusText({ ...r, status: "released" }, 0)).toBe("자동 해제")
   expect(statusText({ ...r, cancelled: true }, 0)).toBe("취소됨")
 })
 

@@ -190,7 +190,7 @@ test("W1-19 · W1-20 · W1-21 재실 셋과 「재실 있는 방 n/4」", () => 
   expect(b.unknownRooms).toEqual([{ name: "회의실 A", lastOk: "14:01:40" }])
 })
 
-test("W1-23 임계값을 넘은 값만 이상 목록에 · 경계 값 자체는 정상 · 문구 「미세먼지 82㎍/㎥ · 기준 넘음」", () => {
+test("W1-23 임계값을 넘은 값만 이상 목록에 · 경계 값 자체는 정상 · 문구 「미세먼지 82㎍/㎥ · 기준 초과」", () => {
   const pmMax = THRESHOLDS.pm25.max!
   const b = buildDashboard(
     office(
@@ -207,8 +207,8 @@ test("W1-23 임계값을 넘은 값만 이상 목록에 · 경계 값 자체는 
     )
   )
   expect(b.anomalies.map((a) => `${a.name} ${exceedText(a.exceed)}`)).toEqual([
-    "회의실 A 환경 센서 미세먼지 82㎍/㎥ · 기준 넘음",
-    "라운지 콘센트 1 콘센트 전력 151W · 기준 넘음",
+    "회의실 A 환경 센서 미세먼지 82㎍/㎥ · 기준 초과",
+    "라운지 콘센트 1 콘센트 전력 151W · 기준 초과",
   ])
   expect(b.rooms[0]!.env?.exceeds.map((e) => e.metric)).toEqual(["pm25"])
 })
@@ -319,7 +319,7 @@ test("W1-57 다시 넘으면 새 줄 없이 「n번 다시 넘음」 · 기준 �
   expect(g.now).toHaveLength(1)
   expect(g.now[0]!.state).toBe("over")
   expect(g.now[0]!.name).toBe("회의실 A 환경 센서 1")
-  expect(g.now[0]!.text).toBe("미세먼지 82㎍/㎥ · 기준 넘음 · 14:03:12부터")
+  expect(g.now[0]!.text).toBe("미세먼지 82㎍/㎥ · 기준 초과 · 14:03:12부터")
 
   // 돌아옴 → 해소 확인 중(「지금」에 남음)
   log.observe(sensor, env(22, 50, 12), T0 + 10 * s)
@@ -333,7 +333,7 @@ test("W1-57 다시 넘으면 새 줄 없이 「n번 다시 넘음」 · 기준 �
   g = anomalyGroups(log.list().map(fromLog), data, T0 + 20 * s)
   expect(g.now).toHaveLength(1)
   expect(g.now[0]!.text).toBe(
-    "미세먼지 82㎍/㎥ · 기준 넘음 · 14:03:12부터 · 1번 다시 넘음"
+    "미세먼지 82㎍/㎥ · 기준 초과 · 14:03:12부터 · 1번 다시 넘음"
   )
 
   // 돌아와 대기(30초)를 지남 → 오늘 해소됨 · 넘은 때 - 해소된 때 · 가장 높음
@@ -410,7 +410,7 @@ test("W1-56 서버 기록 — 「오늘 해소됨」은 해소된 날이 오늘(
   const g = anomalyGroups(rows.map(fromServer), data, T0)
   expect(g.now.map((l) => l.id)).toEqual(["open"])
   // 지금 값은 1초 보고의 값(12) — 넘은 뒤 가장 큰 값(91)이 아님
-  expect(g.now[0]!.text).toBe("미세먼지 12㎍/㎥ · 기준 넘음 · 14:00:00부터")
+  expect(g.now[0]!.text).toBe("미세먼지 12㎍/㎥ · 기준 초과 · 14:00:00부터")
   expect(g.now[0]!.ack).toBe("확인 · 정하늘(관리자) · 14:04:00")
   expect(g.resolved.map((l) => l.id)).toEqual(["today"])
   expect(g.resolved[0]!.text).toBe(

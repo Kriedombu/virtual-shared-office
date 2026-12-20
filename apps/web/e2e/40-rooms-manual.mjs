@@ -80,12 +80,12 @@ export async function run(ctx) {
   await waitManual(ctx, page, seed.id, true)
   const cell = (await ctx.roomCells(page))[ROOM]
   ctx.check(
-    cell.autoText.includes("손 조작이 앞섭니다"),
+    cell.autoText.includes("수동 제어"),
     `W3-15 방 표 자동 제어 상태 — ${cell.autoText}`
   )
   const manualItem = await ctx.dayItem(page, seed.id, ROOM)
   ctx.check(
-    manualItem.text.includes("손 조작이 앞섭니다"),
+    manualItem.text.includes("수동 제어"),
     `W3-15 예약 칸 손 조작 알림 — ${manualItem.text}`
   )
   await ctx.wide(ctx, page, "W3-15 손 조작이 앞섬")

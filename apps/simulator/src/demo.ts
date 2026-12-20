@@ -10,7 +10,7 @@ import type { Terminal } from "./store.ts"
 export const DEMO_ACCOUNT_IDS: ReadonlySet<string> = new Set(
   ACCOUNTS.map((a) => a.userId)
 )
-/** 시드 체험 단말 — 해지 · 다시 내주기를 하면 다음 방문자가 체험 단말로 시작하지 못한다 */
+/** 시드 체험 단말 — 해지 · 재발급을 하면 다음 방문자가 체험 단말로 시작하지 못한다 */
 export const DEMO_TERMINAL_IDS: ReadonlySet<string> = new Set(
   TERMINALS.filter((t) => t.trial).map((t) => t.terminalId)
 )

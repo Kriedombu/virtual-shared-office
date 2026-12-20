@@ -46,7 +46,7 @@ async function drive<T>(p: Promise<T>, clock: FakeClock, step: number) {
 }
 
 describe("B-1 · B-2 · B-3 데모 모드", () => {
-  test("B-1 꺼짐(DEMO_MODE 없음): 데모 계정의 역할 · 구역 변경, 체험 단말 해지 · 다시 내주기가 통과", async () => {
+  test("B-1 꺼짐(DEMO_MODE 없음): 데모 계정의 역할 · 구역 변경, 체험 단말 해지 · 재발급이 통과", async () => {
     expect(isDemo()).toBe(false)
     const { server } = await start()
     const admin = await login(server, "demo-admin")
@@ -133,7 +133,7 @@ describe("B-1 · B-2 · B-3 데모 모드", () => {
           body: { zoneIds: ["z-west"] },
         })
       ).toMatchObject(locked)
-    // 체험 단말 해지 · 다시 내주기
+    // 체험 단말 해지 · 재발급
     for (const action of ["revoke", "reissue"])
       expect(
         await api(server, `/api/admin/terminals/kiosk-trial/${action}`, {

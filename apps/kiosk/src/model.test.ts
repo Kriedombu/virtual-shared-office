@@ -179,13 +179,13 @@ test("KI-56 · KI-77 취소는 이 단말이 만든 예약 — 진행 중이면 
   // 남이 쓰는 중이면 내 다음 예약이 있어도 진행 중 예약을 기준으로(취소 없음)
   const d = doorActions(roomNow(room, [othersNow, mineLater], NOW), door, NOW)
   expect(d.cancel).toBe(false)
-  // 할 수 있는 일 cancel이 꺼지면 둘 다 없음
+  // 허용 기능 cancel이 꺼지면 둘 다 없음
   const off = { ...door, abilities: { ...door.abilities, cancel: false } }
   const e = doorActions(roomNow(room, [mineNow], NOW), off, NOW)
   expect([e.cancel, e.end]).toEqual([false, false])
 })
 
-test("KI-76 체크인은 누가 만들었든 진행 중 · 체크인 전 · 할 수 있는 일과 무관 · 층 입구는 없음", () => {
+test("KI-76 체크인은 누가 만들었든 진행 중 · 체크인 전 · 허용 기능과 무관 · 층 입구는 없음", () => {
   const awaiting = booking({
     id: "a",
     checkedIn: false,

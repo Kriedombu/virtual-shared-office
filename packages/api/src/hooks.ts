@@ -206,7 +206,7 @@ export const useAdminUpdateAccount = (api: ApiClient) =>
     ]
   )
 
-/** 단말 명령 뒤 — 단말 목록 · 서버 상태(폐기 · 다시 내주기는 열린 연결을 끊고 · 만들면 단말 줄이 는다 — 계약 1.7.0) */
+/** 단말 명령 뒤 — 단말 목록 · 서버 상태(폐기 · 재발급은 열린 연결을 끊고 · 만들면 단말 줄이 는다 — 계약 1.7.0) */
 const terminalKeys = (scope: string) => [
   queryKeys.adminTerminals(scope),
   queryKeys.adminStatus(scope),

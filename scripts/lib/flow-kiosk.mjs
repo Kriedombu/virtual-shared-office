@@ -121,7 +121,7 @@ export async function issueTerminal(
   return { terminal: r.body.terminal, code: r.body.registrationCode }
 }
 
-/** 관리자 REST — 다시 내주기(새 코드) · 폐기 */
+/** 관리자 REST — 재발급(새 코드) · 폐기 */
 export async function reissueTerminal(ctx, terminalId) {
   const r = await adminCall(
     kioskSimUrl(ctx),
@@ -129,7 +129,7 @@ export async function reissueTerminal(ctx, terminalId) {
     `/admin/terminals/${terminalId}/reissue`,
     { token: await adminTokenFor(ctx.api), key: nextKey() }
   )
-  check(r.status === 200, `다시 내주기 ${terminalId} → ${r.status}`)
+  check(r.status === 200, `재발급 ${terminalId} → ${r.status}`)
   return { terminal: r.body.terminal, code: r.body.registrationCode }
 }
 export async function revokeTerminal(ctx, terminalId) {

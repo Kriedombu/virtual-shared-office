@@ -14,7 +14,7 @@ export const wsUrl: string = `${httpUrl.replace(/^http/, "ws")}/mqtt`
 
 /**
  * 공개 데모 배포(simulator `DEMO_MODE=1`)를 가리키는 빌드인가 — `vite build --mode demo`(빌드 결과 `dist-demo`).
- * 서버는 데모 모드를 알려 주지 않으므로(계약에 칸 없음) 화면이 미리 잠글 것(체험 단말의 폐기 · 다시 내주기 — 판정 표 10 AD-48 · D-021
+ * 서버는 데모 모드를 알려 주지 않으므로(계약에 칸 없음) 화면이 미리 잠글 것(체험 단말의 폐기 · 재발급 — 판정 표 10 AD-48 · D-021
  * 「화면은 데모 모드일 때만 잠금」)은 배포 꼴로 가른다. 서버는 꼴과 관계없이 403 `DEMO_LOCKED`로 막는다(AD-57 — 화면 잠금은 권한이 아님)
  */
 export const demoDeploy: boolean = import.meta.env.MODE === "demo"

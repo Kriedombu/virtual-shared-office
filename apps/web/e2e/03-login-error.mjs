@@ -4,7 +4,7 @@
 export const name = "W1-4 · W1-10 S-1 오류 · 로그아웃"
 
 const UNREACHABLE =
-  "서버에 닿지 않습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다"
+  "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다"
 
 async function alertShown(ctx, page, what) {
   const alert = page.locator('[data-part="login-unreachable"]')

@@ -302,7 +302,7 @@ describe("명령", () => {
     expect(
       server.world().sim.sim(LIGHT)?.processed.has(keyFor("demo-admin", "s17"))
     ).toBe(false)
-    // 손으로 같은 명령 ID를 다시 넣음(사람 · 시험만 할 수 있는 일) → 새 명령으로 다뤄진다(순번 2)
+    // 손으로 같은 명령 ID를 다시 넣음(사람 · 시험만 허용 기능) → 새 명령으로 다뤄진다(순번 2)
     const again = await connect(server, await login(server, "demo-admin"))
     await command(again, LIGHT, body)
     await waitFor(

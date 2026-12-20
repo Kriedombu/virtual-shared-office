@@ -1,7 +1,7 @@
-// 판정 표 08 W2-12(나) · W2-18 · W2-19 · W2-36 · W2-16 · W2-32(응답 성공인데 반영 전) — 시간 초과 · 늦은 응답 · 늦은 보고 · 다시 시도(엔진 셋 +3폭)
-// very-slow-response(기기 응답 8초): 「접수됨」에서 5초에 시간 초과 → 8초에 응답 성공이 와도 시간 초과 그대로 · 기록에 「늦은 응답 받음」(W2-18)
+// 판정 표 08 W2-12(나) · W2-18 · W2-19 · W2-36 · W2-16 · W2-32(응답 받음인데 반영 전) — 시간 초과 · 늦은 응답 · 늦은 보고 · 다시 시도(엔진 셋 +3폭)
+// very-slow-response(기기 응답 8초): 「접수됨」에서 5초에 시간 초과 → 8초에 응답 받음이 와도 시간 초과 그대로 · 기록에 「늦은 응답 받음」(W2-18)
 //   → 기기가 적용하고 보고 → 표시 켜짐 · 명령 시간 초과 그대로 · 성공 + 경고 문구(W2-19) → 「다시 시도」는 새 명령 ID · 순번이 다시 오름(W2-36)
-// ack-no-apply(응답만 먼저 · 적용 · 보고 8초 미룸): 응답 성공 → 반영 확인 대기 5초 안에 내 순번 보고가 없어 시간 초과 · 응답 성공 동안 켜짐으로 그리지 않음(W2-16 · W2-32)
+// ack-no-apply(응답만 먼저 · 적용 · 보고 8초 미룸): 응답 받음 → 반영 확인 대기 5초 안에 내 순번 보고가 없어 시간 초과 · 응답 받음 동안 켜짐으로 그리지 않음(W2-16 · W2-32)
 export const name =
   "W2-12(나) · W2-16 · W2-18 · W2-19 · W2-32 · W2-36 시간 초과 · 늦은 응답 · 다시 시도"
 
@@ -84,7 +84,7 @@ export async function run(ctx) {
   )
   ctx.check((await ctx.historyRows(page)).length === 2, "W2-36 기록에 두 명령")
 
-  // ── W2-16 · W2-32 응답 성공인데 기기 상태가 안 바뀜(ack-no-apply) ──
+  // ── W2-16 · W2-32 응답 받음인데 기기 상태가 안 바뀜(ack-no-apply) ──
   await ctx.openControl(page, ctx.base, OUTLET)
   let target = "on"
   let responded
@@ -112,13 +112,13 @@ export async function run(ctx) {
   ctx.check(
     respondedNote.note === "responded" &&
       respondedNote.noteText.includes(
-        "응답 성공 — 아직 반영을 확인하지 못했습니다"
+        "응답 받음 — 아직 반영을 확인하지 못했습니다"
       ),
-    `W2-32 응답 성공 경고 — ${respondedNote.noteText}`
+    `W2-32 응답 받음 경고 — ${respondedNote.noteText}`
   )
   const holds = async () =>
     (await ctx.latestCommand(page))?.status === "responded"
-  const reentered = await ctx.wideWhile(ctx, page, "W2-32 응답 성공(반영 전)", {
+  const reentered = await ctx.wideWhile(ctx, page, "W2-32 응답 받음(반영 전)", {
     holds,
     enter,
   })
@@ -137,17 +137,17 @@ export async function run(ctx) {
     resp !== undefined &&
       ctx.stateSpan(resp, to) >= 5_000 &&
       ctx.stateSpan(resp, to) < 6_000,
-    `W2-16 응답 성공에서 시간 초과까지 ${resp ? Math.round(ctx.stateSpan(resp, to)) : "?"}ms(기대 5,000 · 앱 시각)`
+    `W2-16 응답 받음에서 시간 초과까지 ${resp ? Math.round(ctx.stateSpan(resp, to)) : "?"}ms(기대 5,000 · 앱 시각)`
   )
   ctx.check(
     log16
       .filter((s) => s.at <= to.at)
       .every((s) => s.detail === before && s.plan !== target),
-    `W2-16 응답 성공 동안 기기 표시가 ${target}으로 바뀜`
+    `W2-16 응답 받음 동안 기기 표시가 ${target}으로 바뀜`
   )
   ctx.check(
     log16.find((s) => s.status === "responded")?.tone === "info",
-    "W2-16 응답 성공 tone이 info가 아님"
+    "W2-16 응답 받음 tone이 info가 아님"
   )
   await ctx.waitFor(
     "W2-16 미룬 적용 뒤 표시가 따라감",
@@ -159,6 +159,6 @@ export async function run(ctx) {
     "W2-16 적용 보고 뒤에도 명령은 시간 초과 그대로"
   )
   ctx.note(
-    `W2-12(나) 접수됨 → 시간 초과 ${Math.round(ctx.stateSpan(acc, out))}ms · W2-16 응답 성공 → 시간 초과 ${Math.round(ctx.stateSpan(resp, to))}ms · 응답 성공 상태 다시 만든 수 ${reentered}`
+    `W2-12(나) 접수됨 → 시간 초과 ${Math.round(ctx.stateSpan(acc, out))}ms · W2-16 응답 받음 → 시간 초과 ${Math.round(ctx.stateSpan(resp, to))}ms · 응답 받음 상태 다시 만든 수 ${reentered}`
   )
 }

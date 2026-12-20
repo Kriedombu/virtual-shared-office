@@ -1,20 +1,20 @@
 // 판정 표 10 AD-42 - AD-47 · AD-49 · AD-50 · AD-52 · AD-53 · AD-62 — 화면 A-3 단말(엔진 셋 +3폭 · AD-44 · AD-45 · AD-52는 크롬)
 // 키오스크 화면(K-1 · K-2)은 먼저 순서 11이라 아직 없다 — 키오스크 문맥은 키오스크가 부르는 것과 같은 REST(등록 · 갱신 · 즉시 예약)와
 //   단말 토큰으로 연 MQTT 연결(시험 쪽 mqtt.js — 화면과 같은 꼴)로 대신하고, 화면 쪽은 admin 기록만 본다(전달문 「폐기 → 키오스크 끊김은 화면 쪽 기록만」)
-// AD-42 단말 표 둘(시드) = /api/admin/terminals(이름 · 맡은 방 · 상태 · 마지막 갱신 · 열린 연결) · 상세에 맡은 방 · 할 수 있는 일 · 폐기 · 다시 내주기 ·
-//   체험 단말 「시드에 고정 — 넓힐 수 없음」 · 검토 빌드는 체험 단말도 폐기 · 다시 내주기가 열림(AD-48 뒤 반 — D-021)
-// AD-43 FormDialog(맡을 방 · 할 수 있는 일) → 201 · 코드를 한 번 · CopyButton · DueText 10분 · 닫으면 다시 보이지 않음 · 저장소(local · session · IndexedDB) · 콘솔에 없음
-// AD-50 「등록했습니다. 서버가 다시 뜨면 이 단말 등록이 사라집니다」 / 처음 상태로 뒤 「서버가 다시 떠 시드에 없는 단말 n개가 사라졌습니다」 · 목록 시드 둘
-// AD-44 그 코드로 등록(키오스크 REST) → 목록 「등록됨」 · 열린 연결 1(크롬)
+// AD-42 단말 표 둘(시드) = /api/admin/terminals(이름 · 지정 방 · 상태 · 마지막 갱신 · 활성 연결) · 상세에 지정 방 · 허용 기능 · 폐기 · 재발급 ·
+//   체험 단말 「시드에 고정 — 넓힐 수 없음」 · 검토 빌드는 체험 단말도 폐기 · 재발급이 열림(AD-48 뒤 반 — D-021)
+// AD-43 FormDialog(지정 방 · 허용 기능) → 201 · 코드를 한 번 · CopyButton · DueText 10분 · 닫으면 다시 보이지 않음 · 저장소(local · session · IndexedDB) · 콘솔에 없음
+// AD-50 「등록했습니다. 서버가 재시작되면 이 단말 등록이 사라집니다」 / 처음 상태로 뒤 「서버가 재시작되어 시드에 없는 단말 n개가 사라졌습니다」 · 목록 시드 둘
+// AD-44 그 코드로 등록(키오스크 REST) → 목록 「등록됨」 · 활성 연결 1(크롬)
 // AD-45 시계 10분 뒤 그 코드 → 401 BAD_CODE · 한 번 쓴 코드 다시 → 같음(크롬)
-// AD-46 · AD-62 ConfirmDialog → 200 · 「폐기했습니다. 열린 연결 n개를 끊었습니다」 · 단말 연결이 DISCONNECT 0x98 · 갱신 401 TERMINAL_NOT_REGISTERED · 목록 「폐기됨」(측정 — 누름부터 끊김까지 ms)
-//   목록 「폐기됨」은 폐기 응답 뒤 1초 안(목록 무효화 — 2초 다시 받기가 채우는 것과 가름 · rowAfter) · AD-47 다시 내주기 뒤 열린 연결 「0개」도 같은 기준
-// AD-47 다시 내주기 → 새 코드(10분) · 앞 갱신 자격 401 · 열린 연결 끊김 · 새 코드로 다시 등록하면 같은 단말이 「등록됨」
-// AD-49 내줄 때 고른 방 · 할 수 있는 일이 상세 · 키오스크 권한에 그대로(즉시 예약을 끈 단말은 서버 403)
+// AD-46 · AD-62 ConfirmDialog → 200 · 「폐기했습니다. 활성 연결 n개를 끊었습니다」 · 단말 연결이 DISCONNECT 0x98 · 갱신 401 TERMINAL_NOT_REGISTERED · 목록 「폐기됨」(측정 — 누름부터 끊김까지 ms)
+//   목록 「폐기됨」은 폐기 응답 뒤 1초 안(목록 무효화 — 2초 다시 받기가 채우는 것과 가름 · rowAfter) · AD-47 재발급 뒤 활성 연결 「0개」도 같은 기준
+// AD-47 재발급 → 새 코드(10분) · 앞 갱신 자격 401 · 활성 연결 끊김 · 새 코드로 다시 등록하면 같은 단말이 「등록됨」
+// AD-49 내줄 때 고른 방 · 허용 기능이 상세 · 키오스크 권한에 그대로(즉시 예약을 끈 단말은 서버 403)
 // AD-52 「코드 만들기」 두 번 → 같은 키로 단말 · 코드 하나 · 다른 문맥이 이미 폐기한 단말을 폐기 → 오류 없이 「폐기됨」(크롬)
-// AD-53 긴 단말 이름(40자에서 자름 — 화면 칸과 서버 두 층을 따로) · 맡을 방 넷 잘림 없음 · 1 다른 화면 갔다 뒤로 · 앞으로(고른 단말 · 표 = 서버) ·
-//   2 새로고침 뒤 고른 단말 · 7 키보드만으로(자동 몫 — 「등록 코드 내주기」 열기 · 초점이 대화상자 안 · 닫으면 여는 단추로) · 9 15분 토큰이 끝난 뒤
-//   코드 내주기(새 토큰으로 같은 키 한 번 다시 · 코드가 보임) · 10 코드 남은 시간이 한국 시간 기준(브라우저 시간대 America/Los_Angeles) ·
+// AD-53 긴 단말 이름(40자에서 자름 — 화면 칸과 서버 두 층을 따로) · 지정 방 넷 잘림 없음 · 1 다른 화면 갔다 뒤로 · 앞으로(고른 단말 · 표 = 서버) ·
+//   2 새로고침 뒤 고른 단말 · 7 키보드만으로(자동 몫 — 「등록 코드 발급」 열기 · 초점이 대화상자 안 · 닫으면 여는 단추로) · 9 15분 토큰이 끝난 뒤
+//   코드 발급(새 토큰으로 같은 키 한 번 다시 · 코드가 보임) · 10 코드 남은 시간이 한국 시간 기준(브라우저 시간대 America/Los_Angeles) ·
 //   11 요청 하나 끊기 · 진짜 오프라인 · 12 320 · 640 · 15 엔진 셋
 export const name = "AD-42 - AD-47 · AD-49 · AD-50 · AD-52 · AD-53 A-3 단말"
 
@@ -55,7 +55,7 @@ async function terminalsOf(ctx) {
   return r.body.terminals
 }
 
-/** 줄마다 이름 · 맡은 방 · 상태 · 열린 연결 = 서버 */
+/** 줄마다 이름 · 지정 방 · 상태 · 활성 연결 = 서버 */
 async function rowsMatch(ctx, page, where) {
   const admin = await ctx.tokenOf(ctx.api, "admin")
   const st = await ctx.api.state(admin)
@@ -67,7 +67,7 @@ async function rowsMatch(ctx, page, where) {
       throw new Error(`줄 ${rows.length} · 서버 ${list.length}`)
     for (const t of list) {
       const r = rows.find((x) => x.id === t.terminalId)
-      // 층 입구 단말은 맡은 방이 없다(계약 1.8.0 — roomId null)
+      // 층 입구 단말은 지정 방이 없다(계약 1.8.0 — roomId null)
       const room =
         t.roomId === null
           ? ctx.FLOOR_WIDE
@@ -75,18 +75,18 @@ async function rowsMatch(ctx, page, where) {
       const n = status.terminals.find(
         (x) => x.terminalId === t.terminalId
       ).connections
-      // 칸마다 견준다(adminRows cells — 줄 전체 글이면 이름 「회의실 A 입구」가 맡은 방 칸을 채웠다)
+      // 칸마다 견준다(adminRows cells — 줄 전체 글이면 이름 「회의실 A 입구」가 지정 방 칸을 채웠다)
       if (r?.cells == null)
         throw new Error(`${t.terminalId} 넓은 표 줄이 아님 — ${r?.text}`)
       for (const [col, want] of [
         ["이름", t.name],
-        ["맡은 방", room],
+        ["지정 방", room],
         ["상태", t.revoked ? "폐기됨" : "등록됨"],
         [
           "마지막 갱신",
           t.lastRefreshedAt ? ctx.hms(t.lastRefreshedAt) : "받은 적 없음",
         ],
-        ["열린 연결", `${n}개`],
+        ["활성 연결", `${n}개`],
       ])
         if (r.cells[col] !== want)
           throw new Error(
@@ -97,7 +97,7 @@ async function rowsMatch(ctx, page, where) {
   })
 }
 
-/** 단말 상세의 칸 — { dt 글: dd 글 }(상세 전체 글이면 단말 이름이 맡은 방 글을 채운다) */
+/** 단말 상세의 칸 — { dt 글: dd 글 }(상세 전체 글이면 단말 이름이 지정 방 글을 채운다) */
 async function detailFields(page) {
   return page.evaluate(() =>
     Object.fromEntries(
@@ -113,7 +113,7 @@ async function detailFields(page) {
   )
 }
 
-/** 「등록 코드 내주기」 → 대화상자 칸을 채우고 「코드 만들기」 */
+/** 「등록 코드 발급」 → 대화상자 칸을 채우고 「코드 만들기」 */
 async function issue(ctx, page, { name, room, off = [] }, how = "click") {
   await page.locator('[data-part="issue-open"]').click()
   const dialog = page.locator('[data-part="issue-dialog"]')
@@ -178,7 +178,7 @@ const register = (ctx, code) =>
     body: { code },
   })
 
-/** 상세의 폐기 · 다시 내주기 확인 대화상자 */
+/** 상세의 폐기 · 재발급 확인 대화상자 */
 async function confirmIn(page, part, action) {
   await page.locator(`[data-part="${part}-open"]`).click()
   const d = page.locator(`[data-part="${part}-dialog"]`)
@@ -307,7 +307,7 @@ export async function run(ctx) {
   await empty.waitFor()
   ctx.check(
     (await empty.innerText()).includes(
-      "단말을 고르면 맡은 방과 할 수 있는 일을 볼 수 있습니다"
+      "단말을 고르면 지정 방과 허용 기능을 볼 수 있습니다"
     ),
     "AD-42 빈 글"
   )
@@ -317,7 +317,7 @@ export async function run(ctx) {
     const detail = page.locator('[data-part="terminal-detail"]')
     const t = seed.find((x) => x.terminalId === "kiosk-trial")
     const text = (await detail.innerText()).replace(/\s+/g, " ")
-    // 체험 단말 표시 · 맡은 방은 단말 이름(「체험 단말 · 회의실 B 입구」)과 따로 — 이름이 두 글을 채워 표시 · 칸을 빼도 초록일 수 있었다(위반 주입 2026-12-19)
+    // 체험 단말 표시 · 지정 방은 단말 이름(「체험 단말 · 회의실 B 입구」)과 따로 — 이름이 두 글을 채워 표시 · 칸을 빼도 초록일 수 있었다(위반 주입 2026-12-19)
     ctx.check(
       text.replaceAll(t.name, "").includes("체험 단말"),
       "AD-42 체험 단말 표시 없음(이름 밖)"
@@ -326,19 +326,19 @@ export async function run(ctx) {
       text.includes("시드에 고정 — 넓힐 수 없음"),
       "AD-42 「시드에 고정 — 넓힐 수 없음」 없음"
     )
-    const room = (await detailFields(page))["맡은 방"]
+    const room = (await detailFields(page))["지정 방"]
     ctx.check(
       room === st.rooms.find((r) => r.id === t.roomId).name,
-      `AD-42 상세 맡은 방 칸 「${room}」`
+      `AD-42 상세 지정 방 칸 「${room}」`
     )
     for (const a of ["instant", "extend", "cancel"])
       ctx.check(
         ((await detail.locator(`[data-ability="${a}"]`).innerText()).trim() ===
           "됨") ===
           t.abilities[a],
-        `AD-42 할 수 있는 일 ${a}`
+        `AD-42 허용 기능 ${a}`
       )
-    // 검토 빌드(데모 배포가 아님) — 체험 단말도 폐기 · 다시 내주기가 열림(D-021 · 데모 배포 잠금은 12-demo-locks)
+    // 검토 빌드(데모 배포가 아님) — 체험 단말도 폐기 · 재발급이 열림(D-021 · 데모 배포 잠금은 12-demo-locks)
     ctx.check(
       !(await ctx.isLocked(page.locator('[data-part="revoke-open"]'))) &&
         !(await ctx.isLocked(page.locator('[data-part="reissue-open"]'))),
@@ -373,7 +373,7 @@ export async function run(ctx) {
   await page.waitForURL((u) => new URL(u).pathname === "/terminals")
   await ctx.waitAdmin(page)
 
-  // ── AD-53 11 요청 하나만 끊기 — 열린 연결 · 마지막 갱신을 다시 받는 요청 하나가 끊겨도 표 · 상세 값 그대로 ──
+  // ── AD-53 11 요청 하나만 끊기 — 활성 연결 · 마지막 갱신을 다시 받는 요청 하나가 끊겨도 표 · 상세 값 그대로 ──
   {
     const snap = async () =>
       JSON.stringify({
@@ -408,7 +408,7 @@ export async function run(ctx) {
     await page.unroute("**/api/admin/status")
   }
 
-  // ── AD-53 11 진짜 오프라인 → 끊김 · 코드 내주기 잠금 · 돌아오면 다시 맞춤 · 표 = 서버 ──
+  // ── AD-53 11 진짜 오프라인 → 끊김 · 코드 발급 잠금 · 돌아오면 다시 맞춤 · 표 = 서버 ──
   wsBlocked = true
   await context.setOffline(true)
   for (const ws of sockets) await ws.close()
@@ -419,7 +419,7 @@ export async function run(ctx) {
   )
   ctx.check(
     await ctx.isLocked(page.locator('[data-part="issue-open"]')),
-    "AD-53 11 오프라인인데 「등록 코드 내주기」가 열림"
+    "AD-53 11 오프라인인데 「등록 코드 발급」가 열림"
   )
   wsBlocked = false
   await context.setOffline(false)
@@ -429,7 +429,7 @@ export async function run(ctx) {
   // ── AD-53 12 320 폭 · 확대 200%(640) ──
   await ctx.layout3(page, "AD-53 12 320 · 640", [320, 640])
 
-  // ── AD-53 7 키보드만으로(자동 몫) — 「등록 코드 내주기」 열기 · 초점이 대화상자 안 · 「닫기」로 닫으면 여는 단추로 ──
+  // ── AD-53 7 키보드만으로(자동 몫) — 「등록 코드 발급」 열기 · 초점이 대화상자 안 · 「닫기」로 닫으면 여는 단추로 ──
   {
     await ctx.goAdmin(page, "/terminals")
     ctx.check(
@@ -437,7 +437,7 @@ export async function run(ctx) {
         page,
         () => document.activeElement?.getAttribute("data-part") === "issue-open"
       ),
-      `AD-53 7 Tab으로 「등록 코드 내주기」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+      `AD-53 7 Tab으로 「등록 코드 발급」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
     )
     await page.keyboard.press("Enter")
     const d = page.locator('[data-part="issue-dialog"]')
@@ -467,9 +467,9 @@ export async function run(ctx) {
     )
   }
 
-  // ── AD-43 · AD-49 · AD-53 코드 내주기 ──
+  // ── AD-43 · AD-49 · AD-53 코드 발급 ──
   await ctx.goAdmin(page, "/terminals")
-  // AD-53 맡을 방 넷 — 대화상자 안 고르기 글이 잘리지 않음
+  // AD-53 지정 방 넷 — 대화상자 안 고르기 글이 잘리지 않음
   await page.locator('[data-part="issue-open"]').click()
   {
     const d = page.locator('[data-part="issue-dialog"]')
@@ -483,10 +483,10 @@ export async function run(ctx) {
       )
     ctx.check(
       (await d.getByRole("radio").count()) === rooms.length,
-      `AD-53 맡을 방 ${await d.getByRole("radio").count()}개 · 서버 ${rooms.length}개`
+      `AD-53 지정 방 ${await d.getByRole("radio").count()}개 · 서버 ${rooms.length}개`
     )
     ctx.check(cut.length === 0, `AD-53 잘린 글 ${cut.join(" · ")}`)
-    await ctx.wide(ctx, page, "AD-43 코드 내주기 대화상자")
+    await ctx.wide(ctx, page, "AD-43 코드 발급 대화상자")
     await d.getByRole("button", { name: "닫기", exact: true }).click()
     await d.waitFor({ state: "detached" })
   }
@@ -514,7 +514,7 @@ export async function run(ctx) {
     typed === LONG_NAME.slice(0, 40),
     `AD-53 화면 칸이 40자에서 자르지 않음 — 보낸 이름 ${typed?.length}자`
   )
-  ctx.check(res.status() === 201, `AD-43 코드 내주기 응답 ${res.status()}`)
+  ctx.check(res.status() === 201, `AD-43 코드 발급 응답 ${res.status()}`)
   const shown = await codeShown(page)
   ctx.check(
     shown.code === made.registrationCode,
@@ -540,7 +540,7 @@ export async function run(ctx) {
   )
   ctx.check(
     shown.text.includes(
-      "등록했습니다. 서버가 다시 뜨면 이 단말 등록이 사라집니다"
+      "등록했습니다. 서버가 재시작되면 이 단말 등록이 사라집니다"
     ),
     "AD-50 등록 경고 글 없음"
   )
@@ -579,8 +579,8 @@ export async function run(ctx) {
   await ctx.goAdmin(page, "/terminals", `?terminal=${id}`)
   {
     const detail = page.locator('[data-part="terminal-detail"]')
-    const room = (await detailFields(page))["맡은 방"]
-    ctx.check(room === roomC.name, `AD-49 상세 맡은 방 칸 「${room}」`)
+    const room = (await detailFields(page))["지정 방"]
+    ctx.check(room === roomC.name, `AD-49 상세 지정 방 칸 「${room}」`)
     const marks = {}
     for (const a of ["instant", "extend", "cancel"])
       marks[a] = (
@@ -590,7 +590,7 @@ export async function run(ctx) {
       marks.instant === "안 됨" &&
         marks.extend === "됨" &&
         marks.cancel === "됨",
-      `AD-49 할 수 있는 일 ${JSON.stringify(marks)}`
+      `AD-49 허용 기능 ${JSON.stringify(marks)}`
     )
     ctx.check(
       (await detail.innerText()).includes(LONG_NAME.slice(0, 40)),
@@ -617,13 +617,13 @@ export async function run(ctx) {
     `AD-49 즉시 예약 끈 단말 → POST /api/kiosk/reservations ${instant.status} ${instant.body?.code}`
   )
 
-  // ── AD-44 등록됨 · 열린 연결 1 ──
+  // ── AD-44 등록됨 · 활성 연결 1 ──
   let link = await ctx.mqttLink(ctx.sim.simUrl, reg.body.token)
-  await ctx.waitFor("AD-44 목록 등록됨 · 열린 연결 1", async () => {
+  await ctx.waitFor("AD-44 목록 등록됨 · 활성 연결 1", async () => {
     const r = (await ctx.adminRows(page, "terminals-table")).find(
       (x) => x.id === id
     )
-    return r?.cells?.["상태"] === "등록됨" && r.cells["열린 연결"] === "1개"
+    return r?.cells?.["상태"] === "등록됨" && r.cells["활성 연결"] === "1개"
   })
   await rowsMatch(ctx, page, "AD-44 등록 뒤")
 
@@ -703,7 +703,7 @@ export async function run(ctx) {
     await outcome.waitFor()
     ctx.check(
       (await outcome.innerText()).includes(
-        `폐기했습니다. 열린 연결 ${disconnected}개를 끊었습니다`
+        `폐기했습니다. 활성 연결 ${disconnected}개를 끊었습니다`
       ),
       "AD-46 결과 글"
     )
@@ -732,12 +732,12 @@ export async function run(ctx) {
     )
   }
 
-  // ── AD-47 다시 내주기 — 폐기된 단말 → 새 코드 → 다시 등록 → 연결 → 다시 내주기(연결 끊김 · 앞 자격 401) → 새 코드로 같은 단말 ──
+  // ── AD-47 재발급 — 폐기된 단말 → 새 코드 → 다시 등록 → 연결 → 재발급(연결 끊김 · 앞 자격 401) → 새 코드로 같은 단말 ──
   {
     const first = page.waitForResponse((r) =>
       r.url().endsWith(`/api/admin/terminals/${id}/reissue`)
     )
-    await confirmIn(page, "reissue", "다시 내주기")
+    await confirmIn(page, "reissue", "재발급")
     const c1 = await (await first).json()
     const s1 = await codeShown(page)
     ctx.check(s1.code === c1.registrationCode, "AD-47 새 코드가 응답과 다름")
@@ -752,7 +752,7 @@ export async function run(ctx) {
       const r = (await ctx.adminRows(page, "terminals-table")).find(
         (x) => x.id === id
       )
-      return r?.cells?.["상태"] === "등록됨" && r.cells["열린 연결"] === "1개"
+      return r?.cells?.["상태"] === "등록됨" && r.cells["활성 연결"] === "1개"
     })
     const {
       r: second,
@@ -761,24 +761,21 @@ export async function run(ctx) {
     } = await rowAfter(ctx, page, {
       id,
       part: "reissue",
-      action: "다시 내주기",
+      action: "재발급",
       command: "reissue",
       want: "0개",
     })
     const c2 = await second.json()
     ctx.check(
       reissueMs !== null && reissueMs <= ROW_AFTER_MS,
-      `AD-47 다시 내주기 응답 뒤 목록 줄 열린 연결 「0개」까지 ${reissueMs}ms(기준 ${ROW_AFTER_MS}ms — 목록 무효화)`
+      `AD-47 재발급 응답 뒤 목록 줄 활성 연결 「0개」까지 ${reissueMs}ms(기준 ${ROW_AFTER_MS}ms — 목록 무효화)`
     )
     await codeShown(page)
-    ctx.check(
-      c2.disconnected === 1,
-      `AD-47 다시 내주기 끊음 ${c2.disconnected}`
-    )
+    ctx.check(c2.disconnected === 1, `AD-47 재발급 끊음 ${c2.disconnected}`)
     await ctx.waitFor("AD-47 연결 끊김", () => link.state.closed)
     ctx.check(
       (await page.locator('[data-part="reissued"]').innerText()).includes(
-        `새 등록 코드를 내줬습니다. 열린 연결 ${c2.disconnected}개를 끊었습니다`
+        `새 등록 코드를 발급했습니다. 활성 연결 ${c2.disconnected}개를 끊었습니다`
       ),
       "AD-47 결과 글"
     )
@@ -799,11 +796,11 @@ export async function run(ctx) {
     )
     await rowsMatch(ctx, page, "AD-47 다시 등록 뒤")
     ctx.note(
-      `AD-47 다시 내주기 → 끊음 ${c2.disconnected} · 앞 자격 ${old.status} ${old.body?.code} · 새 코드로 같은 단말 ${id} · 응답 뒤 목록 줄 「0개」 ${reissueMs}ms(앞 다시 받기 → 응답 ${reissueGap}ms)`
+      `AD-47 재발급 → 끊음 ${c2.disconnected} · 앞 자격 ${old.status} ${old.body?.code} · 새 코드로 같은 단말 ${id} · 응답 뒤 목록 줄 「0개」 ${reissueMs}ms(앞 다시 받기 → 응답 ${reissueGap}ms)`
     )
   }
 
-  // ── AD-53 9 15분 토큰이 끝난 뒤 코드 내주기 → 새 토큰으로 같은 키 한 번 다시 · 코드가 보임 ──
+  // ── AD-53 9 15분 토큰이 끝난 뒤 코드 발급 → 새 토큰으로 같은 키 한 번 다시 · 코드가 보임 ──
   // 누른 POST를 붙잡아 둔 채 시계를 옮기고 풀어 옛 토큰이 서버에 닿게 한다(08 AD-41 9 · web 48 점검 9 꼴)
   {
     await ctx.goAdmin(page, "/terminals")
@@ -845,7 +842,7 @@ export async function run(ctx) {
     go()
     await ctx
       .waitFor(
-        "AD-53 9 만료 뒤 코드 내주기 성공",
+        "AD-53 9 만료 뒤 코드 발급 성공",
         () => sent.some((x) => x.status === 201),
         { timeout: 20_000 }
       )
@@ -982,7 +979,7 @@ export async function run(ctx) {
   await gone.waitFor({ timeout: 20_000 })
   ctx.check(
     (await gone.innerText()).includes(
-      `서버가 다시 떠 시드에 없는 단말 ${extra}개가 사라졌습니다`
+      `서버가 재시작되어 시드에 없는 단말 ${extra}개가 사라졌습니다`
     ),
     `AD-50 사라짐 글(기대 ${extra}개) — ${await gone.innerText()}`
   )

@@ -223,7 +223,7 @@ describe("예약의 동시성과 자동화", () => {
     const token = await login(server, "demo-admin")
     server.setPeople("room-a", 0) // 「0명」 보고(순번 k)
     await server.idle()
-    // 이름 붙인 시나리오: 지금 보고(0명)를 잡아 두었다가 5초 뒤 다시 보냄
+    // 지정 시나리오: 지금 보고(0명)를 잡아 두었다가 5초 뒤 다시 보냄
     await api(server, "/api/faults", {
       token,
       body: { deviceId: "room-a-occ", scenario: "late-old-report" },

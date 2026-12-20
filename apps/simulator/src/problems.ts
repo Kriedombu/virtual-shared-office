@@ -35,8 +35,8 @@ export type Problem = {
 
 const TITLES: Record<ProblemCode, string> = {
   BAD_REQUEST: "요청을 읽지 못했습니다",
-  BAD_TIME: "시각 꼴이 틀렸습니다",
-  BAD_ORDER: "시각 차례가 틀렸습니다",
+  BAD_TIME: "시각 형식이 올바르지 않습니다",
+  BAD_ORDER: "시작 · 종료 시각 순서가 올바르지 않습니다",
   BAD_STEP: "15분 단위가 아닙니다",
   BAD_PAST: "지난 시각입니다",
   BAD_RANGE: "예약할 수 있는 날짜 밖입니다",
@@ -53,15 +53,15 @@ const TITLES: Record<ProblemCode, string> = {
   CONFLICT: "예약 시간이 겹칩니다",
   BAD_CODE: "등록 코드가 맞지 않습니다",
   TERMINAL_NOT_REGISTERED: "단말 등록이 없습니다",
-  TOO_LARGE: "본문이 너무 큽니다",
+  TOO_LARGE: "요청 데이터가 너무 큽니다",
   UNAUTHORIZED: "로그인이 필요합니다",
   FORBIDDEN: "권한이 없습니다",
   DEMO_LOCKED: "공개 데모에서 막힌 동작입니다",
   NOT_FOUND: "찾을 수 없습니다",
   ROUTE_NOT_FOUND: "없는 주소입니다",
   NOT_DEMO: "시연용 기기가 아닙니다",
-  IDEMPOTENCY_KEY_REUSED: "같은 키를 다른 요청에 썼습니다",
-  INTERNAL: "서버 오류가 났습니다",
+  IDEMPOTENCY_KEY_REUSED: "같은 요청 키가 다른 요청에 사용되었습니다",
+  INTERNAL: "서버 오류가 발생했습니다",
 }
 
 /** 코드 → `/problems/<slug>`(대문자 밑줄 → 소문자 하이픈) */

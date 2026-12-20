@@ -3,7 +3,7 @@
 // - 숨긴 탭에도 연결을 놓지 않는다(releaseWhenHidden false — KI-6 · 플랜 409행)
 // - 토큰: 붙을 때마다 지금 단말 토큰. 갱신이 걸렸으면(만료 2분 전 · 서버 DISCONNECT 0x87 · CONNACK 인증 거절 한 번) 먼저 갱신(KI-12 · KI-13 · KI-19 · KI-31)
 // - 만료 2분 전(서버 시각 어림)이면 새 토큰으로 곧바로 다시 붙는다(renewLink — 사람이 정할 것 5번 권고 · 그동안 「다시 맞추는 중」)
-// - 서버 DISCONNECT 0x98(폐기 · 다시 내주기)이면 연결을 멈추고 K-1 · 갱신 자격 지움(KI-14 · KI-15)
+// - 서버 DISCONNECT 0x98(폐기 · 재발급)이면 연결을 멈추고 K-1 · 갱신 자격 지움(KI-14 · KI-15)
 // - 받은 전체 상태가 키오스크 꼴이 아니면(사람 계정 토큰 — 예약에 mine이 없음 · 볼 수 없는 기기가 있음) 그리지 않고 K-1(KI-7)
 // - 예약 목록(/api/reservations)을 2초마다 다시 받아 이 단말이 만든 것 · 체크인 · 상태를 얹는다(이벤트는 공용 칸뿐 — 판정 표 09 「사람이 정할 것」 18번).
 //   이벤트(시각 · 제목)는 다시 받기를 기다리지 않고 곧바로 그린다(KI-38). 받기 실패는 다시 붙기 간격(D-019)으로 다시
@@ -23,7 +23,7 @@ import type { Session, TerminalStore } from "./terminal.ts"
 import type { OfficeData } from "./types.ts"
 import { POLL_MS, RENEW_BEFORE_MS } from "./values.ts"
 
-/** DISCONNECT 0x98 Administrative action — 단말 폐기 · 다시 내주기(simulator broker REASON.disconnectAdmin) */
+/** DISCONNECT 0x98 Administrative action — 단말 폐기 · 재발급(simulator broker REASON.disconnectAdmin) */
 const ADMIN_DISCONNECT = 0x98
 /** DISCONNECT 0x87 Not authorized — 붙어 있는 동안 토큰 만료(simulator REASON.disconnectExpired) */
 const EXPIRED_DISCONNECT = 0x87

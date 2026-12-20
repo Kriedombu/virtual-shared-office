@@ -44,7 +44,7 @@ test("W3-8 끊김 · 시간 초과는 결과를 모름 — 다시 시도(같은 
   for (const kind of ["network", "timeout"] as const) {
     const f = commandFailure(new ApiError({ kind }))
     expect(f.retryable).toBe(true)
-    expect(f.title).toBe("서버에 닿지 않아 결과를 알 수 없습니다")
+    expect(f.title).toBe("서버에 연결할 수 없어 결과를 알 수 없습니다")
   }
 })
 

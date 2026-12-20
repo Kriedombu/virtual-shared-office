@@ -110,7 +110,7 @@ export async function run(ctx) {
   await ctx.waitFor("W1-58 세 문맥에 이상 줄", async () =>
     (
       await Promise.all([admin, operator, user].map((p) => rowText(p, ROOM_A)))
-    ).every((t) => t.includes("기준 넘음"))
+    ).every((t) => t.includes("기준 초과"))
   )
 
   // ── 단추가 보이는 역할 · 기기(사람이 정할 것 13번) ──
@@ -223,7 +223,7 @@ export async function run(ctx) {
   )
   // 값이 돌아올 때까지 「지금」에 남음(지우지 않음)
   ctx.check(
-    (await rowText(admin, ROOM_A)).includes("기준 넘음"),
+    (await rowText(admin, ROOM_A)).includes("기준 초과"),
     "W1-58 확인한 줄이 「지금」에서 사라졌다"
   )
   await ctx.wide(ctx, user, "W1-58 확인 표시(일반 사용자 · 펼침)")
@@ -265,7 +265,7 @@ export async function run(ctx) {
   await retry.waitFor()
   ctx.check(
     (await rowText(operator, LOUNGE)).includes(
-      "서버에 닿지 않아 확인했는지 알 수 없습니다"
+      "서버에 연결할 수 없어 확인했는지 알 수 없습니다"
     ),
     `W1-58 끊김 까닭 글 — ${await rowText(operator, LOUNGE)}`
   )

@@ -7,19 +7,19 @@ export type Role = "admin" | "operator" | "user" | "kiosk"
 
 /**
  * 키오스크 단말의 꼴(계약 1.8.0 `TerminalKind` · 판정 표 11 「사람이 정할 것」 2번 · 협업 요청 C-11 권고안 — D-045).
- * `door` 회의실 문 앞(화면 K-2 — 맡은 방 하나 · 할 수 있는 일) · `floor` 층 입구(화면 K-4 — 그 층 방 전체를 읽기만)
+ * `door` 회의실 문 앞(화면 K-2 — 맡은 방 하나 · 허용 기능) · `floor` 층 입구(화면 K-4 — 그 층 방 전체를 읽기만)
  */
 export type KioskKind = "door" | "floor"
 /** 꼴의 차례(계약 `TerminalKind` enum 차례) */
 export const KIOSK_KINDS: readonly KioskKind[] = ["door", "floor"]
 
 /**
- * 키오스크 단말이 할 수 있는 일(판정 표 10 「사람이 정할 것」 2번 · AD-49) — 즉시 예약 · 연장 · 취소를 각각 켜고 끈다.
+ * 키오스크 단말 허용 기능(판정 표 10 「사람이 정할 것」 2번 · AD-49) — 즉시 예약 · 연장 · 취소를 각각 켜고 끈다.
  * 관리자가 등록 코드를 내줄 때 정한다(만든 뒤 바꾸는 연산 없음) · 체험 단말은 시드 고정. 길이 · 횟수 한도는 D-010 5번 그대로
  */
 export type KioskAbility = "instant" | "extend" | "cancel"
 export type KioskAbilities = { readonly [K in KioskAbility]: boolean }
-/** 할 수 있는 일의 차례(계약 `TerminalAbilities` 칸 차례) */
+/** 허용 기능의 차례(계약 `TerminalAbilities` 칸 차례) */
 export const KIOSK_ABILITIES: readonly KioskAbility[] = [
   "instant",
   "extend",
@@ -152,7 +152,7 @@ export function canAckAnomaly(p: Principal, device: Device): boolean {
 
 /**
  * 키오스크가 그 방의 예약에 이 일을 할 수 있는지(AD-49 · 판정 표 11 KI-16) — 문 앞 단말 · 맡은 방이고 그 일이 켜져 있을 때만.
- * 층 입구 단말은 할 수 있는 일이 켜져 있어도 없다(읽기만 — D-045 · KI-61).
+ * 층 입구 단말은 허용 기능이 켜져 있어도 없다(읽기만 — D-045 · KI-61).
  * 사람 계정은 이 규칙을 쓰지 않는다(false). REST(simulator)가 막고, MQTT에는 예약을 바꾸는 토픽이 없다(키오스크 발행은 모두 거절 — canControlDevice)
  */
 export function canKioskAct(
@@ -185,7 +185,7 @@ export function kioskMade(p: Principal, createdBy: ReservationMaker): boolean {
 
 /**
  * 키오스크가 이 예약에 체크인할 수 있는지(판정 표 11 KI-76 · D-035 16 · 협업 요청 C-9 권고안) —
- * 문 앞 단말 · 맡은 방의 예약이면 누가 만들었든. 할 수 있는 일 칸은 늘리지 않는다(체크인은 켜고 끄는 일이 아님)
+ * 문 앞 단말 · 맡은 방의 예약이면 누가 만들었든. 허용 기능 칸은 늘리지 않는다(체크인은 켜고 끄는 일이 아님)
  */
 export function canKioskCheckIn(p: Principal, roomId: string): boolean {
   return p.role === "kiosk" && p.kind === "door" && p.roomId === roomId
@@ -193,7 +193,7 @@ export function canKioskCheckIn(p: Principal, roomId: string): boolean {
 
 /**
  * 키오스크가 이 예약을 취소 · 지금 끝낼 수 있는지(D-010 5번 · 판정 표 11 KI-56 · KI-77 · 업계 대조 B7 「취소와 같은 범위」) —
- * 그 단말이 만든 예약 · 맡은 방 · 할 수 있는 일 `cancel`이 켜짐. 지금 끝내기도 `cancel` 칸을 쓴다(칸을 늘리지 않음 — C-9)
+ * 그 단말이 만든 예약 · 맡은 방 · 허용 기능 `cancel`이 켜짐. 지금 끝내기도 `cancel` 칸을 쓴다(칸을 늘리지 않음 — C-9)
  */
 export function canKioskEnd(
   p: Principal,

@@ -467,7 +467,7 @@ test("W2-46 레이어 「상태」 — 기준 넘음 warning > 끊김 · 보고 
   const paints = roomPaints(data, plan, "status")
   expect(paints.get("room-a")).toEqual({
     tone: "warning",
-    text: "기준 넘음 1",
+    text: "기준 초과 1",
     kind: "over",
   })
   expect(paints.get("room-b")).toEqual({
@@ -487,7 +487,7 @@ test("W2-46 레이어 「상태」 — 기준 넘음 warning > 끊김 · 보고 
   })
   expect(paints.get(plan.lounge.id)).toMatchObject({
     tone: "warning",
-    text: "기준 넘음 1",
+    text: "기준 초과 1",
   })
   // 같은 입력 같은 결과
   expect(roomPaints(data, planLayout(data), "status")).toEqual(paints)

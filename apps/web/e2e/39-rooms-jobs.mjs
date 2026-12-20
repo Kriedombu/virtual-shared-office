@@ -67,7 +67,7 @@ export async function run(ctx) {
     endDate: b.date,
     endTime: b.time,
   })
-  await dialog.getByRole("button", { name: "바꾸기", exact: true }).click()
+  await dialog.getByRole("button", { name: "변경", exact: true }).click()
   await waitToast(ctx, page, "W3-28 바꾸기 토스트", "예약을")
   await ctx.closeDialogs(page)
   let now = await ctx.reservationNow(ctx.api, "rsv-seed-1")

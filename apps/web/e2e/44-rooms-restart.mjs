@@ -1,6 +1,6 @@
 // 판정 표 09 W3-35 · W3-36 · W3-49 · W3-81 — 다시 뜬 뒤의 처리(안 나) · 앞 세대 기록을 되살리지 않음 · 다시 맞추는 중 ·
 // 뜬 때보다 앞선 풀릴 시각은 돌지 않음(엔진 셋 +3폭)
-// W3-35: 뜬 때 이미 진행 중인 시드 예약(회의실 B)은 「자동화가 돌지 않았습니다」 · 기기는 시드 처음 상태 · 뜬 뒤 시각이 오는 시드(회의실 A)는 돎
+// W3-35: 뜬 때 이미 진행 중인 시드 예약(회의실 B)은 「자동화가 실행되지 않았습니다」 · 기기는 시드 처음 상태 · 뜬 뒤 시각이 오는 시드(회의실 A)는 돎
 // W3-36 · W3-49: 자동화가 돌고 예약을 만들고 바꾼 뒤 관리자 「처음 상태로」 → 다시 맞추는 중(/api/state를 붙잡아 봄) → 새 세대 응답 그대로
 export const name =
   "W3-35 · W3-36 · W3-49 · W3-81 다시 뜬 뒤 · 앞 세대 · 다시 맞추는 중 · 앞선 풀림"
@@ -10,9 +10,9 @@ const hm = (iso) => /T(\d{2}:\d{2})/.exec(iso)?.[1]
 async function missedSeedB(ctx, page, where) {
   const seed = await ctx.reservationNow(ctx.api, "rsv-seed-2")
   await ctx.showDayOf(page, ctx.base, seed)
-  const want = `서버가 다시 떠 ${hm(seed.startAt)} 예약의 자동화는 돌지 않았습니다`
+  const want = `서버가 재시작되어 ${hm(seed.startAt)} 예약의 자동화가 실행되지 않았습니다`
   await ctx.waitFor(
-    `${where} 회의실 B 「자동화가 돌지 않았습니다」`,
+    `${where} 회의실 B 「자동화가 실행되지 않았습니다」`,
     async () => {
       // 격자 막대 경고 글 · 예약 상세 대화상자(automation-missed) · 행 머리 자동 제어 상태
       const bar = (await ctx.bars(page)).find((b) => b.id === "rsv-seed-2")
@@ -20,11 +20,11 @@ async function missedSeedB(ctx, page, where) {
       const c = (await ctx.roomCells(page))["room-b"]
       return (
         bar?.missed === true &&
-        bar.text.includes("자동화가 돌지 않았습니다") &&
+        bar.text.includes("자동화가 실행되지 않았습니다") &&
         r?.missed?.includes(want) === true &&
         r.lines.length === 0 &&
         c?.auto === "missed" &&
-        c.autoText.includes("자동화가 돌지 않았습니다")
+        c.autoText.includes("자동화가 실행되지 않았습니다")
       )
     }
   )
@@ -34,7 +34,7 @@ async function missedSeedB(ctx, page, where) {
   ctx.check(
     now.status !== "released" &&
       !now.automation.some((a) => a.kind === "release") &&
-      shown.statusText !== "풀림" &&
+      shown.statusText !== "자동 해제" &&
       !shown.text.includes("체크인이 없어 예약을 풀었습니다"),
     `W3-81 ${where} 회의실 B 풀림 — 상태 ${now.status} · 기록 ${JSON.stringify(now.automation.map((a) => a.kind))} · 화면 ${shown.statusText}`
   )
@@ -56,7 +56,7 @@ export async function run(ctx) {
     seedB.automation.length === 0,
     `W3-35 회의실 B 기록 ${JSON.stringify(seedB.automation)}`
   )
-  await ctx.wide(ctx, page, "W3-35 자동화가 돌지 않았습니다")
+  await ctx.wide(ctx, page, "W3-35 자동화가 실행되지 않았습니다")
 
   // 뜬 뒤 시각이 오는 회의실 A 시드는 시각이 되면 돎
   const seedA = await ctx.reservationNow(ctx.api, "rsv-seed-1")

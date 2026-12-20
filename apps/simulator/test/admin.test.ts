@@ -1,5 +1,5 @@
 // 판정 표 10(apps/admin) — 서버 · 통합 몫(층 「통합+」 · 「아래 층」). 화면 줄(E2E)은 apps/admin/e2e에서 한다
-// 「사람이 정할 것」(D-029 — 모두 권고대로): 1번 서버 상태 `GET /api/admin/status` · `Terminal.lastRefreshedAt` · 2번 단말의 할 수 있는 일 `abilities` ·
+// 「사람이 정할 것」(D-029 — 모두 권고대로): 1번 서버 상태 `GET /api/admin/status` · `Terminal.lastRefreshedAt` · 2번 단말의 허용 기능 `abilities` ·
 // 3번 폐기 → 끊김(폐기 응답이 나가기 전에 그 단말 연결이 서버 연결 목록에서 사라짐 — 시간 값 없이 차례로) · 10번 REST 권한 행렬(AD-55)의 자리 = 이 파일
 // 이미 있는 아래 층: AD-45 test/terminal.test.ts 「[추가] 등록 코드는 한 번만 · 10분 …」 · AD-58 · AD-59 test/auth.test.ts S-1 ·
 // AD-60 test/terminal.test.ts 「[추가] 붙어 있는 동안 토큰이 만료되면 서버가 끊음(DISCONNECT 135)」 · AD-61의 한 연결 꼴 S-7
@@ -288,7 +288,7 @@ describe("서버 상태 — 열린 연결 · 마지막 갱신(판정 표 10 AD-2
       toSeoulIso(T0 + 12 * MIN),
       toSeoulIso(T0 + 12 * MIN),
     ])
-    // 시드 단말의 할 수 있는 일은 시드 값 — 문 앞 둘은 셋 다 · 층 입구는 모두 꺼짐(읽기만 — D-045)
+    // 시드 단말의 허용 기능은 시드 값 — 문 앞 둘은 셋 다 · 층 입구는 모두 꺼짐(읽기만 — D-045)
     expect(list.slice(0, 3).map((t) => t.abilities)).toEqual([
       ALL_ABILITIES,
       ALL_ABILITIES,
@@ -306,7 +306,7 @@ describe("서버 상태 — 열린 연결 · 마지막 갱신(판정 표 10 AD-2
   })
 })
 
-describe("단말의 할 수 있는 일(판정 표 10 AD-49 · 11 KI-16 · 사람이 정할 것 2번)", () => {
+describe("단말의 허용 기능(판정 표 10 AD-49 · 11 KI-16 · 사람이 정할 것 2번)", () => {
   test("AD-49 REST — 코드를 내줄 때 정한 일만 됨 · 꺼진 일은 403(분 · 겹침보다 먼저) · 다시 내줘도 그대로 · 바꾸는 연산 없음 · 체험 단말은 시드 고정", async () => {
     const { server } = await start()
     const admin = await login(server, "demo-admin")
@@ -324,7 +324,7 @@ describe("단말의 할 수 있는 일(판정 표 10 AD-49 · 11 KI-16 · 사람
       })
       expect(
         (reg.body.terminal as { abilities: unknown }).abilities,
-        "단말이 받은 자격에 할 수 있는 일"
+        "단말이 받은 자격에 허용 기능"
       ).toEqual(abilities)
       return {
         id: (made.body.terminal as { terminalId: string }).terminalId,
@@ -374,7 +374,7 @@ describe("단말의 할 수 있는 일(판정 표 10 AD-49 · 11 KI-16 · 사람
         })
       ).status
     ).toBe(403)
-    // 다시 내줘도 할 수 있는 일은 그대로
+    // 다시 내줘도 허용 기능은 그대로
     const re = await api(server, `/api/admin/terminals/${a.id}/reissue`, {
       token: admin,
       body: {},
@@ -406,7 +406,7 @@ describe("단말의 할 수 있는 일(판정 표 10 AD-49 · 11 KI-16 · 사람
     ).toEqual(ALL_ABILITIES)
   })
 
-  test("AD-49 MQTT — 그 단말 토큰의 연결 주체도 같은 할 수 있는 일(서버 저장소 값) · 모두 켜도 명령 · 예약 토픽 발행 거절 · 모두 꺼도 맡은 방 구독은 그대로", async () => {
+  test("AD-49 MQTT — 그 단말 토큰의 연결 주체도 같은 허용 기능(서버 저장소 값) · 모두 켜도 명령 · 예약 토픽 발행 거절 · 모두 꺼도 맡은 방 구독은 그대로", async () => {
     const { server } = await start()
     const admin = await login(server, "demo-admin")
     const gen = generationOf(server)

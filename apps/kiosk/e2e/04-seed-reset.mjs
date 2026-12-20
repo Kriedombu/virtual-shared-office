@@ -1,6 +1,6 @@
 // 판정 표 11 KI-17 — 서버 세대가 바뀜 · 시드에 있는 단말(크롬)
-// 다시 내주기 코드로 붙은 시드 단말 kiosk-room-a → 「처음 상태로」 → 단말 토큰 · 갱신 자격 모두 앞 세대 → 갱신 401 →
-// K-1에 시드 단말용 글(사람이 정할 것 3번 권고 — 화면이 가진 terminal.seed로 가름) → 새 세대에서 다시 내주기 코드로 다시 등록하면 K-2
+// 재발급 코드로 붙은 시드 단말 kiosk-room-a → 「처음 상태로」 → 단말 토큰 · 갱신 자격 모두 앞 세대 → 갱신 401 →
+// K-1에 시드 단말용 글(사람이 정할 것 3번 권고 — 화면이 가진 terminal.seed로 가름) → 새 세대에서 재발급 코드로 다시 등록하면 K-2
 export const name = "KI-17 처음 상태로 — 시드 단말"
 export const only = "chromium"
 
@@ -25,7 +25,7 @@ export async function run(ctx) {
       (await rejection.count()) === 1 &&
       (await rejection.getAttribute("data-rejection")) === "seedReset" &&
       (await rejection.innerText()).includes(
-        "서버가 처음 상태로 돌아가 이 단말을 다시 등록해야 합니다. 관리자 웹의 『다시 내주기』로 코드를 받습니다"
+        "서버가 처음 상태로 돌아가 이 단말을 다시 등록해야 합니다. 관리자 웹의 『재발급』으로 코드를 받습니다"
       ),
     { timeout: 30_000 }
   )
@@ -45,6 +45,6 @@ export async function run(ctx) {
     "KI-17 다시 등록 뒤 K-2가 회의실 A가 아님"
   )
   ctx.note(
-    `KI-17 처음 상태로 → 갱신 ${refreshes.join(",")} → K-1 → 다시 내주기 코드로 K-2`
+    `KI-17 처음 상태로 → 갱신 ${refreshes.join(",")} → K-1 → 재발급 코드로 K-2`
   )
 }

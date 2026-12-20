@@ -16,7 +16,7 @@ let simUp = true
 const createServer = await load("vite", "createServer")
 
 // W-2 상태 만들기(판정 표 08) — 개발 서버 앞에서 화면이 받는 것만 바꾼다(simulator · 앱 코드는 그대로)
-// state: 전체 상태(/api/state)를 "hold"(15초 붙잡음 → 로딩 · 다시 맞추는 중) · "empty"(기기 0대 → 빈) · "error"(500 → 오류)
+// state: 전체 상태(/api/state)를 "hold"(15초 붙잡음 → 로딩 · 동기화하는 중) · "empty"(기기 0대 → 빈) · "error"(500 → 오류)
 // cut: REST · WebSocket을 모두 끊음(로컬 시뮬레이션) · wsBlock: WebSocket만 막음(연결 끊김 — 서버는 그대로 · 같은 세대)
 // rooms: 예약 목록(GET /api/reservations)을 "hold"(15초 붙잡음 → W-3 로딩) · "error"(500 → W-3 오류)
 const gates = { state: undefined, cut: false, wsBlock: false, rooms: undefined }
@@ -247,7 +247,7 @@ const ACTIONS = {
       call("POST", "/review/rooms/room-a/people", { body: { count: null } }),
   ],
   7: [
-    "서버 끄기 · 켜기(화면 연결 끊김 → 다시 맞추는 중)",
+    "서버 끄기 · 켜기(화면 연결 끊김 → 동기화하는 중)",
     async () => {
       if (simUp) {
         await sim.stop()
@@ -294,7 +294,7 @@ const ACTIONS = {
   9: [
     "W-2 기본 — 도면 제어 주소 보기(관리자로 들어간 뒤 열기 · 「켜기」를 누르면 성공까지)",
     async () =>
-      `${controlUrl()} — 「켜기」 · 「끄기」를 누르면 보냄 → 접수됨 → 응답 성공 → 반영 확인(성공)`,
+      `${controlUrl()} — 「켜기」 · 「끄기」를 누르면 보냄 → 접수됨 → 응답 받음 → 반영 확인(성공)`,
   ],
   10: [
     "W-2 로딩 — 전체 상태를 15초 붙잡음(켜고 W-2를 새로고침 · 다시 누르면 끔)",
@@ -328,10 +328,10 @@ const ACTIONS = {
     faultFor("slow-response", "「켜기」 → 접수됨 약 3초 → 성공"),
   ],
   16: [
-    "W-2 명령 상태 「응답 성공(반영 전)」 → 시간 초과 — 응답만 먼저 · 적용 8초 뒤(ack-no-apply)",
+    "W-2 명령 상태 「응답 받음(반영 전)」 → 시간 초과 — 응답만 먼저 · 적용 8초 뒤(ack-no-apply)",
     faultFor(
       "ack-no-apply",
-      "「켜기」 → 응답 성공 경고 → 5초 뒤 시간 초과 → 8초에 기기 켜짐(성공 + 경고)"
+      "「켜기」 → 응답 받음 경고 → 5초 뒤 시간 초과 → 8초에 기기 켜짐(성공 + 경고)"
     ),
   ],
   17: [
@@ -349,7 +349,7 @@ const ACTIONS = {
     "W-2 명령 상태 「알 수 없음」 — 8초 응답을 넣음(「켜기」를 누른 뒤 0으로 처음 상태로)",
     faultFor(
       "very-slow-response",
-      "「켜기」를 누르고 5초 안에 0(처음 상태로) → 알 수 없음(서버가 다시 떴습니다)"
+      "「켜기」를 누르고 5초 안에 0(처음 상태로) → 알 수 없음(서버가 재시작되었습니다)"
     ),
   ],
   20: [
@@ -357,14 +357,14 @@ const ACTIONS = {
     toggle("wsBlock", true, "WebSocket 막기를"),
   ],
   21: [
-    "W-2 다시 맞추는 중 — 전체 상태 15초 붙잡고 WebSocket을 한 번 끊음(같은 세대로 다시 붙어 맞추는 동안)",
+    "W-2 동기화하는 중 — 전체 상태 15초 붙잡고 WebSocket을 한 번 끊음(같은 세대로 다시 붙어 맞추는 동안)",
     async () => {
       gates.state = "hold"
       cutSockets()
       setTimeout(() => {
         if (gates.state === "hold") gates.state = undefined
       }, HOLD_MS + 5_000)
-      return "끊었습니다. 다시 붙은 뒤 15초 동안 「다시 맞추는 중」 · 20초 뒤 붙잡기를 저절로 끕니다"
+      return "끊었습니다. 다시 붙은 뒤 15초 동안 「동기화하는 중」 · 20초 뒤 붙잡기를 저절로 끕니다"
     },
   ],
   22: [
@@ -423,15 +423,15 @@ const ACTIONS = {
   30: [
     "W-3 거절: 권한 — 일반 사용자로 들어가 남의 예약(회의실 B 시드 — 운영자)을 봄",
     async () =>
-      `「일반 사용자로 들어가기」 → ${roomsUrl("room=room-b")} → 남의 예약에는 바꾸기 · 연장 · 취소 단추가 없음(서버 403 문구 「이 예약을 바꿀 권한이 없습니다」는 E2E 37이 응답을 고쳐 봄)`,
+      `「일반 사용자로 들어가기」 → ${roomsUrl("room=room-b")} → 남의 예약에는 시간 변경 · 연장 · 취소 단추가 없음(서버 403 문구 「이 예약을 바꿀 권한이 없습니다」는 E2E 37이 응답을 고쳐 봄)`,
   ],
   31: [
-    "W-3 거절: 수정 순번 충돌 — 회의실 C 시드 예약을 서버에서 취소(먼저 「바꾸기」 대화상자를 열어 둔 뒤 누름)",
+    "W-3 거절: 수정 순번 충돌 — 회의실 C 시드 예약을 서버에서 취소(먼저 「시간 변경」 대화상자를 열어 둔 뒤 누름)",
     async () => {
       await call("POST", "/reservations/rsv-seed-3/cancel", {
         token: await adminToken(),
       })
-      return `취소했습니다. ${roomsUrl("room=room-c")}에서 열어 둔 「바꾸기」를 보내면 「취소된 예약이라 바꿀 수 없습니다」`
+      return `취소했습니다. ${roomsUrl("room=room-c")}에서 열어 둔 「시간 변경」을 보내면 「취소된 예약이라 바꿀 수 없습니다」`
     },
   ],
   32: [
@@ -473,23 +473,23 @@ const ACTIONS = {
     },
   ],
   38: [
-    "W-3 손 조작이 앞섬 — 예약 중(35 뒤) 운영자로 W-2에서 회의실 A 조명 1 「끄기」",
+    "W-3 수동 제어 우선 — 예약 중(35 뒤) 운영자로 W-2에서 회의실 A 조명 1 「끄기」",
     async () =>
-      `운영자로 ${controlUrl()} 「끄기」 → ${roomsUrl()} 방 표 「손 조작이 앞섭니다…」 · 예약 칸 안내`,
+      `운영자로 ${controlUrl()} 「끄기」 → ${roomsUrl()} 방 표 「수동 제어 우선…」 · 예약 칸 안내`,
   ],
   39: [
     "W-3 재실 알 수 없음 — 회의실 A 재실 센서 60초 보고 멈춤 + 시계 31초(「알 수 없음 · 마지막 정상 보고」)",
     async () => {
       await fault("room-a-occ", "sensor-silence")
       await shiftBy(31_000)
-      return `${roomsUrl()} — 「알 수 없음인 동안 재실 0명이라 끄는 자동화가 돌지 않습니다」`
+      return `${roomsUrl()} — 「알 수 없음인 동안에는 재실 0명 자동 끄기가 실행되지 않습니다」`
     },
   ],
   40: [
-    "W-3 서버가 다시 뜸 — 관리자 「처음 상태로」(새 세대 · 회의실 B 시드 「자동화가 돌지 않았습니다」)",
+    "W-3 서버가 다시 뜸 — 관리자 「처음 상태로」(새 세대 · 회의실 B 시드 「자동화가 실행되지 않았습니다」)",
     async () => {
       await call("POST", "/admin/reset", { token: await adminToken() })
-      return `${roomsUrl("room=room-b")} — 다시 맞추는 중 → 「데모가 처음 상태로 돌아갔습니다…」 · 「서버가 다시 떠 hh:mm 예약의 자동화는 돌지 않았습니다」`
+      return `${roomsUrl("room=room-b")} — 동기화하는 중 → 「데모가 처음 상태로 돌아갔습니다…」 · 「서버가 재시작되어 hh:mm 예약의 자동화가 실행되지 않았습니다」`
     },
   ],
   41: [
@@ -507,7 +507,7 @@ const ACTIONS = {
       return [
         "처음 상태로 돌렸습니다(장애 주입 꺼짐). 차례: docs/녹화-차례.md",
         `사용자 웹 ${webUrl} · 관리자 웹 ${adminUrl} · 키오스크 ${kioskUrl}`,
-        `녹화 조건 칸에 적을 것 — 세대 ${status.generation} · 뜬 시각 ${status.startedAt} · 시드 판은 apps/simulator/src/seed.ts SEED_VERSION · 커밋은 git log -1`,
+        `녹화 조건 칸에 적을 것 — 초기화 회차 ${status.generation} · 시작 시각 ${status.startedAt} · 시드 판은 apps/simulator/src/seed.ts SEED_VERSION · 커밋은 git log -1`,
       ].join("\n")
     },
   ],
@@ -550,7 +550,7 @@ const ACTIONS = {
     },
   ],
   52: [
-    "독립 검증 — 단말 토큰의 거절 · 개인정보(체험 문 앞 토큰으로 맡지 않은 방 연장 · 맡은 방의 남이 만든 예약 취소 · 관리자 연산 · 단말이 받는 예약 칸 — KI-70)",
+    "독립 검증 — 단말 토큰의 거절 · 개인정보(체험 문 앞 토큰으로 맡지 않은 방 연장 · 지정 방의 남이 만든 예약 취소 · 관리자 연산 · 단말이 받는 예약 칸 — KI-70)",
     async () => {
       const door = (await call("POST", "/terminal/trial", { body: {} })).token
       const admin = await adminToken()
@@ -565,16 +565,16 @@ const ACTIONS = {
       const notMine = live.find(
         (r) => r.roomId === room && r.createdBy?.kind !== "terminal"
       )
-      const out = [`체험 문 앞 단말 — 맡은 방 ${room}`]
+      const out = [`체험 문 앞 단말 — 지정 방 ${room}`]
       if (other)
         out.push(
           `맡지 않은 방(${other.roomId}) 예약 ${other.id} 연장 → ${(await raw("POST", `/reservations/${other.id}/extend`, { token: door, body: { minutes: 30 } })).status}(기대 403)`
         )
       if (notMine)
         out.push(
-          `맡은 방의 남이 만든 예약 ${notMine.id} 취소 → ${(await raw("POST", `/reservations/${notMine.id}/cancel`, { token: door, body: {} })).status}(기대 403)`
+          `지정 방의 남이 만든 예약 ${notMine.id} 취소 → ${(await raw("POST", `/reservations/${notMine.id}/cancel`, { token: door, body: {} })).status}(기대 403)`
         )
-      else out.push("맡은 방에 남이 만든 예약이 없습니다(취소 거절은 건너뜀)")
+      else out.push("지정 방에 남이 만든 예약이 없습니다(취소 거절은 건너뜀)")
       out.push(
         `관리자 연산 GET /api/admin/status → ${(await raw("GET", "/admin/status", { token: door })).status}(기대 403)`
       )
@@ -594,7 +594,7 @@ const ACTIONS = {
     },
   ],
   53: [
-    "독립 검증 — 단말 목록(관리자 GET /api/admin/terminals): 꼴 · 맡은 방 · 폐기 · 할 수 있는 일 · 마지막 갱신(KI-71 · AD-64)",
+    "독립 검증 — 단말 목록(관리자 GET /api/admin/terminals): 꼴 · 지정 방 · 폐기 · 허용 기능 · 마지막 갱신(KI-71 · AD-64)",
     async () => {
       const list = await call("GET", "/admin/terminals", {
         token: await adminToken(),
@@ -609,7 +609,7 @@ const ACTIONS = {
             t.revoked ? "폐기됨" : "쓰는 중",
             t.trial ? "체험" : "",
             t.seed ? "시드" : "",
-            `할 수 있는 일 ${JSON.stringify(t.abilities)}`,
+            `허용 기능 ${JSON.stringify(t.abilities)}`,
             `마지막 갱신 ${t.lastRefreshedAt ?? "없음"}`,
           ]
             .filter(Boolean)
@@ -619,7 +619,7 @@ const ACTIONS = {
     },
   ],
   54: [
-    "독립 검증 — 서버 상태(관리자 GET /api/admin/status): 세대 · 뜬 시각 · 연결 · 계정 · 단말(AD-65)",
+    "독립 검증 — 서버 상태(관리자 GET /api/admin/status): 초기화 회차 · 시작 시각 · 연결 · 계정 · 단말(AD-65)",
     async () =>
       JSON.stringify(
         await call("GET", "/admin/status", { token: await adminToken() }),
@@ -628,7 +628,7 @@ const ACTIONS = {
       ),
   ],
   55: [
-    "독립 검증 — 계정 · 권한(관리자 GET /api/admin/accounts): 역할 · 맡은 구역(AD-63 · W1-27)",
+    "독립 검증 — 계정 · 권한(관리자 GET /api/admin/accounts): 역할 · 담당 구역(AD-63 · W1-27)",
     async () =>
       (
         await call("GET", "/admin/accounts", { token: await adminToken() })

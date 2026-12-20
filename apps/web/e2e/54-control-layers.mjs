@@ -1,6 +1,6 @@
 // 판정 표 08 W2-46 · W2-47 · W2-48 — 방 칠하기 레이어 「상태」 · 「재실」 · 층 고르기(엔진 셋 +3폭)
-// W2-46 레이어 「상태」(처음 값): 방마다 그 방 기기 보고 가운데 가장 나쁜 것 — 기준 넘음 warning > 끊김 neutral > 정상(칠 없음) ·
-//   방 이름 옆 글(「기준 넘음 n」 · 「끊김 n」 · 「정상」) · 라운지도 한 구역 · 넘기는 길은 시험 약속 「기기 값 넣기」(값은 core THRESHOLDS) ·
+// W2-46 레이어 「상태」(처음 값): 방마다 그 방 기기 보고 가운데 가장 나쁜 것 — 기준 초과 warning > 끊김 neutral > 정상(칠 없음) ·
+//   방 이름 옆 글(「기준 초과 n」 · 「끊김 n」 · 「정상」) · 라운지도 한 구역 · 넘기는 길은 시험 약속 「기기 값 넣기」(값은 core THRESHOLDS) ·
 //   끊김은 시연용 재실 센서 sensor-silence + 시계 6초(07 끊김 판정 DEVICE_STALE_MS 5초)
 // W2-47 레이어 「재실」: 있음 info · 없음 success · 알 수 없음 neutral + 「알 수 없음 · 마지막 정상 보고 hh:mm:ss」(W-1 방 패널과 같은 글) ·
 //   라운지 칠 없음 + 「재실 센서 없음」 · 인원은 시험 약속 「방 인원 넣기」 · 알 수 없음은 sensor-silence + 시계 31초
@@ -74,27 +74,27 @@ export async function run(ctx) {
       `W2-46 ${room} 처음 칠 ${JSON.stringify(p)}`
     )
   }
-  // 기준 넘음 — 회의실 A 미세먼지 · 라운지 환경 센서 1 온도(라운지도 한 구역)
+  // 기준 초과 — 회의실 A 미세먼지 · 라운지 환경 센서 1 온도(라운지도 한 구역)
   await ctx.api.setValues("room-a-env", { pm25: T.pm25.max + 32 })
   await ctx.api.setValues("lounge-env-1", {
     temperature: T.temperature.max + 2,
   })
-  await ctx.waitFor("W2-46 기준 넘음 → warning", async () => {
+  await ctx.waitFor("W2-46 기준 초과 → warning", async () => {
     const a = await paintOf(page, "room-a")
     const l = await paintOf(page, "lounge")
     return (
       a.tone === "warning" &&
-      a.text === "기준 넘음 1" &&
+      a.text === "기준 초과 1" &&
       l.tone === "warning" &&
-      l.text === "기준 넘음 1"
+      l.text === "기준 초과 1"
     )
   })
   ctx.check(
     (await paintOf(page, "room-b")).tone === "none",
     "W2-46 넘지 않은 방까지 칠함"
   )
-  await ctx.wide(ctx, page, "W2-46 기준 넘음")
-  // 끊김 — 회의실 A 재실 센서 침묵 + 6초(기준 넘음과 함께일 때의 차례는 단위 「W2-46」이 본다)
+  await ctx.wide(ctx, page, "W2-46 기준 초과")
+  // 끊김 — 회의실 A 재실 센서 침묵 + 6초(기준 초과과 함께일 때의 차례는 단위 「W2-46」이 본다)
   await ctx.api.fault(admin, "room-a-occ", "sensor-silence")
   await ctx.api.shift(6_000)
   // 값을 되돌리면 끊김만 남음 → neutral 「끊김 1」

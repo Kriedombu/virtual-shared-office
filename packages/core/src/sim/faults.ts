@@ -1,4 +1,4 @@
-// 장애 주입의 계산 — 설계 초안 5-13. 자동 시험은 ① 이름 붙인 시나리오 ② 시드를 고정한 무작위만 쓴다
+// 장애 주입의 계산 — 설계 초안 5-13. 자동 시험은 ① 지정 시나리오 ② 시드를 고정한 무작위만 쓴다
 // 시드 없는 무작위는 데모 화면 스위치에서만 켠다(부르는 쪽이 시드를 정하지 않고 Math.random으로 시드를 만든다)
 // 장애 주입은 「시연용」 기기에만 건다(D-010 9번)
 import type { Device } from "../domain.ts"
@@ -37,7 +37,7 @@ export type FaultKind = FaultStep["kind"]
 
 /**
  * 시드를 고정한 무작위(randomFaultPlan)가 고르는 종류 — 처음 여섯 그대로 둔다.
- * D-026에서 더한 셋(duplicateDelivery · ackNoApply · failResponse)은 이름 붙인 시나리오로만 건다:
+ * D-026에서 더한 셋(duplicateDelivery · ackNoApply · failResponse)은 지정 시나리오로만 건다:
  * 여기에 넣으면 같은 시드의 계획이 바뀌어 앞서 적은 재현 기록(S-44 · C-11)이 달라진다
  */
 export const FAULT_KINDS: readonly FaultKind[] = [
@@ -49,7 +49,7 @@ export const FAULT_KINDS: readonly FaultKind[] = [
   "sensorSilence",
 ]
 
-/** 이름 붙인 시나리오 — 「이 기기의 다음 응답을 얼마 늦춘다」처럼 정해진 것 */
+/** 지정 시나리오 — 「이 기기의 다음 응답을 얼마 늦춘다」처럼 정해진 것 */
 export type FaultScenario = {
   readonly name: string
   readonly deviceId: string

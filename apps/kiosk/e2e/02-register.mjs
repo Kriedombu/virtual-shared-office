@@ -3,7 +3,7 @@
 // KI-23 저장소 — sessionStorage에 갱신 자격 하나 · 단말 토큰은 어디에도 없음 · localStorage · 쿠키 · IndexedDB 비어 있음
 // KI-36 2 새로고침 → 갱신 자격으로 K-2 · KI-25 새 탭(새 문맥) → K-1
 // KI-11 틀린 코드 · 한 번 쓴 코드 · 10분 지난 코드 → 「이 등록 코드는 쓸 수 없습니다」 · 코드가 콘솔 · 저장소에 남지 않음
-// KI-34 서버에 닿지 않음 → 「서버에 닿지 않습니다 …」 · 로컬로 들어가는 길 없음 · KI-7 /api/state 예약이 키오스크 꼴 · 사람 토큰이면 그리지 않고 K-1
+// KI-34 서버에 닿지 않음 → 「서버에 연결할 수 없습니다 …」 · 로컬로 들어가는 길 없음 · KI-7 /api/state 예약이 키오스크 꼴 · 사람 토큰이면 그리지 않고 K-1
 export const name =
   "KI-10 · KI-11 · KI-23 · KI-25 · KI-34 등록 코드 · 저장소 · 거절"
 
@@ -151,7 +151,7 @@ export async function run(ctx) {
   await ctx.registerCode(bad, ctx.base, late.code, { wait: false })
   await ctx.waitFor("KI-34 닿지 않음 글", async () =>
     (await rejection.innerText()).includes(
-      "서버에 닿지 않습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다"
+      "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다"
     )
   )
   ctx.check(

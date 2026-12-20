@@ -32,7 +32,7 @@ describe("[추가] 단말 · 키오스크", () => {
     expect(
       await api(server, "/api/terminal/register", { body: { code } })
     ).toMatchObject({ status: 401, body: { code: "BAD_CODE" } })
-    // 다시 내주기 → 새 코드 · 옛 갱신 자격 무효
+    // 재발급 → 새 코드 · 옛 갱신 자격 무효
     const re = await api(
       server,
       `/api/admin/terminals/${(made.body.terminal as { terminalId: string }).terminalId}/reissue`,

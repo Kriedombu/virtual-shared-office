@@ -1,6 +1,6 @@
 // 판정 표 10 AD-54 · AD-55(E2E 몫) — 세 층 중 화면 층과 packages/api 클라이언트(크롬)
 // AD-54 주체 넷(관리자 · 운영자 · 일반 사용자 · 키오스크 단말)으로 admin을 엶 → 일반 사용자 · 키오스크는 S-1 거절(AD-3) ·
-//   운영자는 「처음 상태로」 잠김 · A-2 · A-3은 페이지가 막힘(사람이 정할 것 4번 — 권한 저장 · 코드 내주기 · 폐기 · 다시 내주기 단추 자체가 없음) ·
+//   운영자는 「처음 상태로」 잠김 · A-2 · A-3은 페이지가 막힘(사람이 정할 것 4번 — 권한 저장 · 코드 발급 · 폐기 · 재발급 단추 자체가 없음) ·
 //   관리자는 모두 열림. 표 꼴로 시험 기록에 남긴다
 // AD-55 화면을 거치지 않고 packages/api 클라이언트(createApiClient — 앱이 쓰는 것 그대로)로 운영자 토큰 adminReset · adminUpdateAccount → 403 ·
 //   상태 그대로(/api/state 세대 · 계정 목록). 일곱 연산 × 일곱 주체 행렬 전체는 simulator 통합+ 몫(판정 표 열 「통합+」)
@@ -11,13 +11,7 @@ import { createApiClient, isApiError } from "../../../packages/api/src/index.ts"
 export const name = "AD-54 · AD-55 화면 · 클라이언트 권한"
 export const only = "chromium"
 
-const COLUMNS = [
-  "처음 상태로",
-  "권한 저장",
-  "코드 내주기",
-  "폐기",
-  "다시 내주기",
-]
+const COLUMNS = ["처음 상태로", "권한 저장", "코드 발급", "폐기", "재발급"]
 
 /** 단추 하나 → 열림 · 잠김 · 없음 */
 async function stateOf(ctx, locator) {
@@ -39,15 +33,15 @@ async function rowOf(ctx, page, role) {
         ctx,
         page
           .locator('[data-part="role-section"]')
-          .getByRole("button", { name: "역할 · 맡은 구역 수정" })
+          .getByRole("button", { name: "역할 · 담당 구역 수정" })
       )
   await ctx.goAdmin(page, "/terminals", "?terminal=kiosk-room-a")
   const blockedTerminals =
     (await page.locator('[data-part="admin-only"]').count()) > 0
   for (const [col, part] of [
-    ["코드 내주기", "issue-open"],
+    ["코드 발급", "issue-open"],
     ["폐기", "revoke-open"],
-    ["다시 내주기", "reissue-open"],
+    ["재발급", "reissue-open"],
   ])
     row[col] = blockedTerminals
       ? "페이지 막힘"

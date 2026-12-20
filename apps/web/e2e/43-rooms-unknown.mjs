@@ -1,5 +1,5 @@
 // 판정 표 09 W3-23 — 센서 데이터가 유효한 시간(30초): sensor-silence(60초) → 30초 뒤 방 표 · 상세 칸이 「알 수 없음 · 마지막 정상 보고 hh:mm:ss」 ·
-// 「0명」 · 「재실 없음」으로 보이지 않음 · 그 방 칸에 「알 수 없음인 동안 재실 0명이라 끄는 자동화가 돌지 않습니다」(엔진 셋 +3폭)
+// 「0명」 · 「재실 없음」으로 보이지 않음 · 그 방 칸에 「알 수 없음인 동안에는 재실 0명 자동 끄기가 실행되지 않습니다」(엔진 셋 +3폭)
 export const name = "W3-23 재실 알 수 없음(유효 30초)"
 
 const ROOM = "room-a"
@@ -27,12 +27,12 @@ export async function run(ctx) {
     cell.occupancyText.includes("알 수 없음") &&
       cell.occupancyText.includes(`마지막 정상 보고 ${lastOk}`) &&
       cell.occupancyText.includes(
-        "알 수 없음인 동안 재실 0명이라 끄는 자동화가 돌지 않습니다"
+        "알 수 없음인 동안에는 재실 0명 자동 끄기가 실행되지 않습니다"
       ),
     `W3-23 방 표 칸 — ${cell.occupancyText}`
   )
   // 안내 글(「…재실 0명이라 끄는…」)을 빼고 본다 — 값으로 「0명」 · 「재실 없음」이 보이면 안 됨
-  const HOLD = "알 수 없음인 동안 재실 0명이라 끄는 자동화가 돌지 않습니다"
+  const HOLD = "알 수 없음인 동안에는 재실 0명 자동 끄기가 실행되지 않습니다"
   ctx.check(
     !/재실 없음|0명/.test(cell.occupancyText.replace(HOLD, "")),
     `W3-23 방 표가 0명 · 재실 없음으로 보임 — ${cell.occupancyText}`

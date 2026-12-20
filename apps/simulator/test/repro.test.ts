@@ -12,7 +12,7 @@ async function runOnce() {
   const gen = server.world().store.generation
   const token = await login(server, "demo-admin")
   const conn = await connect(server, token)
-  // ① 시드를 고정한 무작위 장애(시연용 기기에만) ② 이름 붙인 시나리오
+  // ① 시드를 고정한 무작위 장애(시연용 기기에만) ② 지정 시나리오
   await api(server, "/api/faults", {
     token,
     body: { random: { seed: FAULT_SEED, count: 10 } },

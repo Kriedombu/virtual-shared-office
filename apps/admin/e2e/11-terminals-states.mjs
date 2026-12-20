@@ -1,6 +1,6 @@
 // 판정 표 10 AD-50(끊김 · 로컬) · AD-51 — 화면 A-3 상태 갈래(엔진 셋 +3폭 · AD-51은 크롬 +3폭)
-// AD-51 스켈레톤 「단말을 불러오는 중입니다」(page.route로 /api/admin/terminals를 붙잡음) / 코드 내주기 500 → 「등록 코드를 만들지 못했습니다」 · 코드 없음
-// AD-50 연결 끊김 공통 줄(+ 「연결이 끊겨 연결 수가 멈췄습니다」) / 로컬: 코드 내주기 · 폐기 · 다시 내주기 잠금 「로컬 시뮬레이션 중에는 단말을 등록하거나 폐기할 수 없습니다」
+// AD-51 스켈레톤 「단말을 불러오는 중입니다」(page.route로 /api/admin/terminals를 붙잡음) / 코드 발급 500 → 「등록 코드를 만들지 못했습니다」 · 코드 없음
+// AD-50 연결 끊김 공통 줄(+ 「연결이 끊겨 연결 수가 멈췄습니다」) / 로컬: 코드 발급 · 폐기 · 재발급 잠금 「로컬 시뮬레이션 중에는 단말을 등록하거나 폐기할 수 없습니다」
 export const name = "AD-50 · AD-51 A-3 상태 갈래"
 
 const mode = (page) =>
@@ -34,7 +34,7 @@ export async function run(ctx) {
     await hold.release()
     await ctx.waitAdmin(page)
 
-    // ── AD-51 코드 내주기 500 → 실패 글 · 코드 없음 · 단말 그대로 ──
+    // ── AD-51 코드 발급 500 → 실패 글 · 코드 없음 · 단말 그대로 ──
     const before = (
       await ctx.adminCall(ctx.sim.simUrl, "GET", "/admin/terminals", {
         token: await ctx.tokenOf(ctx.api, "admin"),
@@ -65,7 +65,7 @@ export async function run(ctx) {
       (await page.locator('[data-part="code"]').count()) === 0,
       "AD-51 실패인데 코드가 보임"
     )
-    await ctx.wide(ctx, page, "AD-51 코드 내주기 실패")
+    await ctx.wide(ctx, page, "AD-51 코드 발급 실패")
     await page.unroute("**/api/admin/terminals")
     await d.getByRole("button", { name: "닫기", exact: true }).click()
     await d.waitFor({ state: "detached" })
@@ -118,7 +118,7 @@ export async function run(ctx) {
   )
   ctx.check(
     await ctx.isLocked(page.locator('[data-part="issue-open"]')),
-    "AD-50 끊긴 동안 코드 내주기가 열림"
+    "AD-50 끊긴 동안 코드 발급가 열림"
   )
   await ctx.wideWhile(ctx, page, "AD-50 끊김", {
     holds: async () => (await mode(page)) === "offline",
@@ -160,7 +160,7 @@ export async function run(ctx) {
   await ctx.waitAdmin(page, 45_000)
   ctx.check(
     !(await ctx.isLocked(page.locator('[data-part="issue-open"]'))),
-    "AD-50 다시 붙었는데 코드 내주기가 잠김"
+    "AD-50 다시 붙었는데 코드 발급가 잠김"
   )
   ctx.note(
     "AD-50 page.routeWebSocket 끊음 → 공통 줄 · 연결 수 멈춤 · simulator 멈춤 → 로컬 잠금 → 다시 띄움"

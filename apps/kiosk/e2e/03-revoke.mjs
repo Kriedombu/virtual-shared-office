@@ -1,9 +1,9 @@
-// 판정 표 11 KI-14 · KI-15 · KI-18 — 폐기 · 다시 내주기 · 처음 상태로(시드에 없는 단말)(엔진 셋 +고정)
+// 판정 표 11 KI-14 · KI-15 · KI-18 — 폐기 · 재발급 · 처음 상태로(시드에 없는 단말)(엔진 셋 +고정)
 // KI-14 관리자 폐기(AD-46과 같은 연산) → 서버 DISCONNECT 0x98로 곧바로 끊김 · 갱신 401 TERMINAL_NOT_REGISTERED · 옛 토큰 REST 401 →
 //   K-1 「이 단말의 등록이 폐기되었습니다 …」 · 입력하던 것(대화상자 제목) 지움 · sessionStorage 갱신 자격 지움
-// KI-15 다시 내주기 → 옛 갱신 자격 401 · K-1 → 새 코드로 다시 등록하면 같은 단말 · 같은 방 K-2
+// KI-15 재발급 → 옛 갱신 자격 401 · K-1 → 새 코드로 다시 등록하면 같은 단말 · 같은 방 K-2
 // KI-18 관리자가 만든 단말 → 「처음 상태로」 → K-1 「단말 등록이 없습니다」 · 그 단말이 관리자 목록에 없음
-export const name = "KI-14 · KI-15 · KI-18 폐기 · 다시 내주기 · 처음 상태로"
+export const name = "KI-14 · KI-15 · KI-18 폐기 · 재발급 · 처음 상태로"
 
 export async function run(ctx) {
   // ── KI-14 폐기 ──
@@ -58,8 +58,8 @@ export async function run(ctx) {
   ctx.check(direct.status === 401, `KI-14 폐기된 토큰 REST → ${direct.status}`)
   await ctx.fixedSize(ctx, page, "KI-14 K-1 폐기", "door")
 
-  // ── KI-15 다시 내주기 ──
-  const b = await ctx.issueTerminal(ctx, "room-d", { name: "E2E 다시 내주기" })
+  // ── KI-15 재발급 ──
+  const b = await ctx.issueTerminal(ctx, "room-d", { name: "E2E 재발급" })
   const second = await ctx.kioskOpen(ctx, "door")
   await ctx.registerCode(second.page, ctx.base, b.code)
   const oldCredential = (await ctx.kioskStorage(second.page)).session[

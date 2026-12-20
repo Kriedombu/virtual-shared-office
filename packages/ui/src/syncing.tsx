@@ -49,7 +49,7 @@ export function useHeldWhileSyncing<T>(
 
 export type SyncingNoticeProps = {
   readonly syncing: boolean
-  /** 「다시 맞추는 중입니다. 끝날 때까지 제어할 수 없습니다」 */
+  /** 「최신 상태로 동기화하는 중입니다. 완료될 때까지 제어할 수 없습니다」 */
   readonly title: string
   /** 단계 글(바뀔 때만 읽힘) */
   readonly note?: string

@@ -222,8 +222,8 @@ describe("C-10 권한 규칙: 역할 넷 × 기기 범위 × 동작", () => {
   })
 })
 
-// 판정 표 10 AD-49(「사람이 정할 것」 2번) — 단말의 할 수 있는 일을 core 권한 규칙이 읽는다
-describe("AD-49 키오스크의 할 수 있는 일", () => {
+// 판정 표 10 AD-49(「사람이 정할 것」 2번) — 단말의 허용 기능을 core 권한 규칙이 읽는다
+describe("AD-49 키오스크의 허용 기능", () => {
   const kiosk = (abilities: KioskAbilities): Principal => ({
     role: "kiosk",
     terminalId: "t1",
@@ -249,7 +249,7 @@ describe("AD-49 키오스크의 할 수 있는 일", () => {
       expect(KIOSK_ABILITIES.some((a) => canKioskAct(p, a, "r1"))).toBe(false)
   })
 
-  test("AD-49 할 수 있는 일은 기기 · 토픽 범위를 바꾸지 않음 — 모두 켜도 기기 제어 · 발행 없음 · 모두 꺼도 맡은 방 구독은 그대로", () => {
+  test("AD-49 허용 기능은 기기 · 토픽 범위를 바꾸지 않음 — 모두 켜도 기기 제어 · 발행 없음 · 모두 꺼도 맡은 방 구독은 그대로", () => {
     const all = kiosk({ instant: true, extend: true, cancel: true })
     const off = kiosk(none)
     for (const p of [all, off]) {
@@ -289,7 +289,7 @@ describe("KI-9 · KI-61 · KI-76 · KI-77 키오스크 단말 꼴", () => {
     roomIds: kioskRoomIds({ kind: "door", roomId: "r1", floorId: F1 }, rooms),
     abilities,
   })
-  // 층 입구 — 할 수 있는 일을 모두 켜도 읽기만이어야 한다(꼴이 막음)
+  // 층 입구 — 허용 기능을 모두 켜도 읽기만이어야 한다(꼴이 막음)
   const floor: Principal = {
     role: "kiosk",
     terminalId: "t-floor",
@@ -345,7 +345,7 @@ describe("KI-9 · KI-61 · KI-76 · KI-77 키오스크 단말 꼴", () => {
     ).toEqual({ ok: false, reason: "scope" })
   })
 
-  test("KI-61 층 입구는 읽기만 — 할 수 있는 일을 모두 켜도 즉시 예약 · 연장 · 취소 · 체크인 · 지금 끝내기 · 기기 보기 · 제어 · 발행 없음", () => {
+  test("KI-61 층 입구는 읽기만 — 허용 기능을 모두 켜도 즉시 예약 · 연장 · 취소 · 체크인 · 지금 끝내기 · 기기 보기 · 제어 · 발행 없음", () => {
     for (const p of [floor, floorWithRoom]) {
       for (const room of ["r1", "r2"]) {
         expect(KIOSK_ABILITIES.some((a) => canKioskAct(p, a, room))).toBe(false)
@@ -396,7 +396,7 @@ describe("KI-9 · KI-61 · KI-76 · KI-77 키오스크 단말 꼴", () => {
     ).toEqual({ ok: false, reason: "scope" })
   })
 
-  test("KI-76 체크인 — 문 앞 단말 · 맡은 방의 예약이면 누가 만들었든(할 수 있는 일을 모두 꺼도 됨) · 다른 방 · 사람 계정은 이 규칙으로 안 됨", () => {
+  test("KI-76 체크인 — 문 앞 단말 · 맡은 방의 예약이면 누가 만들었든(허용 기능을 모두 꺼도 됨) · 다른 방 · 사람 계정은 이 규칙으로 안 됨", () => {
     const none: KioskAbilities = {
       instant: false,
       extend: false,

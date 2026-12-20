@@ -2,7 +2,7 @@
 // 끊는 법(사람이 정할 것 10번): page.routeWebSocket으로 서버와 이어 둔 WebSocket을 닫고, 막는 동안 새 연결도 곧바로 닫는다
 // W1-36 모드 표시가 경고(offline) · 다음 시도까지 남은 초 · 값 옆 「마지막 수신 hh:mm:ss」 · 「갱신 멈춤」 · 다시 붙으면 다시 맞춤
 //   10초 넘게 닿지 않으면 로컬로 넘어가므로(W1-37) 끊긴 화면은 그 안에서 본다
-// W1-38 다시 붙은 직후 /api/state를 붙잡아 두는 동안 「다시 맞추는 중입니다」 · 값이 끊겼을 때 그대로(반쯤 바뀐 모습 없음) → 풀면 한 번에
+// W1-38 다시 붙은 직후 /api/state를 붙잡아 두는 동안 「동기화하는 중입니다」 · 값이 끊겼을 때 그대로(반쯤 바뀐 모습 없음) → 풀면 한 번에
 export const name = "W1-36 · W1-38 연결 끊김 · 다시 맞추는 중"
 
 export async function run(ctx) {
@@ -138,7 +138,7 @@ export async function run(ctx) {
   await enter38()
   ctx.check(
     (await page.locator('[data-part="syncing"]').innerText()).includes(
-      "다시 맞추는 중입니다"
+      "동기화하는 중입니다"
     ),
     "W1-38 진행 글"
   )

@@ -19,7 +19,7 @@ function statuses(log, commandId) {
   return out
 }
 
-/** 앞으로만 가는지(보냄 → 접수됨 → 응답 성공 → 반영 확인 — 건너뜀은 됨 · 뒤로는 안 됨) */
+/** 앞으로만 가는지(보냄 → 접수됨 → 응답 받음 → 반영 확인 — 건너뜀은 됨 · 뒤로는 안 됨) */
 function forwardOnly(seq) {
   const idx = seq.map((s) => ORDER.indexOf(s))
   return idx.every((v, i) => v >= 0 && (i === 0 || v > idx[i - 1]))
@@ -106,7 +106,7 @@ export async function run(ctx) {
   const log1 = await ctx.watched(page)
   const seq1 = statuses(log1, applied.commandId)
   ctx.check(
-    // 접수 · 응답 · 보고가 한 그림 안에 닿으면 가운데 상태는 그려지지 않고 건너뛴다(앞으로만) — 접수됨 · 응답 성공이 보이는 것은 W2-11 · W2-16
+    // 접수 · 응답 · 보고가 한 그림 안에 닿으면 가운데 상태는 그려지지 않고 건너뛴다(앞으로만) — 접수됨 · 응답 받음이 보이는 것은 W2-11 · W2-16
     seq1[0] === "sent" && seq1.at(-1) === "applied" && forwardOnly(seq1),
     `W2-2 · W2-27 상태 차례 — ${seq1.join(" → ")}`
   )
@@ -236,7 +236,7 @@ export async function run(ctx) {
     `W2-13(가) 명령 ${rows13.length}개 · 순번 ${o0} → ${o1.state.appliedSeq}`
   )
 
-  // ── W2-26 같은 응답 두 번(double-response) → 응답 성공 한 번 · 기록 한 줄 · 표시 한 번 ──
+  // ── W2-26 같은 응답 두 번(double-response) → 응답 받음 한 번 · 기록 한 줄 · 표시 한 번 ──
   await ctx.injectFault(ctx.api, OUTLET, "double-response")
   await ctx.watchControl(page, OUTLET)
   const b5 = await latestId(ctx, page)

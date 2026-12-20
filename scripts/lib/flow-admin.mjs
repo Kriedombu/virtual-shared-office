@@ -31,13 +31,13 @@ export const SEED_TERMINALS = [
   "kiosk-trial",
   "kiosk-trial-floor",
 ]
-/** 층 입구 단말의 「맡은 방」 칸(apps/admin/src/messages.ts terminals.floorWide — 계약 1.8.0 roomId null) */
+/** 층 입구 단말의 「지정 방」 칸(apps/admin/src/messages.ts terminals.floorWide — 계약 1.8.0 roomId null) */
 export const FLOOR_WIDE = "층 입구 — 층 전체 보기만"
 
 /**
  * 서버 연결 · 맞춤 끝 · 그 화면의 값이 그려짐.
- * A-1(관리자): 타일 · 헤더 meta 「…에 떴습니다」 · 열린 연결 수 · 장애 기록 패널(스켈레톤 없음) / 운영자: 타일 · meta
- * A-2 · A-3(관리자): 표에 줄이 있고 스켈레톤 없음 · 열린 연결 칸이 「—」 아님 / 운영자 · 관리자만 화면: 그 화면
+ * A-1(관리자): 타일 · 헤더 meta 「…에 시작했습니다」 · 활성 연결 수 · 장애 기록 패널(스켈레톤 없음) / 운영자: 타일 · meta
+ * A-2 · A-3(관리자): 표에 줄이 있고 스켈레톤 없음 · 활성 연결 칸이 「—」 아님 / 운영자 · 관리자만 화면: 그 화면
  */
 export async function waitAdmin(page, timeout = 20_000) {
   await waitFor(
@@ -59,11 +59,14 @@ export async function waitAdmin(page, timeout = 20_000) {
         const role = q("[data-role]")?.getAttribute("data-role")
         if (p === "/status") {
           const tiles = q('[data-part="status-tiles"]')
-          if (!tiles || !/에 떴습니다/.test(document.body.textContent ?? ""))
+          if (
+            !tiles ||
+            !/에 시작했습니다/.test(document.body.textContent ?? "")
+          )
             return false
           if (role !== "admin") return true
           const conn = [...tiles.querySelectorAll("li")].find((li) =>
-            li.textContent?.startsWith("열린 연결")
+            li.textContent?.startsWith("활성 연결")
           )
           return (
             conn !== undefined &&
@@ -77,7 +80,7 @@ export async function waitAdmin(page, timeout = 20_000) {
             : '[data-part="terminals-table"]'
         )
         if (!table || table.querySelector(".kui-skeleton")) return false
-        // 끝 칸(열린 연결)이 「n개」로 채워짐 — 받기 전에는 「—」
+        // 끝 칸(활성 연결)이 「n개」로 채워짐 — 받기 전에는 「—」
         const rows = [...table.querySelectorAll("[data-row-id]")].filter((r) =>
           r.checkVisibility()
         )
@@ -113,7 +116,7 @@ export async function goAdmin(page, path, query = "") {
 
 /**
  * 보이는 표 줄(넓은 표 또는 좁은 목록) — [{ id, text, current, cells }]. cells는 넓은 표일 때 { 머리 글: 칸 글 }(좁은 목록이면 null).
- * 줄 전체 글로만 견주면 다른 칸 글이 기대를 채운다 — 단말 이름 「회의실 A 입구」가 맡은 방 칸 「회의실 A」를 채워 맡은 방 칸을 방 ID로 바꿔도 초록이었다(위반 주입 2026-12-19)
+ * 줄 전체 글로만 견주면 다른 칸 글이 기대를 채운다 — 단말 이름 「회의실 A 입구」가 지정 방 칸 「회의실 A」를 채워 지정 방 칸을 방 ID로 바꿔도 초록이었다(위반 주입 2026-12-19)
  */
 export async function adminRows(page, part) {
   return page.evaluate((part) => {
@@ -144,7 +147,7 @@ export async function adminRows(page, part) {
   }, part)
 }
 
-/** 숫자 타일 한 칸의 글(「지금 세대 3f9a…」) */
+/** 숫자 타일 한 칸의 글(「초기화 회차 3f9a…」) */
 export async function statusTile(page, label) {
   return page.evaluate((label) => {
     const li = [
@@ -233,7 +236,7 @@ export function adminSessionOf(login) {
   })
 }
 
-/** 열린 연결(서버 연결 목록) — 관리자 토큰으로 GET /api/admin/status */
+/** 활성 연결(서버 연결 목록) — 관리자 토큰으로 GET /api/admin/status */
 export async function adminStatus(simUrl, token) {
   const r = await fetch(`${simUrl}/api/admin/status`, {
     headers: { authorization: `Bearer ${token}` },

@@ -1,4 +1,4 @@
-// 판정 표 09 W3-72-W3-77 · W3-80 — 체크인 · 재실 보고 체크인 · 풀림 · 「체크인 전 — n분 뒤 풀림」 · 풀리기 전 토스트 · 지금 끝내기 · 상태 열(크롬 +3폭)
+// 판정 표 09 W3-72-W3-77 · W3-80 — 체크인 · 재실 보고 체크인 · 풀림 · 「체크인 전 — n분 뒤 자동 해제」 · 풀리기 전 토스트 · 지금 끝내기 · 상태 열(크롬 +3폭)
 // 시계는 시험 시계 건너뛰기(D-021) — 예약 시각은 15분 칸(R2). 회의실 C · D는 인원 0으로 두어 자동 체크인을 막는다(재실 보고 체크인은 D에서 따로)
 // 409 NOT_STARTED · ENDED · RELEASED는 화면이 보낸 요청의 주소를 그 상태의 예약으로 바꿔(page.route) 서버가 실제로 거절하게 한다
 export const only = "chromium"
@@ -103,7 +103,7 @@ export async function run(ctx) {
   await ctx.openDetail(pu, r1.id, "room-c")
   let d = await ctx.readDetail(pu, r1.id)
   ctx.check(
-    d.status === "scheduled" && d.actions.join(",") === "바꾸기,연장,취소",
+    d.status === "scheduled" && d.actions.join(",") === "시간 변경,연장,취소",
     `W3-72 · W3-77 시작 전 단추 — ${d.status} · ${d.actions.join(",")}`
   )
   await ctx.closeDialogs(pu)
@@ -114,7 +114,7 @@ export async function run(ctx) {
     "W3-72 체크인 전",
     async () => (await barOf(ctx, pu, r1.id))?.status === "awaitingCheckIn"
   )
-  // ── W3-75 「체크인 전 — n분 뒤 풀림」 — n = 서버 releaseAt − 서버 지금(분 올림) · 막대 · 내 예약 · 상세 · 노랑 ──
+  // ── W3-75 「체크인 전 — n분 뒤 자동 해제」 — n = 서버 releaseAt − 서버 지금(분 올림) · 막대 · 내 예약 · 상세 · 노랑 ──
   const left = async (id = r1.id) => {
     const r = await ctx.reservationNow(ctx.api, id)
     return Math.ceil(
@@ -122,7 +122,7 @@ export async function run(ctx) {
     )
   }
   const shows = async (n, id = r1.id) => {
-    const want = `체크인 전 — ${n}분 뒤 풀림`
+    const want = `체크인 전 — ${n}분 뒤 자동 해제`
     const b = await barOf(ctx, pu, id)
     const my = await pu
       .locator(`[data-part="my-rsv"][data-id="${id}"]`)
@@ -135,11 +135,13 @@ export async function run(ctx) {
       : false
   }
   let n = await left()
-  await ctx.waitFor(`W3-75 막대 · 내 예약 「${n}분 뒤 풀림」`, () => shows(n))
+  await ctx.waitFor(`W3-75 막대 · 내 예약 「${n}분 뒤 자동 해제」`, () =>
+    shows(n)
+  )
   // W3-75 · W3-69 좁은 폭(D-037) — 방 카드 「지금 예약」 줄에 같은 글 + 노랑 · 막대 조각은 글 없이 노랑 · 읽는 이름에만
   await pu.setViewportSize({ width: 360, height: 900 })
   await pu.locator('[data-part="room-cards"]').waitFor()
-  await ctx.waitFor(`W3-75 360 카드 예약 줄 「${n}분 뒤 풀림」`, () =>
+  await ctx.waitFor(`W3-75 360 카드 예약 줄 「${n}분 뒤 자동 해제」`, () =>
     pu.evaluate(
       ({ id, want }) => {
         const card = document.querySelector(
@@ -167,7 +169,7 @@ export async function run(ctx) {
           ? got
           : false
       },
-      { id: r1.id, want: `체크인 전 — ${n}분 뒤 풀림` }
+      { id: r1.id, want: `체크인 전 — ${n}분 뒤 자동 해제` }
     )
   )
   await pu.setViewportSize({ width: 1280, height: 900 })
@@ -180,7 +182,7 @@ export async function run(ctx) {
   await ctx.openDetail(pu, r1.id, "room-c")
   d = await ctx.readDetail(pu, r1.id)
   ctx.check(
-    d.statusText === `체크인 전 — ${n}분 뒤 풀림`,
+    d.statusText === `체크인 전 — ${n}분 뒤 자동 해제`,
     `W3-75 상세 상태 글 — ${d.statusText} · 기대 ${n}분`
   )
   await ctx.closeDialogs(pu)
@@ -406,11 +408,15 @@ export async function run(ctx) {
   )
   // W3-75 1분마다 줄어듦 — 시계를 2분 옮기면 n도
   const n3 = await left(r3.id)
-  await ctx.waitFor(`W3-75 「${n3}분 뒤 풀림」(r3)`, () => shows(n3, r3.id))
+  await ctx.waitFor(`W3-75 「${n3}분 뒤 자동 해제」(r3)`, () =>
+    shows(n3, r3.id)
+  )
   await ctx.api.shift(2 * MIN)
   const n4 = await left(r3.id)
   ctx.check(n4 === n3 - 2, `W3-75 2분 옮긴 뒤 n — ${n3} → ${n4}`)
-  await ctx.waitFor(`W3-75 2분 뒤 「${n4}분 뒤 풀림」`, () => shows(n4, r3.id))
+  await ctx.waitFor(`W3-75 2분 뒤 「${n4}분 뒤 자동 해제」`, () =>
+    shows(n4, r3.id)
+  )
   // W3-80 ENDED — 체크인 요청을 끝난 예약(r1)으로
   await ctx.openDetail(pu, r3.id, "room-c")
   undo = await redirectPosts(pu, r3.id, r1.id, "check-in")
@@ -428,7 +434,7 @@ export async function run(ctx) {
   // ── W3-76 풀리기 전 토스트 — W-1에서 · 한 번만(새로고침 · 다른 탭에서도 다시 없음) ──
   await pu.goto(`${ctx.base}/dashboard`)
   await ctx.waitLive(pu)
-  const soon = `${ctx.seoulHm(S3)} 회의실 C 예약이 5분 뒤 풀립니다. 체크인을 눌러 주십시오`
+  const soon = `${ctx.seoulHm(S3)} 회의실 C 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오`
   await ctx.shiftTo(ctx.api, S3 + 5 * MIN + 2_000)
   await ctx.waitFor(
     "W3-76 풀리기 전 토스트(W-1)",
@@ -468,8 +474,8 @@ export async function run(ctx) {
     almost.status === "awaitingCheckIn",
     `W3-74 9분 59초 앞에 이미 ${almost.status}`
   )
-  await ctx.waitFor("W3-74 「1분 뒤 풀림」", async () =>
-    (await barOf(ctx, pu, r3.id))?.text.includes("체크인 전 — 1분 뒤 풀림")
+  await ctx.waitFor("W3-74 「1분 뒤 자동 해제」", async () =>
+    (await barOf(ctx, pu, r3.id))?.text.includes("체크인 전 — 1분 뒤 자동 해제")
   )
   await ctx.shiftTo(ctx.api, S3 + 10 * MIN + 1_000)
   const rel = await ctx.waitFor("W3-74 서버 풀림", async () => {
@@ -489,7 +495,7 @@ export async function run(ctx) {
   ctx.check(freed === "free", `W3-74 풀린 시간이 빈 칸이 아님 — ${freed}`)
   const inRoom = (await ctx.dayItems(pu, "room-c")).find((x) => x.id === r3.id)
   ctx.check(
-    inRoom?.text.includes("풀림"),
+    inRoom?.text.includes("자동 해제"),
     `W3-74 방 상세 「풀림」 — ${JSON.stringify(inRoom)}`
   )
   const record = rel.automation.find((a) => a.kind === "release")

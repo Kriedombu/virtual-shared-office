@@ -21,7 +21,7 @@ describe("보고", () => {
     const gen = generationOf(server)
     const token = await login(server, "demo-admin")
     const conn = await connect(server, token)
-    // 이름 붙인 시나리오 「late-old-report」: 지금 보고를 잡아 두었다가 5초 뒤 다시 보냄
+    // 지정 시나리오 「late-old-report」: 지금 보고를 잡아 두었다가 5초 뒤 다시 보냄
     await api(server, "/api/faults", {
       token,
       body: { deviceId: DEMO_LIGHT, scenario: "late-old-report" },

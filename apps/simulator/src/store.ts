@@ -63,9 +63,9 @@ export type Terminal = {
   /** 시드에 있는 단말 */
   readonly seed: boolean
   revoked: boolean
-  /** 권한 판 — 폐기 · 다시 내주기마다 오른다 */
+  /** 권한 판 — 폐기 · 재발급마다 오른다 */
   rev: number
-  /** 할 수 있는 일(계약 1.7.0) — 코드를 내줄 때 정하고 바꾸지 않는다 · 시드 단말은 시드 값 */
+  /** 허용 기능(계약 1.7.0) — 코드를 내줄 때 정하고 바꾸지 않는다 · 시드 단말은 시드 값 */
   readonly abilities: KioskAbilities
   /** 이 세대에서 마지막으로 단말 토큰을 낸 때(등록 · 갱신 · 체험 시작 — 계약 1.7.0) — 없으면 null */
   lastRefreshedAt: number | null
@@ -527,7 +527,7 @@ export class Store {
     return t
   }
 
-  /** 단말의 등록 코드 · 갱신 자격을 모두 지운다(폐기 · 다시 내주기) */
+  /** 단말의 등록 코드 · 갱신 자격을 모두 지운다(폐기 · 재발급) */
   dropTerminalSecrets(terminalId: string): void {
     for (const [h, v] of this.codes)
       if (v.terminalId === terminalId) this.codes.delete(h)

@@ -1,7 +1,7 @@
 // 판정 표 10 AD-19 · AD-28 · AD-29 · AD-30 · AD-60 — 화면 A-1 로컬 · 다시 뜸 · 인증 거절 · 토큰 만료(엔진 셋 +3폭 · AD-19 · AD-29는 크롬)
 // AD-28 simulator를 멈추고 10초 넘게 답이 없으면 「로컬 시뮬레이션 중에는 서버 상태를 알 수 없습니다」만 · 세대 · 연결 수 타일 없음 · 「처음 상태로」 잠금 ·
 //   다시 띄우면 로컬 값을 버리고 다시 맞춤
-// AD-29 simulator를 멈췄다 다시 띄움 · 다른 문맥이 되돌림 → 다시 맞추는 중을 거쳐 새 세대 · 새 뜬 시각 · 새 토큰
+// AD-29 simulator를 멈췄다 다시 띄움 · 다른 문맥이 되돌림 → 다시 맞추는 중을 거쳐 새 세대 · 새 시작 시각 · 새 토큰
 // AD-30 새 토큰도 받지 못하면(/api/login 401) 로컬로 넘어가지 않고 「로그인 시간이 끝났습니다…」 + 데모 로그인 단추(W1-42 꼴)
 // AD-60 시계 건너뛰기 15분 → 서버 DISCONNECT 0x87 → 곧바로 닫고 새 토큰으로 다시 붙어 다시 맞춤(그 사이 「처음 상태로」 잠금)
 // AD-19 시계를 03:59:50(한국 시간)으로 건너뛰기 → 04:00에 새 세대 · 「마지막 되돌림」이 바뀜(W1-40과 같은 길)
@@ -89,7 +89,7 @@ export async function run(ctx) {
   // ── AD-28 로컬 ──
   const gen0 = (await ctx.api.state(await ctx.tokenOf(ctx.api, "admin")))
     .generation
-  const started0 = await ctx.statusTile(page, "뜬 시각")
+  const started0 = await ctx.statusTile(page, "시작 시각")
   const stoppedAt = Date.now()
   await ctx.sim.stopSim()
   await ctx.waitFor(
@@ -112,7 +112,7 @@ export async function run(ctx) {
     "AD-28 로컬인데 세대 · 연결 수 타일이 보임"
   )
   ctx.check(
-    !/지금 세대 [0-9a-f]{4}…/.test(await ctx.bodyText(page)),
+    !/초기화 회차 [0-9a-f]{4}…/.test(await ctx.bodyText(page)),
     "AD-28 로컬인데 세대 값이 보임"
   )
   ctx.check(
@@ -127,16 +127,16 @@ export async function run(ctx) {
   )
   await ctx.wide(ctx, page, "AD-28 로컬")
 
-  // ── AD-29 다시 띄움 → 새 세대 · 새 뜬 시각 · 새 토큰 ──
+  // ── AD-29 다시 띄움 → 새 세대 · 새 시작 시각 · 새 토큰 ──
   const n1 = logins.length
-  // 다시 띄운 뒤 맞추는 동안(/api/state를 붙잡음) 로컬 값을 서버 값처럼 보이지 않음 — 세대 「local」 · 로컬 뜬 시각이 타일 · 머리에 남았다
+  // 다시 띄운 뒤 맞추는 동안(/api/state를 붙잡음) 로컬 값을 서버 값처럼 보이지 않음 — 세대 「local」 · 로컬 시작 시각이 타일 · 머리에 남았다
   // (화면이 맞추는 동안 앞 값을 붙잡는데 그 앞 값이 로컬 값이었음 · 위반 주입 2026-12-19에 찾음)
   const back = await ctx.holdRoute(page, "**/api/state")
   await ctx.sim.startSim()
   await page.locator('[data-part="syncing"]').waitFor({ timeout: 45_000 })
-  const syncingTile = await ctx.statusTile(page, "지금 세대")
+  const syncingTile = await ctx.statusTile(page, "초기화 회차")
   ctx.check(
-    !/지금 세대 loca/.test(await ctx.bodyText(page)) &&
+    !/초기화 회차 loca/.test(await ctx.bodyText(page)) &&
       (await page.locator('[data-part="status-tiles"]').count()) === 0,
     `AD-28 다시 띄운 뒤 맞추는 동안 로컬 값이 보임 — 타일 ${syncingTile}`
   )
@@ -150,13 +150,13 @@ export async function run(ctx) {
     .generation
   ctx.check(gen1 !== gen0, "AD-29 다시 띄웠는데 세대가 그대로")
   await ctx.waitFor("AD-29 새 세대 타일", async () =>
-    (await ctx.statusTile(page, "지금 세대"))?.startsWith(
-      `지금 세대 ${gen1.slice(0, 4)}…`
+    (await ctx.statusTile(page, "초기화 회차"))?.startsWith(
+      `초기화 회차 ${gen1.slice(0, 4)}…`
     )
   )
   ctx.check(
-    (await ctx.statusTile(page, "뜬 시각")) !== started0,
-    "AD-29 뜬 시각이 그대로"
+    (await ctx.statusTile(page, "시작 시각")) !== started0,
+    "AD-29 시작 시각이 그대로"
   )
   ctx.check(logins.length > n1, "AD-29 새 토큰을 받지 않음")
   await page.locator('[data-part="generation-changed"]').waitFor()
@@ -174,8 +174,8 @@ export async function run(ctx) {
     const gen2 = (await ctx.api.state(await ctx.tokenOf(ctx.api, "admin")))
       .generation
     await ctx.waitFor("AD-29 되돌린 뒤 새 세대 타일", async () =>
-      (await ctx.statusTile(page, "지금 세대"))?.startsWith(
-        `지금 세대 ${gen2.slice(0, 4)}…`
+      (await ctx.statusTile(page, "초기화 회차"))?.startsWith(
+        `초기화 회차 ${gen2.slice(0, 4)}…`
       )
     )
 
@@ -211,7 +211,7 @@ export async function run(ctx) {
     )
     ctx.check(
       ctx.hms(st.startedAt).startsWith("04:00"),
-      `AD-19 새 뜬 시각이 04:00이 아님 ${st.startedAt}`
+      `AD-19 새 시작 시각이 04:00이 아님 ${st.startedAt}`
     )
     ctx.note(
       `AD-19 시계 → 03:59:50 → +15초 → 04:00 되돌림 · 마지막 되돌림 ${last0.match(/마지막 되돌림 (\S+)/)?.[1]} → ${ctx.hms(st.startedAt)}`

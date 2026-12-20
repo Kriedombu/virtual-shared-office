@@ -110,7 +110,7 @@ describe("재실 센서", () => {
       values: { kind: "occupancySensor", count: 0 },
       createdAt: clock.now(),
     }
-    // 이름 붙인 시나리오: 10초 끊겼다 돌아옴
+    // 지정 시나리오: 10초 끊겼다 돌아옴
     const token = await login(server, "demo-admin")
     await api(server, "/api/faults", {
       token,

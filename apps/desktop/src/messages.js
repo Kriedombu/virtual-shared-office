@@ -11,10 +11,10 @@ export const messages = {
   },
   notice: {
     /** 키오스크 문서를 받지 못함(did-fail-load) — 판정 표 12 DT-11a */
-    unreachableTitle: "네트워크에 닿지 않습니다",
+    unreachableTitle: "네트워크에 연결할 수 없습니다",
     /** 키오스크 문서 응답에 CSP 머리글이 없음 — DT-19a(정할 것 5번) */
     policyTitle: "키오스크 화면을 열지 않았습니다",
-    policyText: "응답에 보안 정책(CSP)이 없습니다",
+    policyText: "서버 응답에 보안 정책(CSP)이 포함되어 있지 않습니다",
     /** 허용 주소가 정해지지 않음(뜰 때 한 번 — 정할 것 2번) — 다시 열지 않는다 */
     configTitle: "키오스크 주소가 정해지지 않았습니다",
     configText: "이 앱에 정한 키오스크 주소가 없거나 쓸 수 없는 주소입니다",
