@@ -7,6 +7,17 @@ import type {
 } from "@vso/core"
 import type { LocalReason } from "@vso/realtime"
 
+/**
+ * 조사 「(으)로」 — 끝 글자에 받침이 없거나 ㄹ 받침이면 「로」, 그 밖의 받침이면 「으로」(표준국어대사전 「-으로」).
+ * 한글 음절이 아닌 끝 글자는 「로」. 서버가 주는 이름(데모 계정 라벨) 뒤에 조사를 박아 두면 「관리자으로」처럼 틀렸다(검증기록 16 §5)
+ */
+export function ro(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00
+  if (code < 0 || code > 11171) return "로"
+  const final = code % 28
+  return final === 0 || final === 8 ? "로" : "으로"
+}
+
 const kinds: Readonly<Record<DeviceKind, string>> = {
   light: "조명",
   hvac: "냉난방",
@@ -74,10 +85,10 @@ export const messages = {
     restarted:
       "서버가 다시 떠 데모가 처음 상태로 돌아갔습니다. 데모 계정으로 다시 들어갈 수 있습니다",
     noServer: "서버 주소가 없습니다. EXPO_PUBLIC_SERVER_URL을 정해야 합니다",
-    signingIn: (label: string) => `${label}으로 들어가는 중입니다`,
-    as: (label: string) => `${label}으로 들어가기`,
+    signingIn: (label: string) => `${label}${ro(label)} 들어가는 중입니다`,
+    as: (label: string) => `${label}${ro(label)} 들어가기`,
     signOut: "로그아웃",
-    account: (label: string) => `${label}으로 들어와 있습니다`,
+    account: (label: string) => `${label}${ro(label)} 들어와 있습니다`,
   },
 
   // ── 연결 줄(화면 정리 2-0-1) ──
