@@ -108,6 +108,13 @@ jobs:
           # 재현되지 않아 까닭(신호 · 단언 글)을 여기서만 볼 수 있다(검증기록 13 §11-10)
           DEBUG: ${{ matrix.engine == 'webkit' && 'pw:browser' || '' }}
         run: node scripts/check-flow-engines.mjs
+      # 실패하면 커널 기록 — CI 리눅스 웹킷 내용 프로세스가 브라우저 출력(pw:browser) 없이 죽었다(검증기록 13 §11-13).
+      # segfault(Playwright 이슈 43070 꼴)인지 메모리 부족 종료(OOM killer)인지 가른다
+      - name: 커널 기록(실패 때)
+        if: failure()
+        run: |
+          free -m
+          sudo dmesg -T | grep -iE "segfault|oom|killed process|out of memory|general protection|trap" | tail -40 || true
 
   # 측정 — web 34-control-measure(chromium이 내고 firefox가 받음 · 같은 브라우저 두 탭). 측정이 유효하려면 흐름 모듈과
   # 함께 돌지 않는 기계가 필요하다(D-044 기계 바쁨 무효 · 유효한 회차가 없으면 빨강)

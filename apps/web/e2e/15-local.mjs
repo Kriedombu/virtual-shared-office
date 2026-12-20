@@ -79,21 +79,9 @@ export async function run(ctx) {
   )
   await ctx.waitLive(page, 45_000)
   const back = Date.now() - startedAt
-  const token = await ctx.tokenOf(ctx.api, "admin")
-  await ctx.api.freeze()
-  try {
-    await ctx.waitFor("W1-37 돌아온 뒤 타일 = /api/state", async () => {
-      const diff = ctx.tileDiff(
-        await ctx.tiles(page),
-        ctx.expectBoard(await ctx.api.state(token))
-      )
-      if (diff.length) throw new Error(diff.join(" · "))
-      return true
-    })
-  } finally {
-    await ctx.api.resume()
-  }
-  const gen1 = (await ctx.api.state(token)).generation
+  await ctx.boardSameAsState(ctx, page, "W1-37 돌아온 뒤 타일 = /api/state")
+  const gen1 = (await ctx.api.state(await ctx.tokenOf(ctx.api, "admin")))
+    .generation
   ctx.check(gen1 !== gen0, "W1-41 세대가 그대로")
   ctx.check(logins.length > n0, "W1-41 새 토큰을 받지 않음")
   await page.locator('[data-part="generation-changed"]').waitFor()

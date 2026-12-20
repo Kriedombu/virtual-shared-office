@@ -572,6 +572,32 @@ export function tileDiff(t, e) {
   return bad
 }
 
+/**
+ * 관제 타일이 /api/state와 같아질 때까지 기다린다 — 시험 시계를 멈춰(1초 보고가 멈춤) 화면이 따라잡은 뒤 견주고,
+ * `during({ expect, state })`는 멈춘 채로 돈다(같은 때의 화면 · 서버를 더 견줄 때). 타일과 서버 기대값을 한 번 읽어 견주면
+ * 시계를 옮긴 뒤 보고가 차례로 들어오는 동안의 중간 값을 읽었다(09 — 화면 2/60 · 서버 58 · 3초 뒤 58/60 · 검증기록 13 §11-13).
+ * 모듈은 `ctx.expectBoard`를 기다림(`ctx.waitFor`) 밖에서 부르지 않는다 — 실행기 정적 검사
+ */
+export async function boardSameAsState(ctx, page, what, during) {
+  // 토큰은 견줄 때마다 새로 — 시계를 15분 넘게 옮기면 앞 토큰은 끝난다
+  const token = await ctx.tokenOf(ctx.api, "admin")
+  await ctx.api.freeze()
+  try {
+    let e
+    await ctx.waitFor(what, async () => {
+      e = expectBoard(await ctx.api.state(token))
+      const diff = tileDiff(await ctx.tiles(page), e)
+      if (diff.length) throw new Error(diff.join(" · "))
+      return true
+    })
+    const result = { expect: e, state: await ctx.api.state(token) }
+    if (during) await during(result)
+    return result
+  } finally {
+    await ctx.api.resume()
+  }
+}
+
 /** 로그인 응답의 토큰(사람 토큰 — 시험이 /api/state · 관리자 연산을 부를 때) */
 /**
  * 기준 값을 모두 기준 안 가운데로 넣는다(시험 약속 「기기 값 넣기」) — 이상 수를 세는 줄(W1-23)의 출발점을 정한다.

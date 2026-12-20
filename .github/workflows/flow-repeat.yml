@@ -64,3 +64,10 @@ jobs:
           SKIP: ${{ inputs.app == 'web' && inputs.only == '' && '34-control-measure.mjs' || '' }}
           DEBUG: ${{ inputs.engine == 'webkit' && 'pw:browser' || '' }}
         run: node scripts/check-flow-engines.mjs
+      # 실패하면 커널 기록 — CI 리눅스 웹킷 내용 프로세스가 브라우저 출력(pw:browser) 없이 죽었다(검증기록 13 §11-13).
+      # segfault(Playwright 이슈 43070 꼴)인지 메모리 부족 종료(OOM killer)인지 가른다
+      - name: 커널 기록(실패 때)
+        if: failure()
+        run: |
+          free -m
+          sudo dmesg -T | grep -iE "segfault|oom|killed process|out of memory|general protection|trap" | tail -40 || true

@@ -71,23 +71,7 @@ async function roomsSameAsState(ctx, page, what) {
 }
 
 /** 시계를 멈추고 화면이 그때의 /api/state와 같아질 때까지 — 같으면 그 기대 값 */
-async function sameAsState(ctx, page, what) {
-  // 토큰은 견줄 때마다 새로 — 시계를 15분 넘게 옮기면 앞 토큰은 끝난다
-  const token = await ctx.tokenOf(ctx.api, "admin")
-  await ctx.api.freeze()
-  try {
-    let e
-    await ctx.waitFor(what, async () => {
-      e = ctx.expectBoard(await ctx.api.state(token))
-      const diff = ctx.tileDiff(await ctx.tiles(page), e)
-      if (diff.length) throw new Error(diff.join(" · "))
-      return true
-    })
-    return { expect: e, state: await ctx.api.state(token) }
-  } finally {
-    await ctx.api.resume()
-  }
-}
+const sameAsState = (ctx, page, what) => ctx.boardSameAsState(ctx, page, what)
 
 const roomValue = (text, label, value) =>
   new RegExp(`${label} ?${value.replace(".", "\\.")}`).test(text)

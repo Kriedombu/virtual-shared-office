@@ -27,36 +27,50 @@ export async function run(ctx) {
     "W1-24 조명 끊김",
     async () => (await row())?.link === "stale"
   )
-  const st = await ctx.api.state(admin)
-  const dev = st.devices.find((d) => d.id === LIGHT)
-  const e = ctx.expectBoard(st)
-  // 침묵 중인 회의실 A 재실 센서도 보고가 멈춘 기기라 끊김으로 센다(끊김 = 보고가 5초 넘게 늦음 — 사람이 정할 것 4번)
-  ctx.check(
-    e.staleIds.slice().sort().join() === [LIGHT, "room-a-occ"].sort().join(),
-    `W1-24 서버 기준 끊긴 기기 ${e.staleIds.join(" · ")}`
+  // 타일 · 표 · 요약을 서버와 같은 때로 견준다 — 시계를 멈추고 화면이 따라잡은 뒤(시계를 옮긴 뒤 보고가 차례로 들어오는 동안
+  // 한 번 읽으면 중간 값 — 화면 2/60 · 서버 58 · 검증기록 13 §11-13)
+  let dev
+  await ctx.boardSameAsState(
+    ctx,
+    page,
+    "W1-24 타일 = /api/state",
+    async ({ expect: e, state: st }) => {
+      dev = st.devices.find((d) => d.id === LIGHT)
+      // 침묵 중인 회의실 A 재실 센서도 보고가 멈춘 기기라 끊김으로 센다(끊김 = 보고가 5초 넘게 늦음 — 사람이 정할 것 4번)
+      ctx.check(
+        e.staleIds.slice().sort().join() ===
+          [LIGHT, "room-a-occ"].sort().join(),
+        `W1-24 서버 기준 끊긴 기기 ${e.staleIds.join(" · ")}`
+      )
+      const r = await row()
+      ctx.check(
+        r.last === `마지막 수신 ${ctx.hms(dev.state.lastReportAt)}`,
+        `W1-24 마지막 수신 ${r.last} · 기대 ${ctx.hms(dev.state.lastReportAt)}`
+      )
+      ctx.check(
+        r.value !== "" &&
+          /끊김/.test(await page.locator('[data-part="devices"]').innerText()),
+        "W1-24 「끊김」 글 없음"
+      )
+      const t = await ctx.tiles(page)
+      ctx.check(
+        t.connected.value === e.connected && t.connected.of === 60,
+        `W1-24 연결된 기기 ${t.connected.text} · 기대 ${e.connected}/60`
+      )
+      const occ = st.rooms.find((x) => x.id === "room-a").occupancy
+      const warn = await page
+        .locator('[data-part="partial-warning"]')
+        .innerText()
+      for (const want of [
+        `60대 가운데 ${e.staleIds.length}대의 보고가 끊겼습니다`,
+        `회의실 A 재실 알 수 없음 · 마지막 정상 보고 ${ctx.hms(occ.lastOkAt)}`,
+      ])
+        ctx.check(
+          warn.includes(want),
+          `W1-35 요약에 「${want}」 없음 — ${warn}`
+        )
+    }
   )
-  const r = await row()
-  ctx.check(
-    r.last === `마지막 수신 ${ctx.hms(dev.state.lastReportAt)}`,
-    `W1-24 마지막 수신 ${r.last} · 기대 ${ctx.hms(dev.state.lastReportAt)}`
-  )
-  ctx.check(
-    r.value !== "" &&
-      /끊김/.test(await page.locator('[data-part="devices"]').innerText()),
-    "W1-24 「끊김」 글 없음"
-  )
-  const t = await ctx.tiles(page)
-  ctx.check(
-    t.connected.value === e.connected && t.connected.of === 60,
-    `W1-24 연결된 기기 ${t.connected.text} · 기대 ${e.connected}/60`
-  )
-  const occ = st.rooms.find((x) => x.id === "room-a").occupancy
-  const warn = await page.locator('[data-part="partial-warning"]').innerText()
-  for (const want of [
-    `60대 가운데 ${e.staleIds.length}대의 보고가 끊겼습니다`,
-    `회의실 A 재실 알 수 없음 · 마지막 정상 보고 ${ctx.hms(occ.lastOkAt)}`,
-  ])
-    ctx.check(warn.includes(want), `W1-35 요약에 「${want}」 없음 — ${warn}`)
   await ctx.wide(ctx, page, "W1-24 · W1-35 끊김")
   ctx.note(
     `W1-24 drop-and-return · 시계 +6초 → 끊김 · 마지막 수신 ${ctx.hms(dev.state.lastReportAt)}`

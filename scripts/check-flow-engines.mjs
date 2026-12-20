@@ -116,6 +116,33 @@ if (placeholderWaits.length) {
   process.exit(2)
 }
 
+// 관제 타일과 서버 기대값(ctx.expectBoard)은 기다림 안에서만 견준다 — 한 번 읽어 견주면 시계를 옮긴 뒤 보고가 차례로 들어오는 동안의
+// 중간 값을 읽었다(09 — 화면 2/60 · 서버 58 · 검증기록 13 §11-13). 같은 때로 견주는 공용 꼴은 ctx.boardSameAsState
+const openWaitAt = (text, at) => {
+  const start = text.lastIndexOf("ctx.waitFor(", at)
+  if (start < 0) return false
+  let depth = 0
+  for (let i = start + "ctx.waitFor".length; i < at; i++) {
+    if (text[i] === "(") depth++
+    else if (text[i] === ")") depth--
+  }
+  return depth > 0
+}
+const oneShotBoards = moduleFiles()
+  .filter(([, path]) => {
+    const text = readFileSync(path, "utf8")
+    return [...text.matchAll(/ctx\.expectBoard\(/g)].some(
+      (m) => !openWaitAt(text, m.index)
+    )
+  })
+  .map(([f]) => f)
+if (oneShotBoards.length) {
+  console.error(
+    `관제 타일을 서버 기대값과 한 번 읽어 견주는 모듈 — ctx.boardSameAsState(ctx, page, 무엇, 멈춘 채 볼 것)로 바꿉니다: ${oneShotBoards.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 응답 본문 바꾸기는 ctx.rewriteJson(route, 바꾸기)로만 — 손잡이마다 route.fetch() 뒤 본문을 펼쳐 route.fulfill({ response, json })으로 넘기던 꼴은
 // 실패 응답(시계 옮김으로 토큰이 끝난 401 등)에도 성공 꼴을 펼쳐 던졌다(38 · 검증기록 13 §11-12)
 const rawRewrites = moduleFiles()
