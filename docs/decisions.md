@@ -517,3 +517,11 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 까닭: 바쁜 firefox가 메시지 처리는 돌리면서 타이머만 20초 실행하지 않아(기아 상태 — starvation) PINGREQ가 나가지 않았고, 서버가 15초에 끊었다(CI admin 08 「끊은 연결 0」)
 - 대안: Web Worker 타이머(mqtt.js `timerVariant` 꼴) — 배포 CSP에 `worker-src blob:`을 더해야 해서(판정 표 13 DR-9) 하지 않음
 - 근거: 검증기록 13 §11-5
+
+## D-050 모바일용 값 파일 — 낸 묶음 · 단위 규칙 · 자리 · 명령 (2026-12-20 · 판정 표 14 정할 것 1-6 권고대로)
+
+- 결정: kriedombu-ui `tokens.json`의 `density` · `radius` · `space` · `display` · `motion`과 테마 모듈 색(`createTheme({ seed, overrides })`의 라이트 · 다크 84역할)을 `packages/tokens/src/values.ts`(만든 파일 · `as const`)로 낸다. `fixed`(z 순서 · 웹 최대 폭)는 React Native에서 뜻이 없어 내지 않는다. 단위는 px → 같은 숫자(밀도 독립 화소) · ms → 같은 숫자 · cubicBezier → 네 수 · 그 밖은 뽑기를 멈춘다. 스크립트는 `scripts/checks/check-tokens.mjs`(`pnpm tokens:build` · `pnpm check:tokens` — `gate:checks`에서 `check:theme` 뒤 · CI 포함)이고 kriedombu-ui를 apps/web 폴더에서 공개 진입점 둘로만 찾는다. 색 계산(역할 옮기기 · 기운 주기)은 `scripts/lib/theme-roles.mjs`를 웹 테마 CSS와 같이 쓴다. 두 명령은 React를 막는 훅(`scripts/lib/block-react.mjs`)을 걸고 돈다
+- 까닭: 웹과 모바일이 같은 시드 · 같은 계산에서 색을 받아야 갈라지지 않는다(TK-5 — CLI와 모듈 결과가 84 × 2 같음을 잼). 패키지가 kriedombu-ui를 의존으로 가지면 pnpm이 peer를 가장 높은 판으로 더 설치할 수 있다(D-002) — apps/web에서 찾으면 잠금 파일이 바뀌지 않는다
+- 안쪽 파일 갈래(TK-3): 공개 진입점만으로 뽑혀 일어나지 않았다. 판은 apps/web의 태그(`#v0.10.0`)와 잠금 파일의 tarball 해시가 고정한다
+- 색 역할 둘은 CSS 글이다(막 `backdrop` = `rgb(r g b / a)` · `overlay-shadow` = 그림자) — 테마 모듈 값 그대로 두고 React Native가 받는지는 먼저 순서 15가 잰다
+- 근거: 판정 표 14 · 검증기록 14

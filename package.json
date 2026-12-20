@@ -12,7 +12,7 @@
     "lint": "eslint . --max-warnings 0 && pnpm -r run lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test scripts/guard/guard.test.mjs scripts/lib/flow-helpers.test.mjs scripts/lib/flow-fence.test.mjs scripts/deploy/vercel-config.test.mjs scripts/deploy/vercel.test.mjs scripts/checks/check-wake.test.mjs scripts/checks/check-readme.test.mjs scripts/gate-run.test.mjs scripts/lib/server-probe.test.mjs && pnpm -r run test",
+    "test": "node --test scripts/guard/guard.test.mjs scripts/lib/flow-helpers.test.mjs scripts/lib/flow-fence.test.mjs scripts/deploy/vercel-config.test.mjs scripts/deploy/vercel.test.mjs scripts/checks/check-wake.test.mjs scripts/checks/check-readme.test.mjs scripts/gate-run.test.mjs scripts/lib/server-probe.test.mjs scripts/checks/check-tokens.test.mjs && pnpm -r run test",
     "build": "pnpm -r run build",
     "export:mobile": "pnpm --filter @vso/mobile run export",
     "check:single": "node scripts/checks/check-single.mjs",
@@ -52,14 +52,16 @@
     "check:audit": "pnpm audit --prod",
     "guard:staged": "node scripts/guard/guard.mjs --staged",
     "gate:fast": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:readme && pnpm test",
-    "gate:checks": "pnpm gate:fast && pnpm check:audit && pnpm check:contract && pnpm check:lock && pnpm build && pnpm check:headers && pnpm export:mobile && pnpm check:single && pnpm check:boundary && pnpm check:theme && pnpm check:kui && pnpm check:render && pnpm check:ui && pnpm check:review-off && pnpm check:kiosk-secrets && pnpm check:secrets",
+    "gate:checks": "pnpm gate:fast && pnpm check:audit && pnpm check:contract && pnpm check:lock && pnpm build && pnpm check:headers && pnpm export:mobile && pnpm check:single && pnpm check:boundary && pnpm check:theme && pnpm check:tokens && pnpm check:kui && pnpm check:render && pnpm check:ui && pnpm check:review-off && pnpm check:kiosk-secrets && pnpm check:secrets",
     "gate": "pnpm gate:checks && pnpm check:flow:chromium && pnpm check:flow:firefox && pnpm check:flow:webkit && pnpm check:flow:admin:chromium && pnpm check:flow:admin:firefox && pnpm check:flow:admin:webkit && pnpm check:flow:kiosk:chromium && pnpm check:flow:kiosk:firefox && pnpm check:flow:kiosk:webkit && pnpm check:desktop && pnpm check:desktop:packed",
     "gate:run": "node scripts/gate-run.mjs",
     "check:contract": "pnpm --filter @vso/api run check:contract",
     "check:lock": "node scripts/check-lock.mjs",
     "lock:update": "node scripts/check-lock.mjs --write",
     "theme:css": "node scripts/checks/check-theme.mjs --write",
-    "check:theme": "node scripts/checks/check-theme.mjs"
+    "check:theme": "node scripts/checks/check-theme.mjs",
+    "tokens:build": "node --import ./scripts/lib/block-react.mjs scripts/checks/check-tokens.mjs --write",
+    "check:tokens": "node --import ./scripts/lib/block-react.mjs scripts/checks/check-tokens.mjs"
   },
   "devDependencies": {
     "@vso/config": "workspace:*",

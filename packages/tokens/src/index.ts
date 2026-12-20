@@ -1,2 +1,2 @@
-// 자리 — kriedombu-ui의 크기 토큰과 테마 색을 값 파일로 뽑아 여기서 낸다(모바일용 · 뒤 순서)
-export const packageName = "@vso/tokens"
+// 모바일용 값 — kriedombu-ui의 크기 · 모션 토큰과 테마 색(values.ts는 만든 파일 · 다시 만들기 pnpm tokens:build — D-050)
+export * from "./values.ts"
