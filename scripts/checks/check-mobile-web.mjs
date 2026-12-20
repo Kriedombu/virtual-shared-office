@@ -1,0 +1,601 @@
+// 모바일 웹 내보내기 시험(판정 표 15 MB-57 · MB-17 · MB-22 · MB-39 · 정할 것 16 — chromium · 폭 360 · axe 위반 0 · 가로 스크롤 0)
+// - 서버 없음: `pnpm export:mobile`이 만든 dist-web(EXPO_PUBLIC_SERVER_URL 없음)을 낸다 → 「서버 주소가 없습니다」(조용히 로컬로 가지 않음)
+// - 서버 있음: simulator(검토 모드 · 빈 포트)를 띄우고 그 주소를 넣어 웹만 다시 내보낸다(apps/mobile/dist-web-check — git이 무시) →
+//   M-0 로그인 · M-1 기기(타일 · 시트 · 「켜기」 → 반영 확인) · M-2 알림(빈 · 온도 기준 넘음 목록) · M-3 예약(시트 → 예약 → 입장권 QR)
+// 상태 화면(MB-57 — 가짜 서버 응답 · 시험 약속): 로그인 오류 · 빈 · M-1 빈 · 끊김 · 로컬 시뮬레이션(M-1 · M-3 잠금) · M-2 거르기 빈 ·
+//   M-3 거절(겹침) · 서버가 처음 상태로(세대 바뀜 → 로그인 화면 · 까닭) · 긴 방 이름 + 알림 여러 건(MB-37)
+// 단언: 아래 탭 선택됨(MB-9) · 알림을 누르면 그 기기의 M-1 시트(MB-32) · 미세먼지 기준 도움말(MB-34) · 「뒤에 있는 동안」 한 줄(MB-35) ·
+//   「예약 확인」 · 「연장」 두 번 눌러도 요청 하나(MB-44) · 끊김 동안 「예약하기」 열림 · 로컬이면 잠김(MB-43)
+// 화면마다: 가로 스크롤 0(문서 · 세로 스크롤 칸) · axe 위반 0 · 누르는 대상 24px 이상(WCAG 2.5.8 — MB-17) · 페이지 오류 0 ·
+//   1초마다 바뀌는 값 자리(보고 상태 · 연결 줄)가 라이브 영역 안에 없음(MB-29)
+//   · 가로로 미는 줄(칩 줄)은 화면 끝에서 끝까지 · 첫 항목은 글 여백(gut)에서(시트 안에서 여백이 두 번 들던 결함 — 검증기록 15)
+// 백그라운드 실행 없음 — 띄운 정적 서버 둘 · simulator는 끝에서 모두 닫는다(레포 CLAUDE.md 「금지 사항」)
+import { spawn } from "node:child_process"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { ROOT, load, startSimulator } from "../lib/flow-env.mjs"
+import { simApi } from "../lib/flow-helpers.mjs"
+import { partSize, sheetParts } from "../lib/part-size.mjs"
+import { startStatic } from "../lib/static-vercel.mjs"
+import { density } from "../../packages/tokens/src/values.ts"
+
+const MOBILE = join(ROOT, "apps/mobile")
+const WIDTH = 360
+const HEIGHT = 780
+const STEP_MS = 30_000
+const MIN_TARGET_PX = 24
+/** 글 여백 — 화면 · 시트 모두 이 선에서 글과 가로 줄의 첫 항목이 시작한다(apps/mobile theme.ts의 size = compact) */
+const GUTTER_PX = density.compact.gut
+const SPA = { rewrites: [{ source: "/(.*)", destination: "/index.html" }] }
+
+const pick = (mod, name) => mod[name] ?? mod.default?.[name] ?? mod.default
+const log = (event, fields = {}) =>
+  console.log(JSON.stringify({ event, ...fields }))
+
+function exportWeb(outDir, serverUrl) {
+  return new Promise((done, fail) => {
+    const child = spawn(
+      "pnpm",
+      ["exec", "expo", "export", "--platform", "web", "--output-dir", outDir],
+      {
+        cwd: MOBILE,
+        stdio: ["ignore", "ignore", "inherit"],
+        env: { ...process.env, EXPO_PUBLIC_SERVER_URL: serverUrl },
+      }
+    )
+    child.on("exit", (code) =>
+      code === 0 ? done() : fail(new Error(`expo export web 실패(${code})`))
+    )
+  })
+}
+
+let measured = 0
+/** 디자인 확인 재료(사람이 부를 때만 — `CAPTURE_DIR=<폴더> pnpm check:mobile-web`) — 화면마다 그림 · 부품 치수(MB-16 간격 대조표) */
+const CAPTURE_DIR = process.env.CAPTURE_DIR
+const shots = []
+/** 부품 치수 — 높이 · 안쪽 여백 · 글자 크기 · 모서리(웹 내보내기의 계산된 스타일) */
+const PARTS = {
+  Btn: '[data-testid^="on-"]',
+  "Btn outline": '[data-testid^="off-"]',
+  Chip: '[data-testid^="room-"]',
+  Card: '[data-testid^="tile-"]',
+  Notice: '[data-testid^="connection-"]',
+  AlertCard: '[data-testid^="alert-"]',
+  Badge: '[data-testid^="severity-"]',
+  Empty: '[data-testid="alerts-empty"]',
+  Tab: '[data-testid="tab-control"]',
+}
+const sizes = {}
+
+/** 지금 화면 — 가로 스크롤 · 작은 누르는 대상 · axe */
+async function measure(page, AxeBuilder, where, failures) {
+  measured += 1
+  if (CAPTURE_DIR !== undefined) {
+    const file = `${String(measured).padStart(2, "0")}.png`
+    await page.screenshot({
+      path: join(CAPTURE_DIR, file),
+      animations: "disabled",
+      caret: "hide",
+    })
+    shots.push({ file, where })
+    for (const [name, sel] of Object.entries(PARTS))
+      if (sizes[name] === undefined && (await page.locator(sel).count()) > 0)
+        sizes[name] = await page.locator(sel).first().evaluate(partSize)
+    if (
+      sizes.Sheet === undefined &&
+      (await page.getByTestId("sheet").count()) > 0
+    )
+      sizes.Sheet = await page.getByTestId("sheet").evaluate(sheetParts, {
+        handle: '[data-testid="sheet-handle"]',
+        close: '[data-testid="sheet-close"]',
+        title: '[role="heading"]',
+      })
+  }
+  const geo = await page.evaluate(
+    ([min, gut]) => {
+      const doc = document.scrollingElement ?? document.documentElement
+      let scroll = doc.scrollWidth - doc.clientWidth
+      // React Native Web은 세로 ScrollView가 문서 대신 스크롤한다 — 세로 스크롤 칸이 가로로 넘치면 그 칸도 셈
+      for (const el of document.querySelectorAll("*")) {
+        const s = getComputedStyle(el)
+        if (s.overflowY !== "auto" && s.overflowY !== "scroll") continue
+        if (s.overflowX === "auto" || s.overflowX === "scroll") {
+          if (s.overflowY === s.overflowX && el.scrollHeight <= el.clientHeight)
+            continue
+        }
+        scroll = Math.max(scroll, el.scrollWidth - el.clientWidth)
+      }
+      // 가로로 미는 줄 — 칸은 화면 왼쪽 끝(0)에서, 첫 항목은 글 여백에서(스크롤 처음 자리)
+      const rows = []
+      for (const el of document.querySelectorAll("*")) {
+        const s = getComputedStyle(el)
+        if (s.overflowX !== "auto" && s.overflowX !== "scroll") continue
+        if (s.overflowY === "auto" || s.overflowY === "scroll") continue
+        const r = el.getBoundingClientRect()
+        const first = el.firstElementChild?.firstElementChild
+        if (r.width === 0 || first === null || first === undefined) continue
+        const left = Math.round(r.left)
+        const item = Math.round(
+          first.getBoundingClientRect().left - r.left + el.scrollLeft
+        )
+        if (left !== 0 || item !== gut)
+          rows.push(
+            `${el.getAttribute("aria-label") ?? "?"} 칸 ${left} · 첫 항목 ${item}`
+          )
+      }
+      const small = []
+      for (const el of document.querySelectorAll(
+        '[role="button"],button,[role="tab"],[role="radio"],a[href]'
+      )) {
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 && r.height === 0) continue
+        if (r.width < min || r.height < min)
+          small.push(
+            `${el.getAttribute("aria-label") ?? el.textContent?.slice(0, 20)} ${Math.round(r.width)}×${Math.round(r.height)}`
+          )
+      }
+      // 값 자리가 라이브 영역 안이면 1초마다 낭독이 쏟아진다(MB-29)
+      const LIVE =
+        '[aria-live]:not([aria-live="off"]),[role="status"],[role="alert"],[role="log"]'
+      const live = []
+      for (const v of document.querySelectorAll(
+        '[data-testid^="reported-"],[data-testid^="connection-"]'
+      ))
+        if (v.closest(LIVE) !== null) live.push(v.getAttribute("data-testid"))
+      return { scroll, small, rows, live }
+    },
+    [MIN_TARGET_PX, GUTTER_PX]
+  )
+  const axe = await new AxeBuilder({ page }).analyze()
+  if (geo.scroll > 0) failures.push(`${where}: 가로 스크롤 ${geo.scroll}px`)
+  for (const r of geo.rows)
+    failures.push(
+      `${where}: 가로 줄 여백 — ${r}(칸 0 · 첫 항목 ${GUTTER_PX}이어야 함)`
+    )
+  for (const s of geo.small)
+    failures.push(`${where}: 누르는 대상 ${MIN_TARGET_PX}px 미만 — ${s}`)
+  for (const id of geo.live)
+    failures.push(`${where}: 값 자리가 라이브 영역 안 — ${id}(MB-29)`)
+  for (const v of axe.violations)
+    failures.push(
+      `${where}: axe ${v.id} — ${v.nodes.length}곳 · ${v.nodes[0]?.target.join(" ")} · ${v.nodes[0]?.any[0]?.message ?? ""}`
+    )
+  log("screen", {
+    where,
+    scroll: Math.max(0, geo.scroll),
+    small: geo.small.length,
+    rows: geo.rows.length,
+    axe: axe.violations.length,
+    live: geo.live.length,
+  })
+}
+
+/** 아래 탭이 선택됨으로 읽히는지(MB-9 — 라이브러리가 단 aria-selected). 누른 뒤 바로 한 번 읽지 않고 그렇게 될 때까지 기다린다 */
+async function tabSelected(p, tab, where, failures) {
+  await p
+    .locator(`[data-testid="tab-${tab}"][aria-selected="true"]`)
+    .waitFor({ timeout: STEP_MS })
+    .catch(() =>
+      failures.push(
+        `${where}: 탭 ${tab}이 선택됨(aria-selected)으로 읽히지 않음(MB-9)`
+      )
+    )
+}
+
+/** 보이는 것만 — 아래 탭은 다녀간 화면을 숨긴 채 남겨 같은 testID가 여럿일 수 있다 */
+const shown = (p, id) => p.getByTestId(id).filter({ visible: true })
+
+/** 서버가 준 전체 상태를 고쳐 돌려준다(가짜 서버 응답 — MB-57) */
+const editState = (edit) => async (route) => {
+  const res = await route.fetch()
+  const body = await res.json()
+  await route.fulfill({ response: res, json: edit(body) })
+}
+
+/** 시트를 닫고 다 닫힐 때까지 */
+async function closeSheet(p) {
+  await p.getByTestId("sheet-close").click()
+  await p.locator('[role="dialog"][aria-modal="true"]').waitFor({
+    state: "detached",
+    timeout: STEP_MS,
+  })
+}
+
+/** 시트가 다 열림 — RN 웹 Modal은 여는 움직임이 끝난 뒤 role="dialog"를 단다(그전에 재면 aria-modal만 남은 칸을 잰다) */
+const dialogOpen = (p) =>
+  p.locator('[role="dialog"][aria-modal="true"]').waitFor({ timeout: STEP_MS })
+
+async function main() {
+  if (CAPTURE_DIR !== undefined) mkdirSync(CAPTURE_DIR, { recursive: true })
+  const chromium = await load("playwright", "chromium")
+  const AxeBuilder = pick(await load("@axe-core/playwright"), "AxeBuilder")
+  const failures = []
+  const opened = []
+  const browser = await chromium.launch()
+  const page = async () => {
+    const context = await browser.newContext({
+      viewport: { width: WIDTH, height: HEIGHT },
+      colorScheme: "light",
+      reducedMotion: "reduce",
+      locale: "ko-KR",
+    })
+    const p = await context.newPage()
+    const errors = []
+    const posts = []
+    p.on("pageerror", (e) => errors.push(e.message))
+    p.on("request", (r) => {
+      if (r.method() === "POST") posts.push(new URL(r.url()).pathname)
+    })
+    return { p, context, errors, posts, close: () => context.close() }
+  }
+  try {
+    // ── 서버 없음(게이트의 dist-web) ──
+    const plain = await startStatic(join(MOBILE, "dist-web"), () => SPA)
+    opened.push(plain)
+    {
+      const { p, errors, close } = await page()
+      await p.goto(plain.url, { waitUntil: "domcontentloaded" })
+      await p.getByTestId("no-server").waitFor({ timeout: STEP_MS })
+      await p.getByTestId("demo-notice").waitFor({ timeout: STEP_MS })
+      await measure(p, AxeBuilder, "M-0 서버 없음", failures)
+      if (errors.length > 0)
+        failures.push(`M-0 서버 없음: 페이지 오류 ${errors[0]}`)
+      await close()
+    }
+
+    // ── 서버 있음 ──
+    const site = await startStatic(join(MOBILE, "dist-web-check"), () => SPA)
+    opened.push(site)
+    const sim = await startSimulator(0, { ALLOWED_ORIGINS: site.url })
+    opened.push(sim)
+    const started = Date.now()
+    await exportWeb("dist-web-check", sim.url)
+    log("export", { ms: Date.now() - started })
+
+    // M-0 오류 · 빈 — 데모 계정 목록 응답을 바꿈(MB-19)
+    for (const [where, testId, reply] of [
+      ["M-0 오류", "accounts-error", { status: 500, json: {} }],
+      ["M-0 빈", "accounts-empty", { status: 200, json: { accounts: [] } }],
+    ]) {
+      const c = await page()
+      await c.p.route("**/api/demo-accounts", (r) => r.fulfill(reply))
+      await c.p.goto(site.url, { waitUntil: "domcontentloaded" })
+      await c.p.getByTestId(testId).waitFor({ timeout: STEP_MS })
+      await measure(c.p, AxeBuilder, where, failures)
+      if (c.errors.length > 0)
+        failures.push(`${where}: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
+    const { p, errors, posts, close } = await page()
+    await p.goto(site.url, { waitUntil: "domcontentloaded" })
+    await p.getByTestId("login-user").waitFor({ timeout: STEP_MS })
+    await measure(p, AxeBuilder, "M-0 로그인", failures)
+
+    await p.getByTestId("login-user").click()
+    await p.getByTestId("connection-server").waitFor({ timeout: STEP_MS })
+    // 첫 보고가 그려지게
+    await p
+      .locator('[data-testid^="reported-"]')
+      .first()
+      .waitFor({ timeout: STEP_MS })
+    await measure(p, AxeBuilder, "M-1 기기", failures)
+    await tabSelected(p, "control", "M-1 기기", failures)
+
+    // 일반 사용자 — 예약 없는 방의 기기는 서버가 거절(MB-26 · 로컬로 넘어가지 않음) · 까닭이 타일에 보임
+    const first = p.locator('[data-testid^="on-"]').first()
+    const id = (await first.getAttribute("data-testid")).slice("on-".length)
+    await first.click()
+    await p
+      .getByTestId(`tile-${id}`)
+      .filter({ hasText: "이 기기를 제어할 권한이 없습니다" })
+      .waitFor({ timeout: STEP_MS })
+
+    // 관리자로 바꿔 「켜기」 → 진행 줄이 반영 확인까지 · 보고 상태 「켜짐」(보고 상태와 다른 자리 — MB-23)
+    await p.getByTestId("sign-out").click()
+    await p.getByTestId("login-admin").click()
+    await p.getByTestId("connection-server").waitFor({ timeout: STEP_MS })
+    await p.getByTestId(`on-${id}`).click()
+    await p
+      .getByTestId(`progress-${id}`)
+      .filter({ hasText: "반영 확인" })
+      .waitFor({ timeout: STEP_MS })
+      .catch(async (e) => {
+        const tile = await p.getByTestId(`tile-${id}`).innerText()
+        throw new Error(
+          `M-1 「켜기」 반영 확인 없음 — 타일 「${tile.replace(/\s+/g, " ")}」 · ${e.message.split("\n")[0]}`
+        )
+      })
+    await p
+      .getByTestId(`reported-${id}`)
+      .filter({ hasText: "켜짐" })
+      .waitFor({ timeout: STEP_MS })
+
+    await p.getByTestId(`open-${id}`).click()
+    await p
+      .getByRole("button", { name: "닫기" })
+      .first()
+      .waitFor({ timeout: STEP_MS })
+    await dialogOpen(p)
+    await measure(p, AxeBuilder, "M-1 기기 시트", failures)
+    await closeSheet(p)
+
+    await p.getByTestId("tab-alerts").click()
+    await p.getByTestId("filter-all").waitFor({ timeout: STEP_MS })
+    await tabSelected(p, "alerts", "M-2 알림", failures)
+    await p
+      .getByTestId("alerts-background")
+      .waitFor({ timeout: STEP_MS })
+      .catch(() =>
+        failures.push("M-2 알림: 「뒤에 있는 동안」 한 줄이 없음(MB-35)")
+      )
+    await measure(p, AxeBuilder, "M-2 알림 · 빈", failures)
+    // 시험 약속으로 방 C 온도 · 미세먼지를 기준(core 28 · 50) 밖으로 → 앱이 받은 값으로 알림을 만듦(D-029 · MB-30) · 카드형 목록 · 배지
+    await simApi(sim.url).setValues("room-c-env", {
+      temperature: 29.4,
+      pm25: 80,
+    })
+    await p
+      .locator('[data-testid^="alert-"]')
+      .first()
+      .waitFor({ timeout: STEP_MS })
+    await p
+      .locator('[data-testid^="note-"]')
+      .first()
+      .waitFor({ timeout: STEP_MS })
+      .catch(() =>
+        failures.push("M-2 알림: 미세먼지 알림에 기준 도움말이 없음(MB-34)")
+      )
+    await measure(p, AxeBuilder, "M-2 알림 · 목록", failures)
+    // 거르기 — 고른 종류가 0건(연결 끊김)
+    await p.getByTestId("filter-stale").click()
+    await p.getByTestId("alerts-filtered-empty").waitFor({ timeout: STEP_MS })
+    await measure(p, AxeBuilder, "M-2 알림 · 거르기 빈", failures)
+    await p.getByTestId("filter-all").click()
+    // 알림을 누르면(MB-32) — 센서 알림은 그 방의 M-1(센서는 M-1 타일이 없음) · 제어 기기 알림은 그 기기 시트
+    await p.getByTestId("filter-temperature").click()
+    await p.locator('[data-testid^="alert-"]').first().click()
+    await tabSelected(p, "control", "M-2 센서 알림 → M-1", failures)
+    await p
+      .locator('[data-testid="room-room-c"][aria-checked="true"]')
+      .waitFor({ timeout: STEP_MS })
+      .catch(() =>
+        failures.push("M-2 센서 알림 → M-1: 방 C가 골라지지 않음(MB-32)")
+      )
+    // 시연용 기기(방 A 조명 1 — 장애 주입은 시연용만 · 서버 409 NOT_DEMO)를 10초 끊음 → 5초 넘게 보고가 없어 「연결 끊김」 알림 → 누르면 그 기기 시트
+    const admin = await simApi(sim.url).login("demo-admin")
+    await simApi(sim.url).fault(
+      admin.token,
+      "room-a-light-1",
+      "drop-and-return"
+    )
+    await p.getByTestId("tab-alerts").click()
+    await p.getByTestId("filter-stale").click()
+    const stale = p.locator('[data-testid^="alert-"]').first()
+    await stale.waitFor({ timeout: STEP_MS })
+    const staleText = await stale.innerText()
+    await stale.click()
+    await dialogOpen(p)
+    await tabSelected(p, "control", "M-2 끊김 알림 → M-1", failures)
+    const heading = await p
+      .getByTestId("sheet")
+      .locator('[role="heading"]')
+      .first()
+      .innerText()
+    if (!staleText.includes(heading.trim()))
+      failures.push(
+        `M-2 끊김 알림 → M-1: 시트 제목 「${heading}」이 누른 알림 「${staleText.replace(/\s+/g, " ")}」의 기기가 아님(MB-32)`
+      )
+    await closeSheet(p)
+    await p.getByTestId("tab-alerts").click()
+    await p.getByTestId("filter-all").click()
+
+    await p.getByTestId("tab-rooms").click()
+    await p.getByTestId("book-open").waitFor({ timeout: STEP_MS })
+    await measure(p, AxeBuilder, "M-3 예약", failures)
+    await p.getByTestId("book-open").click()
+    await p.getByTestId("book-confirm").waitFor({ timeout: STEP_MS })
+    await dialogOpen(p)
+    await measure(p, AxeBuilder, "M-3 예약 시트", failures)
+    // 시드 예약(방 C는 뜬 뒤 120-180분)과 겹치지 않게 오늘 가장 이른 칸 · 방 C
+    await p.getByTestId("book-room-room-c").click()
+    const today = (await p.getByTestId("book-start").innerText()).startsWith(
+      "오늘"
+    )
+    // 빨리 두 번 눌러도 예약 하나(MB-44 — 요청 수로 셈)
+    const postsBefore = posts.length
+    await p.getByTestId("book-confirm").dblclick()
+    await p
+      .getByTestId("room-result")
+      .or(p.getByTestId("book-error"))
+      .waitFor({ timeout: STEP_MS })
+      .catch(async (e) => {
+        const sheet = await p
+          .locator('[role="dialog"]')
+          .innerText()
+          .catch(() => "")
+        throw new Error(
+          `M-3 예약 결과 없음 — 시트 「${sheet.replace(/\s+/g, " ").slice(0, 300)}」 · ${e.message.split("\n")[0]}`
+        )
+      })
+    if (await p.getByTestId("book-error").isVisible())
+      throw new Error(
+        `M-3 예약 거절 — ${await p.getByTestId("book-error").innerText()}`
+      )
+    const creates = posts
+      .slice(postsBefore)
+      .filter((u) => u === "/api/reservations").length
+    if (creates !== 1)
+      failures.push(
+        `M-3 예약 두 번 누름: 예약 요청 ${creates}번(MB-44 — 1이어야 함)`
+      )
+    const result = await p.getByTestId("room-result").innerText()
+    if (!result.includes("예약했습니다"))
+      failures.push(`M-3 예약: 결과 「${result}」`)
+    else {
+      await p
+        .locator('[data-testid^="mine-"]')
+        .first()
+        .waitFor({ timeout: STEP_MS })
+      // 가장 이른 칸이 자정을 넘으면(23:45 뒤) 예약은 내일 — 「오늘」 카드가 없는 것이 맞다(내 예약 줄만 봄)
+      if (today) {
+        await p.getByTestId("ticket-qr").waitFor({ timeout: STEP_MS })
+        await measure(p, AxeBuilder, "M-3 입장권", failures)
+      } else log("skip", { where: "M-3 입장권", why: "가장 이른 칸이 내일" })
+      // 연장 두 번 눌러도 요청 하나(MB-44)
+      const extendBefore = posts.length
+      await p.locator('[data-testid^="extend-"]').first().dblclick()
+      await p
+        .getByTestId("room-result")
+        .filter({ hasNotText: "예약했습니다" })
+        .waitFor({ timeout: STEP_MS })
+        .catch(() => undefined)
+      const extends_ = posts
+        .slice(extendBefore)
+        .filter((u) => u.endsWith("/extend")).length
+      if (extends_ !== 1)
+        failures.push(
+          `M-3 연장 두 번 누름: 연장 요청 ${extends_}번(MB-44 — 1이어야 함)`
+        )
+      // 같은 칸을 다시 — 서버가 겹침으로 거절(MB-42) · 시트 안 거절 글
+      await p.getByTestId("book-open").click()
+      await dialogOpen(p)
+      await p.getByTestId("book-room-room-c").click()
+      await p.getByTestId("book-confirm").click()
+      await p.getByTestId("book-error").waitFor({ timeout: STEP_MS })
+      await measure(p, AxeBuilder, "M-3 예약 거절", failures)
+      await closeSheet(p)
+    }
+
+    // 서버가 처음 상태로(세대 바뀜) — 토큰이 무효라 로그인 화면으로 · 까닭 한 줄(MB-21 · MB-51 · 로컬로 넘어가지 않음)
+    await simApi(sim.url).reset()
+    await p
+      .getByTestId("signed-out-restarted")
+      .or(p.getByTestId("signed-out-expired"))
+      .waitFor({ timeout: STEP_MS })
+    await measure(p, AxeBuilder, "M-0 처음 상태로 뒤", failures)
+    if (errors.length > 0) failures.push(`서버 있음: 페이지 오류 ${errors[0]}`)
+    await close()
+
+    const signIn = async (c, role = "admin") => {
+      await c.p.goto(site.url, { waitUntil: "domcontentloaded" })
+      await c.p.getByTestId(`login-${role}`).click()
+    }
+
+    // M-1 빈 — 볼 수 있는 기기가 없음(가짜 서버 응답)
+    {
+      const c = await page()
+      await c.p.route(
+        "**/api/state",
+        editState((b) => ({ ...b, devices: [] }))
+      )
+      await signIn(c)
+      await c.p.getByTestId("control-empty").waitFor({ timeout: STEP_MS })
+      await measure(c.p, AxeBuilder, "M-1 빈", failures)
+      if (c.errors.length > 0)
+        failures.push(`M-1 빈: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
+    // 끊김 → 로컬 시뮬레이션 — 붙어 맞춘 뒤 MQTT WebSocket을 끊고 다시 붙지 못하게(MB-53 · MB-43 · MB-42 · admin e2e 11 꼴)
+    {
+      const c = await page()
+      let blocked = false
+      const sockets = new Set()
+      await c.context.routeWebSocket(/\/mqtt$/, (ws) => {
+        if (blocked) {
+          ws.close()
+          return
+        }
+        sockets.add(ws)
+        ws.onClose(() => sockets.delete(ws))
+        ws.connectToServer()
+      })
+      await signIn(c)
+      await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+      blocked = true
+      for (const ws of [...sockets]) await ws.close()
+      await shown(c.p, "connection-lost").waitFor({ timeout: STEP_MS })
+      await measure(c.p, AxeBuilder, "M-1 끊김", failures)
+      await c.p.getByTestId("tab-rooms").click()
+      await c.p.getByTestId("book-open").waitFor({ timeout: STEP_MS })
+      // 끊긴 채 그린 M-3에서 단추 상태를 읽는다(같은 그림의 값 — 로컬로 넘어가기 10초 전)
+      await shown(c.p, "connection-lost").waitFor({ timeout: STEP_MS })
+      if (
+        (await c.p.getByTestId("book-open").getAttribute("aria-disabled")) ===
+        "true"
+      )
+        failures.push("M-3 끊김: 「예약하기」가 잠김(MB-43 — 열려 있어야 함)")
+      await shown(c.p, "connection-local").waitFor({ timeout: STEP_MS })
+      await c.p.getByTestId("rooms-local").waitFor({ timeout: STEP_MS })
+      if (
+        (await c.p.getByTestId("book-open").getAttribute("aria-disabled")) !==
+        "true"
+      )
+        failures.push("M-3 로컬: 「예약하기」가 열림(MB-42 — 잠겨야 함)")
+      await measure(c.p, AxeBuilder, "M-3 로컬", failures)
+      await c.p.getByTestId("tab-control").click()
+      await shown(c.p, "connection-local").waitFor({ timeout: STEP_MS })
+      await measure(c.p, AxeBuilder, "M-1 로컬", failures)
+      if (c.errors.length > 0)
+        failures.push(`끊김 · 로컬: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
+    // 긴 방 이름 + 알림 여러 건(MB-37 — 360에서 가로 스크롤 0 · 줄이 끊기지 않음)
+    {
+      const LONG = "아주 긴 이름을 가진 회의실 — 이름이 한 줄을 넘어갑니다"
+      const sensors = [
+        ...["a", "b", "c", "d"].map((r) => `room-${r}-env`),
+        ...[1, 2, 3, 4].map((i) => `lounge-env-${i}`),
+      ]
+      for (const id of sensors)
+        await simApi(sim.url).setValues(id, { temperature: 29.4, pm25: 80 })
+      const c = await page()
+      await c.p.route(
+        "**/api/state",
+        editState((b) => ({
+          ...b,
+          rooms: b.rooms.map((r) => ({ ...r, name: `${LONG} ${r.id}` })),
+        }))
+      )
+      await signIn(c)
+      await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+      await measure(c.p, AxeBuilder, "M-1 긴 이름", failures)
+      await c.p.getByTestId("tab-alerts").click()
+      await c.p
+        .locator('[data-testid^="alert-"]')
+        .nth(sensors.length - 1)
+        .waitFor({ timeout: STEP_MS })
+      await measure(c.p, AxeBuilder, "M-2 긴 이름 · 여러 건", failures)
+      await c.p.getByTestId("tab-rooms").click()
+      await c.p.getByTestId("book-open").click()
+      await dialogOpen(c.p)
+      await measure(c.p, AxeBuilder, "M-3 예약 시트 긴 이름", failures)
+      if (c.errors.length > 0)
+        failures.push(`긴 이름: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+  } catch (e) {
+    failures.push(e instanceof Error ? e.message.split("\n")[0] : String(e))
+  } finally {
+    await browser.close()
+    for (const s of opened.reverse()) await s.stop()
+    log("closed")
+  }
+  if (CAPTURE_DIR !== undefined)
+    writeFileSync(
+      join(CAPTURE_DIR, "shots.json"),
+      `${JSON.stringify({ width: WIDTH, shots, sizes }, null, 2)}\n`
+    )
+  if (failures.length > 0) {
+    for (const f of failures) console.error(`✗ ${f}`)
+    process.exit(1)
+  }
+  console.log(
+    `check:mobile-web: 화면 ${measured} — 가로 스크롤 0 · 누르는 대상 ${MIN_TARGET_PX}px 이상 · 가로 줄 여백 ${GUTTER_PX} · axe 0`
+  )
+}
+
+if (import.meta.main) await main()

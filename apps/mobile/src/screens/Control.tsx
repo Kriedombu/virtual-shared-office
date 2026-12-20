@@ -1,0 +1,437 @@
+// M-1 기기 제어 — 위 줄 → 방 고르기 칩 → 기기 타일 두 열(이름 · 보고한 상태 · 값 · 「켜기」 「끄기」) → 고른 기기 아래 시트(판정 표 15 MB-22-MB-29)
+// 명령 진행은 보고 상태와 다른 자리(MB-23) · 반영 확인은 기기 보고로만 · 누른 쪽 화면이 먼저 바꾸지 않는다
+// 접근성 알림은 명령 결과 한 줄만(MB-29 — 값 자리에 라이브 영역을 두지 않음)
+import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs"
+import { SETPOINT_MAX, SETPOINT_MIN, type Target } from "@vso/core"
+import type { SendResult } from "@vso/realtime"
+import { useEffect, useRef, useState } from "react"
+import {
+  AccessibilityInfo,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native"
+import { useApp, useLive, useNow } from "../context.tsx"
+import { messages } from "../messages.ts"
+import { connectionLine } from "../model/connection.ts"
+import {
+  SETPOINT_RANGE,
+  SHARED,
+  commandView,
+  latestCommand,
+  roomChoices,
+  setpointSteps,
+  tilesFor,
+  type CommandView,
+  type Tile,
+} from "../model/control.ts"
+import type { TabParams } from "../nav.ts"
+import { ink, size } from "../theme.ts"
+import {
+  Badge,
+  Btn,
+  Card,
+  Chip,
+  ChipRow,
+  Notice,
+  Sheet,
+  Skeleton,
+  StateBox,
+  Txt,
+  toneColor,
+} from "../ui/parts.tsx"
+import { TabScreen, TopBar } from "../ui/top.tsx"
+
+const t = messages.control
+
+const DONE: ReadonlySet<string> = new Set([
+  "applied",
+  "timedOut",
+  "failed",
+  "unknown",
+])
+
+type NotSent = {
+  readonly deviceId: string
+  readonly reason: Exclude<SendResult, { ok: true }>["reason"]
+}
+
+export function ControlScreen({
+  route,
+}: BottomTabScreenProps<TabParams, "control">) {
+  const { live } = useApp()
+  const state = useLive()
+  const now = useNow()
+  const { snap } = state
+  const data = snap.data
+  const line = connectionLine(snap, now, state.receivedAt)
+  const locked = line.locks || snap.controlsLocked
+  const local = snap.mode.kind === "local"
+
+  const [room, setRoom] = useState<string | undefined>(undefined)
+  const [open, setOpen] = useState<string | undefined>(undefined)
+  const [notSent, setNotSent] = useState<NotSent | undefined>(undefined)
+
+  // 알림에서 넘어옴 — 그 기기의 방을 고르고 시트를 연다
+  const param = route.params
+  useEffect(() => {
+    if (param === undefined || data === undefined) return
+    const device =
+      param.deviceId === undefined
+        ? undefined
+        : data.devices.get(param.deviceId)
+    const target =
+      device !== undefined ? (device.roomId ?? SHARED) : param.roomId
+    if (target !== undefined) setRoom(target)
+    if (device !== undefined) setOpen(device.id)
+    // 같은 값으로 다시 넘어와도 열리게 — at이 바뀔 때마다
+  }, [param?.at])
+
+  const choices = data === undefined ? [] : roomChoices(data)
+  const picked =
+    room !== undefined && choices.some((c) => c.key === room)
+      ? room
+      : choices[0]?.key
+  const tiles =
+    data === undefined || picked === undefined ? [] : tilesFor(data, picked)
+
+  const viewOf = (tile: Tile): CommandView | undefined => {
+    const latest = latestCommand(tile.id, snap.commands, snap.localCommands)
+    return latest === undefined
+      ? undefined
+      : commandView(latest.rec, tile.reported, latest.local)
+  }
+
+  // 명령 결과가 끝 상태로 바뀌면 한 번 읽는다
+  const announced = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (data === undefined) return
+    for (const tile of tiles) {
+      const v = viewOf(tile)
+      if (v === undefined || !DONE.has(v.status)) continue
+      const key = `${v.commandId}:${v.status}`
+      if (announced.current.get(tile.id) === key) continue
+      const first = !announced.current.has(tile.id)
+      announced.current.set(tile.id, key)
+      if (!first || Date.now() - v.statusAt < TICK_RECENT_MS)
+        AccessibilityInfo.announceForAccessibility(
+          t.announced(tile.name, v.line)
+        )
+    }
+  })
+
+  const send = (deviceId: string, target: Target) => {
+    const r = live.sendCommand(deviceId, target)
+    setNotSent(r.ok ? undefined : { deviceId, reason: r.reason })
+  }
+
+  const openTile = tiles.find((x) => x.id === open)
+
+  return (
+    <TabScreen>
+      <ScrollView contentContainerStyle={s.body} stickyHeaderIndices={[0]}>
+        <TopBar title={t.title} />
+        {data === undefined ? (
+          state.stateFailed ? null : (
+            <View style={s.pad}>
+              <Skeleton rows={SKELETON_ROWS} label={t.loading} />
+            </View>
+          )
+        ) : choices.length === 0 ? (
+          <View style={s.pad}>
+            <StateBox
+              title={t.empty}
+              text={t.emptyHint}
+              testID="control-empty"
+            />
+          </View>
+        ) : (
+          <>
+            <ChipRow label={t.rooms}>
+              {choices.map((c) => (
+                <Chip
+                  key={c.key}
+                  label={c.name}
+                  selected={c.key === picked}
+                  onPress={() => setRoom(c.key)}
+                  testID={`room-${c.key}`}
+                />
+              ))}
+            </ChipRow>
+            <View style={s.pad}>
+              {tiles.length === 0 ? (
+                <StateBox title={t.roomEmpty} />
+              ) : (
+                pairs(tiles).map((row) => (
+                  <View key={row[0].id} style={s.row}>
+                    {row.map((tile) => (
+                      <DeviceTile
+                        key={tile.id}
+                        tile={tile}
+                        view={viewOf(tile)}
+                        locked={locked}
+                        notSent={
+                          notSent?.deviceId === tile.id
+                            ? notSent.reason
+                            : undefined
+                        }
+                        onOpen={() => setOpen(tile.id)}
+                        onSend={(target) => send(tile.id, target)}
+                      />
+                    ))}
+                    {row.length === 1 && <View style={s.cell} />}
+                  </View>
+                ))
+              )}
+              {local && <Notice tone="info" text={t.local} />}
+            </View>
+          </>
+        )}
+      </ScrollView>
+      <Sheet
+        open={openTile !== undefined}
+        title={openTile?.name ?? ""}
+        closeLabel={t.close}
+        onClose={() => setOpen(undefined)}
+      >
+        {openTile !== undefined && (
+          <DeviceDetail
+            tile={openTile}
+            view={viewOf(openTile)}
+            locked={locked}
+            notSent={
+              notSent?.deviceId === openTile.id ? notSent.reason : undefined
+            }
+            onSend={(target) => send(openTile.id, target)}
+            onRetry={(id) => {
+              const r = live.retryCommand(id)
+              setNotSent(
+                r.ok ? undefined : { deviceId: openTile.id, reason: r.reason }
+              )
+            }}
+          />
+        )}
+      </Sheet>
+    </TabScreen>
+  )
+}
+
+/** 화면을 연 때 이미 끝나 있던 결과는 읽지 않는다(처음 본 기기) — 그 사이 끝난 것만 */
+const TICK_RECENT_MS = 2_000
+const SKELETON_ROWS = 4
+
+function pairs<T>(xs: readonly T[]): [T, ...T[]][] {
+  const out: [T, ...T[]][] = []
+  for (let i = 0; i < xs.length; i += 2)
+    out.push(xs.slice(i, i + 2) as [T, ...T[]])
+  return out
+}
+
+function PowerButtons({
+  tile,
+  locked,
+  onSend,
+}: {
+  readonly tile: Tile
+  readonly locked: boolean
+  readonly onSend: (target: Target) => void
+}) {
+  return (
+    <View style={s.buttons}>
+      <View style={s.cell}>
+        <Btn
+          label={t.on}
+          accessibilityLabel={`${tile.name} ${t.on}`}
+          disabled={locked}
+          onPress={() => onSend({ power: "on" })}
+          testID={`on-${tile.id}`}
+          wide
+        />
+      </View>
+      <View style={s.cell}>
+        <Btn
+          label={t.off}
+          accessibilityLabel={`${tile.name} ${t.off}`}
+          variant="outline"
+          disabled={locked}
+          onPress={() => onSend({ power: "off" })}
+          testID={`off-${tile.id}`}
+          wide
+        />
+      </View>
+    </View>
+  )
+}
+
+function DeviceTile({
+  tile,
+  view,
+  locked,
+  notSent,
+  onOpen,
+  onSend,
+}: {
+  readonly tile: Tile
+  readonly view: CommandView | undefined
+  readonly locked: boolean
+  readonly notSent: NotSent["reason"] | undefined
+  readonly onOpen: () => void
+  readonly onSend: (target: Target) => void
+}) {
+  return (
+    <Card style={s.cell} testID={`tile-${tile.id}`}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={t.detail(tile.name)}
+        onPress={onOpen}
+        testID={`open-${tile.id}`}
+        style={s.tileHead}
+      >
+        <Txt role="strong">{tile.name}</Txt>
+        <Txt variant="section" role="strong" testID={`reported-${tile.id}`}>
+          {tile.reported.short}
+        </Txt>
+        {tile.reported.extra !== null && (
+          <Txt variant="small" muted>
+            {tile.reported.extra}
+          </Txt>
+        )}
+      </Pressable>
+      {tile.fault && (
+        <Badge tone="warning" text={t.fault} testID="fault-badge" />
+      )}
+      <PowerButtons tile={tile} locked={locked} onSend={onSend} />
+      {notSent !== undefined ? (
+        <Notice tone="danger" text={t.notSent[notSent]} />
+      ) : view !== undefined ? (
+        <View style={s.tileHead}>
+          <Txt
+            variant="small"
+            style={{ color: toneColor(view.tone).fg }}
+            testID={`progress-${tile.id}`}
+          >
+            {view.line}
+          </Txt>
+          {/* 실패 · 시간 초과 · 경고의 까닭 한 줄(MB-26 — 권한 거절이 타일에서 보이게 · 로컬 안내는 화면 아래 한 줄) */}
+          {view.note !== null && !view.local && (
+            <Txt variant="small" style={{ color: toneColor(view.tone).fg }}>
+              {view.note}
+            </Txt>
+          )}
+        </View>
+      ) : null}
+    </Card>
+  )
+}
+
+function DeviceDetail({
+  tile,
+  view,
+  locked,
+  notSent,
+  onSend,
+  onRetry,
+}: {
+  readonly tile: Tile
+  readonly view: CommandView | undefined
+  readonly locked: boolean
+  readonly notSent: NotSent["reason"] | undefined
+  readonly onSend: (target: Target) => void
+  readonly onRetry: (commandId: string) => void
+}) {
+  const r = tile.reported
+  const steps = setpointSteps(r.setpoint)
+  return (
+    <View style={s.detail}>
+      <Txt variant="section" role="strong">
+        {r.short}
+      </Txt>
+      {r.extra !== null && <Txt>{r.extra}</Txt>}
+      <Txt variant="small" muted>
+        {r.lastReport === null ? t.noReport : t.lastReport(r.lastReport)}
+      </Txt>
+      {tile.fault && (
+        <Badge tone="warning" text={t.fault} testID="fault-badge" />
+      )}
+      <PowerButtons tile={tile} locked={locked} onSend={onSend} />
+
+      {tile.kind === "hvac" && (
+        <View style={s.detail}>
+          <Txt role="strong">{t.setpoint}</Txt>
+          <Txt variant="section">
+            {r.setpoint === null ? t.noReport : t.setpointValue(r.setpoint)}
+          </Txt>
+          <Txt variant="small" muted>
+            {SETPOINT_RANGE}
+          </Txt>
+          <View style={s.buttons}>
+            <View style={s.cell}>
+              <Btn
+                label={t.down(steps.down ?? SETPOINT_MIN)}
+                variant="outline"
+                disabled={locked || steps.down === null}
+                onPress={() =>
+                  steps.down !== null && onSend({ setpoint: steps.down })
+                }
+                testID={`down-${tile.id}`}
+                wide
+              />
+            </View>
+            <View style={s.cell}>
+              <Btn
+                label={t.up(steps.up ?? SETPOINT_MAX)}
+                variant="outline"
+                disabled={locked || steps.up === null}
+                onPress={() =>
+                  steps.up !== null && onSend({ setpoint: steps.up })
+                }
+                testID={`up-${tile.id}`}
+                wide
+              />
+            </View>
+          </View>
+        </View>
+      )}
+
+      <Txt role="strong">{t.progress}</Txt>
+      {notSent !== undefined ? (
+        <Notice tone="danger" text={t.notSent[notSent]} />
+      ) : view === undefined ? (
+        <Txt variant="small" muted>
+          {t.noCommand}
+        </Txt>
+      ) : (
+        <Notice
+          tone={view.tone}
+          text={view.line}
+          note={view.note}
+          action={
+            view.canRetry ? (
+              <Btn
+                label={t.retry}
+                variant="outline"
+                disabled={locked}
+                onPress={() => onRetry(view.commandId)}
+              />
+            ) : undefined
+          }
+        />
+      )}
+    </View>
+  )
+}
+
+const s = StyleSheet.create({
+  body: {
+    paddingBottom: size.sec,
+    gap: size["c-g"],
+    backgroundColor: ink.background,
+  },
+  pad: { paddingHorizontal: size.gut, gap: size["c-g"] },
+  row: { flexDirection: "row", gap: size["c-g"] },
+  cell: { flex: 1 },
+  tileHead: { gap: size["ch-py"] },
+  buttons: { flexDirection: "row", gap: size["c-g"] },
+  detail: { gap: size["c-g"] },
+})

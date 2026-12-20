@@ -1,5 +1,254 @@
-// 화면 문구 — 이 앱의 글은 모두 여기에 둔다(합니다체)
+// 화면 문구 — 이 앱의 글은 모두 여기에 둔다(합니다체 · 범위는 하이픈 · 판정 표 15 MB-11). 까닭 코드 → 문장 대응도 여기서
+import type {
+  CommandStatus,
+  DeviceKind,
+  Metric,
+  OccupancyView,
+} from "@vso/core"
+import type { LocalReason } from "@vso/realtime"
+
+const kinds: Readonly<Record<DeviceKind, string>> = {
+  light: "조명",
+  hvac: "냉난방",
+  outlet: "콘센트",
+  envSensor: "환경 센서",
+  occupancySensor: "재실 센서",
+}
+
+const metrics: Readonly<
+  Record<Metric, { readonly name: string; readonly unit: string }>
+> = {
+  pm25: { name: "미세먼지", unit: "㎍/㎥" },
+  humidity: { name: "습도", unit: "%" },
+  temperature: { name: "온도", unit: "℃" },
+  outletWatts: { name: "콘센트 전력", unit: "W" },
+}
+
+const localReasons: Readonly<Record<LocalReason, string>> = {
+  timeout: "까닭: 서버가 10초 넘게 답하지 않습니다",
+  network: "까닭: 네트워크에 닿지 않습니다",
+  serverUnavailable: "까닭: 서버가 연결을 받지 않습니다",
+}
+
+const status: Readonly<Record<CommandStatus, string>> = {
+  sent: "보냄",
+  accepted: "접수됨",
+  responded: "응답 받음",
+  applied: "반영 확인",
+  timedOut: "시간 초과",
+  failed: "실패",
+  unknown: "알 수 없음",
+}
+
+const occupancy: Readonly<Record<OccupancyView, string>> = {
+  present: "재실 있음",
+  absent: "재실 없음",
+  unknown: "재실 알 수 없음",
+}
+
 export const messages = {
-  appName: "모바일 앱",
+  appName: "가상 공유오피스",
   demoNotice: "지원자 개인 데모",
+  // 함께 쓰는 데모(정할 것 5 — 로그인 아래 한 줄 · 탭 화면 위 줄 밑 작은 한 줄)
+  sharedNotice:
+    "다른 사람과 상태를 함께 씁니다 · 매일 04:00 처음 상태로 돌아갑니다",
+  kinds,
+  metrics,
+  lounge: "라운지",
+  deviceName: (place: string, kind: string, no: number | undefined) =>
+    no === undefined ? `${place} ${kind}` : `${place} ${kind} ${no}`,
+
+  tabs: { control: "기기", alerts: "알림", rooms: "예약" },
+
+  // ── M-0 데모 로그인 ──
+  login: {
+    title: "데모 계정으로 들어갑니다",
+    hint: "역할을 고르면 바로 들어갑니다. 비밀번호는 없습니다",
+    loading: "데모 계정을 불러오는 중입니다",
+    empty: "데모 계정이 없습니다",
+    emptyHint: "서버 설정을 확인해야 합니다",
+    error: "서버가 답하지 않습니다",
+    retry: "다시 시도",
+    failed: "들어가지 못했습니다. 다시 시도해 주십시오",
+    expired: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어갈 수 있습니다",
+    restarted:
+      "서버가 다시 떠 데모가 처음 상태로 돌아갔습니다. 데모 계정으로 다시 들어갈 수 있습니다",
+    noServer: "서버 주소가 없습니다. EXPO_PUBLIC_SERVER_URL을 정해야 합니다",
+    signingIn: (label: string) => `${label}으로 들어가는 중입니다`,
+    as: (label: string) => `${label}으로 들어가기`,
+    signOut: "로그아웃",
+    account: (label: string) => `${label}으로 들어와 있습니다`,
+  },
+
+  // ── 연결 줄(화면 정리 2-0-1) ──
+  connection: {
+    server: "서버 연결",
+    local: (reason: LocalReason) => `로컬 시뮬레이션 — ${localReasons[reason]}`,
+    localNote:
+      "로컬 시뮬레이션입니다. 이 휴대폰 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다",
+    lost: (seconds: number | null) =>
+      seconds === null
+        ? "서버와 연결이 끊겼습니다"
+        : `서버와 연결이 끊겼습니다. ${seconds}초 뒤 다시 연결합니다`,
+    syncing: "다시 맞추는 중입니다. 끝날 때까지 제어할 수 없습니다",
+    released: "앱이 뒤에 있어 연결을 놓았습니다",
+    lastSeen: (t: string) => `마지막 수신 ${t}`,
+    generationChanged:
+      "데모가 처음 상태로 돌아갔습니다. 끝나지 않은 명령은 『알 수 없음』으로 닫았습니다",
+    stateFailed: "기기 정보를 받지 못했습니다",
+    retry: "다시 시도",
+    ack: "확인",
+  },
+
+  // ── M-1 기기 제어 ──
+  control: {
+    title: "기기 제어",
+    rooms: "방 고르기",
+    loading: "기기를 불러오는 중입니다",
+    empty: "제어할 수 있는 기기가 없습니다",
+    emptyHint: "회의실을 예약하면 그 방의 기기를 제어할 수 있습니다",
+    roomEmpty: "이 방에 제어할 수 있는 기기가 없습니다",
+    on: "켜기",
+    off: "끄기",
+    reported: { on: "켜짐", off: "꺼짐", none: "보고 없음" },
+    lastReport: (t: string) => `마지막 보고 ${t}`,
+    noReport: "보고 없음",
+    fault: "장애 주입 켜짐",
+    detail: (name: string) => `${name} 자세히`,
+    close: "닫기",
+    setpoint: "설정 온도",
+    setpointValue: (n: number) => `${n}℃`,
+    setpointRange: (min: number, max: number) => `${min}-${max}℃`,
+    down: (n: number) => `${n}℃로 내리기`,
+    up: (n: number) => `${n}℃로 올리기`,
+    progress: "명령 진행",
+    noCommand: "이 화면에서 보낸 명령이 없습니다",
+    status,
+    action: {
+      on: "켜기",
+      off: "끄기",
+      setpoint: (n: number) => `${n}℃로`,
+    },
+    line: (action: string, state: string, at: string) =>
+      `${action} — ${state} ${at}`,
+    unknownRestart: (action: string) =>
+      `${action} — 알 수 없음(서버가 다시 떴습니다)`,
+    timedOut: (reported: string) =>
+      `시간 초과 — 지금 기기는 『${reported}』으로 보고합니다`,
+    superseded: "다른 명령이 뒤에 반영됐습니다",
+    responded: "기기가 받았습니다. 반영 보고를 기다립니다",
+    local: "로컬 시뮬레이션 — 이 명령은 서버로 보내지 않습니다",
+    failed: {
+      forbidden: "이 기기를 제어할 권한이 없습니다",
+      unknownDevice: "서버가 모르는 기기입니다",
+      invalidTarget: "기기가 받을 수 없는 값입니다",
+      generation: "서버가 다시 떠 이 명령은 보내지지 않았습니다",
+      device: "기기가 명령을 처리하지 못했습니다",
+      server: "명령이 실패했습니다",
+    },
+    retry: "다시 시도",
+    notSent: {
+      syncing: "다시 맞추는 중입니다. 끝날 때까지 제어할 수 없습니다",
+      error: "연결이 끊겨 보내지 못했습니다",
+      unknownDevice: "서버가 모르는 기기입니다",
+      stopped: "연결이 끝나 보내지 못했습니다",
+    },
+    announced: (name: string, line: string) => `${name} · ${line}`,
+  },
+
+  // ── M-2 이상 알림 ──
+  alerts: {
+    title: "이상 알림",
+    filters: {
+      all: "전체",
+      temperature: "온도",
+      pm25: "미세먼지",
+      stale: "연결 끊김",
+      occupancyUnknown: "재실 알 수 없음",
+    },
+    filterLabel: "알림 거르기",
+    today: "오늘",
+    scope: "이 휴대폰이 연결돼 있는 동안 본 알림만 보입니다",
+    background: "앱이 뒤에 있는 동안 생긴 이상은 앱을 열면 보입니다",
+    loading: "알림을 불러오는 중입니다",
+    empty: "오늘 이상 알림이 없습니다",
+    filteredEmpty: "고른 종류의 알림이 오늘 없습니다",
+    howTo:
+      "웹 관제 화면의 장애 주입이나 서버가 보내는 기준 넘음 값으로 알림이 생깁니다",
+    open: "이어지는 중",
+    waiting: "기준 안 · 해소 확인 중",
+    resolved: "풀림",
+    local: "로컬 시뮬레이션에서 생긴 알림입니다",
+    severity: { warning: "주의", danger: "위험" },
+    metricLine: (name: string, value: string, unit: string) =>
+      `${name} ${value}${unit} · 기준 넘음`,
+    worst: (name: string, value: string, unit: string) =>
+      `${name} · 가장 ${value}${unit}`,
+    repeats: (n: number) => `${n}번 다시 넘음`,
+    // 웹 기준 도움말(apps/web messages help.pm25)과 같은 뜻(MB-34 · D-026)
+    pm25Note: "지침은 8시간 평균 기준이고, 이 알림은 지금 값으로 가립니다",
+    stale: "연결 끊김 — 보고가 5초 넘게 오지 않습니다",
+    occupancyUnknown: "재실 센서가 30초 넘게 보고하지 않습니다",
+    lastOk: (t: string) => `마지막 정상 보고 ${t}`,
+    lastOkNone: "마지막 정상 보고 없음",
+    since: (t: string) => `${t}부터`,
+    range: (from: string, to: string) => `${from}-${to}`,
+    goDevice: (name: string) => `${name} 제어로 가기`,
+    // 센서 · 재실 알림 — M-1에는 제어할 수 있는 기기만 있어 그 방을 연다(MB-32)
+    goRoom: (place: string) => `${place} 기기 제어로 가기`,
+  },
+
+  // ── M-3 예약과 QR 입장권 ──
+  rooms: {
+    title: "회의실 예약",
+    today: "오늘 내 예약",
+    mine: "내 예약",
+    loading: "예약을 불러오는 중입니다",
+    empty: "예약이 없습니다",
+    emptyHint: "회의실을 예약하면 입장권이 여기에 생깁니다",
+    error: "예약 목록을 받지 못했습니다",
+    retry: "다시 시도",
+    ticket: "입장권",
+    ticketFor: (room: string, time: string) => `${room} · ${time} 입장권`,
+    ticketNo: (id: string) => `예약 번호 ${id}`,
+    ticketUntil: (t: string) => `${t}까지 쓸 수 있습니다`,
+    ticketDisplayOnly: "표시용 — 실제 출입 연동은 하지 않습니다",
+    ticketLocal: "로컬 — 서버가 모르는 입장권입니다",
+    ticketGone:
+      "서버가 다시 떠 이 예약이 사라졌습니다. 입장권을 쓸 수 없습니다",
+    extend: "15분 연장",
+    cancel: "예약 취소",
+    book: "예약하기",
+    bookTitle: "회의실 예약하기",
+    room: "방",
+    date: "날짜",
+    start: "시작",
+    earlier: "15분 앞으로",
+    later: "15분 뒤로",
+    startValue: (day: string, time: string) => `${day} ${time} 시작`,
+    length: "길이",
+    minutes: (n: number) => `${n}분`,
+    confirm: "예약 확인",
+    closeSheet: "닫기",
+    busy: "처리하는 중입니다",
+    createdWarn: "예약했습니다. 서버가 다시 뜨면 이 예약과 입장권은 사라집니다",
+    extended: "15분 연장했습니다",
+    cancelled: "예약을 취소했습니다",
+    localLocked: "로컬 시뮬레이션 중에는 예약할 수 없습니다",
+    errors: {
+      overlap: "같은 시간에 이미 예약이 있습니다",
+      forbidden: "이 예약을 바꿀 권한이 없습니다",
+      order: "끝나는 시각이 시작보다 늦어야 합니다",
+      rule: "예약 규칙에 맞지 않습니다(15분 단위 · 4시간까지 · 7일 안)",
+      gone: "이미 끝났거나 취소된 예약입니다",
+      auth: "로그인 시간이 끝났습니다",
+      network: "서버에 닿지 않았습니다. 다시 시도해 주십시오",
+      other: "예약하지 못했습니다",
+    },
+    day: (label: string) => label,
+    todayLabel: "오늘",
+    time: (from: string, to: string) => `${from}-${to}`,
+  },
+
+  occupancy,
 } as const

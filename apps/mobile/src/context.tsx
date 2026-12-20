@@ -1,0 +1,43 @@
+// 로그인 뒤 화면이 함께 쓰는 것 — 세션 · REST 클라이언트 · 실시간 연결(세션 하나에 하나 — live.ts)
+import type { ApiClient } from "@vso/api"
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import type { Live, LiveState } from "./live.ts"
+import type { Session, SessionStore } from "./session.ts"
+
+export type AppCtx = {
+  readonly sessions: SessionStore
+  readonly session: Session
+  readonly api: ApiClient
+  readonly live: Live
+}
+
+export const AppContext = createContext<AppCtx | null>(null)
+
+export function useApp(): AppCtx {
+  const ctx = useContext(AppContext)
+  if (ctx === null) throw new Error("useApp outside AppContext")
+  return ctx
+}
+
+export function useLive(): LiveState {
+  const { live } = useApp()
+  return useSyncExternalStore(live.subscribe, live.getState, live.getState)
+}
+
+/** 화면 시계 한 칸(남은 초 · 「오늘」) — 값 자리라 라이브 영역에 두지 않는다(MB-29) */
+const TICK_MS = 1_000
+
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), TICK_MS)
+    return () => clearInterval(id)
+  }, [])
+  return now
+}

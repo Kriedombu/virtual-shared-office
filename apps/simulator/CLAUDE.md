@@ -40,6 +40,7 @@
 - 서버가 끊었다는 판정은 클라이언트 소켓 닫힘이 아니라 서버가 보낸 DISCONNECT(이유 코드)와 서버 쪽 연결 목록으로 한다
 - `pnpm test`는 TZ=UTC로 전부 돌린 뒤 예약 시간 시험을 TZ=America/Los_Angeles · Pacific/Kiritimati로 다시 돌린다(S-28)
 - `test/realtime.test.ts`는 packages/realtime 브라우저 어댑터(Node 26 전역 WebSocket · fetch)를 실제 서버에 붙이는 통합 시험이다(판정 표 04의 통합 줄 — D-018). 끊김은 `test/realtime-helpers.ts`의 TCP 중계(얼림 · 거절)로 만든다
+- `test/realtime-native.test.ts`는 packages/realtime React Native 어댑터(`./native` — 가짜 AppState · Node 26 전역 WebSocket · fetch)를 실제 서버에 붙인다(판정 표 15 MB-5 · MB-8 · MB-45 · MB-48 · MB-49). 가짜 시계는 0.5초씩 실제로 쉬며 감는다 — 한 번에 감으면 서버의 PINGRESP가 오기 전에 keepalive 시간이 지나 시험이 만든 끊김이 난다
 - `test/main.test.ts`는 Vitest 변환이 아니라 실제 `node src/main.ts`(Node 타입 지우기)를 공개 데모 배포처럼 `DEMO_MODE=1`로 띄워 본다(B-1). 일반 실행에서 시험 약속이 404인지는 루트 `pnpm check:review-off`(B-7)가 같은 진입점으로 본다. 소스에 enum · 생성자 매개변수 속성 같은 지울 수 없는 문법을 쓰지 않는다(`erasableSyntaxOnly` — D-016)
 - `test/cors.test.ts`는 판정 표 13의 서버 몫이다 — `ALLOWED_ORIGINS` 읽기 · 허용 목록 없음 → `*` · 목록 → 목록 출처만(미리 묻기 · 오류 응답 포함) · 실제 `node src/main.ts`의 시작 로그 `runtime` 줄 · 와일드카드면 시작에서 멈춤
 - `test/contract.test.ts`는 응답마다 계약의 그 연산 응답과 대조(루트 `scripts/lib/contract-check.mjs` — ajv 2020)하고 모든 경로 ↔ 연산 · 모든 연산 대조를 본다(A-2 · A-3 · A-14-A-17). `test/contract-types.test.ts`는 enum을 계약과 순서까지 · core 접수의 거절 우선순위를 본다(A-14). 두 파일은 판정 표 잠금(`contract/lock.json`)에 들어 있다 — 고치면 `pnpm lock:update`와 계약 변경 기록을 한 커밋에

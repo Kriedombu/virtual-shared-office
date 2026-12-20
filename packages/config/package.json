@@ -6,6 +6,7 @@
   "exports": {
     "./eslint": "./eslint.js",
     "./eslint-web": "./eslint-web.js",
+    "./eslint-parts": "./eslint-parts.js",
     "./tsconfig.base.json": "./tsconfig.base.json",
     "./tsconfig.web.json": "./tsconfig.web.json",
     "./tsconfig.node.json": "./tsconfig.node.json",

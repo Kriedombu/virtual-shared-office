@@ -1,31 +1,201 @@
-// 출처: create-expo-app blank-typescript@sdk-58 템플릿 App.tsx — 글을 messages로 바꾸고 색 값을 뺐다(5-2절 4번 — 값은 tokens에서만)
-import { describeApi } from "@vso/api"
-import { packageName as corePackageName } from "@vso/core"
-// React Native 어댑터 — package.json exports의 react-native 조건으로 골라진다
-import { adapterKind } from "@vso/realtime"
+// 모바일 앱 뿌리 — 글꼴(Pretendard · 못 불러도 시스템 글꼴로 — MB-14) · 서버 상태(TanStack Query) · 세션(메모리 — MB-20) → 로그인 또는 아래 탭 셋(MB-9)
+// 세션 하나에 REST 클라이언트 하나 · 실시간 연결 하나. 로그아웃 · 만료 · 세대 바뀜이면 연결을 닫고 캐시를 비운 뒤 로그인 화면으로(MB-21)
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs"
+import {
+  DefaultTheme,
+  NavigationContainer,
+  type Theme,
+} from "@react-navigation/native"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { useFonts } from "expo-font"
+// 글꼴 파일 — Metro가 자산 번호로 바꾼다(MB-14 · 정할 것 8 · 사용권 SIL OFL 1.1 — pretendard 패키지 dist/LICENSE.txt)
+import pretendardBold from "pretendard/dist/public/static/Pretendard-Bold.otf"
+import pretendardMedium from "pretendard/dist/public/static/Pretendard-Medium.otf"
+import pretendardRegular from "pretendard/dist/public/static/Pretendard-Regular.otf"
+import pretendardSemiBold from "pretendard/dist/public/static/Pretendard-SemiBold.otf"
 import { StatusBar } from "expo-status-bar"
-import { useEffect, useState } from "react"
-import { StyleSheet, Text, View } from "react-native"
-import { messages } from "./src/messages"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { StyleSheet, View } from "react-native"
+import { SafeAreaProvider } from "react-native-safe-area-context"
+import { httpUrl, wsUrl } from "./src/config.ts"
+import { AppContext, type AppCtx } from "./src/context.tsx"
+import { Live } from "./src/live.ts"
+import { messages } from "./src/messages.ts"
+import type { TabParams } from "./src/nav.ts"
+import { anonymousApi, createQueryClient, sessionApi } from "./src/query.ts"
+import { AlertsScreen } from "./src/screens/Alerts.tsx"
+import { ControlScreen } from "./src/screens/Control.tsx"
+import { LoginScreen } from "./src/screens/Login.tsx"
+import { RoomsScreen } from "./src/screens/Rooms.tsx"
+import {
+  createSessionStore,
+  type Session,
+  type SessionStore,
+} from "./src/session.ts"
+import { FONT, ink, size } from "./src/theme.ts"
+import { TabIcon, type IconName } from "./src/ui/icons.tsx"
+import { FontsReady } from "./src/ui/parts.tsx"
 
-export default function App() {
-  // api는 React 없는 진입점만 쓴다 — 훅 진입점(./hooks)은 웹 앱 셋 몫(D-002)
-  const [api, setApi] = useState("")
-  useEffect(() => {
-    void describeApi().then((info) => setApi(info.api))
-  }, [])
+const Tab = createBottomTabNavigator<TabParams>()
+
+const navTheme: Theme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: ink.accent,
+    background: ink.background,
+    card: ink.surface,
+    text: ink.foreground,
+    border: ink.border,
+    notification: ink.danger,
+  },
+}
+
+const icon =
+  (name: IconName) =>
+  ({ color }: { readonly color: string }) => (
+    <TabIcon name={name} color={color} size={size["s-lh"]} />
+  )
+
+function Tabs({ fonts }: { readonly fonts: boolean }) {
   return (
-    <View
-      style={styles.container}
-      testID={`${adapterKind}:${api}:${corePackageName}`}
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        // kriedombu-ui 내비게이션과 같게 — 고른 칸은 nav-active 바탕 · nav-foreground 글(MB-57 axe color-contrast)
+        tabBarActiveTintColor: ink["nav-foreground"],
+        tabBarActiveBackgroundColor: ink["nav-active"],
+        // 글자에는 muted(nav-icon은 아이콘 대비 몫 — MB-57 axe color-contrast)
+        tabBarInactiveTintColor: ink.muted,
+        tabBarStyle: {
+          backgroundColor: ink.surface,
+          borderTopColor: ink.border,
+        },
+        tabBarLabelStyle: {
+          fontSize: size.x,
+          lineHeight: size["x-lh"],
+          ...(fonts ? { fontFamily: FONT.control } : {}),
+        },
+      }}
     >
-      <Text accessibilityRole="header">{messages.appName}</Text>
-      <Text>{messages.demoNotice}</Text>
-      <StatusBar style="auto" />
-    </View>
+      <Tab.Screen
+        name="control"
+        component={ControlScreen}
+        options={{
+          title: messages.tabs.control,
+          tabBarIcon: icon("control"),
+          tabBarButtonTestID: "tab-control",
+        }}
+      />
+      <Tab.Screen
+        name="alerts"
+        component={AlertsScreen}
+        options={{
+          title: messages.tabs.alerts,
+          tabBarIcon: icon("alerts"),
+          tabBarButtonTestID: "tab-alerts",
+        }}
+      />
+      <Tab.Screen
+        name="rooms"
+        component={RoomsScreen}
+        options={{
+          title: messages.tabs.rooms,
+          tabBarIcon: icon("rooms"),
+          tabBarButtonTestID: "tab-rooms",
+        }}
+      />
+    </Tab.Navigator>
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: "center", justifyContent: "center" },
-})
+/** 로그인 뒤 — 세션마다 REST 클라이언트 · 실시간 연결을 새로(앞 세션 것을 이어 쓰지 않음) */
+function SignedIn({
+  session,
+  sessions,
+  fonts,
+}: {
+  readonly session: Session
+  readonly sessions: SessionStore
+  readonly fonts: boolean
+}) {
+  const ctx = useMemo<AppCtx | null>(() => {
+    if (httpUrl === null || wsUrl === null) return null
+    return {
+      session,
+      sessions,
+      api: sessionApi(httpUrl, session, sessions),
+      live: new Live({ httpUrl, wsUrl, sessions }),
+    }
+  }, [session, sessions])
+  useEffect(() => {
+    if (ctx === null) return
+    ctx.live.start()
+    return () => ctx.live.stop()
+  }, [ctx])
+  if (ctx === null) return null
+  return (
+    <AppContext.Provider value={ctx}>
+      <NavigationContainer theme={navTheme}>
+        <Tabs fonts={fonts} />
+      </NavigationContainer>
+    </AppContext.Provider>
+  )
+}
+
+export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    [FONT.regular]: pretendardRegular,
+    [FONT.control]: pretendardMedium,
+    [FONT.strong]: pretendardSemiBold,
+    [FONT.title]: pretendardBold,
+  })
+  const fonts = fontsLoaded && fontError === null
+  const [queryClient] = useState(createQueryClient)
+  const [sessions] = useState(createSessionStore)
+  const state = useSyncExternalStore(
+    sessions.subscribe,
+    sessions.get,
+    sessions.get
+  )
+  const anon = useMemo(
+    () => (httpUrl === null ? null : anonymousApi(httpUrl)),
+    []
+  )
+
+  // 로그아웃 · 만료 · 세대 바뀜 — 앞 계정의 조회 캐시를 남기지 않는다
+  useEffect(() => {
+    if (state.kind === "out") queryClient.clear()
+  }, [state, queryClient])
+
+  // 글꼴을 기다리는 동안 — 오류면 시스템 글꼴로 바로 그린다
+  if (!fontsLoaded && fontError === null) return null
+
+  return (
+    <SafeAreaProvider>
+      {/* 화면 전체가 본문 하나(웹 내보내기의 main 영역 — MB-57 axe landmark-one-main · region) */}
+      <View role="main" style={s.root}>
+        <QueryClientProvider client={queryClient}>
+          <FontsReady.Provider value={fonts}>
+            {state.kind === "in" ? (
+              <SignedIn
+                session={state.session}
+                sessions={sessions}
+                fonts={fonts}
+              />
+            ) : (
+              <LoginScreen
+                api={anon}
+                sessions={sessions}
+                reason={state.reason}
+              />
+            )}
+            <StatusBar style="dark" />
+          </FontsReady.Provider>
+        </QueryClientProvider>
+      </View>
+    </SafeAreaProvider>
+  )
+}
+
+const s = StyleSheet.create({ root: { flex: 1 } })

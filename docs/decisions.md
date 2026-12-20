@@ -525,3 +525,32 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 안쪽 파일 갈래(TK-3): 공개 진입점만으로 뽑혀 일어나지 않았다. 판은 apps/web의 태그(`#v0.10.0`)와 잠금 파일의 tarball 해시가 고정한다
 - 색 역할 둘은 CSS 글이다(막 `backdrop` = `rgb(r g b / a)` · `overlay-shadow` = 그림자) — 테마 모듈 값 그대로 두고 React Native가 받는지는 먼저 순서 15가 잰다
 - 근거: 판정 표 14 · 검증기록 14
+
+## D-051 모바일 앱(순서 15) — 고른 도구 · 정할 것과 다르게 만든 것 · 감사 무시 셋 (2026-12-20 · 판정 표 15 정할 것 1-16 권고대로)
+
+- 결정(정할 것 권고 그대로): 서버 상태는 `@tanstack/react-query`를 apps/mobile 의존으로(질의 키는 api `.`의 `queryKeys` — 웹과 같은 이름 · scope `user:<id>`) · 서버 주소 `EXPO_PUBLIC_SERVER_URL`(없으면 「서버 주소가 없습니다」 — 로컬로 가지 않음) · 예약은 REST · 기기 제어는 realtime 명령 · 아래 탭 `@react-navigation/bottom-tabs` · 함께 쓰는 데모 줄은 로그인 아래와 위 막대 · 값 검사 예외는 `0` · `1` · flex · `100%` · `app.config.ts`(tokens에서 색) · 글꼴 `expo-font` + Pretendard 1.3.9 otf 넷(사용권 SIL OFL 1.1) · 라이트 고정 · 토큰은 메모리만 · 이상 판정은 core `AlertBook`(커밋 432597e — 웹과 같은 함수) · 알림은 「오늘」만 · QR `react-native-qrcode-svg` 6.3.59 + `react-native-svg` 15.16.0 · 화면 시험은 순수 함수 Vitest + 웹 내보내기 브라우저 시험(`check:mobile-web` — chromium · 360)
+- 다르게 만든 것(정할 것 10): 권고는 「앱이 `Platform.OS`로 어댑터를 고름」이었다. 만든 것은 Metro 플랫폼 확장자 — `src/adapter.ts`(웹 내보내기 · `./browser`)와 `src/adapter.native.ts`(ios · android · `./native`). `Platform.OS`로 가르려면 두 어댑터를 모두 정적으로 가져와야 해서 ios · android 번들에 `./browser`가 함께 든다(MB-3 — 재지 않고 고른 까닭). 확장자로 고르면 번들마다 하나만 든다. 실제로 난 빨강은 확장자를 적은 가져오기(`./adapter.ts`)였다 — Metro가 플랫폼 파일을 고르지 못해 ios · android 번들에 `./browser`가 들었고 `check:boundary`가 잡았다. 그 꼴은 린트가 막는다(`apps/mobile/eslint.config.mjs`)
+- 다르게 만든 것(정할 것 16 자리): `check:mobile-web`은 `export:mobile` 바로 뒤가 아니라 `check:single` · `check:boundary` 뒤에 둔다 — 번들이 한 벌 · 경계가 맞는 것을 본 뒤 화면을 연다
+- RN 0.88 `AppState.currentState`가 `null` · `undefined`일 수 있어 realtime `toLifecycle`이 받는 꼴을 넓혔다(비면 `inactive` — 놓지 않음 · MB-46 시험 넷)
+- 감사 무시 셋(`pnpm-workspace.yaml` `auditConfig`): css-what 6.2.2의 GHSA-4x64-245j-54h4 · GHSA-2xp8-p559-r942 · GHSA-9j36-46c5-8qff(모두 medium · 선택자 글을 입력으로 받아야 닿음). 들어오는 길은 하나 — `react-native-qrcode-svg`의 로고 부품이 `react-native-svg/css`를 가져오고, 그것이 css-select · css-what을 끈다. 로고(`logoSVG`)를 넘길 때만 CSS를 읽고, 앱은 `logoSVG` · `react-native-svg/css`를 쓰지 않는다(린트가 막음). 웹 번들에는 없음을 `check:boundary`가 본다(ios · android 번들에는 남음 — 실행되지 않는 길). 승인은 협업 요청 C-40
+- 근거: 판정 표 15 · 검증기록 15 §1-§3
+
+## D-052 모바일 부품은 kriedombu-ui 짝과 같은 값 — 잰 것으로 견줌 (2026-12-20 · 판정 표 15 MB-16)
+
+- 결정: 모바일은 React Native라 kriedombu-ui 부품을 쓸 수 없어 직접 만든다. 그 부품마다 같은 역할의 kriedombu-ui 부품을 짝으로 정하고, 두 쪽을 같은 함수(`scripts/lib/part-size.mjs` — 높이 · 안쪽 여백 · 모서리 · 글자 크기 · 시트는 손잡이 · 닫기 · 제목 자리)로 재서 같게 맞춘다
+  - 짝: 단추 ↔ Button · 칩 ↔ StatusTabs 칩(한 줄 · 가로로 밂) · 기기 타일 · 예약 카드 ↔ Panel · 알림 상자 ↔ Alert(명령 결과도 — kui CommandResult가 Alert 꼴) · 빈 상태 · 조회 실패 ↔ EmptyState · ErrorState(block) · 알림 카드 ↔ 카드형 List의 ListRow · 배지 ↔ StatusBadge · 시트 ↔ BottomSheet
+  - 아래 탭은 kriedombu-ui에 부품이 없어 근사(앱은 아이콘 + 이름 탭 — MB-9) · 디자인 시스템 요청 K-19
+  - kriedombu-ui도 토큰 없이 px로 쓰는 시트 값(닫기 28 · 손잡이 36 × 4)은 `apps/mobile/src/theme.ts` `SHEET_FIXED` 한 곳 · 토큰으로 내 달라는 요청 K-20
+  - 칩 높이는 kui 판정(24 — 「32는 두꺼웠다」)을 따르고, 누르는 자리만 `hitSlop`으로 위아래 8씩 넓힌다(보이는 꼴은 그대로)
+  - 굵기는 글꼴 파일(Pretendard SemiBold 등)로 고른다 — Android에서 사용자 글꼴에 `fontWeight`를 함께 주면 다른 글꼴로 바뀌는 문제가 있어 굵기 값을 주지 않는다(웹 내보내기의 계산된 굵기는 400으로 찍힘)
+- 재는 법: 모바일 쪽 `CAPTURE_DIR=<폴더> pnpm check:mobile-web`(화면 아홉 그림 + `shots.json`) · 짝 쪽 `CAPTURE_DIR=<같은 폴더> pnpm capture:mobile-pairs`(개발 전용 쪽 `apps/web/src/design/pairs/` — vite 개발 서버를 스크립트 안에서 띄우고 닫음 · `pairs.json` · 같은 폴더에 `shots.json`이 있으면 두 값을 견준 줄을 찍음). kriedombu-ui 판을 올리면 두 명령을 다시 돌려 표를 다시 뽑는다(D-042)
+- 까닭: 처음에는 토큰 역할 이름으로 「같음」이라 짐작했으나, 실제로 그려 재니 알림 상자 · 칩 · 배지 · 알림 카드 · 시트 · 빈 상태 여섯이 달랐다(검증기록 15 §4). 이름이 같아도 부품이 어느 토큰을 어디에 쓰는지는 그려 봐야 안다
+- 대안: 웹 견본과 그림 바이트 비교 — 글꼴 그리기 · 렌더러가 달라 같은 값이어도 바이트가 다름(5-2 12번 「그림 비교는 하지 않음」과 같은 까닭)
+- 근거: 검증기록 15 §4 · 디자인 확인 아티팩트(협업 요청 C-42)
+
+## D-053 모바일 접근성 상태는 aria-* 로 · 칩은 radio (2026-12-20 · 판정 표 15 MB-17 · MB-29 · MB-57)
+
+- 결정: 모바일 부품의 상태는 `accessibilityState` 대신 `aria-*` 속성으로 준다 — 단추 `aria-disabled` · `aria-busy`. 칩(방 · 거르기 · 날짜 · 길이 — 하나 고르기)은 줄을 `radiogroup`, 칩을 `radio` + `aria-checked`로
+- 까닭: react-native-web 0.21은 `accessibilityState`를 DOM 속성으로 옮기지 않는다(`createDOMProps`가 받는 이름에 없음) — 웹 내보내기에서 어느 칩이 골라졌는지 · 단추가 바쁜지가 낭독기에 전해지지 않았다(check:mobile-web이 칩 선택을 읽지 못해 찾음). React Native는 0.71부터 `aria-*`를 받아 네이티브에도 같은 뜻이 간다. 칩을 「선택됨」 단추로 두면 ARIA에서 `aria-selected`는 단추에 쓸 수 없는 속성이라 `radio`가 맞다(kriedombu-ui StatusTabs는 주소 링크 꼴이라 짝의 역할은 옮기지 않음)
+- 막음: 앱 코드에 `accessibilityState`를 다시 쓰지 않게 모바일 린트가 막는다 · 누르는 자리 24px 검사에 `radio`를 넣었다
+- 근거: 검증기록 15 §5-1

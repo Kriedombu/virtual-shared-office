@@ -20,6 +20,10 @@ export default [
       "scripts/smoke.mjs",
       "scripts/capture-screens.mjs",
       "scripts/measure-render.mjs",
+      // 판정 표 15 — 모바일 웹 내보내기 시험 · 간격 대조 짝 쪽도 page.evaluate로 잰다
+      "scripts/checks/check-mobile-web.mjs",
+      "scripts/capture-mobile-pairs.mjs",
+      "scripts/lib/part-size.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

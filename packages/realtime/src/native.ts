@@ -23,16 +23,16 @@ export type { FetchLike, WebSocketCtor } from "./adapter.ts"
 
 export const adapterKind = "native" as const
 
-/** React Native AppState 가운데 쓰는 것만 */
+/** React Native AppState 가운데 쓰는 것만 — currentState는 앱이 막 뜰 때 비어 있을 수 있다(RN 0.88 타입: undefined까지) */
 export type AppStateLike = {
-  readonly currentState: string | null
+  readonly currentState: string | null | undefined
   addEventListener(
     type: "change",
     listener: (state: string) => void
   ): { remove(): void }
 }
 
-function toLifecycle(state: string | null): LifecycleState {
+function toLifecycle(state: string | null | undefined): LifecycleState {
   if (state === "active") return "foreground"
   if (state === "background") return "background"
   return "inactive"

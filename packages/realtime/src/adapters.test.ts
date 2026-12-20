@@ -3,7 +3,11 @@
 import { describe, expect, test } from "vitest"
 import { adapterKind as browserKind, createBrowserRealtime } from "./browser.ts"
 import type { RealtimeClient } from "./client.ts"
-import { adapterKind as nativeKind, createNativeRealtime } from "./native.ts"
+import {
+  adapterKind as nativeKind,
+  appStateLifecycle,
+  createNativeRealtime,
+} from "./native.ts"
 import {
   FakeAppState,
   FakeBroker,
@@ -179,5 +183,21 @@ describe.each(ADAPTERS)("R-27 같은 연결 인터페이스 — %s", (_name, mak
     expect(s.open).toBe(true)
     await clock.advance(1)
     expect(s.closedByClient).toBe(true)
+  })
+})
+
+// 판정 표 15 MB-46 — 앱이 막 떠 currentState가 비어 있으면(null · undefined) inactive와 같게(놓지 않음 · 시계를 걸지 않음)
+describe("MB-46 비어 있는 AppState", () => {
+  test.each([
+    [null, "inactive"],
+    [undefined, "inactive"],
+    ["active", "foreground"],
+    ["background", "background"],
+  ] as const)("%s → %s", (state, want) => {
+    const appState = {
+      currentState: state,
+      addEventListener: () => ({ remove() {} }),
+    }
+    expect(appStateLifecycle(appState).current()).toBe(want)
   })
 })
