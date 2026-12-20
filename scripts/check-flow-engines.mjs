@@ -345,31 +345,6 @@ for (const file of files) {
 }
 
 /**
- * 열린 페이지마다 타이머 밀림 요약(「P0 최대 14.0초 · 3초 넘음 5번」) — 멈춘 페이지에서 읽기가 걸리지 않게 3초 한도 · 읽지 못하면 「읽지 못함」
- * 1초 주기가 3초 넘게 늦은 적이 없는 페이지는 뺀다(실패가 타이머 굶김과 무관함도 이것으로 보임)
- */
-async function timerGaps(contexts) {
-  const pages = contexts.flatMap((c) => c.pages())
-  const rows = await Promise.all(
-    pages.map((p, i) =>
-      Promise.race([
-        p.evaluate(() => globalThis.__vsoTimerGaps ?? null),
-        new Promise((r) => setTimeout(() => r("timeout"), 3_000)),
-      ])
-        .catch(() => "closed")
-        .then((g) =>
-          g === "timeout"
-            ? `P${i} 읽지 못함(3초)`
-            : g === null || g === "closed" || g.max <= 3_000
-              ? ""
-              : `P${i} 최대 ${(g.max / 1000).toFixed(1)}초 · 3초 넘음 ${g.over3}번`
-        )
-    )
-  )
-  return rows.filter(Boolean).join(" / ")
-}
-
-/**
  * 실패 글 한 줄 — 첫 줄 + Playwright 시간 초과면 기다린 대상(「waiting for …」 줄)과 Call log의 마지막 상태 줄 셋(찾음 · 보이지 않음 ·
  * 눌리지 않음 · 다른 요소가 가림 — 같은 줄은 한 번)을 덧붙여 어느 단언이 왜 멈췄는지 보이게(CI admin firefox 08 AD-36 「저장」 30초 —
  * 첫 줄만으로는 찾지 못함인지 눌리지 않음인지 가를 수 없었다 · 검증기록 10)
@@ -517,19 +492,6 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
           if (n === max + 1) globalThis.__vsoResizeLoop()
         })
       }, RESIZE_LOOP_MAX)
-      // 타이머 밀림 기록 — 1초 주기가 늦게 깬 간격(2.5초 넘음만). 모듈이 실패하면 페이지마다 가장 긴 밀림을 실패 글에 붙인다
-      // (firefox가 보이는 페이지의 타이머를 수십 초 굶긴 적이 있다 — 검증기록 13 §11-5 · §11-8. 실패가 굶김 때문인지 가르는 증거)
-      await context.addInitScript(() => {
-        const rec = { max: 0, over3: 0, last: Date.now() }
-        globalThis.__vsoTimerGaps = rec
-        setInterval(() => {
-          const now = Date.now()
-          const gap = now - rec.last
-          rec.last = now
-          if (gap > rec.max) rec.max = gap
-          if (gap > 3_000) rec.over3 += 1
-        }, 1_000)
-      })
       const page = await context.newPage()
       // 누르기 전 자리 잡기(flow-helpers installSteadyClick — 웹킷이 Playwright의 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · 47 W3-80)
       helpers.installSteadyClick(page)
@@ -602,9 +564,8 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     // (고치기 전: 기록이 모듈이 통과할 때만 나와 CI 웹킷 47 「has been closed」에서 까닭이 빠짐 · 검증기록 13 §11-4)
     const seen = errors.join(" · ")
     const own = e instanceof Error && e.message === seen
-    const gaps = await timerGaps(contexts)
     failures.push(
-      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${gaps === "" ? "" : ` · 타이머 밀림: ${gaps}`}`
+      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}`
     )
     return { ok: false, secs: (Date.now() - t0) / 1000 }
   } finally {
