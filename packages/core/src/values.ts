@@ -58,6 +58,11 @@ export const RECONNECT_JITTER = 0.2
 export const HIDDEN_TAB_RELEASE_MS = 2 * MINUTE
 /** 뒤로 간 앱이 연결을 놓기까지 */
 export const BACKGROUND_APP_RELEASE_MS = 30 * SECOND
+/**
+ * 화면 알림 사이 최소 간격 — 실시간 메시지(기기 60대 × 1초 보고)가 몰려도 화면에 알리는 것은 이 간격에 한 번(그림 차례에 맞춤).
+ * 조용할 때는 다음 그림 차례에 곧바로. 권고안(검증기록 13 §11-4 · 협업 요청) — 화면 사이 반영 기준 p95 2초(W2-43) 안
+ */
+export const PAINT_MIN_GAP_MS = 100
 
 // ── 관제 대시보드(apps/web W-1) — 판정 표 07 「사람이 정할 것」 4 · 5번(D-026 「권고대로」) ──
 

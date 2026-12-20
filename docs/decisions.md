@@ -502,3 +502,11 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 첫 배포: 사용자 「배포승인」(2026-12-20) — Vercel 프로젝트 셋(`virtual-shared-office-web` · `-admin` · `-kiosk` · 계정 kriedombu)과 Render 무료 웹 서비스 하나(`virtual-shared-office-simulator` · push 자동 배포 끔 · `render.yaml`). 판정 표 13 DR-2. 같은 프로젝트 · 같은 주소로 다시 올리는 것은 묻지 않는다(전역 규칙)
 - 게이트: 사용자 「게이트가 토큰을 너무 많이 잡아먹어서 그런데, pnpm명령어로 현재 프로젝트에서 터미널로 수행할 수 있도록할 수 있나?」 → `pnpm gate:run`(`scripts/gate-run.mjs`) — `pnpm gate` 사슬을 package.json에서 펼쳐 차례로 돌리고 실패해도 끝까지 · 요약 한 장을 세션이 읽는다. 로컬 전체 게이트는 사람이 이 명령으로 돌리고, 세션은 재현 · 바꾼 것만 돌린다. 회귀 확인은 push마다 도는 CI(작업마다 한 줄 요약)로 받는다
 - 영향: 루트 `package.json`(`gate:run` · `test`) · `.gitignore`(`.gate-runs/`) · 레포 `CLAUDE.md` 게이트 표
+
+## D-048 [권고안 — 협업 요청 C-37] 화면 알림 최소 간격 100ms · 숨긴 동안 REST 주기 멈춤 (2026-12-20)
+
+- 화면 알림: 앱의 `live.ts`(web · admin · kiosk)는 실시간 스냅숏이 바뀔 때마다 그림 차례(rAF)에 한 번 알렸다. 기기 60대 보고가 1초 안에 흩어져 와 그림 차례마다 새 것이 있었고, 화면 전체를 초당 수십 번 다시 그렸다(W-1 가만히 있어도 firefox CPU 약 40% · DOM 변경 3초에 970번). 느린 기계(CI firefox)에서 주 스레드가 막혀 명령 응답 · 다른 화면 갱신이 시간 한도를 넘었다 → realtime `createPaintScheduler`(조용하면 다음 그림 차례 · 몰리면 core `PAINT_MIN_GAP_MS` 100ms에 한 번 · 사람이 누른 명령은 간격을 건너뜀 — W2-3)
+  - 대안: 250ms(실험에서 같은 결과 · 지연이 더 늚) · 화면 부품 memo로 다시 그리기를 줄임(지연은 그대로지만 화면마다 손이 많이 가고 효과를 장담 못 함 — 뒤에 더할 수 있음)
+  - 잰 것: 받음 → 그려짐 W1-48 중앙값 57.0 → 61.6ms · W2-41 p95 59 → 124ms(기준 2초 안) · W1-22 1초 갱신 중앙값 1000ms · firefox 타이머 늦음 p95 48-78 → 20ms
+- REST 주기: 숨겨 실시간 연결을 놓은 동안(realtime `mayPoll` 거짓)은 앱 `src/poll.ts` `useServerPoll`이 멈춘다(D-010 2번 · DR-14 — 숨긴 탭이 Render 서버를 깨워 둔 결함)
+- 근거: 검증기록 13 §11-2 · §11-4

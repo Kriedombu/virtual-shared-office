@@ -7,11 +7,14 @@
 // - 그려진 때 재기(W1-48): 기기마다 반영 순번이 바뀐 스냅숏을 받은 때(단조 시계)를 함께 둔다
 // - 알림은 한 그림(animation frame)에 한 번 — realtime은 기기 보고 하나마다 스냅숏을 내므로(1초에 60번) 그대로 알리면
 //   화면 전체를 1초에 60번 다시 그려 주 스레드가 밀리고(갱신이 늦어짐 · Keep Alive를 놓쳐 끊김) — 받은 것은 모아 두고 그림 때 한 번 낸다
-//   (React 문서 useSyncExternalStore · 「버퍼에 모아 프레임마다 한 번」 업계 꼴)
+//   (React 문서 useSyncExternalStore · 「버퍼에 모아 프레임마다 한 번」 업계 꼴). 보고가 1초 안에 흩어져 와 그림 차례마다 새 것이
+//   있었으므로 한 그림에 한 번으로는 모자랐다 → 몰리면 최소 간격(core PAINT_MIN_GAP_MS)에 한 번(realtime paint.ts · 검증기록 13 §11-4)
 import { createApiClient, isApiError } from "@vso/api"
-import { topics } from "@vso/core"
+import { PAINT_MIN_GAP_MS, topics } from "@vso/core"
 import {
   createBrowserRealtime,
+  createPaintScheduler,
+  globalPaintEnv,
   type FetchLike,
   type RealtimeClient,
   type RealtimeSnapshot,
@@ -105,7 +108,15 @@ export class Live {
   private state: LiveState
   /** 화면이 읽는 상태 — 그림 때 한 번 state를 옮긴다 */
   private published: LiveState
-  private frame: number | undefined
+  /** 그림 차례에 한 번 · 몰리면 최소 간격에 한 번 알린다(realtime paint.ts — 검증기록 13 §11-4) */
+  private readonly schedule = createPaintScheduler(
+    () => {
+      this.published = this.state
+      for (const l of [...this.listeners]) l()
+    },
+    PAINT_MIN_GAP_MS,
+    globalPaintEnv()
+  )
   private readonly appliedAt = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   private unsubscribe: (() => void) | undefined
@@ -152,12 +163,17 @@ export class Live {
    * 로컬 시뮬레이션이면 브라우저 안에서만 계산한다(realtime sendCommand — 판정 표 08 W2-34 · W2-35)
    */
   sendCommand(deviceId: string, target: Target): SendResult {
-    return this.client.sendCommand(deviceId, target)
+    const r = this.client.sendCommand(deviceId, target)
+    // 누른 뒤 다음 그림 안에 「보냄」(W2-3) — 몰림 간격을 건너뜀
+    this.schedule(true)
+    return r
   }
 
   /** 명령의 「다시 시도」 — 같은 기기 · 같은 목표의 새 명령(새 명령 ID — D-010 8번 · W2-36) */
   retryCommand(commandId: string): SendResult {
-    return this.client.retryCommand(commandId)
+    const r = this.client.retryCommand(commandId)
+    this.schedule(true)
+    return r
   }
 
   /** 「다시 시도」 — 새 클라이언트로 처음부터(W1-32) */
@@ -197,20 +213,6 @@ export class Live {
       appliedAt: new Map(this.appliedAt),
     }
     this.schedule()
-  }
-
-  /** 그림 때 한 번 알린다(그림 함수가 없는 곳은 다음 차례 — 시험 환경) */
-  private schedule(): void {
-    if (this.frame !== undefined) return
-    const flush = () => {
-      this.frame = undefined
-      this.published = this.state
-      for (const l of [...this.listeners]) l()
-    }
-    this.frame =
-      typeof requestAnimationFrame === "function"
-        ? requestAnimationFrame(flush)
-        : (setTimeout(flush, 0) as unknown as number)
   }
 
   private account(): Account | undefined {

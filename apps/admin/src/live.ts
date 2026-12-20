@@ -5,11 +5,14 @@
 // - 전체 상태(/api/state) 실패 — 500 · 끊김이면 연결을 멈추고 「서버 상태를 받지 못했습니다」(AD-24 — 로컬로 넘어가지 않음). 다시 시도 = 새 클라이언트
 // - 권한 바뀜(서버 DISCONNECT 0x98) · 세대 바뀜(맞춘 서버 세대가 다름)을 한 번 알리는 표시(AD-29 · AD-38 · AD-50)
 // - 알림은 한 그림(animation frame)에 한 번 — realtime은 기기 보고 하나마다 스냅숏을 내므로 모아 두고 그림 때 한 번 낸다(web live.ts와 같은 까닭)
+//   몰리면 최소 간격(core PAINT_MIN_GAP_MS)에 한 번(realtime paint.ts · 검증기록 13 §11-4)
 // 관리자 웹은 명령을 보내지 않는다(제어는 web W-2) — sendCommand를 두지 않는다
 import { createApiClient, isApiError } from "@vso/api"
-import { topics } from "@vso/core"
+import { PAINT_MIN_GAP_MS, topics } from "@vso/core"
 import {
   createBrowserRealtime,
+  createPaintScheduler,
+  globalPaintEnv,
   type FetchLike,
   type RealtimeClient,
   type RealtimeSnapshot,
@@ -101,7 +104,15 @@ export class Live {
   private client: RealtimeClient
   private state: LiveState
   private published: LiveState
-  private frame: number | undefined
+  /** 그림 차례에 한 번 · 몰리면 최소 간격에 한 번 알린다(realtime paint.ts — 검증기록 13 §11-4) */
+  private readonly schedule = createPaintScheduler(
+    () => {
+      this.published = this.state
+      for (const l of [...this.listeners]) l()
+    },
+    PAINT_MIN_GAP_MS,
+    globalPaintEnv()
+  )
   private readonly listeners = new Set<() => void>()
   private unsubscribe: (() => void) | undefined
   private firstToken = true
@@ -164,20 +175,6 @@ export class Live {
       receivedWall: Date.now(),
     }
     this.schedule()
-  }
-
-  /** 그림 때 한 번 알린다(그림 함수가 없는 곳은 다음 차례 — 시험 환경) */
-  private schedule(): void {
-    if (this.frame !== undefined) return
-    const flush = () => {
-      this.frame = undefined
-      this.published = this.state
-      for (const l of [...this.listeners]) l()
-    }
-    this.frame =
-      typeof requestAnimationFrame === "function"
-        ? requestAnimationFrame(flush)
-        : (setTimeout(flush, 0) as unknown as number)
   }
 
   private makeClient(): RealtimeClient {

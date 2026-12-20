@@ -7,11 +7,13 @@
 // - 받은 전체 상태가 키오스크 꼴이 아니면(사람 계정 토큰 — 예약에 mine이 없음 · 볼 수 없는 기기가 있음) 그리지 않고 K-1(KI-7)
 // - 예약 목록(/api/reservations)을 2초마다 다시 받아 이 단말이 만든 것 · 체크인 · 상태를 얹는다(이벤트는 공용 칸뿐 — 판정 표 09 「사람이 정할 것」 18번).
 //   이벤트(시각 · 제목)는 다시 받기를 기다리지 않고 곧바로 그린다(KI-38). 받기 실패는 다시 붙기 간격(D-019)으로 다시
-// - 알림은 한 그림(animation frame)에 한 번(admin · web live.ts와 같은 까닭)
+// - 알림은 한 그림(animation frame)에 한 번 · 몰리면 최소 간격(core PAINT_MIN_GAP_MS)에 한 번(admin · web live.ts와 같은 까닭 · realtime paint.ts)
 import { isApiError, type ApiClient, type KioskReservation } from "@vso/api"
-import { RECONNECT_STEPS_MS, topics } from "@vso/core"
+import { PAINT_MIN_GAP_MS, RECONNECT_STEPS_MS, topics } from "@vso/core"
 import {
   createBrowserRealtime,
+  createPaintScheduler,
+  globalPaintEnv,
   type FetchLike,
   type RealtimeClient,
   type RealtimeSnapshot,
@@ -107,7 +109,15 @@ export class Live {
   private readonly client: RealtimeClient
   private state: LiveState
   private published: LiveState
-  private frame: number | undefined
+  /** 그림 차례에 한 번 · 몰리면 최소 간격에 한 번 알린다(realtime paint.ts — 검증기록 13 §11-4) */
+  private readonly schedule = createPaintScheduler(
+    () => {
+      this.published = this.state
+      for (const l of [...this.listeners]) l()
+    },
+    PAINT_MIN_GAP_MS,
+    globalPaintEnv()
+  )
   private readonly listeners = new Set<() => void>()
   private unsubscribe: (() => void) | undefined
   private unsubscribeTerminal: (() => void) | undefined
@@ -186,20 +196,6 @@ export class Live {
   private set(patch: Partial<LiveState>): void {
     this.state = { ...this.state, ...patch }
     this.schedule()
-  }
-
-  /** 그림 때 한 번 알린다(그림 함수가 없는 곳은 다음 차례 — 시험 환경) */
-  private schedule(): void {
-    if (this.frame !== undefined) return
-    const flush = () => {
-      this.frame = undefined
-      this.published = this.state
-      for (const l of [...this.listeners]) l()
-    }
-    this.frame =
-      typeof requestAnimationFrame === "function"
-        ? requestAnimationFrame(flush)
-        : (setTimeout(flush, 0) as unknown as number)
   }
 
   private makeClient(): RealtimeClient {

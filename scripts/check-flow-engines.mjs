@@ -536,7 +536,13 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     if (errors.length) throw new Error(errors.join(" · "))
     return { ok: true, secs: (Date.now() - t0) / 1000 }
   } catch (e) {
-    failures.push(`${where}: ${brief(e)}`)
+    // 모듈이 던졌어도 페이지 사건 기록(죽음 · 저절로 닫힘 · 페이지 오류)을 함께 — 던진 까닭이 그 사건일 때가 많다
+    // (고치기 전: 기록이 모듈이 통과할 때만 나와 CI 웹킷 47 「has been closed」에서 까닭이 빠짐 · 검증기록 13 §11-4)
+    const seen = errors.join(" · ")
+    const own = e instanceof Error && e.message === seen
+    failures.push(
+      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}`
+    )
     return { ok: false, secs: (Date.now() - t0) / 1000 }
   } finally {
     clearTimeout(timer)

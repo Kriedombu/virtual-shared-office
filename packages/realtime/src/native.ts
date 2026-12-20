@@ -15,6 +15,7 @@ import { RealtimeClient, type RealtimeOptions } from "./client.ts"
 import type { LifecycleSource, LifecycleState } from "./env.ts"
 
 export * from "./client.ts"
+export * from "./paint.ts"
 export type * from "./env.ts"
 export type * from "./protocol.ts"
 export type { LinkClose } from "./mqtt/link.ts"
