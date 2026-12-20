@@ -1,0 +1,66 @@
+# 흐름 되풀이 — 사람(또는 세션)이 손으로 부르는 진단 작업. push에는 돌지 않는다
+# 까닭: CI 리눅스 2코어에서만 나는 흐름 실패(돌릴 때마다 결과가 바뀌는 시험 — flaky test)는 맥에서 재현되지 않아
+# 고치기 전 실패율을 같은 기계에서 재야 한다(검증기록 13 §11-11). gate.yml flow 작업과 같은 실행기 · 같은 단계에
+# 모듈 고르기(ONLY) · 되풀이(REPEAT) · 동시 쌍(WORKERS)만 입력으로 받는다
+# 부르기: gh workflow run flow-repeat.yml -f app=web -f engine=firefox -f only=50-anomaly-ack.mjs -f repeat=15
+name: flow-repeat
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: web · admin · kiosk
+        required: true
+        default: web
+        type: choice
+        options: [web, admin, kiosk]
+      engine:
+        description: chromium · firefox · webkit
+        required: true
+        default: firefox
+        type: choice
+        options: [chromium, firefox, webkit]
+      only:
+        description: 돌릴 모듈(쉼표) — 비우면 전부
+        required: false
+        default: ""
+      repeat:
+        description: 모듈마다 되풀이 수
+        required: true
+        default: "10"
+      workers:
+        description: 동시 쌍 수(부하)
+        required: true
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  flow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      # 판은 package.json packageManager에서 읽는다
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.1"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright ${{ inputs.engine }} 설치
+        env:
+          ENGINE: ${{ inputs.engine }}
+        run: pnpm --filter @vso/web exec playwright install --with-deps "$ENGINE"
+      - run: pnpm build
+      - name: 흐름 ${{ inputs.app }} · ${{ inputs.engine }} · ${{ inputs.only }} × ${{ inputs.repeat }}
+        env:
+          APP: ${{ inputs.app }}
+          ENGINES: ${{ inputs.engine }}
+          ONLY: ${{ inputs.only }}
+          REPEAT: ${{ inputs.repeat }}
+          WORKERS: ${{ inputs.workers }}
+          SKIP: ${{ inputs.app == 'web' && inputs.only == '' && '34-control-measure.mjs' || '' }}
+          DEBUG: ${{ inputs.engine == 'webkit' && 'pw:browser' || '' }}
+        run: node scripts/check-flow-engines.mjs

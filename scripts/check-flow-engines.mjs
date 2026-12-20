@@ -297,7 +297,12 @@ if (toastFocus.length) {
   process.exit(2)
 }
 
-const only = process.env.ONLY?.split(",").map((f) => f.trim())
+// ONLY="" (빈 값 — flow-repeat.yml 입력을 비운 때)은 「모두」 — 빈 이름 하나로 읽으면 없는 모듈로 멈췄다
+const onlyNames = (process.env.ONLY ?? "")
+  .split(",")
+  .map((f) => f.trim())
+  .filter((f) => f !== "")
+const only = onlyNames.length ? onlyNames : undefined
 // SKIP=… — 다른 작업이 맡아 돌리는 모듈(CI: 34-control-measure는 측정할 수 있는 macOS 작업이 따로 — .github/workflows/gate.yml).
 // 끝 줄에 「뺌」으로 적는다
 const skip =
@@ -408,16 +413,18 @@ function quietClose(context) {
 /**
  * 모듈이 실패한 때 열린 페이지마다의 초점 상태 — 초점을 기다린 단언(키를 누른 뒤 초점이 안 옮겨 감 · 닫은 뒤 초점이 안 돌아옴)이
  * 「마지막: false」만 남겨 까닭(키가 다른 곳으로 감 · 창 초점 없음 · 목록 스크롤)을 가를 수 없었다(CI 웹킷 48 · 36 · 57 —
- * 로컬 재현 안 됨 · 검증기록 13 §11-10). 죽거나 닫힌 페이지는 건너뛰고, 멈춘 페이지는 한도 안에서 놓는다
+ * 로컬 재현 안 됨 · 검증기록 13 §11-10). 죽거나 닫힌 페이지는 건너뛰고, 멈춘 페이지는 한도 안에서 놓는다.
+ * 페이지를 동시에 읽고 페이지마다 걸린 ms를 적는다 — 차례로 2초씩 읽던 판은 CI firefox 50에서 앞 페이지 셋만 「멈춤」으로 찍어
+ * 한 페이지의 멈춤인지 브라우저 · 실행기 전체의 멈춤인지 가를 수 없었다(§11-11). 페이지 타이머 기록(아래 TIMER_PROBE)도 함께 읽는다
  */
-const SNAPSHOT_MS = 2_000
+const SNAPSHOT_MS = 10_000
 /** UTC 시:분:초 — 작업 기록의 브라우저 출력(DEBUG=pw:browser 줄의 시각)과 맞대려고 모듈 시작 · 죽음에 붙인다(§11-10) */
 const utc = (ms = Date.now()) => new Date(ms).toISOString().slice(11, 19)
 async function focusSnapshot(contexts) {
-  const out = []
-  for (const c of contexts)
-    for (const p of c.pages()) {
-      if (p.isClosed()) continue
+  const pages = contexts.flatMap((c) => c.pages()).filter((p) => !p.isClosed())
+  const rows = await Promise.all(
+    pages.map(async (p) => {
+      const t = Date.now()
       const state = await Promise.race([
         p
           .evaluate(() => {
@@ -439,6 +446,14 @@ async function focusSnapshot(contexts) {
               `창 초점 ${document.hasFocus() ? "있음" : "없음"}`,
               document.visibilityState,
             ]
+            // 페이지 타이머 기록(TIMER_PROBE) — 1초 주기가 가장 길게 늦은 틈 · 그 틈이 끝난 UTC 시각 · 3초 넘은 횟수 · 마지막 틱 뒤 지난 시간
+            const g = globalThis.__vsoTimerGaps
+            if (g) {
+              const hms = (ms) => new Date(ms).toISOString().slice(11, 19)
+              parts.push(
+                `타이머 최대 틈 ${(g.max / 1000).toFixed(1)}초${g.max > 3_000 ? `(${hms(g.at)} UTC 끝)` : ""} · 3초 넘음 ${g.over3}번 · 마지막 틱 ${((Date.now() - g.last) / 1000).toFixed(1)}초 전`
+              )
+            }
             for (const l of document.querySelectorAll('[role="listbox"]')) {
               const opts = [...l.querySelectorAll('[role="option"]')]
               // 목록을 스크롤하는 것은 목록 자신이 아니라 감싼 상자일 수 있다 — 넘치는 가장 가까운 조상
@@ -456,11 +471,63 @@ async function focusSnapshot(contexts) {
           .catch(
             (e) => `읽지 못함(${String(e.message).split("\n")[0].slice(0, 60)})`
           ),
-        new Promise((r) => setTimeout(() => r("읽지 못함(멈춤)"), SNAPSHOT_MS)),
+        new Promise((r) =>
+          setTimeout(
+            () => r(`읽지 못함(${SNAPSHOT_MS / 1000}초 넘음)`),
+            SNAPSHOT_MS
+          )
+        ),
       ])
-      out.push(`${new URL(p.url(), "http://x").pathname} — ${state}`)
+      return `${new URL(p.url(), "http://x").pathname} ${Date.now() - t}ms — ${state}`
+    })
+  )
+  return rows.join(" / ")
+}
+
+/**
+ * 페이지 타이머 기록 — 1초 주기가 늦게 깬 가장 긴 틈 · 그 끝 시각 · 3초 넘은 횟수 · 마지막 틱(문맥마다 addInitScript).
+ * firefox가 보이는 페이지의 타이머를 수십 초 돌리지 못한 적이 있다(로컬 — 검증기록 13 §11-5 · §11-8). CI firefox 50에서
+ * 페이지가 답하지 않았던 때(§11-11) 그것이 이 꼴인지 가르는 증거. §11-8에서 웹킷 죽음과 때가 겹쳐 걷었으나 걷은 뒤에도
+ * 죽음이 다시 나 그 관계는 아님으로 판명(§11-10) → 되살림
+ */
+const TIMER_PROBE = () => {
+  const rec = { max: 0, at: 0, over3: 0, last: Date.now() }
+  globalThis.__vsoTimerGaps = rec
+  setInterval(() => {
+    const now = Date.now()
+    const gap = now - rec.last
+    rec.last = now
+    if (gap > rec.max) {
+      rec.max = gap
+      rec.at = now
     }
-  return out.join(" / ")
+    if (gap > 3_000) rec.over3 += 1
+  }, 1_000)
+}
+
+/**
+ * 실행기 Node 이벤트 루프 지연 — vite preview(/api · /mqtt 프록시)와 Playwright 클라이언트가 이 프로세스에서 돈다. 이 루프가
+ * 멈추면 모든 페이지의 요청 · 연결이 함께 멈추고, 차례로 읽는 기록은 앞 페이지만 「멈춤」으로 찍는다(§11-11). 250ms 주기가
+ * 늦게 깬 가장 긴 틈 · 그 끝 시각 · 1초 넘은 횟수
+ */
+function watchLoop() {
+  const rec = { max: 0, at: 0, over1: 0 }
+  let last = Date.now()
+  const id = setInterval(() => {
+    const now = Date.now()
+    const gap = now - last - 250
+    last = now
+    if (gap > rec.max) {
+      rec.max = gap
+      rec.at = now
+    }
+    if (gap > 1_000) rec.over1 += 1
+  }, 250)
+  return {
+    stop: () => clearInterval(id),
+    text: () =>
+      `실행기 루프 최대 지연 ${rec.max}ms${rec.max > 1_000 ? `(${utc(rec.at)} UTC 끝)` : ""} · 1초 넘음 ${rec.over1}번`,
+  }
 }
 
 /** ResizeObserver 알림 남음 — 웹킷 한 번은 받고, 한 페이지에서 RESIZE_LOOP_MAX번을 넘으면 고리로 실패(ctx.open) */
@@ -550,6 +617,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
           if (n === max + 1) globalThis.__vsoResizeLoop()
         })
       }, RESIZE_LOOP_MAX)
+      await context.addInitScript(TIMER_PROBE)
       const page = await context.newPage()
       // 누르기 전 자리 잡기(flow-helpers installSteadyClick — 웹킷이 Playwright의 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · 47 W3-80)
       helpers.installSteadyClick(page)
@@ -604,6 +672,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
   }
   const ctx = fence(raw, stopper.signal, where)
   const t0 = Date.now()
+  const loop = watchLoop()
   let timer
   let running
   try {
@@ -626,11 +695,12 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     const own = e instanceof Error && e.message === seen
     const focus = await focusSnapshot(contexts)
     failures.push(
-      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""}`
+      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""} · ${loop.text()}`
     )
     return { ok: false, secs: (Date.now() - t0) / 1000, at: utc(t0) }
   } finally {
     clearTimeout(timer)
+    loop.stop()
     for (const c of contexts) await c.close().catch(() => {})
     // 시간 초과로 끝났으면 모듈 함수가 정말 끝날 때까지 기다린다 — 끝나지 않으면 이 쌍(simulator)을 더 쓰지 않는다
     // (돌던 모듈이 다음 모듈의 서버를 바꿀 수 있음 — Playwright Test가 실패 뒤 워커를 새로 띄우는 것과 같은 뜻)
