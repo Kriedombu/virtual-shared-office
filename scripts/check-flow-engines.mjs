@@ -405,6 +405,62 @@ function quietClose(context) {
   }
 }
 
+/**
+ * 모듈이 실패한 때 열린 페이지마다의 초점 상태 — 초점을 기다린 단언(키를 누른 뒤 초점이 안 옮겨 감 · 닫은 뒤 초점이 안 돌아옴)이
+ * 「마지막: false」만 남겨 까닭(키가 다른 곳으로 감 · 창 초점 없음 · 목록 스크롤)을 가를 수 없었다(CI 웹킷 48 · 36 · 57 —
+ * 로컬 재현 안 됨 · 검증기록 13 §11-10). 죽거나 닫힌 페이지는 건너뛰고, 멈춘 페이지는 한도 안에서 놓는다
+ */
+const SNAPSHOT_MS = 2_000
+async function focusSnapshot(contexts) {
+  const out = []
+  for (const c of contexts)
+    for (const p of c.pages()) {
+      if (p.isClosed()) continue
+      const state = await Promise.race([
+        p
+          .evaluate(() => {
+            const name = (el) =>
+              el
+                ? [
+                    el.tagName.toLowerCase(),
+                    el.getAttribute("role"),
+                    el.getAttribute("data-part"),
+                    el.getAttribute("aria-label") ??
+                      el.textContent?.trim().slice(0, 24),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                : "없음"
+            const a = document.activeElement
+            const parts = [
+              `초점 ${name(a)}`,
+              `창 초점 ${document.hasFocus() ? "있음" : "없음"}`,
+              document.visibilityState,
+            ]
+            for (const l of document.querySelectorAll('[role="listbox"]')) {
+              const opts = [...l.querySelectorAll('[role="option"]')]
+              // 목록을 스크롤하는 것은 목록 자신이 아니라 감싼 상자일 수 있다 — 넘치는 가장 가까운 조상
+              let sc = l
+              while (sc.parentElement && sc.scrollHeight <= sc.clientHeight + 1)
+                sc = sc.parentElement
+              parts.push(
+                `목록 ${opts.length}칸 · 초점 칸 ${opts.findIndex((o) => o.getAttribute("data-focused") === "true")} · 활성 칸 ${opts.indexOf(a)} · 스크롤 ${Math.round(sc.scrollTop)}/${sc.scrollHeight - sc.clientHeight}`
+              )
+            }
+            const d = document.querySelectorAll('[role="dialog"]').length
+            if (d) parts.push(`대화상자 ${d}`)
+            return parts.join(" · ")
+          })
+          .catch(
+            (e) => `읽지 못함(${String(e.message).split("\n")[0].slice(0, 60)})`
+          ),
+        new Promise((r) => setTimeout(() => r("읽지 못함(멈춤)"), SNAPSHOT_MS)),
+      ])
+      out.push(`${new URL(p.url(), "http://x").pathname} — ${state}`)
+    }
+  return out.join(" / ")
+}
+
 /** ResizeObserver 알림 남음 — 웹킷 한 번은 받고, 한 페이지에서 RESIZE_LOOP_MAX번을 넘으면 고리로 실패(ctx.open) */
 const RESIZE_LOOP =
   /^ResizeObserver loop completed with undelivered notifications/
@@ -528,7 +584,9 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       // (admin 05 CI 웹킷 「has been closed」 — 모듈 · 실행기는 닫지 않았다 · 재현 안 됨). 사건 자리에서 따로 적는다
       const watchEnd = (p) => {
         p.on("crash", () =>
-          errors.push(`페이지가 죽음(crash) — ${p.url().slice(0, 120)}`)
+          errors.push(
+            `페이지가 죽음(crash · ${((Date.now() - t0) / 1000).toFixed(1)}초) — ${p.url().slice(0, 120)}`
+          )
         )
         p.on("close", () => {
           if (!p[CLOSED_BY_US])
@@ -564,8 +622,9 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     // (고치기 전: 기록이 모듈이 통과할 때만 나와 CI 웹킷 47 「has been closed」에서 까닭이 빠짐 · 검증기록 13 §11-4)
     const seen = errors.join(" · ")
     const own = e instanceof Error && e.message === seen
+    const focus = await focusSnapshot(contexts)
     failures.push(
-      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}`
+      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""}`
     )
     return { ok: false, secs: (Date.now() - t0) / 1000 }
   } finally {

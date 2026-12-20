@@ -24,6 +24,8 @@ export default [
       "scripts/checks/check-mobile-web.mjs",
       "scripts/capture-mobile-pairs.mjs",
       "scripts/lib/part-size.mjs",
+      // 흐름 실행기 — 모듈이 실패한 때 페이지마다 초점 상태를 page.evaluate로 읽는다(검증기록 13 §11-10)
+      "scripts/check-flow-engines.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

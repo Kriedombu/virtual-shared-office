@@ -104,6 +104,9 @@ jobs:
           # 측정(W2-41-W2-43)은 아래 measure 작업 몫 — 이 실행기(2코어)는 받는 firefox의 타이머 늦음 p95가 249-1211ms로
           # 세 회차 모두 「기계 바쁨 — 무효」(D-044 한도 200ms)였다(검증기록 08)
           SKIP: ${{ matrix.app == 'web' && '34-control-measure.mjs' || '' }}
+          # 웹킷만 브라우저 프로세스 출력(띄움 · 끝남 신호 · 표준 오류)을 작업 기록에 — CI 리눅스 웹킷 페이지 죽음이 로컬에서
+          # 재현되지 않아 까닭(신호 · 단언 글)을 여기서만 볼 수 있다(검증기록 13 §11-10)
+          DEBUG: ${{ matrix.engine == 'webkit' && 'pw:browser' || '' }}
         run: node scripts/check-flow-engines.mjs
 
   # 측정 — web 34-control-measure(chromium이 내고 firefox가 받음 · 같은 브라우저 두 탭). 측정이 유효하려면 흐름 모듈과
