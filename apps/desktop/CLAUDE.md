@@ -19,11 +19,14 @@
 | `src/preload.cjs`   | 샌드박스 preload — `vsoDesktop` 아래 함수 셋(`saveCredential` · `loadCredential` · `clearCredential`)만                                                                                                                |
 | `src/notice.js`     | 안내 쪽(HTML · CSS · 남은 초를 세는 스크립트 · 자기 CSP)                                                                                                                                                               |
 | `src/messages.js`   | 앱 이름 · 메뉴 · 안내 쪽 문구                                                                                                                                                                                          |
-| `build-config.json` | (없음 — ② 묶음 몫) 묶은 앱이 읽는 허용 주소 `kioskUrl`. 개발 실행은 환경 변수 `VSO_KIOSK_URL`                                                                                                                          |
+| `build-config.json` | 레포에 없음 — 묶을 때 `forge.config.js`가 앱 안(asar)에 써 넣는 허용 주소 `kioskUrl`(https 출처만 · 묶은 앱은 이것만 읽음). 개발 실행은 환경 변수 `VSO_KIOSK_URL`                                                      |
+| `forge.config.js`   | Electron Forge 설정 — 승인 Fuses(`APPROVED_FUSES` · 정할 것 10번) · 시험 갈래만 다른 Fuse 하나(`TEST_ONLY_FUSES`) · `build-config.json` 쓰기 · Framework만 ad-hoc 다시 서명(검증 기록 §13) · zip 만들기                |
+| `pack.mjs`          | Forge API로 묶기 · 만들기(`package` · `make`) — Forge CLI는 pnpm isolated node-linker에서 멈춰 쓰지 않음(검증 기록 §13). 산출은 `dist-pack/<release\|test>/`(git이 무시)                                               |
 
 ## 실행
 
 - 개발 실행: kiosk 미리 보기(CSP 머리글이 실린 응답)를 띄운 뒤 `VSO_KIOSK_URL=<kiosk 출처> pnpm --filter @vso/desktop start`. 출처 꼴만 받고 이 기계(loopback)의 http · https만 허용한다(정할 것 2번). 주소가 없거나 틀리면 안내 쪽(설정)을 보인다
+- 묶기: `VSO_DESKTOP_KIOSK_URL=<https 출처> pnpm --filter @vso/desktop package`(앱) · `… make`(zip — 서명 · 공증 없음). `VSO_DESKTOP_PACK=test`면 시험 갈래(Fuse 하나만 다름). 출처가 https가 아니거나 loopback이면 묶기가 멈춘다
 - 앱 데이터 폴더는 개발 실행에서만 `VSO_DESKTOP_USER_DATA`로 바꿀 수 있다(시험이 앱마다 새 폴더를 줌)
 - 메인 기록은 표준 출력에 JSON 한 줄씩(`{"desktop": 사건, …}`) — 주소는 출처만, 갱신 자격 원문은 찍지 않는다
 
@@ -35,4 +38,8 @@
   - `ONLY=<사례 ID 조각>,…`로 좁히고 `REPEAT=n`으로 되풀이(새 시험 · 고친 시험 10번). 키오스크 창이 화면 전체를 덮으므로 동시에 돌리지 않는다 · 같은 포트를 쓰는 검사와 함께 돌리지 않는다
   - 사례: `test/cases-shell.mjs`(DT-1 · 5a · 6a · 7a · 14a-22a) · `test/cases-life.mjs`(DT-8a · 10a · 11a · 23a · 30a-33) · `test/cases-kiosk.mjs`(DT-4a · DT-27) · 도구 `test/harness.mjs`
   - 알아 둘 것(검증 기록 §4-§7): Electron이 막은 이동 뒤에는 Playwright Locator 누름이 멈춘다(`page.evaluate`로 누름) · 렌더러가 죽은 뒤에는 Playwright page를 다시 쓸 수 없다(`a.view`로 읽음) · DevTools가 붙으면 Chromium이 멈춤(`unresponsive`)을 알리지 않는다 · 키는 `webContents.sendInputEvent`로 보내야 메인의 입력 길(before-input-event)을 거친다 · 오프라인 흉내는 웹소켓에 닿지 않는다
-- 묶은 앱 시험(`check:desktop:packed` · DT-\*b 줄)은 ② 몫 — Forge 묶음 · Fuses와 함께
+- 묶은 앱 시험(루트 `pnpm check:desktop:packed` = `node apps/desktop/test/run.mjs --packed` — `pnpm gate` 끝 · DT-\*b 줄): 배포판(release) · 시험 갈래(test)를 묶고 → Fuses 검사(`test/fuses.mjs` — DT-24) → 시험 갈래를 Playwright `_electron.launch({ executablePath })`로 띄워 개발 층과 **같은 사례 함수**(`shellCases(L)` · `lifeCases(L)` · `kioskCases(L)` — ID 끝 a · b)를 돈다. 층마다 다른 것은 `test/layers.mjs` 층 객체(띄우기 · kiosk 미리 보기 http/https · 시험 쪽)뿐
+  - 시험 갈래와 배포판의 차이는 Fuse 하나(`EnableNodeCliInspectArguments` — 끄면 Playwright가 붙지 못함 · 검증 기록 §14). 시험용 https 출처 `https://kiosk.vso.test`는 Chromium 실행 인자(`--host-resolver-rules` · `--ignore-certificate-errors-spki-list` + `--user-data-dir`)로만 믿는다 — 앱 코드에 인증서 오류 무시가 없고 린트가 막는다
+  - `SKIP_PACK=1`이면 묶지 않고 `dist-pack`의 것을 쓴다(같은 소스로 되풀이할 때만) · Fuses만: `pnpm --filter @vso/desktop check:fuses`
+  - 알아 둘 것(검증 기록 §15 · §16): 개발 층은 Playwright 로더가 `--use-mock-keychain`을 붙여 가짜 키체인으로 돈다 — 실제 키체인은 묶음 층만 · 묶은 앱은 Playwright가 붙기 전에 시작한다(시작 직후 기록 · 첫 문서 콘솔은 놓칠 수 있어 다시 읽거나 다시 띄워 잰다)
+  - 단위 `test/pack.test.js`(build-config 꼴 · 승인 Fuses 값)

@@ -1,5 +1,6 @@
-// 개발 실행 시험 도구 — Playwright `_electron`으로 소스의 main(apps/desktop)을 띄운다(판정 표 12 층 「desktop·개발」 · 0-나 5-15)
-// - 앱마다 새 앱 데이터 폴더(VSO_DESKTOP_USER_DATA — 개발 실행에서만 읽음) · 허용 출처는 VSO_KIOSK_URL(뜰 때 한 번 — 정할 것 2번)
+// 시험 도구 — Playwright `_electron`으로 소스의 main(층 a 「desktop·개발」) 또는 묶은 앱(층 b 「desktop·묶음」)을 띄운다(판정 표 12 · 0-나 5-15)
+// - 개발: 앱마다 새 앱 데이터 폴더(VSO_DESKTOP_USER_DATA — 개발 실행에서만 읽음) · 허용 출처는 VSO_KIOSK_URL(뜰 때 한 번 — 정할 것 2번)
+// - 묶음: launchPacked 주석 — 층마다 다른 것은 layers.mjs 한 곳이고 사례(cases-*.mjs)는 a · b가 함께 쓴다
 // - 메인 기록(표준 출력 JSON 한 줄 — {"desktop": 사건, …})을 모아 시험이 읽는다 · 창의 콘솔 오류 · 페이지 오류를 모은다
 // - 백그라운드 실행 없음 — 띄운 앱은 사례 끝(성공 · 실패 · 시간 초과)마다 닫고, 닫히지 않으면 죽인다
 import {
@@ -42,21 +43,69 @@ export function cleanTemps() {
   for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true })
 }
 
+/** 사례 이름 · 실패 글의 판정 표 ID — 층 a(개발) · b(묶음)마다 같은 사례가 제 ID를 단다(예: tag("b")(14) → 「DT-14b」) */
+export const tag = (/** @type {"a" | "b"} */ L) => (/** @type {number} */ n) =>
+  `DT-${n}${L}`
+
 /**
- * 앱 하나 띄우기 — { app, page, events, raw(), errors, waitEvent, info, close }
+ * 개발 실행 앱 하나 — 소스의 main을 electron으로(Playwright 로더가 붙음 · 층 a)
  * @param {{ kioskUrl: string, userData?: string, env?: Record<string, string> }} o
  */
-export async function launch({ kioskUrl, userData = tempDir("ud"), env = {} }) {
+export function launchDev({ kioskUrl, userData = tempDir("ud"), env = {} }) {
+  return start(
+    {
+      args: [DESKTOP],
+      env: {
+        VSO_KIOSK_URL: kioskUrl,
+        VSO_DESKTOP_USER_DATA: userData,
+        ...env,
+      },
+    },
+    { userData, origin: kioskUrl }
+  )
+}
+
+/**
+ * 묶은 앱 하나 — 묶은 실행 파일을 executablePath로(층 b — 0-나 5-15 「묶은 앱 실행」). 허용 출처는 앱 안 build-config.json 그대로이고,
+ * 시험은 실행 인자(Chromium 스위치)로만 바깥을 맞춘다: 허용 호스트를 이 기계의 시험 서버로(--host-resolver-rules) ·
+ * 시험 인증서 하나의 공개 키만 믿음(--ignore-certificate-errors-spki-list) · 앱 데이터 폴더(--user-data-dir). 앱 코드 · 설정은 배포판과 같다(검증 기록 12 §14)
+ * @param {{ executablePath: string, origin: string, port: number, spki?: string, userData?: string, env?: Record<string, string> }} o
+ */
+export function launchPacked({
+  executablePath,
+  origin,
+  port,
+  spki,
+  userData = tempDir("ud"),
+  env = {},
+}) {
+  const host = new URL(origin).hostname
+  return start(
+    {
+      executablePath,
+      args: [
+        `--host-resolver-rules=MAP ${host} 127.0.0.1:${port}`,
+        ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : []),
+        `--user-data-dir=${userData}`,
+      ],
+      env,
+    },
+    { userData, origin }
+  )
+}
+
+/**
+ * 앱 하나 띄우기 — { app, page, origin, events, raw(), errors, waitEvent, info, close }
+ * @param {{ args: string[], env: Record<string, string>, executablePath?: string }} launchOptions
+ * @param {{ userData: string, origin: string }} o
+ */
+async function start({ args, env, executablePath }, { userData, origin }) {
   const childEnv = { ...process.env }
   delete childEnv.ELECTRON_RUN_AS_NODE
   const app = await electron.launch({
-    args: [DESKTOP],
-    env: {
-      ...childEnv,
-      VSO_KIOSK_URL: kioskUrl,
-      VSO_DESKTOP_USER_DATA: userData,
-      ...env,
-    },
+    ...(executablePath ? { executablePath } : {}),
+    args,
+    env: { ...childEnv, ...env },
     timeout: 30_000,
   })
   // 자식 프로세스는 처음에 한 번 잡아 둔다 — 앱을 닫은 뒤 app.process()는 던진다(Playwright 1.63)
@@ -103,6 +152,8 @@ export async function launch({ kioskUrl, userData = tempDir("ud"), env = {} }) {
     app,
     proc,
     page,
+    /** 이 앱의 허용 출처(개발: VSO_KIOSK_URL · 묶음: build-config.json) */
+    origin,
     userData,
     events,
     raw: () => raw,

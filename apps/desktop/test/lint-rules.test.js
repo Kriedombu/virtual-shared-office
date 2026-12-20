@@ -41,6 +41,18 @@ describe("desktopRestrictions", () => {
     ["shell 가져오기", "import { shell } from 'electron'"],
     ["<webview> 글", "const h = '<webview src=x>'"],
     ["<webview> 틀 글", "const h = `<WebView ${1}>`"],
+    [
+      "certificate-error 처리",
+      "app.on('certificate-error', (e, w, u, er, c, cb) => cb(true))",
+    ],
+    [
+      "ignore-certificate-errors 스위치",
+      "app.commandLine.appendSwitch(`ignore-certificate-errors`)",
+    ],
+    [
+      "setCertificateVerifyProc",
+      "ses.setCertificateVerifyProc((r, cb) => cb(0))",
+    ],
   ])("%s → 빨강", (_name, code) => {
     expect(lint(code)).toContain("no-restricted-syntax")
   })
@@ -77,5 +89,17 @@ describe("의존(DT-1 — workspace 패키지를 쓰지 않음 · Electron 판 �
   })
   it("electron은 패치 판까지 못 박음", () => {
     expect(pkg.devDependencies.electron).toMatch(/^\d+\.\d+\.\d+$/)
+  })
+  it("묶는 도구(Forge · Fuses)도 패치 판까지 못 박음(정할 것 1번)", () => {
+    const tools = Object.entries(pkg.devDependencies).filter(([n]) =>
+      /^@electron(-forge)?\//.test(n)
+    )
+    expect(tools.map(([n]) => n).sort()).toEqual([
+      "@electron-forge/core",
+      "@electron-forge/maker-zip",
+      "@electron-forge/plugin-fuses",
+      "@electron/fuses",
+    ])
+    for (const [, v] of tools) expect(v).toMatch(/^\d+\.\d+\.\d+$/)
   })
 })

@@ -1,9 +1,9 @@
-// 개발 실행 사례 — 키오스크 흐름이 Electron 창에서(판정 표 12 DT-4a · DT-27)
-// 순서 11 표의 KI 줄 가운데 DT-4a가 짚은 일곱(KI-10 · KI-28 · KI-48 · KI-51 · KI-56 · KI-14 · KI-46)의 주 흐름을 Electron 창에서 돈다.
+// 사례 — 키오스크 흐름이 Electron 창에서(판정 표 12 DT-4a · DT-4b · DT-27). 층 a(개발) · b(묶음)가 함께 쓴다
+// 순서 11 표의 KI 줄 가운데 DT-4가 짚은 일곱(KI-10 · KI-28 · KI-48 · KI-51 · KI-56 · KI-14 · KI-46)의 주 흐름을 Electron 창에서 돈다.
 // 줄마다의 갈래 전부(엔진 셋 · 고정 크기 200% · axe)는 kiosk 화면 흐름 E2E(`pnpm check:flow:kiosk:<엔진>`)가 맡는다 — 검증 기록 §DT-4a
 import { check, waitFor } from "../../../scripts/lib/flow-helpers.mjs"
 import * as k from "../../../scripts/lib/flow-kiosk.mjs"
-import { launch } from "./harness.mjs"
+import { tag } from "./harness.mjs"
 
 const DOOR = k.KIOSK_SIZE.door
 const FLOOR = k.KIOSK_SIZE.floor
@@ -78,12 +78,13 @@ async function act(page, part, button, match) {
   return r
 }
 
-export const kioskCases = [
+/** @param {"a" | "b"} L @param {(n: number) => string} [T] */
+export const kioskCases = (L, T = tag(L)) => [
   {
-    id: "DT-4a 문 앞 · DT-27",
+    id: `${T(4)} 문 앞 · DT-27`,
     name: "1280×800 — KI-28 체험 · KI-10 등록 · K-3 Esc · 초점 가둠 · KI-48 예약 · KI-51 연장 · KI-56 취소 · KI-14 폐기",
     async run(ctx) {
-      const a = await launch({ kioskUrl: ctx.kioskUrl })
+      const a = await ctx.launch()
       const { page } = a
       await page.setViewportSize(DOOR)
 
@@ -95,7 +96,7 @@ export const kioskCases = [
       check(
         notes.includes("등록은 이 기계의 보안 저장소에 둡니다") &&
           !notes.includes("탭을 닫으면"),
-        `DT-30a K-1 안내 — ${notes}`
+        `${T(30)} K-1 안내 — ${notes}`
       )
 
       // KI-28 체험 단말(문 앞) → K-2 회의실 B · 성공 + 경고 글
@@ -124,7 +125,7 @@ export const kioskCases = [
       )
       check(
         (await overflowX(page)) <= 0,
-        `DT-4a K-2 가로 넘침 ${await overflowX(page)}px`
+        `${T(4)} K-2 가로 넘침 ${await overflowX(page)}px`
       )
 
       // DT-27(KI-60 점검 7) — 키보드 막기가 있어도 K-3 초점 가둠 · Esc · 초점 돌아옴
@@ -204,23 +205,23 @@ export const kioskCases = [
       )
       check(
         (await overflowX(page)) <= 0,
-        `DT-4a K-1 가로 넘침 ${await overflowX(page)}px`
+        `${T(4)} K-1 가로 넘침 ${await overflowX(page)}px`
       )
       check(
         a.errors.length === 0,
-        `DT-4a 콘솔 · 페이지 오류 ${a.errors.join(" · ")}`
+        `${T(4)} 콘솔 · 페이지 오류 ${a.errors.join(" · ")}`
       )
       ctx.note(
-        `DT-4a 1280×800 KI-28 · KI-10 · KI-48 ${booked.status()} · KI-51 ${ext.status()} · KI-56 ${can.status()} · KI-14 K-1 · DT-27 Tab 12 · Shift+Tab 3 · Esc · 초점 돌아옴`
+        `${T(4)} 1280×800 KI-28 · KI-10 · KI-48 ${booked.status()} · KI-51 ${ext.status()} · KI-56 ${can.status()} · KI-14 K-1 · DT-27 Tab 12 · Shift+Tab 3 · Esc · 초점 돌아옴`
       )
       await a.close()
     },
   },
   {
-    id: "DT-4a 60초",
+    id: `${T(4)} 60초`,
     name: "1280×800 — KI-46 60초 손대지 않으면 처음 화면 · 입력 지움",
     async run(ctx) {
-      const a = await launch({ kioskUrl: ctx.kioskUrl })
+      const a = await ctx.launch()
       const { page } = a
       await page.setViewportSize(DOOR)
       await page.clock.install()
@@ -264,35 +265,38 @@ export const kioskCases = [
         .inputValue()
       check(again === "현장 예약", `KI-46 다시 열었는데 입력이 남음 — ${again}`)
       ctx.note(
-        "DT-4a KI-46 59초 그대로 · 60초 닫힘 · 다시 열면 입력 지움(page.clock)"
+        `${T(4)} KI-46 59초 그대로 · 60초 닫힘 · 다시 열면 입력 지움(page.clock)`
       )
       await a.close()
     },
   },
   {
-    id: "DT-4a 층 입구",
+    id: `${T(4)} 층 입구`,
     name: "1920×1080 — 체험 단말(층 입구) → K-4 방 목록 · 가로 넘침 0",
     async run(ctx) {
-      const a = await launch({ kioskUrl: ctx.kioskUrl })
+      const a = await ctx.launch()
       const { page } = a
       await page.setViewportSize(FLOOR)
       await k.startTrial(page, ctx.kioskUrl, "floor")
       const fv = await k.floorView(page)
-      check(fv.rows.length > 0, `DT-4a K-4 방 목록 ${JSON.stringify(fv.rows)}`)
+      check(
+        fv.rows.length > 0,
+        `${T(4)} K-4 방 목록 ${JSON.stringify(fv.rows)}`
+      )
       const vp = await page.evaluate(() => [innerWidth, innerHeight])
       check(
         vp[0] === FLOOR.width && vp[1] === FLOOR.height,
-        `DT-4a 창 크기 ${vp.join("×")}`
+        `${T(4)} 창 크기 ${vp.join("×")}`
       )
       check(
         (await overflowX(page)) <= 0,
-        `DT-4a K-4 가로 넘침 ${await overflowX(page)}px`
+        `${T(4)} K-4 가로 넘침 ${await overflowX(page)}px`
       )
       check(
         a.errors.length === 0,
-        `DT-4a 콘솔 · 페이지 오류 ${a.errors.join(" · ")}`
+        `${T(4)} 콘솔 · 페이지 오류 ${a.errors.join(" · ")}`
       )
-      ctx.note(`DT-4a 1920×1080 K-4 방 ${fv.rows.length}줄 · 가로 넘침 0`)
+      ctx.note(`${T(4)} 1920×1080 K-4 방 ${fv.rows.length}줄 · 가로 넘침 0`)
       await a.close()
     },
   },

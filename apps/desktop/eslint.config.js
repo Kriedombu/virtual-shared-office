@@ -43,6 +43,17 @@ export const desktopRestrictions = {
         "Literal[value=/<webview/i], TemplateElement[value.raw=/<webview/i]",
       message: "<webview>를 쓰지 않는다(DT-22 · DT-25)",
     },
+    // 인증서 오류를 받아 주는 길 — 묶은 앱 시험은 시험 쪽 실행 인자로만 시험 인증서를 믿는다(검증 기록 12 §14 · DT-23b)
+    {
+      selector:
+        "Literal[value=/certificate-error|ignore-certificate-errors/i], TemplateElement[value.raw=/certificate-error|ignore-certificate-errors/i]",
+      message:
+        "인증서 오류를 받아 주지 않는다 — certificate-error 처리 · ignore-certificate-errors 스위치(DT-23 · 체크리스트 1)",
+    },
+    {
+      selector: "MemberExpression[property.name='setCertificateVerifyProc']",
+      message: "인증서 확인을 바꾸지 않는다(DT-23 · 체크리스트 1)",
+    },
   ],
   "no-restricted-imports": [
     "error",

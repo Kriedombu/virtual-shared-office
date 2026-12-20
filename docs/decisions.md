@@ -483,3 +483,16 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
   - C-9 「끝내기는 만든 단말만 · 칸 무관」 → core `canKioskEnd` 한 줄 · `rest.ts` `kioskEnd` · KI-77 시험 / 「체크인도 만든 단말만」 → `canKioskCheckIn` · KI-76 시험
   - C-7 · C-8 · C-10 → 판정 표 11 그 줄 글만(화면은 아직 없음)
 - 영향: `contract/openapi.yaml` · `CHANGELOG.md` · `lock.json` · packages/core `permission.ts` · packages/api `schema.d.ts` · `types.ts` · `client.ts` · simulator `seed.ts` · `store.ts` · `connections.ts` · `tokens.ts` · `rest.ts` · `contract-types.ts` · 시험(core · api · simulator `kiosk.test.ts` 새로 · `admin.test.ts` AD-21 · AD-42 · `auth.test.ts` S-2 · `shared.test.ts` S-42) · 관리자 A-3 층 입구 단말의 방 칸 「층 입구 — 층 전체 보기만」 · 관리자 E2E 시드 단말 셋 · 판정 표 10 · 11 · 화면 정리 K-1
+
+## D-046 desktop 묶은 앱 — Electron Forge 8.1.2 · Fuses 승인 값 · 시험 갈래는 Fuse 하나만 다름 (세션 결정 2026-12-20 · 권고안으로 진행 — 협업 요청 C-30 승인 대기)
+
+- 근거: 순서 12 ②(묶은 앱 층). 판정 표 12 사람이 정할 것 1(묶는 도구 Forge) · 2(묶은 앱은 https 출처만) · 9(묶은 앱 시험은 `pnpm gate` 끝) · 10(Fuses 값)은 D-029로 권고대로 승인됨. 묶어 보니 정해야 할 것 다섯이 더 나왔다(검증기록 12 §13-§20)
+- 정함:
+  1. 판 고정(DT-26): Electron 45.8.2 · `@electron-forge/core` · `maker-zip` · `plugin-fuses` 8.1.2 · `@electron/fuses` 2.1.3(모두 패치 판까지 · 린트 시험이 지킴). Forge CLI 대신 API(`apps/desktop/pack.mjs`) — CLI는 pnpm 격리 node-linker에서 멈추고, 이 앱은 node_modules를 묶지 않는다
+  2. 묶은 앱의 허용 출처는 묶을 때 `VSO_DESKTOP_KIOSK_URL`(https 출처 하나 · loopback 아님)을 `build-config.json`으로 asar 안에 넣는다 · 틀리면 묶지 않는다. 배포판에 인증서 오류 받아 주기가 없음은 린트가 막는다
+  3. 시험 갈래(`VSO_DESKTOP_PACK=test`)는 배포판과 `EnableNodeCliInspectArguments` 하나만 다르다(Playwright `_electron`이 검사기로 붙음 — 배포판은 20초 시간 초과로 재현) · 시험 출처 `https://kiosk.vso.test`는 띄울 때 실행 인자 셋(호스트 돌리기 · 시험 인증서 공개 키 하나)으로만 믿는다(검증기록 12 §20 C-7 · C-8)
+  4. Fuse를 뒤집은 뒤 Electron Framework만 ad-hoc으로 다시 서명하고 앱 실행 파일은 링커 서명 그대로(플러그인 기본 `--deep` 다시 서명은 뒤이은 Info.plist · asar 쓰기로 봉인이 깨져 보안 저장소가 거절 — §13 · C-9) · 설치 파일은 zip(C-11) · 메인 프로세스 다시 띄우기는 README 안내만(C-10)
+  5. `check:desktop:packed`를 `pnpm gate` 끝과 CI `desktop` 작업(macos-15)에 넣음
+- 승인 대기: `docs/협업-요청.md` C-30(§20 C-7-C-11) · 사람 몫 확인 C-31 · 릴리스 C-32
+- 다시 할 범위(답이 권고안과 다르면): C-7 · C-8 → `forge.config.js` · `test/layers.mjs` · `test/run.mjs` · 묶음 층 시험 전체 / C-9 → `forge.config.js` postPackage · DT-24 · DT-30b / C-10 → README · DT-9 / C-11 → makers · DT-36
+- 영향: `apps/desktop/forge.config.js` · `pack.mjs` · `test/*` · `eslint.config.js` · `package.json` · 루트 `package.json` · `.github/workflows/gate.yml` · README desktop 절 · 검증기록 12 §13-§20

@@ -144,3 +144,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @vso/kiosk build
       - run: pnpm check:desktop
+      # 묶은 앱 층(DT-*b · Fuses) — 로컬 잰 시간 약 110초(묶기 약 5초 포함 · 검증 기록 12 표 3). 실제 키체인을 쓴다
+      - run: pnpm check:desktop:packed
