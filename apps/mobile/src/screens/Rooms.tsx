@@ -1,6 +1,7 @@
 // M-3 회의실 예약과 QR 입장권 — 위 줄 → 「오늘」 카드(가장 가까운 내 예약 · QR · 「연장」 「취소」) → 내 예약 목록(날짜 묶음) → 「예약하기」 아래 시트(판정 표 15 MB-38-MB-44)
 // 예약은 REST(api `.`) · 규칙 · 겹침은 서버가 판정 · 연결 끊김 동안에도 열어 둠(MB-43) · 로컬 시뮬레이션 중에는 잠금
 // QR은 예약 ID와 만료 시각만 담은 표시용(MB-40 · 정할 것 14 — react-native-qrcode-svg)
+import { roomNameOf } from "@vso/realtime"
 import { seoulDate, toSeoulIso } from "@vso/core"
 import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
@@ -73,7 +74,7 @@ export function RoomsScreen() {
   /** 예약하기 시트 안의 거절 · 오류 — 결과 글이 시트 뒤에 깔리지 않게 시트에 보인다 */
   const [sheetError, setSheetError] = useState<string | undefined>(undefined)
 
-  const roomName = (id: string) => data?.rooms.get(id)?.name ?? id
+  const roomName = (id: string) => roomNameOf(data, id, messages.unknownRoom)
   const lines =
     list.data === undefined
       ? []

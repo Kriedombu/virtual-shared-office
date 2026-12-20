@@ -66,6 +66,8 @@ export const messages = {
   kinds,
   metrics,
   lounge: "라운지",
+  /** 방 이름을 아직 모를 때(다시 맞추는 중) — 내부 ID 대신 */
+  unknownRoom: "회의실",
   deviceName: (place: string, kind: string, no: number | undefined) =>
     no === undefined ? `${place} ${kind}` : `${place} ${kind} ${no}`,
 

@@ -2,6 +2,7 @@
 // 입력은 realtime 스냅숏의 데이터(OfficeData) 하나. 시각은 서버가 적은 ISO(+09:00) 글에서 자른다 — 브라우저 시간대와 무관(W1-46 10번)
 // 기준(사람이 정할 것 — D-026): 전력 = 콘센트 watts 합 ÷ 1000 소수 한 자리(1번) · 끊김 = 가장 늦은 보고보다 DEVICE_STALE_MS 넘게 늦음(4번 — core deviceStale)
 //   평균 = 산술 평균 소수 한 자리(W1-18) · 임계값 = core THRESHOLDS(2번)
+import { roomNameOf } from "@vso/realtime"
 import {
   deviceStale,
   exceedOf,
@@ -64,7 +65,7 @@ const reportMs = (d: DeviceEntry): number | undefined =>
 export function deviceName(d: DeviceEntry, data: OfficeData): string {
   const place =
     d.roomId !== undefined
-      ? (data.rooms.get(d.roomId)?.name ?? d.roomId)
+      ? roomNameOf(data, d.roomId, messages.unknownRoom)
       : messages.lounge
   const no = /-(\d+)$/.exec(d.id)
   return messages.deviceName(

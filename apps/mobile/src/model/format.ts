@@ -1,6 +1,6 @@
 // 글 꼴 — 화면 없는 함수(같은 입력 같은 결과). 시각은 한국 시간(core toSeoulIso — 휴대폰 시간대 · ICU에 기대지 않음)
 import { toSeoulIso, type DeviceValues, type Metric } from "@vso/core"
-import type { DeviceEntry, OfficeData } from "@vso/realtime"
+import { roomNameOf, type DeviceEntry, type OfficeData } from "@vso/realtime"
 import { messages } from "../messages.ts"
 
 /** 「2026-12-18T14:03:12+09:00」 → 「14:03:12」(서버가 한국 시간으로 적은 글) */
@@ -66,7 +66,7 @@ export function placeName(
   data: OfficeData
 ): string {
   if (roomId === undefined || roomId === null) return messages.lounge
-  return data.rooms.get(roomId)?.name ?? roomId
+  return roomNameOf(data, roomId, messages.unknownRoom)
 }
 
 /** 기기 이름 = 자리 + 종류 + 번호(웹 관제와 같은 꼴 — 「회의실 A 조명 1」) */

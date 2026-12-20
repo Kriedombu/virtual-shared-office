@@ -36,7 +36,8 @@ describe("글 꼴", () => {
       messages.deviceName("Room A", messages.kinds.hvac, undefined)
     )
     expect(placeName(undefined, data)).toBe(messages.lounge)
-    expect(placeName("room-z", data)).toBe("room-z")
+    // 모르는 방은 내부 ID가 아니라 「회의실」(다시 맞추는 동안 — 검증기록 16 §6)
+    expect(placeName("room-z", data)).toBe(messages.unknownRoom)
   })
 
   test("MB-22 값 한 줄 — 재실 센서는 있음 · 없음", () => {

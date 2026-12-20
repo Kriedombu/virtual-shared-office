@@ -4,6 +4,7 @@
 // 예약 상세 · 방 상세는 대화상자(W3-64 · W3-65) · 방 상세는 주소 `?room=` · 고른 날짜 · 탭 · 구역도 주소(`?date=&view=&zone=` — W3-51 점검 2)
 // 데이터: 재실 · 기기는 실시간 스냅숏, 예약(실행 기록 · 손 조작 칸 · 상태)은 REST — 실행 기록 · 체크인은 실시간으로 오지 않아 2초마다 다시 받고,
 //   실시간 예약 이벤트(수정 순번이 바뀜) · 세대가 바뀌면 곧바로 다시 받는다. REST의 세대가 스냅숏 세대와 같을 때만 쓴다(앞 세대 기록을 되살리지 않음 — W3-36)
+import { roomNameOf } from "@vso/realtime"
 import { useReservations } from "@vso/api/hooks"
 import type { ApiClient } from "@vso/api"
 import { canViewRoom, seoulDate, type Principal } from "@vso/core"
@@ -309,7 +310,7 @@ export function Rooms({
   const inZone = (roomId: string) =>
     zone === undefined || data.rooms.get(roomId)?.zoneId === zone
   const rows = allRows.filter((r) => inZone(r.id))
-  const roomName = (id: string) => data.rooms.get(id)?.name ?? id
+  const roomName = (id: string) => roomNameOf(data, id, messages.unknownRoom)
   const latest = latestReport(data)
   const lastSeen = latest === undefined ? null : hhmmss(latest)
   const day = dayText(date, today)

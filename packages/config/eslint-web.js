@@ -4,7 +4,11 @@ import globals from "globals"
 import { kuiLint } from "kriedombu-ui/eslint"
 import tseslint from "typescript-eslint"
 import { base } from "./eslint.js"
-import { textSelectors, valueSelectors } from "./eslint-parts.js"
+import {
+  roomNameSelectors,
+  textSelectors,
+  valueSelectors,
+} from "./eslint-parts.js"
 
 export function web() {
   return [
@@ -96,6 +100,7 @@ export function appParts() {
     ...valueSelectors(APP_VALUE_MESSAGE),
     ...textSelectors(APP_TEXT_MESSAGE),
     ...pollSelectors,
+    ...roomNameSelectors,
   ]
   return [
     {

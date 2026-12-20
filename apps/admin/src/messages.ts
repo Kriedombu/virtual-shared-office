@@ -22,6 +22,8 @@ const localReasons: Readonly<Record<LocalReason, string>> = {
 export const messages = {
   appName: "관리자 웹",
   demoNotice: "지원자 개인 데모",
+  /** 방 이름을 아직 모를 때(다시 맞추는 중) — 내부 ID 대신 */
+  unknownRoom: "회의실",
   roles,
 
   // ── 셸(화면 정리 2-0 admin — AdminFrame) ──

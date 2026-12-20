@@ -6,6 +6,7 @@
 //   (판정 줄의 「sessionStorage」는 D-037에서 localStorage로 바로잡힘 — sessionStorage는 탭마다 따로라 「다른 탭에서도」를 지키지 못함)
 // - 띄운 토스트는 그 예약이 더는 알릴 것이 아니면(체크인 · 풀림 · 취소 · 서버가 다시 떠 세대가 바뀜) 닫는다 — 없는 예약의 「체크인」 단추를 남기지 않음(W3-81)
 // - 외부 발송 없음(브라우저 안 토스트만)
+import { roomNameOf } from "@vso/realtime"
 import { useCheckInReservation } from "@vso/api/hooks"
 import type { ApiClient } from "@vso/api"
 import { parseInstant } from "@vso/core"
@@ -108,7 +109,7 @@ export function ReleaseNotice({
   }, [has])
 
   const generation = data?.generation
-  const roomName = (id: string) => data?.rooms.get(id)?.name ?? id
+  const roomName = (id: string) => roomNameOf(data, id, messages.unknownRoom)
   const ids = candidates.map((c) => c.id).join(",")
   // 더는 알릴 것이 아닌 예약의 토스트를 닫음
   useEffect(() => {

@@ -112,6 +112,19 @@ export type OfficeData = {
   readonly reservations: ReadonlyMap<string, ReservationEntry>
 }
 
+/**
+ * 방 이름 — 모르면 `unknown`(앱 문구)을 돌린다. 내부 ID(`room-d`)를 화면에 보이지 않는다:
+ * 다시 맞추는 동안은 `data`가 없는데 REST로 받은 예약 · 단말 줄은 남아 있어 ID가 보였다(모바일 앱 한살이 — 판정 표 16 검증기록 §6).
+ * 앱은 `rooms.get(…)?.name ?? …`을 쓰지 않고 이 함수를 쓴다(린트 `roomNameSelectors`)
+ */
+export function roomNameOf(
+  data: Pick<OfficeData, "rooms"> | undefined,
+  roomId: string,
+  unknown: string
+): string {
+  return data?.rooms.get(roomId)?.name ?? unknown
+}
+
 export type LogKind =
   | "otherGeneration" // 세대가 다른 이벤트 — 적용하지 않고 기록만
   | "stale" // 같은 · 낮은 버전 — 버림

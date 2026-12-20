@@ -4,6 +4,7 @@
 // 등록 코드는 대화상자 안 상태에만 둔다 — 닫으면 버리고(mutation.reset) 다시 보이지 않는다 · 브라우저 저장소 · 콘솔에 남기지 않는다(AD-43 · 플랜 337행)
 // 잠금: 체험 단말은 데모 배포(dist-demo)일 때만 화면이 잠근다(D-021 — 검토 모드에서는 폐기 · 다시 내주기가 됨 · 서버는 꼴과 관계없이 DEMO_LOCKED · AD-48)
 //   로컬 시뮬레이션 · 다시 맞추는 중 · 끊김은 코드 내주기 · 폐기 · 다시 내주기 잠금(AD-50)
+import { roomNameOf } from "@vso/realtime"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   isApiError,
@@ -194,7 +195,7 @@ function AdminTerminals({
     status.data?.terminals.find((t) => t.terminalId === id)
   // 층 입구 단말은 맡은 방이 없다(계약 1.8.0 — roomId null · D-045)
   const roomName = (id: string | null) =>
-    id === null ? tm.floorWide : (data?.rooms.get(id)?.name ?? id)
+    id === null ? tm.floorWide : roomNameOf(data, id, messages.unknownRoom)
 
   const [outcome, setOutcome] = useState<Outcome | undefined>(undefined)
   const [issued, setIssued] = useState<Issued | undefined>(undefined)

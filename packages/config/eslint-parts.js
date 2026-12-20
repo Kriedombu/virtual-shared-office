@@ -147,6 +147,19 @@ export const mobilePollSelectors = [
 ]
 
 /**
+ * 방 이름은 realtime `roomNameOf(data, id, 모를 때 문구)`로 — `rooms.get(…)?.name ?? …`은 모를 때 내부 ID(`room-d`)를 화면에 보였다
+ * (다시 맞추는 동안 data가 없고 REST 줄은 남음 · 모바일 앱 한살이 — 판정 표 16 검증기록 §6). 웹 앱 셋 · 모바일 src에 건다
+ */
+export const roomNameSelectors = [
+  {
+    selector:
+      'LogicalExpression[operator="??"] > ChainExpression.left > MemberExpression[property.name="name"] > CallExpression.object[callee.property.name="get"][callee.object.property.name="rooms"]',
+    message:
+      "방 이름은 realtime roomNameOf(data, id, messages의 모를 때 문구)로 — `rooms.get(…)?.name ?? id`는 다시 맞추는 동안 내부 ID를 보인다",
+  },
+]
+
+/**
  * 모바일 앱의 eslint.config.mjs 끝에 펼친다.
  * - [0] src · App.tsx · app.config.ts(messages.ts · 시험 뺌): 값 + 문구 + 주기 요청 금지 + Node 전용 API 금지 + 가져오기 금지
  * - [1] src 시험: 값 + Node 전용 API 금지 + 가져오기 금지
@@ -164,6 +177,7 @@ export function mobileParts() {
           ...mobilePollSelectors,
           ...mobileNodeSelectors,
           ...mobileA11ySelectors,
+          ...roomNameSelectors,
         ],
         "no-restricted-globals": ["error", ...mobileNodeGlobals],
         "no-restricted-imports": ["error", { patterns: mobileImportPatterns }],
