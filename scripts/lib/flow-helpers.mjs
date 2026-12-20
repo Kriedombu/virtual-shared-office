@@ -10,20 +10,42 @@ import { RESERVATIONS } from "../../apps/simulator/src/seed.ts"
 
 export { ANOMALY_RESOLVE_WAIT_MS, DEVICE_STALE_MS, THRESHOLDS }
 
-/** 조건이 참(또는 값)이 될 때까지 — 고정 시간 sleep을 쓰지 않는다 */
+/**
+ * 조건이 참(또는 값)이 될 때까지 — 고정 시간 sleep을 쓰지 않는다.
+ * 조건 한 번 읽기는 `probe`(기본 5초)까지만 기다리고, 넘으면 그 읽기를 버리고 다시 읽는다. 조건 안의 Playwright 글 읽기
+ * (`textContent` · `innerText`)는 요소가 나타날 때까지 스스로 기다리므로, 개수를 본 직후 닫힌 대화상자의 글을 읽으면 그 한 번이
+ * 30초를 붙잡아 바깥 한도를 다 썼다(37 W3-6 — 성공한 쪽 대화상자가 닫힘 · CI chromium 6c91ae8 · 검증기록 13 §11-13)
+ */
 export async function waitFor(
   what,
   fn,
-  { timeout = 15_000, every = 100 } = {}
+  { timeout = 15_000, every = 100, probe = 5_000 } = {}
 ) {
   const end = Date.now() + timeout
   let last
+  let dropped = 0
   for (;;) {
+    let timer
     try {
-      last = await fn()
-      if (last) return last
+      const run = Promise.resolve().then(fn)
+      run.catch(() => {}) // 버린 읽기가 늦게 실패해도 처리되지 않은 거절로 남지 않게
+      const result = await Promise.race([
+        run,
+        new Promise((r) => {
+          timer = setTimeout(() => r(DROPPED), probe)
+        }),
+      ])
+      if (result === DROPPED) {
+        dropped += 1
+        last = `조건 한 번 읽기가 ${probe}ms 넘게 막혀 버림(${dropped}번)`
+      } else {
+        last = result
+        if (last) return last
+      }
     } catch (e) {
       last = e instanceof Error ? e.message.split("\n")[0] : String(e)
+    } finally {
+      clearTimeout(timer)
     }
     if (Date.now() > end)
       throw new Error(
@@ -32,6 +54,7 @@ export async function waitFor(
     await new Promise((r) => setTimeout(r, every))
   }
 }
+const DROPPED = Symbol("dropped")
 
 export function check(ok, message) {
   if (!ok) throw new Error(message)

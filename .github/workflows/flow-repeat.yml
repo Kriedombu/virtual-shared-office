@@ -52,7 +52,7 @@ jobs:
       - name: Playwright ${{ inputs.engine }} 설치
         env:
           ENGINE: ${{ inputs.engine }}
-        run: pnpm --filter @vso/web exec playwright install --with-deps "$ENGINE"
+        run: bash scripts/ci/playwright-install.sh "$ENGINE"
       - run: pnpm build
       - name: 흐름 ${{ inputs.app }} · ${{ inputs.engine }} · ${{ inputs.only }} × ${{ inputs.repeat }}
         env:

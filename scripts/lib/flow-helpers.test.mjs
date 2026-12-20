@@ -7,6 +7,7 @@ import {
   dailyResetShift,
   isWebkitUnloadFetch,
   SEED_SPAN_MS,
+  waitFor,
 } from "./flow-helpers.mjs"
 
 const SEOUL = 9 * 3_600_000
@@ -79,5 +80,39 @@ test("웹킷 — 문서를 내리는 동안 막힌 같은 출처 fetch만 거름
   assert.equal(
     isWebkitUnloadFetch(new TypeError("x is undefined"), page),
     false
+  )
+})
+
+// 조건 한 번 읽기가 막히면 버리고 다시 읽는다 — 닫힌 대화상자의 글을 자동 대기로 읽어 바깥 한도를 다 쓰던 꼴(37 W3-6 · 검증기록 13 §11-13)
+test("waitFor — 막힌 한 번 읽기를 버리고 다음 읽기로 참을 받는다", async () => {
+  let calls = 0
+  const fn = () => {
+    calls += 1
+    // 첫 읽기는 사라진 요소를 기다리듯 오래 막힘 · 둘째부터 참
+    return calls === 1
+      ? new Promise((r) => setTimeout(() => r(false), 3_000).unref())
+      : true
+  }
+  const t = Date.now()
+  assert.equal(
+    await waitFor("주입", fn, { timeout: 1_000, every: 10, probe: 100 }),
+    true
+  )
+  assert.ok(Date.now() - t < 1_000, `${Date.now() - t}ms`)
+  assert.equal(calls, 2)
+})
+
+test("waitFor — 막힌 읽기만 되풀이되면 한도에서 까닭과 함께 실패", async () => {
+  await assert.rejects(
+    waitFor(
+      "막힘",
+      () => new Promise((r) => setTimeout(() => r(true), 2_000).unref()),
+      {
+        timeout: 300,
+        every: 10,
+        probe: 100,
+      }
+    ),
+    /조건 한 번 읽기가 100ms 넘게 막혀 버림/
   )
 })
