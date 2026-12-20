@@ -339,6 +339,16 @@ DR-13 결론: 보이는 탭은 서버를 깨워 둔다 — REST 2초 주기(HTTP
 - 증상 ④(6c91ae8 flow (admin, webkit)): 시험 전 「Playwright webkit 설치」에서 종료 — `playwright install --with-deps`의 apt 갱신이 실행기 이미지에 든 Microsoft 저장소(packages.microsoft.com noble · 이 레포는 쓰지 않음)에서 403 · 「no longer signed」. 바깥 저장소 장애다. 레퍼런스: GitHub 실행기 이슈 3253 · GitHub 커뮤니티 — 쓰지 않는 Microsoft 저장소 목록을 지운 뒤 갱신. 공용 해법: `scripts/ci/playwright-install.sh`(그 목록을 빼고 설치) 하나로 세 설치 단계(gate checks · flow · flow-repeat)를 부르고, `scripts/ci/workflows.test.mjs`(`pnpm test`)가 워크플로에서 바로 까는 줄을 막음 — 고치기 전 빨강(flow-repeat.yml) · 고친 뒤 통과 2
 - 증상 ⑤(6c91ae8 flow (web, chromium)): 37 W3-6 「하나는 성공 · 하나는 충돌 — 15000ms 안에 되지 않음(마지막: locator.textContent: Timeout 30000ms)」. 원인(코드로 확정): 조건 안에서 `dialog.count() > 0`을 본 뒤 `textContent()`를 따로 부름 — 그 사이 성공한 쪽 대화상자가 닫히면 Playwright 글 읽기가 대화상자가 다시 나타나기를 30초 기다려, 바깥 15초 한도를 한 번 읽기가 다 씀. 같은 꼴(조건 안 자동 대기 글 읽기)이 e2e에 200곳이라 모듈마다 고치지 않고 공용 `waitFor`가 조건 한 번 읽기를 `probe`(기본 5초)까지만 기다리고 넘으면 버리고 다시 읽게 함(버린 읽기의 늦은 실패는 삼킴 · 실패 글에 「막혀 버림 n번」). 단위 시험 둘(`flow-helpers.test.mjs` — 첫 읽기가 막히고 둘째가 참 · 막힘만 되풀이): 옛 `waitFor` 실패 2 · 새 꼴 통과. 맥 chromium 09 · 36 · 37 × 2 통과 · 공용 도우미라 세 앱 × 엔진 셋은 push 뒤 CI
 
+## 11-14. CI web webkit 22 · 33 — 브라우저 합성 스레드 segfault(커널 기록으로 확정 · 2026-12-21)
+
+- 증상(8c1c727 flow (web, webkit) — 나머지 작업 모두 통과): 22 「카드 움직임 끝 — 5000ms 안에 되지 않음(마지막: 조건 한 번 읽기가 5000ms 넘게 막혀 버림) · 그때 페이지: /control 읽지 못함(10초 넘음)」(18:55:31 UTC 시작) · 33 「page.goBack: Page crashed」(18:58:16 시작 · 죽음 기록 18:58:41)
+- 증거(§11-13에서 넣은 「커널 기록(실패 때)」 단계): `eadedCompositor[6731]: segfault at 0 … error 4 in libWPEWebKit-2.0.so.1.12.0[60a0f8a,…]` 18:55:39 · `eadedCompositor[7613]` 같은 자리 18:58:18 — 두 모듈이 시작한 지 8초 · 2초 뒤. `free -m` 가용 14,443MB · 스왑 0 → 메모리 부족이 아님. 프로세스 이름은 커널이 15자로 자른 `ThreadedCompositor`(WPEWebKit 합성 스레드)
+- 판정: 원인은 브라우저(Playwright webkit-2359) 결함 — 널 주소 읽기. 22의 「한 번 읽기 5초 막힘」은 원인이 아니라 증상이다(합성 스레드만 죽으면 Playwright가 「crash」를 내지 않고 페이지가 응답하지 않음 — §11-13 ⑤의 `probe`가 처음 드러냄). 33은 내용 프로세스까지 죽어 「Page crashed」. 같은 실행의 모든 모듈이 04:00 앞 시계 옮김을 받았고 40개는 통과 → 시계 옮김은 가르는 조건이 아님. §11-10 꼴 A(페이지 죽음 6건)도 같은 원인으로 본다(추정 — 그때는 커널 기록이 없었음)
+- 레퍼런스: WebKit 버그 332906(PR 82070 — 「페이지를 만들 때 ThreadedCompositor 스레드에서 Web 프로세스가 죽음」 · 327678@main · 2026-11-24 · GTK 꼴로 적힘 · 이 레포 판에 든 회귀인지 모름) · Playwright 이슈 43070(리눅스 webkit 내용 프로세스 SIGSEGV — 주 스레드 · 닫힘 · 고친 판 없음) · 렌더러가 죽은 경우에만 그 시험을 한 번 더 돌리는 꼴(CopilotKit/OpenBot PR 2330). 고침이 든 Playwright 판이라는 근거가 없어 판은 올리지 않음(§11-10과 같음)
+- 공용 해법(내 쪽 임시 처리 — 다른 레포 결함): `scripts/lib/kernel-log.mjs` — 모듈이 실패하면 커널 기록(`sudo -n dmesg --time-format=iso` · 리눅스만 · 읽지 못하면 증거 없음)에서 그 모듈이 돈 시간(앞뒤 2초) 안의 웹킷 segfault 줄을 찾고, 있을 때만 브라우저를 새로 띄워 그 모듈을 한 번 다시 돌린다. Playwright 신호가 아니라 커널 기록으로 가르므로 신호 없는 멈춤(22)도 덮고, 앱 · 시험 실패(segfault 없음)는 다시 돌지 않는다. 다시 돈 모듈은 통과해도 머리 줄 「브라우저 segfault로 다시 돎 n」 · 모듈 줄 「실패 → 다시 돎」 · 끝 목록(커널 줄 · 첫 회 실패 글) · CI 경고(`::warning`)로 남긴다. 둘째 회도 실패면 두 실패 글을 함께 실패로 적는다
+- 확인: 단위 시험 셋(`kernel-log.test.mjs` — CI 커널 줄로 22 · 33 시간 창만 잡고 사이의 23 · node segfault · 크로뮴 · 기록 없음은 뺌) 통과. 위반 주입(임시 모듈 — 치움 · 맥 webkit · `KERNEL_LOG_FILE`): 첫 회에 segfault 줄을 쓰고 실패 → 다시 돌아 통과 종료 0(「다시 돎 1」) · 증거 없이 실패 → 다시 돌지 않고 종료 1 · 두 번 모두 segfault로 실패 → 종료 1 · `gate:fast` 0
+- 상류 보고는 사람 몫(협업 요청 C-52)
+
 ## 12. 추적표 — 판정 줄 → 시험 · 증거
 
 | ID          | 결과                   | 시험 · 증거                                                                                                                         |

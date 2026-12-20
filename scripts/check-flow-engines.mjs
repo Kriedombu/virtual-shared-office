@@ -21,6 +21,7 @@ import * as adminHelpers from "./lib/flow-admin.mjs"
 import { ADMIN, KIOSK, load, startPair, WEB } from "./lib/flow-env.mjs"
 import { fence, settlesWithin } from "./lib/flow-fence.mjs"
 import * as kioskHelpers from "./lib/flow-kiosk.mjs"
+import { readKernelLog, webkitCrashDuring } from "./lib/kernel-log.mjs"
 
 const APP = process.env.APP ?? "web"
 const APP_ROOTS = { web: WEB, admin: ADMIN, kiosk: KIOSK }
@@ -605,6 +606,8 @@ process.on("unhandledRejection", (e) =>
 )
 const lines = []
 const notes = []
+/** 브라우저 segfault로 한 번 다시 돈 모듈(통과해도 끝에 적는다) */
+const retried = []
 const started = Date.now()
 
 /** 한 모듈 한 번 — 쌍 하나 · 브라우저 하나 */
@@ -793,11 +796,13 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     const seen = errors.join(" · ")
     const own = e instanceof Error && e.message === seen
     const focus = await focusSnapshot(contexts)
-    failures.push(
-      `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""} · ${loop.text()}`
-    )
+    // 실패 글은 부르는 쪽이 쌓는다 — 커널 기록에 웹킷 segfault가 있으면 한 번 다시 돌리고 두 글을 함께 남긴다(kernel-log.mjs)
     return {
       ok: false,
+      failure: `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""} · ${loop.text()}`,
+      where,
+      from: t0,
+      to: Date.now(),
       secs: (Date.now() - t0) / 1000,
       at: utc(t0),
       heavy: heavyMax.n,
@@ -850,11 +855,41 @@ try {
           while (next < jobs.length && !pair.tainted) {
             const [m, round] = jobs[next++]
             total++
-            const r = await runOne(pair, browsers[i], engine, m, round)
+            const label = `  ${engine} ${m.file}${REPEAT > 1 ? ` #${round}` : ""}`
+            const row = (r) =>
+              `${r.ok ? "통과" : "실패"} ${r.secs.toFixed(1)}초(${r.at} UTC 시작 · 무거운 화면 최대 ${r.heavy})`
+            let r = await runOne(pair, browsers[i], engine, m, round)
+            // 브라우저 segfault(커널 기록)가 그 모듈이 돈 시간 안에 있을 때만 한 번 다시 — 앱 · 시험 실패는 다시 돌려 덮지 않는다
+            // (검증기록 13 §11-14 · Playwright 신호가 없는 멈춤도 가름). 죽은 브라우저를 버리고 새로 띄운다
+            const crashes =
+              r.ok || pair.tainted
+                ? []
+                : webkitCrashDuring(engine, r.from, r.to, readKernelLog())
+            if (crashes.length) {
+              const first = r
+              const evidence = crashes
+                .map((c) => `${utc(c.at)} UTC ${c.text.slice(0, 110)}`)
+                .join(" · ")
+              retried.push(
+                `${first.where} — 브라우저 segfault(커널 기록: ${evidence}) — 첫 회 실패 글: ${first.failure}`
+              )
+              if (process.env.GITHUB_ACTIONS)
+                console.log(
+                  `::warning title=브라우저 segfault로 다시 돎::${first.where} — ${evidence}`
+                )
+              await browsers[i].close().catch(() => {})
+              browsers[i] = await playwright[engine].launch()
+              r = await runOne(pair, browsers[i], engine, m, round)
+              lines.push(
+                `${label} 실패 ${first.secs.toFixed(1)}초(${first.at} UTC 시작 · 브라우저 segfault) → 다시 돎 ${row(r)}`
+              )
+              if (!r.ok)
+                failures.push(
+                  `${first.failure} · 브라우저 segfault(커널 기록: ${evidence}) 뒤 다시 돌려도 실패 — 둘째 회: ${r.failure}`
+                )
+            } else lines.push(`${label} ${row(r)}`)
             if (r.ok) passed++
-            lines.push(
-              `  ${engine} ${m.file}${REPEAT > 1 ? ` #${round}` : ""} ${r.ok ? "통과" : "실패"} ${r.secs.toFixed(1)}초(${r.at} UTC 시작 · 무거운 화면 최대 ${r.heavy})`
-            )
+            else if (!crashes.length) failures.push(r.failure)
           }
         })
       )
@@ -880,8 +915,12 @@ try {
 }
 
 const secs = Math.round((Date.now() - started) / 1000)
-const head = `흐름 엔진 셋 — apps/${APP}/e2e ${files.length}개 · 반복 ${REPEAT} · 동시 쌍 ${WORKERS} · ${secs}초${skip.length ? `(뺌 — 다른 작업 몫: ${skip.join(" · ")})` : ""}`
+const head = `흐름 엔진 셋 — apps/${APP}/e2e ${files.length}개 · 반복 ${REPEAT} · 동시 쌍 ${WORKERS} · ${secs}초${retried.length ? ` · 브라우저 segfault로 다시 돎 ${retried.length}` : ""}${skip.length ? `(뺌 — 다른 작업 몫: ${skip.join(" · ")})` : ""}`
 if (notes.length) console.log(`시험 기록\n- ${notes.join("\n- ")}`)
+if (retried.length)
+  console.log(
+    `브라우저 segfault로 다시 돈 모듈 ${retried.length}개(통과여도 숨기지 않음 · 검증기록 13 §11-14)\n- ${retried.join("\n- ")}`
+  )
 // 끝 코드는 exitCode로 — process.exit()는 파이프로 넘기는 중인 출력을 버린다(Node 문서 process.exit · 부하 10번 기록 끝이 잘린 적 있음)
 if (failures.length) {
   console.error(
