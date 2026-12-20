@@ -790,11 +790,9 @@ export async function run(ctx) {
   // ── W2-29 빈 — 범위에 기기 없음 ──
   const empty = (await ctx.open()).page
   await ctx.signIn(empty, ctx.base, "operator")
-  await empty.route("**/api/state", async (route) => {
-    const res = await route.fetch()
-    const s = await res.json()
-    await route.fulfill({ response: res, json: { ...s, devices: [] } })
-  })
+  await empty.route("**/api/state", (route) =>
+    ctx.rewriteJson(route, (s) => ({ ...s, devices: [] }))
+  )
   await empty.goto(`${ctx.base}/control`)
   await empty.locator('[data-part="control-empty"]').waitFor()
   ctx.check(
@@ -808,19 +806,14 @@ export async function run(ctx) {
   // ── W2-38 넘침 — 긴 방 이름(카드 제목 · 표 · 360 시트) ──
   const long = (await ctx.open()).page
   await ctx.signIn(long, ctx.base, "admin")
-  await long.route("**/api/state", async (route) => {
-    const res = await route.fetch()
-    const s = await res.json()
-    await route.fulfill({
-      response: res,
-      json: {
-        ...s,
-        rooms: s.rooms.map((r) =>
-          r.id === "room-a" ? { ...r, name: LONG_ROOM } : r
-        ),
-      },
-    })
-  })
+  await long.route("**/api/state", (route) =>
+    ctx.rewriteJson(route, (s) => ({
+      ...s,
+      rooms: s.rooms.map((r) =>
+        r.id === "room-a" ? { ...r, name: LONG_ROOM } : r
+      ),
+    }))
+  )
   await ctx.openControl(long, ctx.base, "room-a-light-1")
   ctx.check(
     (await long.locator('[data-part="device-card"]').innerText()).includes(

@@ -1992,6 +1992,120 @@ export function seoulIso(ms) {
   return `${iso.slice(0, 19)}+09:00`
 }
 
+/**
+ * 응답 본문 바꾸기(page.route 손잡이 안) — 서버에서 받은 응답이 성공(2xx)일 때만 change(본문)의 결과로 바꾸고, 실패 응답(401 등)은 그대로 넘긴다.
+ * 손잡이마다 따로 쓰던 꼴은 실패 응답 본문(problem+json)을 성공 꼴로 펼치다 던져 「기다리지 않은 실패」가 됐다
+ * (38 — 시계 옮김으로 토큰이 끝난 다시 받기 · 검증기록 13 §11-12). 실행기가 손잡이 안 route.fetch() → route.fulfill({ response, json }) 꼴을 막는다
+ */
+export async function rewriteJson(route, change) {
+  const res = await route.fetch()
+  if (!res.ok()) return route.fulfill({ response: res })
+  return route.fulfill({ response: res, json: await change(await res.json()) })
+}
+
+/** 페이지가 토큰을 두는 세션 저장 키(web · admin — kiosk는 토큰을 메모리에 둠) */
+export const PAGE_SESSION_KEYS = ["vso-web-session", "vso-admin-session"]
+
+/** 페이지 세션 토큰의 만료(서버 시계 ms) — 세션이 없거나 읽지 못하면 undefined */
+async function pageTokenExp(page) {
+  if (page.isClosed()) return undefined
+  return page
+    .evaluate((keys) => {
+      for (const key of keys) {
+        try {
+          const body = JSON.parse(
+            sessionStorage.getItem(key) ?? "null"
+          )?.token?.split(".")[0]
+          if (!body) continue
+          const json = atob(body.replace(/-/g, "+").replace(/_/g, "/"))
+          const exp = JSON.parse(json).exp
+          if (typeof exp === "number") return exp
+        } catch {
+          // 저장소가 없는 문서 · 다른 꼴 — 다음 키
+        }
+      }
+      return undefined
+    }, PAGE_SESSION_KEYS)
+    .catch(() => undefined)
+}
+
+/** 페이지가 서버 연결 표시(`data-part="connection"` · server)를 보이는가 */
+async function serverAttached(page) {
+  if (page.isClosed()) return false
+  return page
+    .evaluate(
+      () =>
+        document
+          .querySelector('[data-part="connection"]')
+          ?.getAttribute("data-mode") === "server"
+    )
+    .catch(() => false)
+}
+
+/**
+ * 시계 옮김이 끝낸 토큰의 페이지가 다시 자리 잡음 — 새 토큰(지금보다 늦은 만료) + 서버 연결 · 맞춤 끝.
+ * 로그인 필요 화면 · 로컬 시뮬레이션도 끝난 상태로 본다(그 화면을 보는 것은 모듈의 몫)
+ */
+async function settledAfterShift(page, now) {
+  if (page.isClosed()) return true
+  const exp = await pageTokenExp(page)
+  return page
+    .evaluate(
+      ({ fresh }) => {
+        if (document.querySelector('[data-part="sign-in-required"]'))
+          return true
+        const mode = document
+          .querySelector('[data-part="connection"]')
+          ?.getAttribute("data-mode")
+        if (mode === "local") return true
+        return (
+          fresh &&
+          (mode === undefined || mode === "server") &&
+          !document.querySelector('[data-part="syncing"]')
+        )
+      },
+      { fresh: exp !== undefined && exp > now }
+    )
+    .catch(() => page.isClosed())
+}
+
+/**
+ * 시험 시계 옮기기(`api.shift`)를 감싼다 — 옮김으로 토큰이 끝난 열린 페이지가 새 토큰으로 다시 붙을 때까지 기다린 뒤 돌아온다.
+ * 기다리지 않으면 15분 넘는 옮김을 잇달아 할 때, 앞 옮김에 끊겨 새 토큰으로 다시 붙는 중인 페이지의 그 새 토큰까지 다음 옮김이 끝내
+ * 인증 거절이 두 번 나 로그인 필요 화면이 됐다(CI web chromium 38 W3-17 · 실제 시간에는 갓 받은 토큰이 붙기 전에 끝나지 않음 — 검증기록 13 §11-12).
+ * 시계를 옮길 때마다 화면이 자리 잡았는지 확인하고 다음으로(Playwright clock 문서의 꼴)
+ */
+export function settlingShift(api, openPages, { timeout = 30_000 } = {}) {
+  return {
+    ...api,
+    async shift(ms) {
+      const pages = openPages().filter((p) => !p.isClosed())
+      const before = Date.parse((await api.clock()).now)
+      // 옮기기 전 서버에 붙어 있던 페이지만 — 일부러 거절 · 로그인 화면에 둔 페이지(admin 03)는 다시 붙을 것이 없다
+      const exps = await Promise.all(
+        pages.map(async (p) =>
+          (await serverAttached(p)) ? pageTokenExp(p) : undefined
+        )
+      )
+      const result = await api.shift(ms)
+      const now = Date.parse((await api.clock()).now)
+      const due = pages.filter(
+        (_, i) => exps[i] !== undefined && exps[i] > before && exps[i] <= now
+      )
+      await Promise.all(
+        due.map((page) =>
+          waitFor(
+            `시계 옮김 뒤 새 토큰으로 다시 붙음 ${new URL(page.url()).pathname}`,
+            () => settledAfterShift(page, now),
+            { timeout }
+          )
+        )
+      )
+      return result
+    },
+  }
+}
+
 /** 서버 시계 지금(ms) */
 export async function serverNow(api) {
   return Date.parse((await api.clock()).now)

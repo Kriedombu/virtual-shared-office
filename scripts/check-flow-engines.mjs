@@ -116,6 +116,22 @@ if (placeholderWaits.length) {
   process.exit(2)
 }
 
+// 응답 본문 바꾸기는 ctx.rewriteJson(route, 바꾸기)로만 — 손잡이마다 route.fetch() 뒤 본문을 펼쳐 route.fulfill({ response, json })으로 넘기던 꼴은
+// 실패 응답(시계 옮김으로 토큰이 끝난 401 등)에도 성공 꼴을 펼쳐 던졌다(38 · 검증기록 13 §11-12)
+const rawRewrites = moduleFiles()
+  .filter(([, path]) =>
+    /route\.fetch\([^)]*\)[\s\S]{0,600}?route\.fulfill\(\{\s*response:\s*\w+,\s*json:/.test(
+      readFileSync(path, "utf8")
+    )
+  )
+  .map(([f]) => f)
+if (rawRewrites.length) {
+  console.error(
+    `응답 본문을 따로 바꾸는 모듈 — ctx.rewriteJson(route, 바꾸기)로 바꿉니다: ${rawRewrites.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 움직임이 끝나기를 기다리는 곳은 공용 술어 animationsDone(flow-helpers) 하나로만 — 끝없이 도는 스피너를 빼지 않은 기다림이 명령 진행 중인
 // 카드에서 명령 시간 초과(5초)까지 걸려 짧은 상태를 놓쳤다(판정 표 08 W2-32 · 26). 20-a11y-motion은 도는 움직임을 세는 시험이라 기다림이 아니다
 const MOTION_COUNT = new Set(["20-a11y-motion.mjs"])
@@ -557,7 +573,11 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       `${where} — simulator 실행 설정 ${JSON.stringify(pair.env)}로 다시 띄움`
     )
   if (!pair.running) await pair.startSim()
-  const api = helpers.simApi(pair.simUrl)
+  const contexts = []
+  // 시계 옮김 뒤 토큰이 끝난 열린 페이지가 새 토큰으로 다시 붙을 때까지 기다림(flow-helpers settlingShift — 검증기록 13 §11-12)
+  const api = helpers.settlingShift(helpers.simApi(pair.simUrl), () =>
+    contexts.flatMap((c) => c.pages())
+  )
   // 데모 모드(시험 약속 없음)는 다시 띄워 처음 상태로 — 앞 모듈 · 앞 회차가 바꾼 것이 남지 않게
   const demoMode = pair.env.DEMO_MODE === "1"
   if (demoMode) await pair.restartSim()
@@ -566,7 +586,6 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     notes.push(
       `${where} — 실제 시각이 ${r0.why}이라 시험 시계를 다음 04:00:30(한국 시간)으로 옮기고 시작`
     )
-  const contexts = []
   const errors = []
   /** 무거운 실시간 화면(페이지 → 최근 5초 프레임 시각) · 함께 있던 최대 */
   const heavy = new Map()

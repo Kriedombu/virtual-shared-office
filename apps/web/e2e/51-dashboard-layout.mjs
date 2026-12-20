@@ -172,31 +172,26 @@ async function layoutAt(ctx, page, width, where) {
 async function routeAnomalies(ctx, page, n) {
   // 서버 시각(시험 시계를 옮겨 시작해도 화면의 「오늘」과 같은 날 — 리셋 도우미 `dailyResetShift`)
   const now = await ctx.serverNow(ctx.api)
-  await page.route("**/api/anomalies", async (route) => {
-    const res = await route.fetch()
-    const body = await res.json()
-    const at = new Date(now + 9 * 3_600_000).toISOString().slice(0, 19)
-    await route.fulfill({
-      response: res,
-      json: {
-        generation: body.generation,
-        anomalies: Array.from({ length: n }, (_, i) => ({
-          id: `layout-${i + 1}`,
-          deviceId: "room-a-env",
-          roomId: "room-a",
-          metric: "pm25",
-          side: "high",
-          limit: 50,
-          startedAt: `${at}+09:00`,
-          worstValue: 90 + i,
-          repeats: i % 3,
-          backInRangeAt: null,
-          resolvedAt: null,
-          ack: null,
-        })),
-      },
-    })
-  })
+  const at = new Date(now + 9 * 3_600_000).toISOString().slice(0, 19)
+  await page.route("**/api/anomalies", (route) =>
+    ctx.rewriteJson(route, (body) => ({
+      generation: body.generation,
+      anomalies: Array.from({ length: n }, (_, i) => ({
+        id: `layout-${i + 1}`,
+        deviceId: "room-a-env",
+        roomId: "room-a",
+        metric: "pm25",
+        side: "high",
+        limit: 50,
+        startedAt: `${at}+09:00`,
+        worstValue: 90 + i,
+        repeats: i % 3,
+        backInRangeAt: null,
+        resolvedAt: null,
+        ack: null,
+      })),
+    }))
+  )
 }
 
 export async function run(ctx) {
@@ -222,13 +217,9 @@ export async function run(ctx) {
   }
   {
     const { page } = await ctx.open()
-    await page.route("**/api/state", async (route) => {
-      const res = await route.fetch()
-      await route.fulfill({
-        response: res,
-        json: { ...(await res.json()), devices: [] },
-      })
-    })
+    await page.route("**/api/state", (route) =>
+      ctx.rewriteJson(route, (s) => ({ ...s, devices: [] }))
+    )
     await page.goto(`${ctx.base}/`)
     await page.getByRole("button", { name: "일반 사용자로 들어가기" }).click()
     await page.locator('[data-part="dashboard-empty"]').waitFor()

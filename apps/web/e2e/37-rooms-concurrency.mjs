@@ -114,11 +114,12 @@ export async function run(ctx) {
   // 목록 응답만 고쳐 내 예약처럼 보이게 → 상세 대화상자에 단추 → 취소 → 서버가 403 → 대화상자 안 거절 글
   await a.route(/\/api\/reservations$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
-    const res = await route.fetch()
-    const body = await res.json()
-    for (const r of body.reservations)
-      if (r.id === "rsv-seed-2") r.createdBy = { kind: "user", id: "demo-user" }
-    await route.fulfill({ response: res, json: body })
+    return ctx.rewriteJson(route, (body) => {
+      for (const r of body.reservations)
+        if (r.id === "rsv-seed-2")
+          r.createdBy = { kind: "user", id: "demo-user" }
+      return body
+    })
   })
   await ctx.openDetail(a, "rsv-seed-2", "room-b")
   const detail = a.locator('[data-part="rsv-detail"][data-id="rsv-seed-2"]')

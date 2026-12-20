@@ -145,6 +145,9 @@ export async function run(ctx) {
   ctx.note(
     `AD-15 세대 ${gen0.slice(0, 8)} → ${gen1.slice(0, 8)} · 요청 ${posts.length}번 · /api/state를 붙잡아 다시 맞추는 중을 봄 · web W-2 ${unknown.text} · AD-25 누를 때 열린 연결 ${n}`
   )
+  // 다 쓴 web 문맥 둘을 닫는다 — 무거운 실시간 화면은 한 모듈에 셋까지(검증기록 13 §11-11 · AD-17 운영자 문맥이 넷째가 됨)
+  await w1.context().close()
+  await w2.context().close()
 
   if (ctx.engine !== "chromium") return
 

@@ -32,13 +32,15 @@ export async function run(ctx) {
     return r.status === "awaitingCheckIn" ? r : false
   })
   const releaseAt = Date.parse(waiting.releaseAt)
+  // 화면을 먼저 열고 시계를 옮긴다 — 풀리기 전 토스트는 예약마다 한 번(localStorage 기록)이라, 옮긴 뒤 열면 옮김 뒤 다시 붙은 앞 화면에
+  // 이미 떠 기록된 토스트가 새로 연 화면에는 뜨지 않았다(시계 옮김 뒤 다시 붙기를 기다리게 된 뒤 — 검증기록 13 §11-12)
+  await ctx.openRooms(page, ctx.base, { date: ctx.seoulDay(slot) })
   await ctx.shiftTo(ctx.api, releaseAt - 20_000)
   const before = await ctx.reservationNow(ctx.api, made.id)
   ctx.check(
     before.status === "awaitingCheckIn" && before.checkIn === null,
     `W3-81 멈추기 전에 이미 ${before.status}`
   )
-  await ctx.openRooms(page, ctx.base, { date: ctx.seoulDay(slot) })
   // 풀리기 5분 안 — 만든 사람(운영자)에게 풀리기 전 토스트(W3-76)가 떠 있음
   const soon = `${ctx.seoulHm(slot)} 회의실 C 예약이 5분 뒤 풀립니다`
   await ctx.waitFor("W3-81 멈추기 전 풀리기 전 토스트", async () =>

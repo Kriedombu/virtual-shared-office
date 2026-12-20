@@ -77,15 +77,12 @@ export async function run(ctx) {
       !/device=/.test(admin.url()) &&
       (await admin.locator('[data-part="device-not-found"]').count()) === 0
   )
-  await admin.route("**/api/state", async (route) => {
-    const res = await route.fetch()
-    const s = await res.json()
-    const base = s.devices.find((d) => d.id === LIGHT)
-    await route.fulfill({
-      response: res,
-      json: { ...s, devices: [...s.devices, { ...base, id: FAKE }] },
+  await admin.route("**/api/state", (route) =>
+    ctx.rewriteJson(route, (s) => {
+      const base = s.devices.find((d) => d.id === LIGHT)
+      return { ...s, devices: [...s.devices, { ...base, id: FAKE }] }
     })
-  })
+  )
   await ctx.openControl(admin, ctx.base, FAKE)
   const fake = await ctx.pressFor(admin, "turn-on", "failed")
   ctx.check((await ctx.modeOf(admin)) === "server", "W2-25 로컬로 넘어감")

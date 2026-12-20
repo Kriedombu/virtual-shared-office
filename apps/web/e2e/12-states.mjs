@@ -101,10 +101,7 @@ function anomalies(generation, nowMs) {
 
 async function withState(ctx, change) {
   const { page } = await ctx.open()
-  await page.route("**/api/state", async (route) => {
-    const res = await route.fetch()
-    await route.fulfill({ response: res, json: change(await res.json()) })
-  })
+  await page.route("**/api/state", (route) => ctx.rewriteJson(route, change))
   return page
 }
 
@@ -147,14 +144,9 @@ export async function run(ctx) {
 
   // ── W1-45 넘침 ──
   const wide = await withState(ctx, overflow)
-  await wide.route("**/api/anomalies", async (route) => {
-    const res = await route.fetch()
-    const body = await res.json()
-    await route.fulfill({
-      response: res,
-      json: anomalies(body.generation, wideNow),
-    })
-  })
+  await wide.route("**/api/anomalies", (route) =>
+    ctx.rewriteJson(route, (body) => anomalies(body.generation, wideNow))
+  )
   await wide.goto(`${ctx.base}/`)
   await wide.getByRole("button", { name: "관리자로 들어가기" }).click()
   await ctx.waitFor(

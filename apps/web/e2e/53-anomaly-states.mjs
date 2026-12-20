@@ -104,14 +104,12 @@ export async function run(ctx) {
   // ── 빈 목록 ──
   {
     const { page, context } = await ctx.open()
-    await page.route("**/api/anomalies", async (route) => {
-      const res = await route.fetch()
-      const body = await res.json()
-      await route.fulfill({
-        response: res,
-        json: { generation: body.generation, anomalies: [] },
-      })
-    })
+    await page.route("**/api/anomalies", (route) =>
+      ctx.rewriteJson(route, (body) => ({
+        generation: body.generation,
+        anomalies: [],
+      }))
+    )
     await ctx.signIn(page, ctx.base, "admin")
     await ctx.openAnomalies(page)
     await part(page, "anomalies-now").waitFor()

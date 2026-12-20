@@ -63,6 +63,8 @@
   - 누름 · 올림(Locator `click` · `dblclick` · `hover` · `tap` · `check` · `uncheck`)은 실행기가 한 번 감싸 누르기 전에 과녁을 보이게 두고 자리가 멈추기를 기다린다(`installSteadyClick` — 웹킷이 Playwright의 누름 안 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · D-041). 페이지 · 프레임 누름(`page.click("…")`) · ElementHandle은 실행기가 막는다
   - Playwright 시간 초과의 실패 글은 멈춘 단계(「waiting for element to be visible, enabled and stable」 등)까지 남긴다(검증기록 13 §11-8)
   - 무거운 실시간 화면(최근 5초 실시간 메시지 50개 넘게 받는 페이지 — 관제 · 제어)은 한 모듈에 셋까지 함께 — 넘으면 실행기가 실패로 막는다(`HEAVY_MAX` · CI 2코어 firefox에서 넷이면 주 스레드가 포화해 타이머 · 작업이 수십 초 밀림 · 검증기록 13 §11-11). 다 쓴 문맥은 `page.context().close()`로 닫는다 · 모듈 결과 줄에 「무거운 화면 최대 n」
+  - 시험 시계 옮기기(`ctx.api.shift` · `ctx.shiftTo`)는 실행기가 감싸, 옮기기 전 서버에 붙어 있던 페이지 중 옮김으로 토큰이 끝난 것이 새 토큰으로 다시 붙을 때까지 기다린 뒤 돌아온다(`settlingShift` — 15분 넘는 옮김을 잇달아 하면 다시 붙는 중인 새 토큰까지 끝나 로그인 필요 화면이 됨 · 검증기록 13 §11-12). 그래서 옮긴 뒤 열린 화면은 이미 새 상태를 그렸다 — 한 번만 뜨는 알림(풀리기 전 토스트)을 볼 화면은 옮기기 전에 연다
+  - 응답 본문 바꾸기는 `ctx.rewriteJson(route, 바꾸기)`로만(성공 응답만 바꾸고 401 등은 그대로 — 실행기가 손잡이 안 `route.fetch()` → `route.fulfill({ response, json })` 꼴을 막음)
   - ResizeObserver 알림: 한 페이지 20번을 넘으면 고리로 실패 · 웹킷이 내는 페이지 오류 한 번(react-aria 패널 위치 잡기)은 받고 시험 기록에 적는다(D-036)
   - 키는 `page.keyboard`로만 누른다 — 실행기가 키 동작과 `Locator.focus`를 감싸, 대화상자 · 목록이 뜬 뒤 · 빠진 뒤 늦게 옮기는 초점(rAF · setTimeout 0)이 먼저 돌게 한다(`installSteadyKeys` · 검증기록 09 §7-4). Locator · 페이지의 `press(` · `type(` · `pressSequentially(`는 실행기가 막는다. 페이지 안에서 초점을 옮기는 도우미는 `settleFocus`를 먼저
   - 웹킷이 문서를 내리는 동안 시작된 같은 출처 fetch를 막으며 남기는 「Fetch API cannot load … due to access control checks」는 시험 기록으로 돌린다(`isWebkitUnloadFetch` · 다른 출처는 그대로 실패 · 검증기록 07 §13-1). 엔진이 죽이거나 닫은 페이지는 「페이지가 죽음」 · 「페이지가 저절로 닫힘」으로 실패한다(검증기록 10 §13-2 · 모듈이 던져도 실패 글 끝에 「페이지 사건: …」 — 검증기록 13 §11-4)

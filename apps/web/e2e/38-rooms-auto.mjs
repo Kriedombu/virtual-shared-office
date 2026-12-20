@@ -61,10 +61,10 @@ export async function run(ctx) {
   // ── W3-34 서버 기록을 감춘 응답(예약 시각은 지남) → 화면이 「켰습니다」를 미루어 말하지 않음 ──
   const hide = async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
-    const res = await route.fetch()
-    const body = await res.json()
-    for (const r of body.reservations) r.automation = []
-    await route.fulfill({ response: res, json: body })
+    return ctx.rewriteJson(route, (body) => {
+      for (const r of body.reservations) r.automation = []
+      return body
+    })
   }
   await page.route(/\/api\/reservations$/, hide)
   // 상세 대화상자를 연 채로 시각을 지남(닫힌 대화상자는 글이 DOM에 없어 저절로 통과 — 판정 표 W3-34 증거)

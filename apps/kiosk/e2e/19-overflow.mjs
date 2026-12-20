@@ -67,13 +67,13 @@ export async function run(ctx) {
 
   // ── 문 앞 K-2 · 긴 방 이름 · 로스앤젤레스 ──
   const longName = async (page) =>
-    page.route("**/api/state", async (route) => {
-      const res = await route.fetch()
-      const body = await res.json()
-      for (const room of body.rooms ?? [])
-        if (room.id === ROOM) room.name = LONG_ROOM
-      await route.fulfill({ response: res, json: body })
-    })
+    page.route("**/api/state", (route) =>
+      ctx.rewriteJson(route, (body) => {
+        for (const room of body.rooms ?? [])
+          if (room.id === ROOM) room.name = LONG_ROOM
+        return body
+      })
+    )
   const { code } = await ctx.issueTerminal(ctx, ROOM)
   const { page } = await ctx.kioskOpen(ctx, "door", {
     timezoneId: "America/Los_Angeles",
