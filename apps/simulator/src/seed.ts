@@ -9,9 +9,11 @@ import {
   type KioskAbilities,
   type KioskKind,
   type Room,
+  type SuggestionChange,
+  type SuggestionEvidence,
 } from "@vso/core"
 
-export const SEED_VERSION = "2026-12-21.1"
+export const SEED_VERSION = "2026-12-22.1"
 
 /** 기기 시뮬레이터의 센서 값 변화에 쓰는 고정 시드(장애 주입 시드와 다름) */
 export const SEED_RNG = 20261217
@@ -321,3 +323,71 @@ export const RULES: readonly AutomationRule[] = [
 
 /** 예약 중인 방의 사람 수(기기 시뮬레이터의 재실 센서 값) */
 export const SEED_ATTENDEES = 3
+
+/**
+ * 승인형 제안 시드 셋(판정 표 19 사람이 정할 것 1 · 3 · 7번 — 권고) — 모의 분석 결과. 근거 수치는 가상 운영 데이터이고 실제로 분석하지 않았다.
+ * 셋 모두 「제안됨」 · 지난 7일(가상) · 시드 규칙 수정 순번 1에서 만든 것. ①과 ③은 같은 규칙을 바꾸므로 하나를 적용하면 다른 하나는 낡은 제안(SG-16)
+ */
+export type SeedSuggestion = {
+  readonly id: string
+  readonly title: string
+  readonly periodDays: number
+  readonly evidence: readonly SuggestionEvidence[]
+  readonly ruleId: string
+  readonly ruleRevision: number
+  readonly change: SuggestionChange
+}
+
+export const SUGGESTIONS: readonly SeedSuggestion[] = [
+  {
+    id: "sg-empty-minutes",
+    title:
+      "빈 방이 켜진 채 있는 시간이 길어 재실 0명 시간을 10분에서 5분으로 줄이기를 제안합니다",
+    periodDays: 7,
+    evidence: [
+      {
+        label: "재실 0명 뒤 꺼질 때까지 켜진 시간(방 하나 · 하루 평균)",
+        value: 46,
+        unit: "분",
+      },
+      { label: "재실 0명 5-10분 사이에 다시 들어온 비율", value: 4, unit: "%" },
+    ],
+    ruleId: "rule-empty",
+    ruleRevision: 1,
+    change: { field: "condition.minutes", before: 10, after: 5 },
+  },
+  {
+    id: "sg-opening-time",
+    title:
+      "영업 시작 전에 들어오는 사람이 많아 영업 시작 시각을 09:00에서 08:30으로 당기기를 제안합니다",
+    periodDays: 7,
+    evidence: [
+      { label: "09:00 전 첫 입실(하루 평균)", value: 6, unit: "건" },
+      { label: "첫 입실 뒤 냉난방이 켜질 때까지(평균)", value: 18, unit: "분" },
+    ],
+    ruleId: "rule-opening",
+    ruleRevision: 1,
+    change: { field: "condition.time", before: "09:00", after: "08:30" },
+  },
+  {
+    id: "sg-empty-outlet",
+    title:
+      "빈 방 콘센트의 대기 전력이 커 재실 0명 끄기에 콘센트를 넣기를 제안합니다",
+    periodDays: 7,
+    evidence: [
+      {
+        label: "빈 방 콘센트 대기 전력(방 하나 · 하루 평균)",
+        value: 0.4,
+        unit: "kWh",
+      },
+      { label: "재실 0명 동안 콘센트가 켜져 있던 비율", value: 72, unit: "%" },
+    ],
+    ruleId: "rule-empty",
+    ruleRevision: 1,
+    change: {
+      field: "kinds",
+      before: ["light", "hvac"],
+      after: ["light", "hvac", "outlet"],
+    },
+  },
+]

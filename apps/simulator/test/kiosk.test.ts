@@ -500,6 +500,7 @@ describe("닿지 못하는 API 목록 — 표대로(판정 표 11 KI-20 · docs/
             .replace("{userId}", "demo-user")
             .replace("{anomalyId}", "anm-none")
             .replace("{ruleId}", "rule-opening")
+            .replace("{suggestionId}", "sg-empty-minutes")
             .replace("{deviceId}", "room-a-env")
             .replace("{roomId}", "room-a"),
         {

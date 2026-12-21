@@ -638,6 +638,27 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
         })
       ).status
     ).toBe(200)
+    // 승인형 제안(계약 1.10.0 · 판정 표 19 SG-14) — 승인 · 거절
+    expect(
+      (
+        await send(
+          "POST",
+          "/api/suggestions/sg-empty-minutes/approve",
+          admin,
+          undefined
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await send(
+          "POST",
+          "/api/suggestions/sg-opening-time/reject",
+          admin,
+          undefined
+        )
+      ).status
+    ).toBe(200)
     const before = {
       reservations: store.reservations.size,
       terminals: store.terminals.size,
@@ -646,6 +667,10 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
       reissuedRev: store.terminals.get(tid)!.rev,
       rules: store.rules.size,
       ruleRev: store.rules.get(ruleId)!.revision,
+      emptyRev: store.rules.get("rule-empty")!.revision,
+      suggestions: [...store.suggestions.values()].map(
+        (g) => `${g.status} ${g.history.length}`
+      ),
     }
     // B-13 — 모두 같은 키 · 같은 본문으로 다시 보냄 → 처음 응답과 똑같음
     for (const s of sent) {
@@ -674,6 +699,10 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
       reissuedRev: store.terminals.get(tid)!.rev,
       rules: store.rules.size,
       ruleRev: store.rules.get(ruleId)!.revision,
+      emptyRev: store.rules.get("rule-empty")!.revision,
+      suggestions: [...store.suggestions.values()].map(
+        (g) => `${g.status} ${g.history.length}`
+      ),
     }).toEqual(before)
     // 같은 키 · 다른 본문 → 422 IDEMPOTENCY_KEY_REUSED · 아무것도 만들지 않음
     expect(

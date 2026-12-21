@@ -23,6 +23,9 @@ import {
   type Room,
   type RuleInput,
   type AutomationRule,
+  type Suggestion,
+  type SuggestionEvent,
+  withEvent,
   type TimeRange,
 } from "@vso/core"
 import {
@@ -38,6 +41,7 @@ import {
   ROOMS,
   RULES,
   SEED_VERSION,
+  SUGGESTIONS,
   TERMINALS,
 } from "./seed.ts"
 import { IdempotencyStore } from "./idempotency.ts"
@@ -200,6 +204,8 @@ export class Store {
   /** 자동화(예약 시작 · 영업 시작)가 그 방을 켠 마지막 때 — 0명 셈의 새 시작(판정 표 18 사람이 정할 것 8번) */
   readonly autoOnAt = new Map<string, number>()
   private ruleCounter = 0
+  /** 승인형 제안(판정 표 19) — 시드 셋에서 시작 · 다시 뜨면 시드로(SG-18) */
+  readonly suggestions = new Map<string, Suggestion>()
   /** 손 조작이 앞서는 방 → 그 예약 ID(풀림: 예약 종료 · 취소 · 같은 방 다음 예약 시작) */
   readonly manualOverride = new Map<string, string>()
   readonly rejects: RejectEntry[] = []
@@ -235,6 +241,13 @@ export class Store {
         ...r,
         roomIds: [...r.roomIds],
         kinds: [...r.kinds],
+      })
+    for (const g of SUGGESTIONS)
+      this.suggestions.set(g.id, {
+        ...g,
+        evidence: g.evidence.map((e) => ({ ...e })),
+        status: "proposed",
+        history: [{ kind: "proposed", at: startedAt, by: null }],
       })
     // 시드 예약 시각 = 뜬 때 + 상대 시각(올림 없음 — backend `src/seed.ts:2` · 판정 표 B-5)
     const base = startedAt
@@ -569,6 +582,49 @@ export class Store {
     }
     this.rules.set(id, rule)
     return rule
+  }
+
+  // ── 승인형 제안(판정 표 19) ─────────────────────────────────────────
+
+  /**
+   * 승인 → 적용 한 덩어리(SG-10 · SG-11 · 사람이 정할 것 4번) — 새 규칙(수정 순번 + 1)과 적용된 제안을 먼저 다 만든 뒤 함께 넣는다.
+   * fault(시험 전용 실패 주입)가 던지면 아무것도 넣지 않는다 — 규칙도 제안도 그대로
+   */
+  applySuggestion(
+    id: string,
+    input: RuleInput,
+    by: NonNullable<SuggestionEvent["by"]>,
+    now: number,
+    fault?: () => void
+  ): { suggestion: Suggestion; rule: StoredRule } {
+    const s = this.suggestions.get(id)
+    if (s === undefined) throw new Error(`없는 제안: ${id}`)
+    const old = this.rules.get(s.ruleId)
+    if (old === undefined) throw new Error(`없는 규칙: ${s.ruleId}`)
+    const rule: StoredRule = { ...old, ...input, revision: old.revision + 1 }
+    const suggestion = withEvent(
+      s,
+      "applied",
+      { kind: "approved", at: now, by },
+      { kind: "applied", at: now, by }
+    )
+    fault?.()
+    this.rules.set(rule.id, rule)
+    this.suggestions.set(id, suggestion)
+    return { suggestion, rule }
+  }
+
+  /** 거절(SG-12) — 규칙 그대로 */
+  rejectSuggestion(
+    id: string,
+    by: NonNullable<SuggestionEvent["by"]>,
+    now: number
+  ): Suggestion {
+    const s = this.suggestions.get(id)
+    if (s === undefined) throw new Error(`없는 제안: ${id}`)
+    const next = withEvent(s, "rejected", { kind: "rejected", at: now, by })
+    this.suggestions.set(id, next)
+    return next
   }
 
   logRuleRun(ruleId: string, run: RuleRunEntry): void {

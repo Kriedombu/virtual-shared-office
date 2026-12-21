@@ -11,6 +11,9 @@ import type {
   Principal,
   ReservationStatus,
   RuleDeviceKind,
+  SuggestionEventKind,
+  SuggestionField,
+  SuggestionStatus,
 } from "@vso/core"
 import type { IntakeRejectReason } from "@vso/core/sim"
 
@@ -93,6 +96,30 @@ export const RULE_REJECTION_CODES = ["RULE_CHANGED"] as const
 /** 규칙이 켜고 끄는 기기 종류(계약 1.9.0 · core `RULE_DEVICE_KINDS` 차례) */
 export const RULE_DEVICE_KIND_VALUES = ["light", "hvac", "outlet"] as const
 
+/** REST 409 — 승인형 제안(끝난 제안 · 제안 뒤 규칙이 바뀜 — 계약 1.10.0 · 판정 표 19 SG-15 · SG-16) */
+export const SUGGESTION_REJECTION_CODES = [
+  "SUGGESTION_FINISHED",
+  "RULE_CHANGED",
+] as const
+/** 제안 상태 · 이력의 때 · 바꾸는 칸(계약 1.10.0 · core `SUGGESTION_*` 차례) */
+export const SUGGESTION_STATUS_VALUES = [
+  "proposed",
+  "applied",
+  "rejected",
+] as const
+export const SUGGESTION_EVENT_KIND_VALUES = [
+  "proposed",
+  "approved",
+  "applied",
+  "rejected",
+] as const
+export const SUGGESTION_FIELD_VALUES = [
+  "condition.minutes",
+  "condition.time",
+  "roomIds",
+  "kinds",
+] as const
+
 /** 계약 enum 이름 → 위 목록(시험이 계약과 맞춘다) */
 export const CONTRACT_ENUMS = {
   CommandRejectionCode: COMMAND_REJECTION_CODES,
@@ -108,6 +135,10 @@ export const CONTRACT_ENUMS = {
   TerminalKind: TERMINAL_KINDS,
   RuleRejectionCode: RULE_REJECTION_CODES,
   RuleDeviceKind: RULE_DEVICE_KIND_VALUES,
+  SuggestionRejectionCode: SUGGESTION_REJECTION_CODES,
+  SuggestionStatus: SUGGESTION_STATUS_VALUES,
+  SuggestionEventKind: SUGGESTION_EVENT_KIND_VALUES,
+  SuggestionField: SUGGESTION_FIELD_VALUES,
 } as const
 
 export type CommandRejectionCode = (typeof COMMAND_REJECTION_CODES)[number]
@@ -116,6 +147,8 @@ export type ReservationRejectionCode =
   (typeof RESERVATION_REJECTION_CODES)[number]
 export type TerminalRejectionCode = (typeof TERMINAL_REJECTION_CODES)[number]
 export type RuleRejectionCode = (typeof RULE_REJECTION_CODES)[number]
+export type SuggestionRejectionCode =
+  (typeof SUGGESTION_REJECTION_CODES)[number]
 export type Role = (typeof ROLES)[number]
 
 /** 접수 응답의 거절 이유 — 규칙 판정(위 순서) 또는 처리 도중 실패(INTERNAL — 순서 밖 · REST 500 INTERNAL과 같은 자리) */
@@ -143,7 +176,22 @@ const sameRuleKind: Same<
   (typeof RULE_DEVICE_KIND_VALUES)[number],
   RuleDeviceKind
 > = true
+const sameSuggestionStatus: Same<
+  (typeof SUGGESTION_STATUS_VALUES)[number],
+  SuggestionStatus
+> = true
+const sameSuggestionEvent: Same<
+  (typeof SUGGESTION_EVENT_KIND_VALUES)[number],
+  SuggestionEventKind
+> = true
+const sameSuggestionField: Same<
+  (typeof SUGGESTION_FIELD_VALUES)[number],
+  SuggestionField
+> = true
 void [
+  sameSuggestionStatus,
+  sameSuggestionEvent,
+  sameSuggestionField,
   sameRuleKind,
   sameTerminalKind,
   sameIntake,

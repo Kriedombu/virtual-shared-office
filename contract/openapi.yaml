@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 가상 공유오피스 — 모의 기기 서버 REST · MQTT 접수 계약
-  version: 1.9.0
+  version: 1.10.0
   description: |
     가상 공유오피스 IoT 관제 데모의 모의 기기 서버(apps/simulator) 계약이다. 고정 계약 1.0.0(2026-12-17)에서 시작한다 — 바뀐 것은 `contract/CHANGELOG.md`(계약 변경 기록).
     원본은 이 파일 하나다(한 레포라 사본이 없다). 서버(apps/simulator)는 타입을 뽑지 않고 enum을 `src/contract-types.ts`에 `as const` 배열로 옮겨 순서까지 견주고(`test/contract-types.test.ts`),
@@ -51,6 +51,10 @@ tags:
   - {
       name: 자동화 규칙,
       description: 영업 시작 시간 · 재실 0명 규칙의 목록 · 만들기 · 고치기 · 켜고 끔(관리자 · 운영자 — 1.9.0),
+    }
+  - {
+      name: 제안,
+      description: 모의 분석 결과(시드에 고정한 가상 운영 데이터)의 규칙 개선 제안 · 관리자 승인 → 규칙 적용 · 거절(1.10.0),
     }
   - { name: 시험, description: "x-test-only — 시험 약속(검토 모드에서만)" }
 paths:
@@ -916,6 +920,81 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/RuleRejected" }
         "413": { $ref: "#/components/responses/TooLarge" }
+  # ── 제안(1.10.0) ─────────────────────────────────────────
+  /suggestions:
+    get:
+      tags: [제안]
+      summary: 승인형 제안 목록(1.10.0) — 관리자 · 운영자
+      description: |
+        제안 = 모의 분석 결과(시드에 고정한 가상 운영 데이터 — 실제 분석이 아님) 하나가 자동화 규칙 하나의 칸 하나(재실 0명 분 · 영업 시작 시각 · 대상 방 · 기기 종류)를 바꾸자는 것. 새 규칙을 만드는 제안은 없다.
+        상태 셋 — `proposed` 제안됨 → `applied` 적용됨 / `proposed` → `rejected` 거절됨. 승인과 적용은 한 덩어리(승인은 이력의 한 때) · 끝난 제안은 되살리지 않는다.
+        `stale`은 제안을 만든 때의 규칙 수정 순번(`ruleRevision`)이 지금 규칙과 다름 — 승인은 409 RULE_CHANGED · 거절은 된다.
+        처음 상태로 · 다시 뜸에서 시드 제안 셋으로 돌아간다(승인 · 적용 · 거절 이력 사라짐 · 새 세대). 실시간(MQTT) 토픽은 없다 — 화면이 다시 받는다
+      operationId: listSuggestions
+      responses:
+        "200":
+          {
+            description: 제안 목록(만든 차례),
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/SuggestionList" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /suggestions/{suggestionId}/approve:
+    post:
+      tags: [제안]
+      summary: 제안 승인 → 규칙 적용(1.10.0) — 관리자만 · 규칙 수정 순번 +1
+      description: 차례 401 → 403(관리자가 아님) → 404 → 409 SUGGESTION_FINISHED(끝난 제안) → 409 RULE_CHANGED(제안 뒤 규칙이 바뀜). 승인 · 적용은 한 덩어리 — 적용이 실패하면 규칙 · 제안 모두 그대로(500). `overlaps`는 적용한 규칙과 같은 방에 같은 목표 상태로 켜진 다른 규칙이 있는 방 ID(경고 — 적용은 됨)
+      operationId: approveSuggestion
+      parameters:
+        [
+          { $ref: "#/components/parameters/SuggestionId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 적용한 제안과 규칙,
+            content:
+              {
+                application/json:
+                  {
+                    schema: { $ref: "#/components/schemas/SuggestionApplied" },
+                  },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/SuggestionRejected" }
+  /suggestions/{suggestionId}/reject:
+    post:
+      tags: [제안]
+      summary: 제안 거절(1.10.0) — 관리자만 · 규칙 그대로
+      description: 차례 401 → 403(관리자가 아님) → 404 → 409 SUGGESTION_FINISHED. 낡은 제안(`stale`)도 거절할 수 있다. 거절 이유는 받지 않는다
+      operationId: rejectSuggestion
+      parameters:
+        [
+          { $ref: "#/components/parameters/SuggestionId" },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ]
+      responses:
+        "200":
+          {
+            description: 거절한 제안,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/Suggestion" } },
+              },
+          }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/SuggestionRejected" }
   # ── 시험 약속(x-test-only — 검토 모드에서만 · 일반 실행 404) ─────
   /review/reset:
     post:
@@ -1123,6 +1202,13 @@ components:
         required: true,
         schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
       }
+    SuggestionId:
+      {
+        name: suggestionId,
+        in: path,
+        required: true,
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+      }
   responses:
     BadRequest:
       {
@@ -1194,6 +1280,15 @@ components:
           {
             application/problem+json:
               { schema: { $ref: "#/components/schemas/RuleRejected" } },
+          },
+      }
+    SuggestionRejected:
+      {
+        description: 제안 거절 — code는 SuggestionRejectionCode,
+        content:
+          {
+            application/problem+json:
+              { schema: { $ref: "#/components/schemas/SuggestionRejected" } },
           },
       }
     NotDemo:
@@ -1320,6 +1415,17 @@ components:
         - type: object
           properties:
             code: { $ref: "#/components/schemas/RuleRejectionCode" }
+            status: { const: 409 }
+    SuggestionRejectionCode:
+      type: string
+      description: 순서가 우선순위. SUGGESTION_FINISHED 이미 적용 · 거절된 제안 — 다른 관리자가 먼저 처리함(목록을 다시 받음) · RULE_CHANGED 제안을 만든 뒤 규칙이 바뀜(낡은 제안 — 거절만 됨 · 1.10.0)
+      enum: [SUGGESTION_FINISHED, RULE_CHANGED]
+    SuggestionRejected:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          properties:
+            code: { $ref: "#/components/schemas/SuggestionRejectionCode" }
             status: { const: 409 }
     TerminalRejectionCode:
       type: string
@@ -2566,6 +2672,121 @@ components:
           {
             type: array,
             items: { $ref: "#/components/schemas/AutomationRule" },
+          }
+    SuggestionStatus:
+      type: string
+      description: proposed 제안됨 · applied 적용됨(승인 → 적용 한 덩어리) · rejected 거절됨
+      enum: [proposed, applied, rejected]
+    SuggestionEventKind:
+      type: string
+      description: 이력의 때 — 승인 · 적용은 한 번에 두 때
+      enum: [proposed, approved, applied, rejected]
+    SuggestionField:
+      type: string
+      description: 제안이 바꾸는 규칙 칸
+      enum: [condition.minutes, condition.time, roomIds, kinds]
+    SuggestionChange:
+      type: object
+      description: 바꿀 칸 하나의 전 · 후 — 전은 제안을 만든 때의 규칙 값
+      required: [field, before, after]
+      additionalProperties: false
+      properties:
+        field: { $ref: "#/components/schemas/SuggestionField" }
+        before:
+          oneOf:
+            - { type: integer }
+            - { type: string }
+            - { type: array, items: { type: string } }
+        after:
+          oneOf:
+            - { type: integer }
+            - { type: string }
+            - { type: array, items: { type: string } }
+    SuggestionEvidence:
+      type: object
+      description: 근거 수치 한 줄 — 가상 운영 데이터
+      required: [label, value, unit]
+      additionalProperties: false
+      properties:
+        label: { type: string }
+        value: { type: number }
+        unit: { type: string }
+    SuggestionEvent:
+      type: object
+      required: [kind, at, by]
+      additionalProperties: false
+      properties:
+        kind: { $ref: "#/components/schemas/SuggestionEventKind" }
+        at: { $ref: "#/components/schemas/SeoulTime" }
+        by:
+          oneOf:
+            - type: object
+              required: [userId, name]
+              additionalProperties: false
+              properties:
+                userId: { type: string }
+                name: { type: string }
+            - { type: "null", description: 제안(모의 분석)은 사람이 아님 }
+    Suggestion:
+      type: object
+      required:
+        [
+          id,
+          title,
+          periodDays,
+          evidence,
+          ruleId,
+          ruleRevision,
+          change,
+          status,
+          stale,
+          history,
+        ]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        title: { type: string }
+        periodDays: { type: integer, description: 근거 기간 — 지난 n일(가상) }
+        evidence:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/SuggestionEvidence" },
+          }
+        ruleId: { type: string }
+        ruleRevision:
+          { type: integer, description: 제안을 만든 때의 규칙 수정 순번 }
+        change: { $ref: "#/components/schemas/SuggestionChange" }
+        status: { $ref: "#/components/schemas/SuggestionStatus" }
+        stale:
+          {
+            type: boolean,
+            description: 제안 뒤 규칙이 바뀜(끝나지 않은 제안만 true가 될 수 있음),
+          }
+        history:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/SuggestionEvent" },
+          }
+    SuggestionList:
+      type: object
+      required: [generation, suggestions]
+      additionalProperties: false
+      properties:
+        generation: { type: string }
+        suggestions:
+          { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+    SuggestionApplied:
+      type: object
+      required: [suggestion, rule, overlaps]
+      additionalProperties: false
+      properties:
+        suggestion: { $ref: "#/components/schemas/Suggestion" }
+        rule: { $ref: "#/components/schemas/AutomationRule" }
+        overlaps:
+          {
+            type: array,
+            items: { type: string },
+            description: 같은 방에 같은 목표 상태로 켜진 다른 규칙이 있는 방 ID(경고),
           }
     # ── 시험 약속 ──
     TestClock:

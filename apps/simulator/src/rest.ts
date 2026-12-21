@@ -9,6 +9,11 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import {
   canAckAnomaly,
   canManageRules,
+  canDecideSuggestion,
+  canViewSuggestions,
+  applySuggestion,
+  suggestionFinished,
+  suggestionStale,
   checkRuleInput,
   rulePower,
   canKioskAct,
@@ -35,6 +40,7 @@ import {
   type KioskKind,
   type Principal,
   type RuleFieldError,
+  type Suggestion,
   type TimeRange,
 } from "@vso/core"
 import type { Anomaly } from "./anomalies.ts"
@@ -84,6 +90,8 @@ export type RestContext = {
   readonly setPeople: (roomId: string, count: number | undefined) => void
   /** REST 허용 출처(ALLOWED_ORIGINS — 판정 표 13 DR-5) — 없으면 CORS `*`(D-017) */
   readonly allowedOrigins?: readonly string[] | undefined
+  /** 시험 전용 — 제안 승인의 적용 도중 실패 주입(판정 표 19 SG-11 — 던지면 500 · 규칙 · 제안 그대로) */
+  readonly suggestionFault?: (() => void) | undefined
 }
 
 /** 바꾸는 요청의 재전송 키 머리글(backend 계약 `parameters/IdempotencyKey` — 선택) */
@@ -1648,6 +1656,134 @@ command(
     )
     if (rule !== old) w.automation.scheduleRule(rule)
     return [200, ruleView(w, rule)]
+  }
+)
+
+// ── 승인형 제안(판정 표 19 · 계약 1.10.0) ──
+// 보기 = 관리자 · 운영자 · 승인 · 거절 = 관리자만(core canViewSuggestions · canDecideSuggestion — SG-6 · SG-13).
+// 승인은 적용과 한 덩어리(Store.applySuggestion) · 끝난 제안 409 SUGGESTION_FINISHED · 제안 뒤 규칙이 바뀜 409 RULE_CHANGED(SG-15 · SG-16) · MQTT 토픽 없음(SG-27)
+
+/** 제안의 보이는 꼴 — 때는 한국 시간 · 낡음은 끝나지 않은 제안만 */
+function suggestionView(w: World, s: Suggestion) {
+  const rule = w.store.rules.get(s.ruleId)
+  return {
+    id: s.id,
+    title: s.title,
+    periodDays: s.periodDays,
+    evidence: s.evidence,
+    ruleId: s.ruleId,
+    ruleRevision: s.ruleRevision,
+    change: s.change,
+    status: s.status,
+    stale:
+      !suggestionFinished(s) &&
+      (rule === undefined || suggestionStale(s, rule)),
+    history: s.history.map((e) => ({
+      kind: e.kind,
+      at: toSeoulIso(e.at),
+      by: e.by,
+    })),
+  }
+}
+
+const suggestionNotFound = (): never =>
+  fail(
+    404,
+    "NOT_FOUND",
+    "그 제안이 없습니다. 제안 목록을 새로 불러 다시 골라 주십시오"
+  )
+
+/** 승인 · 거절할 수 있는 제안 — 차례 403 → 404 → 409 SUGGESTION_FINISHED */
+function openSuggestion(w: World, p: Principal, id: string): Suggestion {
+  if (!canDecideSuggestion(p)) forbid()
+  const s = w.store.suggestions.get(id) ?? suggestionNotFound()
+  if (suggestionFinished(s))
+    fail(
+      409,
+      "SUGGESTION_FINISHED",
+      "이미 적용하거나 거절한 제안입니다. 제안 목록을 새로 불러 확인해 주십시오"
+    )
+  return s
+}
+
+/** 이력의 「누가」 — 관리자 계정 이름(시드) */
+function deciderOf(w: World, p: Principal) {
+  const userId = "userId" in p ? p.userId : ""
+  return { userId, name: w.store.accounts.get(userId)?.name ?? userId }
+}
+
+route("GET", /^\/api\/suggestions$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  if (!canViewSuggestions(p)) forbid()
+  const w = ctx.world()
+  return [
+    200,
+    {
+      generation: w.store.generation,
+      suggestions: [...w.store.suggestions.values()].map((s) =>
+        suggestionView(w, s)
+      ),
+    },
+  ]
+})
+
+command(
+  "POST",
+  /^\/api\/suggestions\/([\w-]+)\/approve$/,
+  async (ctx, p, _body, [id]) => {
+    const w = ctx.world()
+    const s = openSuggestion(w, p, id!)
+    const old = w.store.rules.get(s.ruleId)
+    if (old === undefined || suggestionStale(s, old))
+      return fail(
+        409,
+        "RULE_CHANGED",
+        "규칙이 이 제안 뒤에 바뀌었습니다. 지금 규칙을 확인하고 이 제안은 거절해 주십시오"
+      )
+    const v = applySuggestion(old, s.change, new Set(w.store.rooms.keys()))
+    // 수정 순번이 같으면 제안을 만든 때의 규칙 그대로라 꼴 검사를 지난다 — 못 지나면 시드 잘못(500 INTERNAL)
+    if (!v.ok) throw new Error(`제안을 규칙에 얹지 못함: ${s.id}`)
+    const { suggestion, rule } = w.store.applySuggestion(
+      s.id,
+      v.input,
+      deciderOf(w, p),
+      ctx.clock.now(),
+      ctx.suggestionFault
+    )
+    w.automation.scheduleRule(rule)
+    const power = rulePower(rule.condition)
+    const overlaps = rule.roomIds.filter((roomId) =>
+      [...w.store.rules.values()].some(
+        (r) =>
+          r.id !== rule.id &&
+          r.enabled &&
+          rulePower(r.condition) === power &&
+          r.roomIds.includes(roomId)
+      )
+    )
+    return [
+      200,
+      {
+        suggestion: suggestionView(w, suggestion),
+        rule: ruleView(w, rule),
+        overlaps,
+      },
+    ]
+  }
+)
+
+command(
+  "POST",
+  /^\/api\/suggestions\/([\w-]+)\/reject$/,
+  async (ctx, p, _body, [id]) => {
+    const w = ctx.world()
+    const s = openSuggestion(w, p, id!)
+    const next = w.store.rejectSuggestion(
+      s.id,
+      deciderOf(w, p),
+      ctx.clock.now()
+    )
+    return [200, suggestionView(w, next)]
   }
 )
 

@@ -1160,6 +1160,75 @@ describe("A-2 1.9.0 자동화 규칙(판정 표 18 AR-7 - AR-11)", () => {
   })
 })
 
+describe("A-2 1.10.0 승인형 제안(판정 표 19 SG-4 · SG-13 · SG-15 · SG-16)", () => {
+  test("A-2 listSuggestions · approveSuggestion · rejectSuggestion — 성공 · 401 · 403 · 404 · 409 SUGGESTION_FINISHED · 409 RULE_CHANGED가 계약과 맞음", async () => {
+    const { server } = await start()
+    const token = await admin(server)
+    const operator = await login(server, "demo-operator")
+    const user = await login(server, "demo-user")
+    const kiosk = await trialToken(server)
+    const list = await call(server, "GET", "/api/suggestions", { token })
+    expect(
+      (list.body.suggestions as { id: string }[]).map((s) => s.id)
+    ).toEqual(["sg-empty-minutes", "sg-opening-time", "sg-empty-outlet"])
+    expect(
+      (await call(server, "GET", "/api/suggestions", { token: operator }))
+        .status
+    ).toBe(200)
+    expect((await call(server, "GET", "/api/suggestions")).status).toBe(401)
+    for (const t of [user, kiosk])
+      expect(
+        (await call(server, "GET", "/api/suggestions", { token: t })).status
+      ).toBe(403)
+    const approve = (id: string) => `/api/suggestions/${id}/approve`
+    const reject = (id: string) => `/api/suggestions/${id}/reject`
+    // 차례 401 → 403 → 404 → 409
+    expect((await call(server, "POST", approve("sg-none"))).status).toBe(401)
+    expect(
+      (await call(server, "POST", approve("sg-none"), { token: operator }))
+        .status
+    ).toBe(403)
+    expect(
+      (await call(server, "POST", reject("sg-none"), { token: operator }))
+        .status
+    ).toBe(403)
+    expect(
+      (await call(server, "POST", approve("sg-none"), { token })).status
+    ).toBe(404)
+    expect(
+      (await call(server, "POST", reject("sg-none"), { token })).status
+    ).toBe(404)
+    const ok = await call(server, "POST", approve("sg-empty-minutes"), {
+      token,
+    })
+    expect(ok.status).toBe(200)
+    expect(ok.body).toMatchObject({
+      suggestion: { status: "applied", stale: false },
+      rule: { id: "rule-empty", revision: 2 },
+      overlaps: [],
+    })
+    // 같은 규칙의 다른 제안은 이제 낡음 — 승인 409 RULE_CHANGED · 거절은 됨
+    const stale = await call(server, "POST", approve("sg-empty-outlet"), {
+      token,
+    })
+    expect(stale.status).toBe(409)
+    expect(stale.body).toMatchObject({ code: "RULE_CHANGED" })
+    const done = await call(server, "POST", approve("sg-empty-minutes"), {
+      token,
+    })
+    expect(done.status).toBe(409)
+    expect(done.body).toMatchObject({ code: "SUGGESTION_FINISHED" })
+    const rejected = await call(server, "POST", reject("sg-empty-outlet"), {
+      token,
+    })
+    expect(rejected.status).toBe(200)
+    expect(rejected.body).toMatchObject({ status: "rejected", stale: false })
+    expect(
+      (await call(server, "POST", reject("sg-empty-outlet"), { token })).body
+    ).toMatchObject({ code: "SUGGESTION_FINISHED" })
+  })
+})
+
 describe("A-2 1.7.0 관리자 서버 상태 · 단말의 할 수 있는 일(판정 표 10 「사람이 정할 것」 1 · 2번)", () => {
   test("A-2 · AD-21 · AD-49 adminGetStatus(200 · 401 · 403) · Terminal abilities · lastRefreshedAt · 할 수 있는 일 400 · 꺼진 일 403이 계약과 맞음", async () => {
     const { server } = await start()

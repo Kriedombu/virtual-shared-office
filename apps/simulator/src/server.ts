@@ -88,6 +88,8 @@ export type ServerOptions = {
   readonly perfDevices?: number
   /** 성능 기록기(판정 표 17 PF-9 - PF-16) — 검토 모드에서만 */
   readonly perf?: PerfRecorder
+  /** 시험 전용 — 제안 승인의 적용 도중 실패 주입(판정 표 19 SG-11) */
+  readonly suggestionFault?: () => void
 }
 
 /** 한 세대의 메모리 전부 — 다시 뜨면 통째로 새로 만든다 */
@@ -455,6 +457,7 @@ export async function startServer(
       slow,
       setPeople,
       allowedOrigins,
+      suggestionFault: options.suggestionFault,
     }).catch((err: unknown) => {
       log("rest-error", {
         message: err instanceof Error ? err.message : "unknown",

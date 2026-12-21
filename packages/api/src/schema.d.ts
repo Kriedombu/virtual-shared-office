@@ -527,6 +527,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 승인형 제안 목록(1.10.0) — 관리자 · 운영자
+         * @description 제안 = 모의 분석 결과(시드에 고정한 가상 운영 데이터 — 실제 분석이 아님) 하나가 자동화 규칙 하나의 칸 하나(재실 0명 분 · 영업 시작 시각 · 대상 방 · 기기 종류)를 바꾸자는 것. 새 규칙을 만드는 제안은 없다.
+         *     상태 셋 — `proposed` 제안됨 → `applied` 적용됨 / `proposed` → `rejected` 거절됨. 승인과 적용은 한 덩어리(승인은 이력의 한 때) · 끝난 제안은 되살리지 않는다.
+         *     `stale`은 제안을 만든 때의 규칙 수정 순번(`ruleRevision`)이 지금 규칙과 다름 — 승인은 409 RULE_CHANGED · 거절은 된다.
+         *     처음 상태로 · 다시 뜸에서 시드 제안 셋으로 돌아간다(승인 · 적용 · 거절 이력 사라짐 · 새 세대). 실시간(MQTT) 토픽은 없다 — 화면이 다시 받는다
+         */
+        get: operations["listSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suggestions/{suggestionId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 제안 승인 → 규칙 적용(1.10.0) — 관리자만 · 규칙 수정 순번 +1
+         * @description 차례 401 → 403(관리자가 아님) → 404 → 409 SUGGESTION_FINISHED(끝난 제안) → 409 RULE_CHANGED(제안 뒤 규칙이 바뀜). 승인 · 적용은 한 덩어리 — 적용이 실패하면 규칙 · 제안 모두 그대로(500). `overlaps`는 적용한 규칙과 같은 방에 같은 목표 상태로 켜진 다른 규칙이 있는 방 ID(경고 — 적용은 됨)
+         */
+        post: operations["approveSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suggestions/{suggestionId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 제안 거절(1.10.0) — 관리자만 · 규칙 그대로
+         * @description 차례 401 → 403(관리자가 아님) → 404 → 409 SUGGESTION_FINISHED. 낡은 제안(`stale`)도 거절할 수 있다. 거절 이유는 받지 않는다
+         */
+        post: operations["rejectSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/review/reset": {
         parameters: {
             query?: never;
@@ -673,6 +736,16 @@ export interface components {
         RuleRejectionCode: "RULE_CHANGED";
         RuleRejected: components["schemas"]["Problem"] & {
             code?: components["schemas"]["RuleRejectionCode"];
+            /** @constant */
+            status?: 409;
+        };
+        /**
+         * @description 순서가 우선순위. SUGGESTION_FINISHED 이미 적용 · 거절된 제안 — 다른 관리자가 먼저 처리함(목록을 다시 받음) · RULE_CHANGED 제안을 만든 뒤 규칙이 바뀜(낡은 제안 — 거절만 됨 · 1.10.0)
+         * @enum {string}
+         */
+        SuggestionRejectionCode: "SUGGESTION_FINISHED" | "RULE_CHANGED";
+        SuggestionRejected: components["schemas"]["Problem"] & {
+            code?: components["schemas"]["SuggestionRejectionCode"];
             /** @constant */
             status?: 409;
         };
@@ -1325,6 +1398,66 @@ export interface components {
             generation: string;
             rules: components["schemas"]["AutomationRule"][];
         };
+        /**
+         * @description proposed 제안됨 · applied 적용됨(승인 → 적용 한 덩어리) · rejected 거절됨
+         * @enum {string}
+         */
+        SuggestionStatus: "proposed" | "applied" | "rejected";
+        /**
+         * @description 이력의 때 — 승인 · 적용은 한 번에 두 때
+         * @enum {string}
+         */
+        SuggestionEventKind: "proposed" | "approved" | "applied" | "rejected";
+        /**
+         * @description 제안이 바꾸는 규칙 칸
+         * @enum {string}
+         */
+        SuggestionField: "condition.minutes" | "condition.time" | "roomIds" | "kinds";
+        /** @description 바꿀 칸 하나의 전 · 후 — 전은 제안을 만든 때의 규칙 값 */
+        SuggestionChange: {
+            field: components["schemas"]["SuggestionField"];
+            before: number | string | string[];
+            after: number | string | string[];
+        };
+        /** @description 근거 수치 한 줄 — 가상 운영 데이터 */
+        SuggestionEvidence: {
+            label: string;
+            value: number;
+            unit: string;
+        };
+        SuggestionEvent: {
+            kind: components["schemas"]["SuggestionEventKind"];
+            at: components["schemas"]["SeoulTime"];
+            by: {
+                userId: string;
+                name: string;
+            } | null;
+        };
+        Suggestion: {
+            id: string;
+            title: string;
+            /** @description 근거 기간 — 지난 n일(가상) */
+            periodDays: number;
+            evidence: components["schemas"]["SuggestionEvidence"][];
+            ruleId: string;
+            /** @description 제안을 만든 때의 규칙 수정 순번 */
+            ruleRevision: number;
+            change: components["schemas"]["SuggestionChange"];
+            status: components["schemas"]["SuggestionStatus"];
+            /** @description 제안 뒤 규칙이 바뀜(끝나지 않은 제안만 true가 될 수 있음) */
+            stale: boolean;
+            history: components["schemas"]["SuggestionEvent"][];
+        };
+        SuggestionList: {
+            generation: string;
+            suggestions: components["schemas"]["Suggestion"][];
+        };
+        SuggestionApplied: {
+            suggestion: components["schemas"]["Suggestion"];
+            rule: components["schemas"]["AutomationRule"];
+            /** @description 같은 방에 같은 목표 상태로 켜진 다른 규칙이 있는 방 ID(경고) */
+            overlaps: string[];
+        };
         TestClock: {
             /**
              * Format: date-time
@@ -1490,6 +1623,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["RuleRejected"];
             };
         };
+        /** @description 제안 거절 — code는 SuggestionRejectionCode */
+        SuggestionRejected: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["SuggestionRejected"];
+            };
+        };
         /** @description 시연용이 아닌 기기 — code NOT_DEMO */
         NotDemo: {
             headers: {
@@ -1535,6 +1677,7 @@ export interface components {
         TerminalId: string;
         AnomalyId: string;
         RuleId: string;
+        SuggestionId: string;
     };
     requestBodies: never;
     headers: never;
@@ -2417,6 +2560,86 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["RuleRejected"];
             413: components["responses"]["TooLarge"];
+        };
+    };
+    listSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 제안 목록(만든 차례) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    approveSuggestion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 적용한 제안과 규칙 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionApplied"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SuggestionRejected"];
+        };
+    };
+    rejectSuggestion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 거절한 제안 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestion"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SuggestionRejected"];
         };
     };
     testReset: {
