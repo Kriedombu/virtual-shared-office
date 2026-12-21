@@ -7,7 +7,7 @@ import type { RealtimeSnapshot } from "./types.ts"
 const c = messages.connection
 
 /**
- * 연결 끊김 — 서버 모드에서 기다림 · (받은 데이터가 있는) 다시 붙어 보는 중. 「다시 맞추는 중」은 이어진 뒤부터.
+ * 연결 끊김 — 서버 모드에서 기다림 · (받은 데이터가 있는) 다시 붙어 보는 중. 「동기화하는 중」은 이어진 뒤부터.
  * 처음 붙을 때(받은 데이터 없음)는 로딩 화면이 맡는다(web 검증기록 9 — 다시 붙어 보는 짧은 동안 「서버 연결」로 깜박이지 않게)
  */
 export function isDisconnected(

@@ -1,8 +1,8 @@
 // 판정 표 10 AD-23 · AD-24(/api/state) · AD-26 · AD-27 · AD-31 — 화면 A-1 로딩 · 오류 · 끊김 · 다시 맞추는 중 · 점검(엔진 셋 +3폭 · AD-23은 크롬)
 // AD-23 /api/state 응답을 page.route로 붙잡는 동안 스켈레톤 「서버 상태를 불러오는 중입니다」(07 W1-30 꼴)
 // AD-24 /api/state 500 · 끊김 → 오류 글 + 다시 시도 · 로컬로 넘어가지 않음 · 다시 시도로 회복
-// AD-26 MQTT 끊음(page.routeWebSocket — 07 사람이 정할 것 10) → 모드 표시 경고 · 다음 시도까지 남은 초 · 세대 칸은 마지막 값 + 「확인 못 함」 · 「처음 상태로」 잠금
-// AD-27 다시 붙은 직후 /api/state를 붙잡는 동안 「동기화하는 중입니다」 · 「처음 상태로」 잠금 · 타일이 반쯤 바뀐 모습 없음(끊긴 때 그대로)
+// AD-26 MQTT 끊음(page.routeWebSocket — 07 사람이 정할 것 10) → 모드 표시 경고 · 다음 시도까지 남은 초 · 세대 칸은 마지막 값 + 「확인 못 함」 · 「초기화」 잠금
+// AD-27 다시 붙은 직후 /api/state를 붙잡는 동안 「동기화하는 중입니다」 · 「초기화」 잠금 · 타일이 반쯤 바뀐 모습 없음(끊긴 때 그대로)
 // AD-31 1 다른 화면 갔다 뒤로 · 앞으로 · 2 새로고침에 처음부터 다시 맞춤 · 7 키보드만으로 확인 대화상자(초점 가둠 · 닫으면 여는 단추로) ·
 //   11 진짜 오프라인(context.setOffline)과 요청 하나만 끊기 · 12 320 폭 · 확대 200%(1280의 반 640) · 15 엔진 셋
 export const name = "AD-23 · AD-24 · AD-26 · AD-27 · AD-31 A-1 상태 갈래"
@@ -133,12 +133,10 @@ export async function run(ctx) {
   )
   ctx.check(
     await ctx.isLocked(ctx.resetButton(page)),
-    "AD-26 「처음 상태로」가 열림"
+    "AD-26 「초기화」가 열림"
   )
   ctx.check(
-    off.includes(
-      "동기화하는 동안 · 연결이 끊긴 동안은 처음 상태로 돌릴 수 없습니다"
-    ),
+    off.includes("동기화하는 동안 · 연결이 끊긴 동안은 초기화할 수 없습니다"),
     "AD-26 잠금 까닭 글 없음"
   )
   const recut26 = await ctx.wideWhile(ctx, page, "AD-26 끊김", {
@@ -176,7 +174,7 @@ export async function run(ctx) {
   )
   ctx.check(
     await ctx.isLocked(ctx.resetButton(page)),
-    "AD-27 「처음 상태로」가 열림"
+    "AD-27 「초기화」가 열림"
   )
   const heldGen = await ctx.statusTile(page, "초기화 회차")
   ctx.check(
@@ -225,7 +223,7 @@ export async function run(ctx) {
         () => document.activeElement?.getAttribute("data-part") === "reset-open"
       )
     }
-    ctx.check(reached, "AD-31 7 Tab으로 「처음 상태로」에 닿지 않음")
+    ctx.check(reached, "AD-31 7 Tab으로 「초기화」에 닿지 않음")
     await page.keyboard.press("Enter")
     const dialog = page.locator('[data-part="reset-dialog"]')
     await dialog.waitFor()
@@ -262,7 +260,7 @@ export async function run(ctx) {
       )
     )
     ctx.note(
-      `AD-31 7 Tab → 「처음 상태로」 Enter → 초점 가둠(Tab 6 · Shift+Tab) · Esc 뒤 대화상자 ${afterEsc ? "그대로(패키지 — 버튼으로만 닫힘)" : "닫힘"} · 「닫기」 Enter → 초점 돌아옴`
+      `AD-31 7 Tab → 「초기화」 Enter → 초점 가둠(Tab 6 · Shift+Tab) · Esc 뒤 대화상자 ${afterEsc ? "그대로(패키지 — 버튼으로만 닫힘)" : "닫힘"} · 「닫기」 Enter → 초점 돌아옴`
     )
   }
 

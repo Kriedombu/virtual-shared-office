@@ -1,6 +1,6 @@
 // 데모 모드(DEMO_MODE=1) — 공개 데모에서 막을 동작(backend `src/demo.ts` 꼴 · 판정 표 B-1-B-3)
 // 데모 계정 · 체험 단말은 여러 방문자가 함께 쓴다 — 다음 방문자를 막을 수 있는 동작만 403 DEMO_LOCKED(공통 코드),
-// 나머지(예약을 먼 미래까지 잡기 등)는 매일 04:00 · 「처음 상태로」 되돌림에 맡긴다(B-3)
+// 나머지(예약을 먼 미래까지 잡기 등)는 매일 04:00 · 「초기화」 되돌림에 맡긴다(B-3)
 // 데모가 아니면(DEMO_MODE 없음 · 0) 아무것도 막지 않는다
 import { loadConfig } from "./config.ts"
 import { ACCOUNTS, TERMINALS } from "./seed.ts"

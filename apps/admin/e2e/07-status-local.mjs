@@ -1,9 +1,9 @@
 // 판정 표 10 AD-19 · AD-28 · AD-29 · AD-30 · AD-60 — 화면 A-1 로컬 · 다시 뜸 · 인증 거절 · 토큰 만료(엔진 셋 +3폭 · AD-19 · AD-29는 크롬)
-// AD-28 simulator를 멈추고 10초 넘게 답이 없으면 「로컬 시뮬레이션 중에는 서버 상태를 알 수 없습니다」만 · 세대 · 연결 수 타일 없음 · 「처음 상태로」 잠금 ·
+// AD-28 simulator를 멈추고 10초 넘게 답이 없으면 「로컬 시뮬레이션 중에는 서버 상태를 알 수 없습니다」만 · 세대 · 연결 수 타일 없음 · 「초기화」 잠금 ·
 //   다시 띄우면 로컬 값을 버리고 다시 맞춤
 // AD-29 simulator를 멈췄다 다시 띄움 · 다른 문맥이 되돌림 → 다시 맞추는 중을 거쳐 새 세대 · 새 시작 시각 · 새 토큰
 // AD-30 새 토큰도 받지 못하면(/api/login 401) 로컬로 넘어가지 않고 「로그인 시간이 끝났습니다…」 + 데모 로그인 단추(W1-42 꼴)
-// AD-60 시계 건너뛰기 15분 → 서버 DISCONNECT 0x87 → 곧바로 닫고 새 토큰으로 다시 붙어 다시 맞춤(그 사이 「처음 상태로」 잠금)
+// AD-60 시계 건너뛰기 15분 → 서버 DISCONNECT 0x87 → 곧바로 닫고 새 토큰으로 다시 붙어 다시 맞춤(그 사이 「초기화」 잠금)
 // AD-19 시계를 03:59:50(한국 시간)으로 건너뛰기 → 04:00에 새 세대 · 「마지막 되돌림」이 바뀜(W1-40과 같은 길)
 export const name = "AD-19 · AD-28 - AD-30 · AD-60 A-1 로컬 · 다시 뜸 · 토큰"
 
@@ -19,7 +19,7 @@ const mode = (page) =>
         ?.getAttribute("data-mode") ?? null
   )
 
-/** 「처음 상태로」 잠김을 그때그때 적는다(짧은 틈 — 다시 붙는 동안) */
+/** 「초기화」 잠김을 그때그때 적는다(짧은 틈 — 다시 붙는 동안) */
 async function watchLock(page) {
   await page.evaluate(() => {
     const read = () => {
@@ -75,7 +75,7 @@ export async function run(ctx) {
     const locks = await page.evaluate(() => window.__locks)
     ctx.check(
       locks.includes(true),
-      `AD-60 다시 붙는 동안 「처음 상태로」가 잠기지 않음 — ${locks.join(" → ")}`
+      `AD-60 다시 붙는 동안 「초기화」가 잠기지 않음 — ${locks.join(" → ")}`
     )
     ctx.check(
       !(await ctx.isLocked(ctx.resetButton(page))),
@@ -117,11 +117,11 @@ export async function run(ctx) {
   )
   ctx.check(
     await ctx.isLocked(ctx.resetButton(page)),
-    "AD-28 「처음 상태로」가 열림"
+    "AD-28 「초기화」가 열림"
   )
   ctx.check(
     (await ctx.bodyText(page)).includes(
-      "로컬 시뮬레이션 중에는 처음 상태로 돌릴 수 없습니다"
+      "로컬 시뮬레이션 중에는 초기화할 수 없습니다"
     ),
     "AD-28 잠금 까닭 글"
   )

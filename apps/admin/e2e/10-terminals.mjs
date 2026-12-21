@@ -2,9 +2,9 @@
 // 키오스크 화면(K-1 · K-2)은 먼저 순서 11이라 아직 없다 — 키오스크 문맥은 키오스크가 부르는 것과 같은 REST(등록 · 갱신 · 즉시 예약)와
 //   단말 토큰으로 연 MQTT 연결(시험 쪽 mqtt.js — 화면과 같은 꼴)로 대신하고, 화면 쪽은 admin 기록만 본다(전달문 「폐기 → 키오스크 끊김은 화면 쪽 기록만」)
 // AD-42 단말 표 둘(시드) = /api/admin/terminals(이름 · 지정 방 · 상태 · 마지막 갱신 · 활성 연결) · 상세에 지정 방 · 허용 기능 · 폐기 · 재발급 ·
-//   체험 단말 「시드에 고정 — 넓힐 수 없음」 · 검토 빌드는 체험 단말도 폐기 · 재발급이 열림(AD-48 뒤 반 — D-021)
+//   체험 단말 「초기 데이터에 고정 — 넓힐 수 없음」 · 검토 빌드는 체험 단말도 폐기 · 재발급이 열림(AD-48 뒤 반 — D-021)
 // AD-43 FormDialog(지정 방 · 허용 기능) → 201 · 코드를 한 번 · CopyButton · DueText 10분 · 닫으면 다시 보이지 않음 · 저장소(local · session · IndexedDB) · 콘솔에 없음
-// AD-50 「등록했습니다. 서버가 재시작되면 이 단말 등록이 사라집니다」 / 처음 상태로 뒤 「서버가 재시작되어 시드에 없는 단말 n개가 사라졌습니다」 · 목록 시드 둘
+// AD-50 「등록했습니다. 서버가 재시작되면 이 단말 등록이 사라집니다」 / 처음 상태로 뒤 「서버가 재시작되어 초기 데이터에 없는 단말 n개가 사라졌습니다」 · 목록 시드 둘
 // AD-44 그 코드로 등록(키오스크 REST) → 목록 「등록됨」 · 활성 연결 1(크롬)
 // AD-45 시계 10분 뒤 그 코드 → 401 BAD_CODE · 한 번 쓴 코드 다시 → 같음(크롬)
 // AD-46 · AD-62 ConfirmDialog → 200 · 「폐기했습니다. 활성 연결 n개를 끊었습니다」 · 단말 연결이 DISCONNECT 0x98 · 갱신 401 TERMINAL_NOT_REGISTERED · 목록 「폐기됨」(측정 — 누름부터 끊김까지 ms)
@@ -323,8 +323,8 @@ export async function run(ctx) {
       "AD-42 체험 단말 표시 없음(이름 밖)"
     )
     ctx.check(
-      text.includes("시드에 고정 — 넓힐 수 없음"),
-      "AD-42 「시드에 고정 — 넓힐 수 없음」 없음"
+      text.includes("초기 데이터에 고정 — 넓힐 수 없음"),
+      "AD-42 「초기 데이터에 고정 — 넓힐 수 없음」 없음"
     )
     const room = (await detailFields(page))["지정 방"]
     ctx.check(
@@ -419,7 +419,7 @@ export async function run(ctx) {
   )
   ctx.check(
     await ctx.isLocked(page.locator('[data-part="issue-open"]')),
-    "AD-53 11 오프라인인데 「등록 코드 발급」가 열림"
+    "AD-53 11 오프라인인데 「등록 코드 발급」이 열림"
   )
   wsBlocked = false
   await context.setOffline(false)
@@ -979,7 +979,7 @@ export async function run(ctx) {
   await gone.waitFor({ timeout: 20_000 })
   ctx.check(
     (await gone.innerText()).includes(
-      `서버가 재시작되어 시드에 없는 단말 ${extra}개가 사라졌습니다`
+      `서버가 재시작되어 초기 데이터에 없는 단말 ${extra}개가 사라졌습니다`
     ),
     `AD-50 사라짐 글(기대 ${extra}개) — ${await gone.innerText()}`
   )

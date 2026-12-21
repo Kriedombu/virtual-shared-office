@@ -2,7 +2,7 @@
 // KI-12 시험 시계를 13분 30초 건너뜀 → /api/terminal/refresh 한 번 · 새 토큰 15분 · 새 토큰으로 곧 다시 붙음(사람이 정할 것 5번) · K-1로 가지 않음
 //   갱신 응답을 붙잡은 채 시계를 16분 건너뜀 → 서버 DISCONNECT 0x87 → 풀면 갱신해 다시 붙음(R-19)
 // KI-31 체험 단말 — 13분 30초 건너뜀 → /api/terminal/trial을 다시 불러 이어 감(갱신 자격 없음 · 사람이 정할 것 4번)
-// KI-19 체험 단말 — 「처음 상태로」 · simulator 다시 띄움 → 다시 맞추는 중을 거쳐 새 세대 체험 토큰으로 K-2 · 「데모가 처음 상태로 돌아갔습니다」 한 번
+// KI-19 체험 단말 — 「초기화」 · simulator 다시 띄움 → 다시 맞추는 중을 거쳐 새 세대 체험 토큰으로 K-2 · 「데모가 초기화되었습니다」 한 번
 export const name = "KI-12 · KI-19 · KI-31 갱신 · 체험 토큰 · 세대 바뀜"
 
 const MIN = 60_000
@@ -107,7 +107,7 @@ export async function run(ctx) {
   await gen.waitFor()
   ctx.check(
     (await gen.count()) === 1 &&
-      (await gen.innerText()).includes("데모가 처음 상태로 돌아갔습니다"),
+      (await gen.innerText()).includes("데모가 초기화되었습니다"),
     "KI-19 세대 바뀜 안내"
   )
   ctx.check(

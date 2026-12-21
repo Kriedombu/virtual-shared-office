@@ -72,7 +72,7 @@ test("판정 표 원문 글자 그대로 — 잠금 · 빈 · 충돌 · 연장 �
   expect(messages.dialog.failed).toBe("예약하지 못했습니다") // KI-59
   expect(messages.connection.offlineTitle).toBe("네트워크가 끊겼습니다") // KI-41
   expect(messages.connection.retryIn(8)).toBe("다시 연결하는 중입니다(8초 뒤)")
-  expect(messages.connection.syncing).toBe("다시 맞추는 중입니다") // KI-42
+  expect(messages.connection.syncing).toBe("동기화하는 중입니다") // KI-42
   expect(messages.connection.localTitle).toBe("로컬 시뮬레이션") // KI-43
   expect(messages.connection.localNote).toBe(
     "이 화면의 예약 정보는 실제와 다를 수 있습니다"
@@ -91,6 +91,71 @@ test("판정 표 원문 글자 그대로 — 잠금 · 빈 · 충돌 · 연장 �
   expect(messages.floor.localUnknown).toBe(
     "서버가 답하지 않아 현황을 확인할 수 없습니다"
   )
-  expect(messages.door.band.awaiting(7)).toBe("체크인 전 — 7분 뒤 풀림") // B6
+  expect(messages.door.band.awaiting(7)).toBe("체크인 전 — 7분 뒤 자동 해제") // B6
   expect(messages.start.notRegistered).toBe("단말 등록이 없습니다") // KI-63 · KI-18
+})
+
+// D-055 · D-063 — 옛 화면 말이 다시 생기지 않게. 사전은 docs/decisions.md D-055 「바꾼 말」 · D-063(시드 · 처음 상태로 · 걸립니다 · 사라짐)
+// 네 앱(web · admin · kiosk · mobile)의 messages.test.ts가 같은 목록을 쓴다 — 하나를 고치면 넷을 함께
+const OLD_WORDS = [
+  "까닭",
+  "닿지 않",
+  "다시 붙",
+  "붙음",
+  "붙은 시각",
+  "응답 성공",
+  "기준 넘",
+  "다시 떠",
+  "다시 뜨",
+  "다시 뜬",
+  "다시 뜰",
+  "다시 맞추",
+  "세대",
+  "뜬 시각",
+  "열린 연결",
+  "손 조작",
+  "자동화가 돌지",
+  "풀림",
+  "풀립니다",
+  "뒤에 있는 동안",
+  "맡은",
+  "할 수 있는 일",
+  "이름 붙인",
+  "내주",
+  "단말 자격",
+  "꼴",
+  "차례",
+  "시드",
+  "처음 상태",
+  "걸립니다",
+  "사라짐",
+] as const
+/** 다른 뜻이라 남기는 글 — 키 경로마다 허락한 옛 말 */
+const OLD_WORD_EXCEPT: Readonly<Record<string, readonly string[]>> = {}
+
+/** 글 원문 전부 — 함수는 원문(템플릿 글)을 그대로 읽어 갈래마다의 글을 다 본다 */
+function sources(
+  v: unknown,
+  at: string,
+  out: [string, string][]
+): [string, string][] {
+  if (typeof v === "string") out.push([at, v])
+  else if (typeof v === "function") out.push([at, v.toString()])
+  else if (Array.isArray(v)) v.forEach((x, i) => sources(x, `${at}[${i}]`, out))
+  else if (v !== null && typeof v === "object")
+    for (const [k, x] of Object.entries(v)) sources(x, `${at}.${k}`, out)
+  return out
+}
+
+test("D-063 옛 화면 말이 없다(D-055 사전 — 다른 뜻은 키를 이름 붙여 뺌)", () => {
+  const found: string[] = []
+  for (const [k, v] of sources(messages, "messages", []))
+    for (const w of OLD_WORDS)
+      if (v.includes(w) && !(OLD_WORD_EXCEPT[k] ?? []).includes(w))
+        found.push(`${k} 「${w}」`)
+  expect(found).toEqual([])
+  // 예외 키가 실제로 있고 그 말을 품는다(키 이름이 바뀌어 예외가 헛돌지 않게)
+  const all = new Map(sources(messages, "messages", []))
+  for (const [k, ws] of Object.entries(OLD_WORD_EXCEPT))
+    for (const w of ws) expect(all.get(k), k).toContain(w)
 })

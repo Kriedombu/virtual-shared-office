@@ -242,7 +242,7 @@ const ACTIONS = {
     () => call("POST", "/review/rooms/room-a/people", { body: { count: 3 } }),
   ],
   6: [
-    "회의실 A 인원 시드로 되돌림",
+    "회의실 A 인원 초기 데이터로 되돌림",
     () =>
       call("POST", "/review/rooms/room-a/people", { body: { count: null } }),
   ],
@@ -256,7 +256,7 @@ const ACTIONS = {
       }
       sim = await startSimulator(PORT, simEnv)
       simUp = true
-      return "서버를 켰습니다(서버 세대가 바뀌어 처음 상태입니다)"
+      return "서버를 켰습니다(초기화 회차가 바뀌어 데모가 초기화되었습니다)"
     },
   ],
   8: [
@@ -287,7 +287,7 @@ const ACTIONS = {
     },
   ],
   0: [
-    "처음 상태로(모든 값 · 시계 · 장애를 시드로)",
+    "초기화(모든 값 · 시계 · 장애를 초기 데이터로)",
     () => call("POST", "/review/reset"),
   ],
   // ── W-2 도면 제어(판정 표 08 — 화면 정리 W-2 상태 열) ──
@@ -314,7 +314,7 @@ const ACTIONS = {
       `「일반 사용자로 들어가기」 → ${webUrl}control?device=room-a-light-2 → 「켜기」 → 실패 · 「이 기기를 제어할 권한이 없습니다」`,
   ],
   14: [
-    "W-2 명령 상태 「보냄」 길게 — 서버를 접수 응답 2초 늦춤으로 다시 띄움(세대가 바뀜 · 다시 누르면 기본 600ms)",
+    "W-2 명령 상태 「보냄」 길게 — 서버를 접수 응답 2초 늦춤으로 다시 띄움(초기화 회차가 바뀜 · 다시 누르면 기본 600ms)",
     async () => {
       simEnv = simEnv.MOCK_SLOW_MS === "2000" ? {} : { MOCK_SLOW_MS: "2000" }
       if (simUp) await sim.stop()
@@ -346,18 +346,18 @@ const ACTIONS = {
     ),
   ],
   19: [
-    "W-2 명령 상태 「알 수 없음」 — 8초 응답을 넣음(「켜기」를 누른 뒤 0으로 처음 상태로)",
+    "W-2 명령 상태 「알 수 없음」 — 8초 응답을 넣음(「켜기」를 누른 뒤 0으로 초기화)",
     faultFor(
       "very-slow-response",
-      "「켜기」를 누르고 5초 안에 0(처음 상태로) → 알 수 없음(서버가 재시작되었습니다)"
+      "「켜기」를 누르고 5초 안에 0(초기화) → 알 수 없음(서버가 재시작되었습니다)"
     ),
   ],
   20: [
-    "W-2 연결 끊김 — WebSocket만 막음(서버 그대로 · 같은 세대 · 다시 누르면 풀어 다시 맞춤)",
+    "W-2 연결 끊김 — WebSocket만 막음(서버 그대로 · 같은 초기화 회차 · 다시 누르면 풀어 다시 동기화)",
     toggle("wsBlock", true, "WebSocket 막기를"),
   ],
   21: [
-    "W-2 동기화하는 중 — 전체 상태 15초 붙잡고 WebSocket을 한 번 끊음(같은 세대로 다시 붙어 맞추는 동안)",
+    "W-2 동기화하는 중 — 전체 상태 15초 붙잡고 WebSocket을 한 번 끊음(같은 초기화 회차로 다시 연결되어 동기화하는 동안)",
     async () => {
       gates.state = "hold"
       cutSockets()
@@ -396,7 +396,7 @@ const ACTIONS = {
     toggle("rooms", "hold", "예약 목록 15초 붙잡기를"),
   ],
   27: [
-    "W-3 빈 — 시드 예약이 없는 날(사흘 뒤) 주소",
+    "W-3 빈 — 초기 데이터 예약이 없는 날(사흘 뒤) 주소",
     async () =>
       `${roomsUrl(`date=${seoulDay((await clockNow()) + 3 * 86_400_000)}&room=room-b`)} — 「…회의실 B에는 예약이 없습니다」`,
   ],
@@ -421,12 +421,12 @@ const ACTIONS = {
     },
   ],
   30: [
-    "W-3 거절: 권한 — 일반 사용자로 들어가 남의 예약(회의실 B 시드 — 운영자)을 봄",
+    "W-3 거절: 권한 — 일반 사용자로 들어가 남의 예약(회의실 B 초기 데이터 — 운영자)을 봄",
     async () =>
       `「일반 사용자로 들어가기」 → ${roomsUrl("room=room-b")} → 남의 예약에는 시간 변경 · 연장 · 취소 단추가 없음(서버 403 문구 「이 예약을 바꿀 권한이 없습니다」는 E2E 37이 응답을 고쳐 봄)`,
   ],
   31: [
-    "W-3 거절: 수정 순번 충돌 — 회의실 C 시드 예약을 서버에서 취소(먼저 「시간 변경」 대화상자를 열어 둔 뒤 누름)",
+    "W-3 거절: 수정 순번 충돌 — 회의실 C 초기 데이터 예약을 서버에서 취소(먼저 「시간 변경」 대화상자를 열어 둔 뒤 누름)",
     async () => {
       await call("POST", "/reservations/rsv-seed-3/cancel", {
         token: await adminToken(),
@@ -449,7 +449,7 @@ const ACTIONS = {
     toggle("wsBlock", true, "WebSocket 막기를"),
   ],
   35: [
-    "W-3 예약 시작 — 시계를 회의실 A 시드 예약 시작 + 1초로(조명 둘 · 냉난방 켬 · 「자동으로 켰습니다」)",
+    "W-3 예약 시작 — 시계를 회의실 A 초기 데이터 예약 시작 + 1초로(조명 둘 · 냉난방 켬 · 「자동으로 켰습니다」)",
     async () => {
       const r = await reservation("rsv-seed-1")
       await shiftTo(Date.parse(r.startAt) + 1000)
@@ -457,7 +457,7 @@ const ACTIONS = {
     },
   ],
   36: [
-    "W-3 예약 종료 — 시계를 회의실 A 시드 예약 끝 + 1초로(「자동으로 껐습니다」)",
+    "W-3 예약 종료 — 시계를 회의실 A 초기 데이터 예약 끝 + 1초로(「자동으로 껐습니다」)",
     async () => {
       const r = await reservation("rsv-seed-1")
       await shiftTo(Date.parse(r.endAt) + 1000)
@@ -486,10 +486,10 @@ const ACTIONS = {
     },
   ],
   40: [
-    "W-3 서버가 다시 뜸 — 관리자 「처음 상태로」(새 세대 · 회의실 B 시드 「자동화가 실행되지 않았습니다」)",
+    "W-3 서버 재시작 — 관리자 「초기화」(새 초기화 회차 · 회의실 B 초기 데이터 예약 「자동화가 실행되지 않았습니다」)",
     async () => {
       await call("POST", "/admin/reset", { token: await adminToken() })
-      return `${roomsUrl("room=room-b")} — 동기화하는 중 → 「데모가 처음 상태로 돌아갔습니다…」 · 「서버가 재시작되어 hh:mm 예약의 자동화가 실행되지 않았습니다」`
+      return `${roomsUrl("room=room-b")} — 동기화하는 중 → 「데모가 초기화되었습니다…」 · 「서버가 재시작되어 hh:mm 예약의 자동화가 실행되지 않았습니다」`
     },
   ],
   41: [
@@ -498,16 +498,16 @@ const ACTIONS = {
   ],
   // ── 웹 시연 녹화(판정 표 13 DR-54 · DR-56 — 차례는 docs/녹화-차례.md) ──
   60: [
-    "녹화 준비 — 처음 상태로(값 · 시계 · 장애를 시드로) · 세 주소와 녹화 차례 문서 · 기록할 조건(세대 · 시드 판)",
+    "녹화 준비 — 초기화(값 · 시계 · 장애를 초기 데이터로) · 세 주소와 녹화 차례 문서 · 기록할 조건(초기화 회차 · 초기 데이터 판)",
     async () => {
       await call("POST", "/review/reset")
       const status = await call("GET", "/admin/status", {
         token: await adminToken(),
       })
       return [
-        "처음 상태로 돌렸습니다(장애 주입 꺼짐). 차례: docs/녹화-차례.md",
+        "초기화했습니다(장애 주입 꺼짐). 차례: docs/녹화-차례.md",
         `사용자 웹 ${webUrl} · 관리자 웹 ${adminUrl} · 키오스크 ${kioskUrl}`,
-        `녹화 조건 칸에 적을 것 — 초기화 회차 ${status.generation} · 시작 시각 ${status.startedAt} · 시드 판은 apps/simulator/src/seed.ts SEED_VERSION · 커밋은 git log -1`,
+        `녹화 조건 칸에 적을 것 — 초기화 회차 ${status.generation} · 시작 시각 ${status.startedAt} · 초기 데이터 판은 apps/simulator/src/seed.ts SEED_VERSION · 커밋은 git log -1`,
       ].join("\n")
     },
   ],
@@ -546,7 +546,7 @@ const ACTIONS = {
           .filter(Boolean)
           .join(" · ")
       )
-      return `세대 ${list.generation} · 예약 ${lines.length}건\n${lines.join("\n")}`
+      return `초기화 회차 ${list.generation} · 예약 ${lines.length}건\n${lines.join("\n")}`
     },
   ],
   52: [
@@ -608,7 +608,7 @@ const ACTIONS = {
             t.roomId ?? `층 ${t.floorId}`,
             t.revoked ? "폐기됨" : "쓰는 중",
             t.trial ? "체험" : "",
-            t.seed ? "시드" : "",
+            t.seed ? "초기 데이터" : "",
             `허용 기능 ${JSON.stringify(t.abilities)}`,
             `마지막 갱신 ${t.lastRefreshedAt ?? "없음"}`,
           ]

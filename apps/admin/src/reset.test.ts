@@ -1,4 +1,4 @@
-// 판정 표 10 AD-15 · AD-16 · AD-24 — 「처음 상태로」 한 시도(사람이 정할 것 7번 · D-021)와 관리자 REST 401 다시 보내기(AD-40 · AD-52 같은 키)
+// 판정 표 10 AD-15 · AD-16 · AD-24 — 「초기화」 한 시도(사람이 정할 것 7번 · D-021)와 관리자 REST 401 다시 보내기(AD-40 · AD-52 같은 키)
 import { ApiError, createApiClient, type FetchLike } from "@vso/api"
 import { expect, test } from "vitest"
 import { renewing } from "./renewing.ts"

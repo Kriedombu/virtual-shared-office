@@ -3,7 +3,7 @@
 //       web W-3 예약 상세 「자동으로 켰습니다」 — 서버 실행 기록이 있을 때만) → 그 방 K-2 · K-4가 「쓰는 중」(사람 2명 — 재실 보고로 체크인).
 //       키오스크는 기기 상태를 보지 않음(D-014 — 「켜짐」 글 없음)
 // KI-68 ① web에서 만든 예약이 K-2에 보임(주최 성만) ② admin 화면에서 코드를 내준 단말이 K-2를 띄움 · 목록 「등록됨」 · admin에서 폐기하면 K-1
-//       ③ admin 「처음 상태로」 → web · kiosk 모두 다시 맞춤 · 시드 예약으로 ④ K-3에서 만든 예약이 web 화면 W-3에 「현장 예약」
+//       ③ admin 「초기화」 → web · kiosk 모두 다시 맞춤 · 시드 예약으로 ④ K-3에서 만든 예약이 web 화면 W-3에 「현장 예약」
 export const name = "KI-67 · KI-68 앱을 잇는 흐름"
 export const only = "chromium"
 
@@ -136,14 +136,14 @@ export async function run(ctx) {
     `KI-68 ② admin 폐기 뒤 K-1 — ${await rejection.innerText()}`
   )
 
-  // ── KI-68 ③ admin 「처음 상태로」 → web · kiosk 다시 맞춤 · 시드 예약 ──
+  // ── KI-68 ③ admin 「초기화」 → web · kiosk 다시 맞춤 · 시드 예약 ──
   const trialDoor = (await ctx.kioskOpen(ctx, "door")).page
   await ctx.startTrial(trialDoor, ctx.base, "door")
   await ctx.goAdmin(admin, "/status")
   await ctx.resetButton(admin).click()
   const resetDialog = admin.locator('[data-part="reset-dialog"]')
   await resetDialog.waitFor()
-  await resetDialog.getByRole("button", { name: "처음 상태로 돌리기" }).click()
+  await resetDialog.getByRole("button", { name: "초기화하기" }).click()
   await resetDialog.waitFor({ state: "detached", timeout: 15_000 })
   await ctx.waitFor(
     "KI-68 ③ kiosk 두 화면 세대 바뀜 안내",

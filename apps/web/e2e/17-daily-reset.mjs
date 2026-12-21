@@ -26,7 +26,7 @@ export async function run(ctx) {
   const notice = page.locator('[data-part="generation-changed"]')
   await notice.waitFor({ timeout: 30_000 })
   ctx.check(
-    (await notice.innerText()).includes("데모가 처음 상태로 돌아갔습니다"),
+    (await notice.innerText()).includes("데모가 초기화되었습니다"),
     "W1-40 안내 글"
   )
   await ctx.waitLive(page, 30_000)

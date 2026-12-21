@@ -1,10 +1,10 @@
 // 판정 표 10 AD-1 · AD-4 · AD-5 · AD-6 · AD-7 · AD-8 — admin 데모 로그인 · 셸(엔진 셋 +3폭 · 다크 axe는 크롬)
 // AD-1 역할 단추 둘(관리자 · 운영자) · 비밀번호 칸 없음 · 단추마다 A-1 · top 앱 이름 + 「지원자 개인 데모」 · 패널 아래 함께 쓰는 데모 한 줄
-// AD-4 A-1로 옮겨 감 · 계정 메뉴에 역할 이름 / 앞서 본 세대와 다르면 「서버가 방금 재시작되어 데모가 처음 상태입니다」
+// AD-4 A-1로 옮겨 감 · 계정 메뉴에 역할 이름 / 앞서 본 세대와 다르면 「서버가 방금 재시작되어 데모가 초기화되었습니다」
 // AD-5 새로고침에 토큰 유지 · 단추 두 번에 로그인 요청 하나 · 키보드만으로 단추 둘 · 15분 토큰 → 새 토큰으로 다시 붙음 ·
 //   로그아웃 뒤 뒤로 가기로 A-1이 보이지 않음 · 다른 탭 로그아웃(BroadcastChannel)
 // AD-6 사이드(이름 · 메뉴 · 사람 행) → 상단 바(지금 위치 · 모드 메뉴 — 라이트 기본) → 본문 · 시드 청록 테마 · compact · 메뉴는 ADMIN_NAV 그대로(A-4는 순서 18 · A-6은 순서 19에서 더함 — 사람이 정할 것 5)
-// AD-7 화면 셋 notice 자리에 「지원자 개인 데모 · 함께 쓰는 데모」 Alert(info) · 04:00 · 「처음 상태로」 안내 · 좁은 폭(360)은 짧은 글만 · 1280은 긴 글
+// AD-7 화면 셋 notice 자리에 「지원자 개인 데모 · 함께 쓰는 데모」 Alert(info) · 04:00 · 「초기화」 안내 · 좁은 폭(360)은 짧은 글만 · 1280은 긴 글
 // AD-8 모드 메뉴로 다크 → S-1 · A-1 · A-2 · A-3 axe 위반 0(크롬)
 import { readFileSync } from "node:fs"
 
@@ -22,7 +22,7 @@ const SHARED =
   "지원자 개인 데모 · 이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다"
 // 좁은 폭(부모 640 이하 — kiosk 띠와 같은 기준)의 짧은 글(AD-7 「좁은 폭은 짧은 글」)
 const SHARED_SHORT =
-  "지원자 개인 데모 · 방문자가 함께 쓰는 공간이며 매일 04:00(한국 시간)에 처음 상태로 돌아갑니다"
+  "지원자 개인 데모 · 방문자가 함께 쓰는 공간이며 매일 04:00(한국 시간)에 초기화됩니다"
 
 /** 함께 쓰는 데모 얼럿의 보이는 글(innerText — 숨은 글은 들지 않음) */
 async function sharedAlertText(page) {
@@ -31,7 +31,7 @@ async function sharedAlertText(page) {
   ).replace(/\s+/g, " ")
 }
 
-/** AD-7 좁은 폭은 짧은 글 — 360이면 짧은 글만 보이고 긴 글(같이 쓰는 공간 · 처음 상태로 단추)이 숨는다 · 1280이면 긴 글 그대로 */
+/** AD-7 좁은 폭은 짧은 글 — 360이면 짧은 글만 보이고 긴 글(같이 쓰는 공간 · 초기화 단추)이 숨는다 · 1280이면 긴 글 그대로 */
 async function sharedByWidth(ctx, page, where) {
   const { height } = page.viewportSize()
   await page.setViewportSize({ width: 360, height })
@@ -40,7 +40,7 @@ async function sharedByWidth(ctx, page, where) {
   )
   const narrow = await sharedAlertText(page)
   ctx.check(
-    !narrow.includes(SHARED) && !narrow.includes("처음 상태로 단추"),
+    !narrow.includes(SHARED) && !narrow.includes("초기화 단추"),
     `AD-7 ${where} 360에 긴 글이 보임 — ${narrow}`
   )
   await page.setViewportSize({ width: 1280, height })
@@ -50,9 +50,9 @@ async function sharedByWidth(ctx, page, where) {
   const wide = await sharedAlertText(page)
   ctx.check(
     !wide.includes(SHARED_SHORT) &&
-      wide.includes("매일 04:00(한국 시간)에 처음 상태로") &&
-      wide.includes("처음 상태로 단추"),
-    `AD-7 ${where} 1280에 짧은 글이 보이거나 04:00 · 「처음 상태로」 안내 없음 — ${wide}`
+      wide.includes("매일 04:00(한국 시간)에 초기화") &&
+      wide.includes("초기화 단추"),
+    `AD-7 ${where} 1280에 짧은 글이 보이거나 04:00 · 「초기화」 안내 없음 — ${wide}`
   )
 }
 
@@ -61,9 +61,9 @@ async function sharedNotice(ctx, page, where) {
   const text = await ctx.bodyText(page)
   ctx.check(text.includes(SHARED), `AD-7 ${where} 함께 쓰는 데모 글 없음`)
   ctx.check(
-    text.includes("매일 04:00(한국 시간)에 처음 상태로") &&
-      text.includes("처음 상태로 단추"),
-    `AD-7 ${where} 04:00 · 「처음 상태로」 안내 없음`
+    text.includes("매일 04:00(한국 시간)에 초기화") &&
+      text.includes("초기화 단추"),
+    `AD-7 ${where} 04:00 · 「초기화」 안내 없음`
   )
   await sharedByWidth(ctx, page, where)
 }
@@ -300,7 +300,7 @@ export async function run(ctx) {
   await restarted.waitFor()
   ctx.check(
     (await restarted.innerText()).includes(
-      "서버가 방금 재시작되어 데모가 처음 상태입니다"
+      "서버가 방금 재시작되어 데모가 초기화되었습니다"
     ),
     "AD-4 「방금 재시작되어」 글"
   )

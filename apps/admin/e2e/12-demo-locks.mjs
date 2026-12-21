@@ -2,7 +2,7 @@
 // 이 모듈은 simulator를 DEMO_MODE=1(검토 모드 끔 — 둘을 함께 켜면 멈춤)로 띄우고 admin 데모 배포 빌드(vite --mode demo · dist-demo)를 쓴다.
 // 시험 약속(/api/review/*)이 없으므로 실행기가 앞에서 simulator를 다시 띄워 처음 상태로 시작한다
 // AD-34 시드 계정 권한 저장 → 403 DEMO_LOCKED → 화면이 problem detail(이유 + 다음에 할 일)을 그대로 · 값 그대로 · 문구 둘(AD-13)은 그대로(사람이 정할 것 6)
-// AD-48 체험 단말은 두 단추가 잠기고 「체험 단말은 시드에 고정되어 폐기하거나 재발급할 수 없습니다」 · REST 직접 → 403 DEMO_LOCKED · 바뀌지 않음
+// AD-48 체험 단말은 두 단추가 잠기고 「체험 단말은 초기 데이터에 고정되어 폐기하거나 재발급할 수 없습니다」 · REST 직접 → 403 DEMO_LOCKED · 바뀌지 않음
 export const name = "AD-34 · AD-48 데모 모드 잠금"
 export const only = "chromium"
 export const simEnv = { DEMO_MODE: "1", REVIEW_MODE: "0" }
@@ -72,7 +72,9 @@ export async function run(ctx) {
   ctx.check(
     (
       await page.locator('[data-part="terminal-lock-reason"]').innerText()
-    ).includes("체험 단말은 시드에 고정되어 폐기하거나 재발급할 수 없습니다"),
+    ).includes(
+      "체험 단말은 초기 데이터에 고정되어 폐기하거나 재발급할 수 없습니다"
+    ),
     "AD-48 잠금 글"
   )
   await ctx.wide(ctx, page, "AD-48 체험 단말 잠금")

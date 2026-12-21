@@ -88,7 +88,7 @@ export const messages = {
     guide: {
       title: "이 데모에서 해 볼 것",
       reset:
-        "되돌리는 법: 매일 04:00(한국 시간)에 처음 상태로 돌아갑니다. 관리자는 관리자 웹의 처음 상태로 단추로 언제든 되돌릴 수 있습니다",
+        "되돌리는 법: 매일 04:00(한국 시간)에 초기화됩니다. 관리자는 관리자 웹의 초기화 단추로 언제든 되돌릴 수 있습니다",
       checkLabel: "확인할 것",
       // 판정 표 파일 이름(공개 레포 docs/judgement — 링크 주소에 들어감 · 이름에 한글이 있어 글 파일 한 곳에 둠)
       files: {
@@ -170,8 +170,7 @@ export const messages = {
     enterAs: (label: string) => `${label}로 들어가기`,
     pending: "들어가는 중입니다",
     loadingLabel: "데모 계정을 불러오는 중입니다",
-    empty:
-      "들어갈 데모 계정이 없습니다. 서버가 처음 상태로 돌아가는 중일 수 있습니다",
+    empty: "들어갈 데모 계정이 없습니다. 서버가 초기화되는 중일 수 있습니다",
     unreachableTitle: "서버에 연결할 수 없습니다",
     unreachable:
       "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다",
@@ -253,7 +252,7 @@ export const messages = {
         "서버가 확인을 처리하지 못했습니다. 다시 시도를 누르면 같은 요청을 다시 보냅니다",
       ackForbidden: "이 기기의 이상을 확인할 권한이 없습니다",
       ackNotFound:
-        "이 이상 기록을 찾을 수 없습니다. 데모가 처음 상태로 돌아갔을 수 있습니다",
+        "이 이상 기록을 찾을 수 없습니다. 데모가 초기화되었을 수 있습니다",
       ackAuth: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어가 주십시오",
       retry: "다시 시도",
       loading: "이상 기록을 불러오는 중입니다",
@@ -270,7 +269,7 @@ export const messages = {
       temperature:
         "온도 18-28℃ 밖이면 경고합니다. 하한 출처: 정책뉴스 겨울 권장 18-20℃. 상한 28℃는 데모가 정한 값입니다",
       outletWatts:
-        "콘센트 한 대 150W를 넘으면 경고합니다. 공식 기준이 없어 데모가 정한 값입니다(시드 최대 100W의 1.5배)",
+        "콘센트 한 대 150W를 넘으면 경고합니다. 공식 기준이 없어 데모가 정한 값입니다(초기 데이터 최대 100W의 1.5배)",
       stale:
         "기기 보고가 다른 기기보다 5초 넘게 늦으면 「끊김」으로 봅니다. 재실 센서는 30초가 지나면 「알 수 없음」입니다",
       resolve:
@@ -319,13 +318,13 @@ export const messages = {
       `${total}대 가운데 ${n}대의 보고가 끊겼습니다`,
     warnRoom: (room: string, last: string) =>
       `${room} 재실 알 수 없음 · ${last}`,
-    generationTitle: "데모가 처음 상태로 돌아갔습니다",
+    generationTitle: "데모가 초기화되었습니다",
     generation:
-      "데모가 처음 상태로 돌아갔습니다. 끝나지 않은 명령은 『알 수 없음』으로 닫았습니다",
+      "데모가 초기화되었습니다. 끝나지 않은 명령은 『알 수 없음』으로 닫았습니다",
     permissionTitle: "권한이 바뀌어 연결을 다시 맺었습니다",
     permission: "새 권한으로 보이는 기기가 바뀌었을 수 있습니다",
-    restartedTitle: "서버가 방금 재시작되어 데모가 처음 상태입니다",
-    restarted: "앞서 이 탭에서 본 데모와 다른 처음 상태입니다",
+    restartedTitle: "서버가 방금 재시작되어 데모가 초기화되었습니다",
+    restarted: "앞서 이 탭에서 본 데모와 다른 초기화 회차입니다",
     signInTitle: "로그인 시간이 끝났습니다",
     signIn: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어갈 수 있습니다",
     toLogin: "데모 로그인으로",
@@ -484,7 +483,7 @@ export const messages = {
     fault: {
       title: "장애 주입",
       description:
-        "시연용 기기에만 걸립니다. 켜 두면 다른 사람의 화면에도 이 기기 옆에 보입니다",
+        "시연용 기기에만 적용됩니다. 켜 두면 다른 사람의 화면에도 이 기기 옆에 보입니다",
       scenario: "시나리오",
       random: "무작위(시연용 기기 넷 · 시드 없음)",
       switchLabel: "장애 주입 켜기",
@@ -525,7 +524,7 @@ export const messages = {
     retry: "다시 시도",
     sleepTitle: "서버가 잠들면 예약 자동화가 실행되지 않을 수 있습니다",
     sleepNote:
-      "무료 서버는 들어오는 요청이 없으면 잠들고, 재시작되면 예약과 기기 상태가 처음 상태로 돌아갑니다",
+      "무료 서버는 들어오는 요청이 없으면 잠들고, 재시작되면 예약과 기기 상태가 초기화됩니다",
     dateLabel: "날짜",
     book: "예약하기",
     today: "오늘",
@@ -754,7 +753,7 @@ export const messages = {
   metrics,
   occupancy,
   lounge: "라운지",
-  /** 방 이름을 아직 모를 때(다시 맞추는 중) — 내부 ID 대신 */
+  /** 방 이름을 아직 모를 때(동기화하는 중) — 내부 ID 대신 */
   unknownRoom: "회의실",
   deviceName: (place: string, kind: string, no?: number) =>
     no === undefined ? `${place} ${kind}` : `${place} ${kind} ${no}`,

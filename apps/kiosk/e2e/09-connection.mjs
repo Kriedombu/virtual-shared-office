@@ -1,7 +1,7 @@
 // 판정 표 11 KI-41 · KI-42 · KI-58(끊김 · 다시 맞추는 중) · KI-65(끊김 · 다시 맞추는 중) — 엔진 셋 +고정
 // KI-41 MQTT를 끊음 → 「네트워크가 끊겼습니다. 다시 연결하는 중입니다(n초 뒤)」 · 다시 붙기 간격이 늘어남 · 값은 마지막 받은 그대로 + 마지막 수신 시각 ·
 //       예약 단추 잠금(사람이 정할 것 7번) · 다시 붙으면 다시 맞춤(끊긴 동안 바뀐 값이 들어옴)
-// KI-42 다시 붙은 뒤 /api/state를 붙잡아 둔 동안 「다시 맞추는 중입니다」 · 단추 잠금 · 반쯤 바뀐 모습 없음(붙잡은 동안 온 이벤트가 그려지지 않다가 풀면 한꺼번에)
+// KI-42 다시 붙은 뒤 /api/state를 붙잡아 둔 동안 「동기화하는 중입니다」 · 단추 잠금 · 반쯤 바뀐 모습 없음(붙잡은 동안 온 이벤트가 그려지지 않다가 풀면 한꺼번에)
 // KI-58 대화상자를 연 채 끊김 · 다시 맞추는 중 → 보내기 자리에 「연결이 끊겨 예약할 수 없습니다」 · 눌러도 요청이 나가지 않음
 // KI-65 층 입구 끊김 → 카드 값 멈춤 + 「네트워크가 끊겼습니다 · hh:mm 기준 현황입니다」 / 다시 맞추는 중 공통 줄
 // 값이 멈췄는지는 고정 시간이 아니라 증인으로 본다 — 끊기지 않은 다른 화면(문 앞 ↔ 층 입구)이 새 값을 그린 뒤에도 끊긴 화면은 옛 값
@@ -195,7 +195,7 @@ export async function run(ctx) {
   }
   await enterSync()
   ctx.check(
-    (await text(page, "syncing")).includes("다시 맞추는 중입니다"),
+    (await text(page, "syncing")).includes("동기화하는 중입니다"),
     `KI-42 글 — ${await text(page, "syncing")}`
   )
   await ctx.waitFor("KI-58 다시 맞추는 중 대화상자 잠금 글", async () =>
@@ -218,7 +218,7 @@ export async function run(ctx) {
   const sync = await ctx.doorView(page)
   ctx.check(
     sync.actions.every((a) => a.locked) &&
-      sync.lockReason === "다시 맞추는 중이라 예약할 수 없습니다",
+      sync.lockReason === "동기화하는 중이라 예약할 수 없습니다",
     `KI-42 단추 잠금 — ${JSON.stringify({ a: sync.actions, r: sync.lockReason })}`
   )
   // 반쯤 바뀐 모습 없음 — 붙잡은 동안 바뀐 인원은 층 입구(증인)에 그려져도 문 앞에는 그려지지 않음
@@ -315,7 +315,7 @@ export async function run(ctx) {
   }
   await enterFloorSync()
   ctx.check(
-    (await text(fpage, "syncing")).includes("다시 맞추는 중입니다"),
+    (await text(fpage, "syncing")).includes("동기화하는 중입니다"),
     `KI-65 다시 맞추는 중 공통 줄 — ${await text(fpage, "syncing")}`
   )
   await ctx.fixedSize(ctx, fpage, "KI-65 다시 맞추는 중", "floor", {

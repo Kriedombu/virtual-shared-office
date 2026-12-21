@@ -1,5 +1,5 @@
 // 연결 모드 표시 — K-2 · K-4가 함께 쓴다(같은 상태면 같은 글 · 화면 정리 2-0-1 · admin `connection.ts` 꼴)
-// 키오스크만의 것: 새 토큰으로 곧바로 다시 붙는 동안(renewing)은 끊김이 아니라 「다시 맞추는 중」(사람이 정할 것 5번 권고)
+// 키오스크만의 것: 새 토큰으로 곧바로 다시 붙는 동안(renewing)은 끊김이 아니라 「동기화하는 중」(사람이 정할 것 5번 권고)
 import type { ConnectionView } from "@vso/ui"
 import type { LiveState } from "./live.ts"
 import { messages } from "./messages.ts"

@@ -16,7 +16,7 @@ export const messages = {
   // ── 맨 아래 줄 · 데모 안내(KI-1 · KI-30 · 업계 대조 D2) ──
   shared: {
     label: "함께 쓰는 데모",
-    text: "이 데모는 방문자가 함께 쓰는 한 공간입니다. 매일 04:00(한국 시간)에 처음 상태로 돌아갑니다",
+    text: "이 데모는 방문자가 함께 쓰는 한 공간입니다. 매일 04:00(한국 시간)에 초기화됩니다",
     shortText: "이 데모는 방문자가 함께 쓰는 한 공간입니다",
     trial: "체험 단말은 데모용 입구입니다",
   },
@@ -25,7 +25,7 @@ export const messages = {
     title: "데모 안내",
     text: "지원자 개인 데모 · 이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다",
     reset:
-      "되돌리는 법: 매일 04:00(한국 시간)에 처음 상태로 돌아갑니다. 관리자는 관리자 웹의 처음 상태로 단추로 언제든 되돌릴 수 있습니다",
+      "되돌리는 법: 매일 04:00(한국 시간)에 초기화됩니다. 관리자는 관리자 웹의 초기화 단추로 언제든 되돌릴 수 있습니다",
     heading: "이 데모에서 해 볼 것",
     checkLabel: "확인할 것",
     judgement: (table: string, id: string) => `판정 표 ${table} ${id}`,
@@ -88,8 +88,8 @@ export const messages = {
     offlineReason: "",
     retryIn: (s: number) =>
       s === 0 ? "지금 다시 연결합니다" : `다시 연결하는 중입니다(${s}초 뒤)`,
-    syncing: "다시 맞추는 중입니다",
-    generation: "데모가 처음 상태로 돌아갔습니다",
+    syncing: "동기화하는 중입니다",
+    generation: "데모가 초기화되었습니다",
     // 끊김 얼럿 설명의 앞 — 뒤에 「다시 연결하는 중입니다(n초 뒤)」가 이어진다
     lastReceived: (hms: string) => `마지막 수신 ${hms} ·`,
   },
@@ -124,7 +124,7 @@ export const messages = {
     revoked:
       "이 단말의 등록이 폐기되었습니다. 관리자 웹에서 새 등록 코드를 받아야 합니다",
     seedReset:
-      "서버가 처음 상태로 돌아가 이 단말을 다시 등록해야 합니다. 관리자 웹의 『재발급』으로 코드를 받습니다",
+      "서버가 초기화되어 이 단말을 다시 등록해야 합니다. 관리자 웹의 『재발급』으로 코드를 받습니다",
   },
 
   // ── 화면 K-2 문 앞 현황판(KI-37-KI-47) ──
@@ -138,8 +138,8 @@ export const messages = {
       free: "쓸 수 있음",
       busy: "쓰는 중",
       soon: "곧 시작",
-      // B6 — 「체크인 전 — n분 뒤 풀림」(색과 글로)
-      awaiting: (min: number) => `체크인 전 — ${min}분 뒤 풀림`,
+      // B6 — 「체크인 전 — n분 뒤 자동 해제」(색과 글로)
+      awaiting: (min: number) => `체크인 전 — ${min}분 뒤 자동 해제`,
     },
     bandLabel: "방 상태",
     freeUntil: (hm: string) => `${hm}까지 비어 있음`,
@@ -177,7 +177,7 @@ export const messages = {
     pollFailed: (s: number) =>
       `예약 정보를 받지 못했습니다. ${s}초 뒤 다시 받습니다`,
     lockedOffline: "연결이 끊겨 예약할 수 없습니다",
-    lockedSyncing: "다시 맞추는 중이라 예약할 수 없습니다",
+    lockedSyncing: "동기화하는 중이라 예약할 수 없습니다",
     lockedLocal:
       "로컬 시뮬레이션에서는 예약할 수 없습니다. 서버에 다시 연결되면 예약할 수 있습니다",
     noRoomTitle: "이 단말의 지정 방을 찾지 못했습니다",
@@ -227,7 +227,7 @@ export const messages = {
     checkInTitle: "지금 체크인합니까?",
     checkInAction: "체크인",
     checkInPending: "체크인하는 중입니다",
-    checkInNote: "체크인하지 않으면 시작 10분 뒤 예약이 풀립니다",
+    checkInNote: "체크인하지 않으면 시작 10분 뒤 예약이 자동 해제됩니다",
     checkedIn: "체크인했습니다",
     checkInFailed: "체크인하지 못했습니다",
     endTitle: "이 예약을 지금 끝냅니까?",

@@ -24,8 +24,8 @@ export const ADMIN_NAV = {
 }
 /** 문구 둘 — 플랜 452행 그대로(판정 표 10 AD-13) */
 export const CHANGES_NOTE = [
-  "서버가 다시 뜨면 여기서 바꾼 권한과 등록한 단말이 시드로 돌아갑니다",
-  "여기서 바꾼 권한은 다른 방문자에게도 걸립니다",
+  "서버가 재시작되면 여기서 바꾼 권한과 등록한 단말이 초기 데이터로 되돌아갑니다",
+  "여기서 바꾼 권한은 다른 방문자에게도 적용됩니다",
 ]
 /** 시드 단말 셋(계약 1.8.0 · simulator seed — 판정 표 10 머리 (참고) · 체험 층 입구는 D-045) */
 export const SEED_TERMINALS = [
@@ -187,7 +187,7 @@ export async function bodyText(page) {
   return (await page.locator("body").innerText()).replace(/\s+/g, " ")
 }
 
-/** 「처음 상태로」 단추(헤더 주요 액션) */
+/** 「초기화」 단추(헤더 주요 액션) */
 export const resetButton = (page) =>
   page.locator('[data-part="reset-open"]').first()
 

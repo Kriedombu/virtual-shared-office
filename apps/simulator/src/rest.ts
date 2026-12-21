@@ -1527,7 +1527,7 @@ const RULE_FIELD_MESSAGES: Record<
   },
   badTime: {
     "condition.time":
-      "시각 꼴이 올바르지 않습니다. 00:00-23:59의 HH:MM으로 넣어 주십시오",
+      "시각 형식이 올바르지 않습니다. 00:00-23:59의 HH:MM으로 넣어 주십시오",
   },
   badMinutes: {
     "condition.minutes":

@@ -1,4 +1,4 @@
-// 「처음 상태로」(AD-15 · AD-16 · AD-24 · AD-25 — 판정 표 10 사람이 정할 것 7번)
+// 「초기화」(AD-15 · AD-16 · AD-24 · AD-25 — 판정 표 10 사람이 정할 것 7번)
 // - 한 시도 = 키 하나 + 누른 때 세대. 처음 보낼 때 그 키로 POST /api/admin/reset
 // - 401(앞 세대 토큰 — 앞 요청이 이미 처리돼 세대가 바뀌었을 수 있음 · D-021): 새 토큰을 받고 /api/state 세대가 누른 때와 다르면 성공.
 //   같으면(정말 토큰이 끝났을 뿐) 같은 키로 한 번 더
@@ -75,7 +75,7 @@ export function useReset({
   const attempt = useRef<Attempt | undefined>(undefined)
   const [failure, setFailure] = useState<unknown>(undefined)
 
-  /** 확인 대화상자의 「처음 상태로 돌리기」 · 「다시 시도」 — 던지면 대화상자가 열린 채 이유를 보인다 */
+  /** 확인 대화상자의 「초기화하기」 · 「다시 시도」 — 던지면 대화상자가 열린 채 이유를 보인다 */
   const confirm = async (): Promise<void> => {
     const a =
       attempt.current ??

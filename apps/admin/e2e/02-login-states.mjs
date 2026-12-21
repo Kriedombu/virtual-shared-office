@@ -71,7 +71,7 @@ export async function run(ctx) {
     await e.waitFor()
     ctx.check(
       (await e.innerText()).includes(
-        "들어갈 데모 계정이 없습니다. 서버가 처음 상태로 돌아가는 중일 수 있습니다"
+        "들어갈 데모 계정이 없습니다. 서버가 초기화되는 중일 수 있습니다"
       ),
       `AD-2 빈 글 — ${await e.innerText()}`
     )

@@ -2,7 +2,7 @@
 
 - 역할: 허용한 kiosk 주소 하나를 전체 화면 · 키오스크 모드로 띄우는 Electron 껍데기. 판정 표 `docs/judgement/12-desktop.md`(DT-1-DT-42) · 검증 기록 `docs/judgement/12-desktop-검증기록.md`
   - Electron 45.8.2(패치 판까지 고정 — DT-26 · 사람이 정할 것 1번). 우선 지원 운영체제는 macOS(DT-3)
-  - 화면은 kiosk 앱이 그린다. 이 앱이 그리는 화면은 안내 쪽 하나(K-1 「서버에 닿지 않음」의 데스크톱 판 — 앱 안 사용자 프로토콜 `vso-desktop://notice/`)
+  - 화면은 kiosk 앱이 그린다. 이 앱이 그리는 화면은 안내 쪽 하나(K-1 「서버에 연결할 수 없음」의 데스크톱 판 — 앱 안 사용자 프로토콜 `vso-desktop://notice/`)
 - 가져다 써도 되는 것: 없음(workspace 패키지 · kriedombu-ui를 쓰지 않는다 — 린트가 막는다 · DT-1). 개발 의존 `@vso/config`(ESLint · TypeScript)만
 - 건드리면 안 되는 곳: 다른 apps/\* · packages/\*. kiosk 쪽 짝(CSP 머리글 · 갱신 자격을 둘 곳 고르기)은 `apps/kiosk/src/csp.ts` · `terminal.ts` `credentialStore`
 - 보안 기본값을 바꾸지 않는다: `nodeIntegration` 끔 · `contextIsolation` · `sandbox` 켬 · `webSecurity` 켬 · `webviewTag` 끔 · `shell.openExternal` 안 씀(린트 `desktopRestrictions` — DT-14 · DT-22 · DT-25)

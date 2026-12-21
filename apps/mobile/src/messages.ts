@@ -68,12 +68,11 @@ export const messages = {
   appName: "가상 공유오피스",
   demoNotice: "지원자 개인 데모",
   // 함께 쓰는 데모(정할 것 5 — 로그인 아래 한 줄 · 탭 화면 위 줄 밑 작은 한 줄)
-  sharedNotice:
-    "다른 사람과 상태를 함께 씁니다 · 매일 04:00 처음 상태로 돌아갑니다",
+  sharedNotice: "다른 사람과 상태를 함께 씁니다 · 매일 04:00 초기화됩니다",
   kinds,
   metrics,
   lounge: "라운지",
-  /** 방 이름을 아직 모를 때(다시 맞추는 중) — 내부 ID 대신 */
+  /** 방 이름을 아직 모를 때(동기화하는 중) — 내부 ID 대신 */
   unknownRoom: "회의실",
   deviceName: (place: string, kind: string, no: number | undefined) =>
     no === undefined ? `${place} ${kind}` : `${place} ${kind} ${no}`,
@@ -92,7 +91,7 @@ export const messages = {
     failed: "들어가지 못했습니다. 다시 시도해 주십시오",
     expired: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어갈 수 있습니다",
     restarted:
-      "서버가 재시작되어 데모가 처음 상태로 돌아갔습니다. 데모 계정으로 다시 들어갈 수 있습니다",
+      "서버가 재시작되어 데모가 초기화되었습니다. 데모 계정으로 다시 들어갈 수 있습니다",
     noServer: "서버 주소가 없습니다. EXPO_PUBLIC_SERVER_URL을 정해야 합니다",
     signingIn: (label: string) => `${label}${ro(label)} 들어가는 중입니다`,
     as: (label: string) => `${label}${ro(label)} 들어가기`,
@@ -114,7 +113,7 @@ export const messages = {
     released: "앱이 백그라운드로 전환되어 연결이 종료되었습니다",
     lastSeen: (t: string) => `마지막 수신 ${t}`,
     generationChanged:
-      "데모가 처음 상태로 돌아갔습니다. 끝나지 않은 명령은 『알 수 없음』으로 닫았습니다",
+      "데모가 초기화되었습니다. 끝나지 않은 명령은 『알 수 없음』으로 닫았습니다",
     stateFailed: "기기 정보를 받지 못했습니다",
     retry: "다시 시도",
     ack: "확인",

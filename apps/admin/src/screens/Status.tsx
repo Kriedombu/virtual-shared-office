@@ -1,9 +1,9 @@
 // 화면 A-1 서버 상태 — AdminFrame + OverviewPage(화면 정리 A-1 · 판정 표 10 AD-12-AD-31)
-// 영역: 헤더(제목 · 설명 · meta 「지금 세대 3f9a… · hh:mm:ss에 떴습니다」 · 주요 액션 「처음 상태로」) → notice(공통 + 문구 둘 + 되돌림 결과)
+// 영역: 헤더(제목 · 설명 · meta 「지금 세대 3f9a… · hh:mm:ss에 떴습니다」 · 주요 액션 「초기화」) → notice(공통 + 문구 둘 + 되돌림 결과)
 //   → 숫자 타일(지금 세대 · 뜬 시각 · 열린 연결 · 기기 · 시연용 기기) → 패널 「재시작되면 돌아가는 것」 · 「되돌리기」 → 장애 주입 기록
 // 값의 출처: 세대 · 뜬 시각 · 기기 수 = 실시간 스냅숏(= 같은 때 /api/state) · 열린 연결 = GET /api/admin/status(관리자만 — 운영자는 「—」) · 장애 = GET /api/faults
-// 운영자(판정 표 10 사람이 정할 것 4번): 화면은 보되 「처음 상태로」는 잠김 + 「관리자만 …」(AD-17)
-// 로컬 시뮬레이션: 서버 값(타일 · 되돌리기 · 장애 기록)을 보이지 않고 「서버 상태를 알 수 없습니다」만 · 「처음 상태로」 잠금(AD-28 · 화면 정리 7절 9번)
+// 운영자(판정 표 10 사람이 정할 것 4번): 화면은 보되 「초기화」는 잠김 + 「관리자만 …」(AD-17)
+// 로컬 시뮬레이션: 서버 값(타일 · 되돌리기 · 장애 기록)을 보이지 않고 「서버 상태를 알 수 없습니다」만 · 「초기화」 잠금(AD-28 · 화면 정리 7절 9번)
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { isApiError, queryKeys, type ApiClient } from "@vso/api"
 import { useFaults } from "@vso/api/hooks"

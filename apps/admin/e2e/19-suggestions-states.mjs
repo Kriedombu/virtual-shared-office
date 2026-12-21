@@ -6,7 +6,7 @@
 // SG-15 다른 관리자가 먼저 승인 → 「다른 관리자가 이미 처리했습니다」 · 서버 상태(적용됨)로 다시 그림 · 규칙이 두 번 바뀌지 않음
 // SG-22 · SG-13 운영자: 목록 · 서랍은 보임 · 「제안은 관리자만 승인할 수 있습니다」 · 승인 · 거절 잠김 / 화면 잠금을 건너 REST로 보내면 403(SG-27 — 층마다 따로)
 // SG-24 로컬: 승인 · 거절 잠김 · 「로컬 시뮬레이션 중에는 승인할 수 없습니다」 · 로컬에서 승인이 서버로 가지 않음
-// SG-18 다시 뜬 뒤(세대 바뀜): 셸 공통 「데모가 처음 상태로 돌아갔습니다」 + 이 화면 「서버가 다시 떠 제안이 시드로 돌아갔습니다」(한 번씩) · 제안이 시드 셋(모두 제안됨)으로
+// SG-18 다시 뜬 뒤(세대 바뀜): 셸 공통 「데모가 초기화되었습니다」 + 이 화면 「서버가 재시작되어 제안이 초기 데이터로 되돌아갔습니다」(한 번씩) · 제안이 시드 셋(모두 제안됨)으로
 export const name =
   "SG-11 · SG-13 · SG-14 · SG-15 · SG-18 · SG-21 · SG-22 · SG-24 · SG-27 A-6 상태 갈래"
 export const openingRule = true
@@ -328,9 +328,7 @@ export async function run(ctx) {
     await ctx.waitFor(
       "SG-18 처음 상태로 안내",
       async () =>
-        (await ctx.bodyText(page)).includes(
-          "데모가 처음 상태로 돌아갔습니다"
-        ) &&
+        (await ctx.bodyText(page)).includes("데모가 초기화되었습니다") &&
         (await page.locator('[data-part="suggestions-reverted"]').count()) === 1
     )
     {
@@ -339,8 +337,8 @@ export async function run(ctx) {
         .locator('[data-part="suggestions-reverted"]')
         .innerText()
       ctx.check(
-        own.includes("서버가 다시 떠 제안이 시드로 돌아갔습니다") &&
-          !own.includes("데모가 처음 상태로 돌아갔습니다"),
+        own.includes("서버가 재시작되어 제안이 초기 데이터로 되돌아갔습니다") &&
+          !own.includes("데모가 초기화되었습니다"),
         `SG-18 이 화면 안내가 공통 안내와 겹침 — ${own.replace(/\s+/g, " ")}`
       )
     }

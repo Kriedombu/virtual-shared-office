@@ -466,10 +466,10 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
   const t = {
     label: "데모 안내",
     text: "이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다.",
-    shortText: "함께 쓰는 데모 · 매일 04:00 처음 상태로",
+    shortText: "함께 쓰는 데모 · 매일 04:00 초기화",
   }
   const reset =
-    "되돌리는 법: 매일 04:00(한국 시간)에 처음 상태로 돌아가고, 관리자는 「처음 상태로」 단추로 되돌릴 수 있습니다."
+    "되돌리는 법: 매일 04:00(한국 시간)에 초기화되고, 관리자는 「초기화」 단추로 되돌릴 수 있습니다."
 
   test("U-9 web 서랍 본문 · kiosk 띠 · admin 얼럿이 앱의 글을 그대로 싣고, 띠는 좁은 폭의 짧은 글을 따로 싣는다", () => {
     const { container } = render(
@@ -485,7 +485,7 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
     )
     expect(container.textContent).toContain("함께 쓰는")
     expect(container.textContent).toContain("04:00")
-    expect(container.textContent).toContain("처음 상태로")
+    expect(container.textContent).toContain("초기화")
     // 띠의 짧은 글 자리에 짧은 글(넓은 글이 들어가면 짧은 글이 화면 어디에도 없다)
     const strip = container.querySelector(
       '[data-part="shared-demo"][role="note"]'

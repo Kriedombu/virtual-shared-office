@@ -756,7 +756,7 @@ export function releaseMinutes(r: RoomReservation, now: number): number {
   return Math.max(0, Math.ceil((at - now) / 60_000))
 }
 
-/** 상태 글 — 「체크인 전 — n분 뒤 풀림」 · 「사용 중」 · 「예약됨」 · 「끝남」 · 「풀림」 · 「취소됨」(서버 상태만 — W3-34) */
+/** 상태 글 — 「체크인 전 — n분 뒤 자동 해제」 · 「사용 중」 · 「예약됨」 · 「끝남」 · 「풀림」 · 「취소됨」(서버 상태만 — W3-34) */
 export function statusText(r: RoomReservation, now: number): string {
   const s = r.cancelled ? "cancelled" : r.status
   return s === "awaitingCheckIn"

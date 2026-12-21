@@ -1,5 +1,5 @@
-// 판정 표 07 W1-39 — 세대가 바뀜: 관리자 「처음 상태로」(엔진 셋)
-// 다른 브라우저 문맥(관리자)이 POST /api/admin/reset → W-1이 다시 맞추는 중을 거쳐 「데모가 처음 상태로 돌아갔습니다…」를 한 번 보이고 시드 값으로
+// 판정 표 07 W1-39 — 세대가 바뀜: 관리자 「초기화」(엔진 셋)
+// 다른 브라우저 문맥(관리자)이 POST /api/admin/reset → W-1이 다시 맞추는 중을 거쳐 「데모가 초기화되었습니다…」를 한 번 보이고 시드 값으로
 export const name = "W1-39 세대 바뀜 — 처음 상태로"
 
 export async function run(ctx) {
@@ -38,7 +38,7 @@ export async function run(ctx) {
   const notice = page.locator('[data-part="generation-changed"]')
   await notice.waitFor({ timeout: 20_000 })
   ctx.check(
-    (await notice.innerText()).includes("데모가 처음 상태로 돌아갔습니다"),
+    (await notice.innerText()).includes("데모가 초기화되었습니다"),
     "W1-39 안내 글"
   )
   ctx.check((await notice.count()) === 1, "W1-39 안내가 한 번이 아님")

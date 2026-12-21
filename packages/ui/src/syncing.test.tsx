@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 판정 표 06 U-6 — 「다시 맞추는 중」 표시 · 제어 잠금 신호 · 반쯤 바뀐 값을 보이지 않음
+// 판정 표 06 U-6 — 「동기화하는 중」 표시 · 제어 잠금 신호 · 반쯤 바뀐 값을 보이지 않음
 import { cleanup, render, screen } from "@testing-library/react"
 import { Button } from "kriedombu-ui"
 import { afterEach, describe, expect, expectTypeOf, test } from "vitest"
@@ -38,14 +38,14 @@ describe("U-6 다시 맞추는 중", () => {
     const { container, rerender } = render(
       <SyncingNotice
         syncing
-        title="다시 맞추는 중입니다"
+        title="동기화하는 중입니다"
         note="전체 상태를 받는 중입니다"
       />
     )
     expect(
       container.querySelector('[data-part="syncing"]')?.textContent
-    ).toContain("다시 맞추는 중입니다")
-    rerender(<SyncingNotice syncing={false} title="다시 맞추는 중입니다" />)
+    ).toContain("동기화하는 중입니다")
+    rerender(<SyncingNotice syncing={false} title="동기화하는 중입니다" />)
     expect(container.textContent).toBe("")
   })
 

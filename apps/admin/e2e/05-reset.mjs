@@ -1,15 +1,15 @@
-// 판정 표 10 AD-15 · AD-16 · AD-17 · AD-24(처음 상태로 500) · AD-25 — 「처음 상태로」(엔진 셋 +3폭 · AD-16 · AD-17 · AD-25는 크롬)
-// AD-15 확인 대화상자 → POST /api/admin/reset 한 번 → 「다시 맞추는 중」을 거쳐 새 세대 타일 · 「데모를 처음 상태로 돌렸습니다. 새 세대 7c1d…」 ·
-//   다른 브라우저 문맥 web W-1이 「데모가 처음 상태로 돌아갔습니다…」 · web W-2의 끝나지 않은 명령은 「알 수 없음」
+// 판정 표 10 AD-15 · AD-16 · AD-17 · AD-24(처음 상태로 500) · AD-25 — 「초기화」(엔진 셋 +3폭 · AD-16 · AD-17 · AD-25는 크롬)
+// AD-15 확인 대화상자 → POST /api/admin/reset 한 번 → 「동기화하는 중」을 거쳐 새 세대 타일 · 「데모를 초기화했습니다. 새 초기화 회차 7c1d…」 ·
+//   다른 브라우저 문맥 web W-1이 「데모가 초기화되었습니다…」 · web W-2의 끝나지 않은 명령은 「알 수 없음」
 // AD-25 web 문맥 둘이 붙은 채 → 「붙어 있던 화면 n개가 다시 맞추고 있습니다」 · n = 누를 때 「활성 연결」 타일(AD-21과 같은 값)
 // AD-16 확인 단추 두 번 → 요청 하나 · 세대 한 번 / 응답만 끊김 → 다시 시도 → 앞 세대 토큰은 401 → 새 토큰 · 세대가 바뀐 것을 보고 성공(오류로 끝나지 않음 — 사람이 정할 것 7)
-// AD-17 운영자 — 단추는 보이되 잠김 + 「처음 상태로 돌리기는 관리자만 할 수 있습니다」
-// AD-24 POST /api/admin/reset 500 → 「처음 상태로 돌리지 못했습니다」 · 세대 그대로
+// AD-17 운영자 — 단추는 보이되 잠김 + 「초기화는 관리자만 할 수 있습니다」
+// AD-24 POST /api/admin/reset 500 → 「초기화하지 못했습니다」 · 세대 그대로
 export const name = "AD-15 - AD-17 · AD-24 · AD-25 처음 상태로"
 
 const LIGHT = "room-a-light-1"
 
-/** 「처음 상태로」 → 확인 대화상자의 실행 단추 */
+/** 「초기화」 → 확인 대화상자의 실행 단추 */
 async function openReset(ctx, page) {
   await ctx.resetButton(page).click()
   // 확인 대화상자는 alertdialog(kriedombu-ui ConfirmDialog — Esc로 닫히지 않음 · 「닫기」로)
@@ -47,9 +47,9 @@ export async function run(ctx) {
       })
     )
     const dialog = await openReset(ctx, page)
-    await dialog.getByRole("button", { name: "처음 상태로 돌리기" }).click()
+    await dialog.getByRole("button", { name: "초기화하기" }).click()
     await ctx.waitFor("AD-24 실패 글", async () =>
-      (await dialog.innerText()).includes("처음 상태로 돌리지 못했습니다")
+      (await dialog.innerText()).includes("초기화하지 못했습니다")
     )
     ctx.check(
       (await dialog.innerText()).includes("초기화 회차는 그대로입니다"),
@@ -82,7 +82,7 @@ export async function run(ctx) {
   const hold = await ctx.holdRoute(page, "**/api/state")
   const dialog = await openReset(ctx, page)
   await ctx.wide(ctx, page, "AD-15 확인 대화상자")
-  await dialog.getByRole("button", { name: "처음 상태로 돌리기" }).click()
+  await dialog.getByRole("button", { name: "초기화하기" }).click()
   await page
     .locator('[data-part="syncing"]')
     .waitFor({ timeout: 20_000 })
@@ -91,7 +91,7 @@ export async function run(ctx) {
     })
   ctx.check(
     await ctx.isLocked(ctx.resetButton(page)),
-    "AD-15 동기화하는 동안 「처음 상태로」가 열림"
+    "AD-15 동기화하는 동안 「초기화」가 열림"
   )
   await hold.release()
   const done = page.locator('[data-part="reset-done"]')
@@ -104,7 +104,7 @@ export async function run(ctx) {
   )
   ctx.check(
     (await done.innerText()).includes(
-      `데모를 처음 상태로 돌렸습니다. 새 초기화 회차 ${gen1.slice(0, 4)}…`
+      `데모를 초기화했습니다. 새 초기화 회차 ${gen1.slice(0, 4)}…`
     ),
     `AD-15 결과 글 — ${await done.innerText()}`
   )
@@ -118,7 +118,7 @@ export async function run(ctx) {
   const w1Notice = w1.locator('[data-part="generation-changed"]')
   await w1Notice.waitFor({ timeout: 20_000 })
   ctx.check(
-    (await w1Notice.innerText()).includes("데모가 처음 상태로 돌아갔습니다"),
+    (await w1Notice.innerText()).includes("데모가 초기화되었습니다"),
     "AD-15 web W-1 안내 글"
   )
   const unknown = await ctx.waitFor(
@@ -136,7 +136,7 @@ export async function run(ctx) {
     await warn.waitFor()
     ctx.check(
       (await warn.innerText()).includes(
-        `처음 상태로 돌렸습니다. 연결되어 있던 화면 ${n}개가 동기화하고 있습니다`
+        `초기화했습니다. 연결되어 있던 화면 ${n}개가 동기화하고 있습니다`
       ),
       `AD-25 n = ${n} 글 — ${await warn.innerText()}`
     )
@@ -156,7 +156,7 @@ export async function run(ctx) {
     posts.length = 0
     const before = await generationOf(ctx)
     const d = await openReset(ctx, page)
-    await d.getByRole("button", { name: "처음 상태로 돌리기" }).dblclick()
+    await d.getByRole("button", { name: "초기화하기" }).dblclick()
     // 결과 얼럿은 앞 되돌림(AD-15)의 것이 남아 있다 — 서버 세대가 바뀐 뒤 그 세대를 보일 때까지
     const after = await ctx.waitFor("AD-16 세대 바뀜", async () => {
       const g = await generationOf(ctx)
@@ -193,9 +193,9 @@ export async function run(ctx) {
         states.push(r.status())
     })
     const d = await openReset(ctx, page)
-    await d.getByRole("button", { name: "처음 상태로 돌리기" }).click()
+    await d.getByRole("button", { name: "초기화하기" }).click()
     await ctx.waitFor("AD-16 끊긴 응답 → 실패 글 · 다시 시도", async () =>
-      (await d.innerText()).includes("처음 상태로 돌리지 못했습니다")
+      (await d.innerText()).includes("초기화하지 못했습니다")
     )
     const changed = await generationOf(ctx)
     ctx.check(changed !== before, "AD-16 서버가 처리하지 않음(주입 실패)")
@@ -240,9 +240,7 @@ export async function run(ctx) {
     ctx.check(await b.isVisible(), "AD-17 운영자에게 단추가 보이지 않음")
     ctx.check(await ctx.isLocked(b), "AD-17 운영자 단추가 열림")
     ctx.check(
-      (await ctx.bodyText(op)).includes(
-        "처음 상태로 돌리기는 관리자만 할 수 있습니다"
-      ),
+      (await ctx.bodyText(op)).includes("초기화는 관리자만 할 수 있습니다"),
       "AD-17 까닭 글 없음"
     )
   }

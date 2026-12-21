@@ -1,6 +1,6 @@
 // 모의 기기 서버 — 한 Node 프로세스 · 한 포트: HTTP(REST) + WebSocket 업그레이드(MQTT over WS)
 // 책임: 브로커(broker.ts — 전달만) · 접수기(intake.ts) · 기기 시뮬레이터(devices.ts) · 상태 저장소(store.ts) · REST(rest.ts) · 자동화 시계(automation.ts)
-// 「다시 뜸」 · 관리자 「처음 상태로」 · 매일 04:00(Asia/Seoul) 되돌리기 · 시험 약속 처음 상태로는 모두 같은 길(boot)이다 — 새 세대 · 시드 처음 상태(D-010 9번)
+// 「다시 뜸」 · 관리자 「초기화」 · 매일 04:00(Asia/Seoul) 되돌리기 · 시험 약속 처음 상태로는 모두 같은 길(boot)이다 — 새 세대 · 시드 처음 상태(D-010 9번)
 // 데모 모드 · 검토 모드 · 늦춤의 기본값은 실행 설정(src/config.ts — DEMO_MODE · REVIEW_MODE · MOCK_SLOW_MS)
 import http from "node:http"
 import { randomInt } from "node:crypto"

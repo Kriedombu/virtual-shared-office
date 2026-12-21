@@ -2,7 +2,7 @@
 // realtime이 하지 않고 키오스크가 정하는 것(판정 표 11):
 // - 숨긴 탭에도 연결을 놓지 않는다(releaseWhenHidden false — KI-6 · 플랜 409행)
 // - 토큰: 붙을 때마다 지금 단말 토큰. 갱신이 걸렸으면(만료 2분 전 · 서버 DISCONNECT 0x87 · CONNACK 인증 거절 한 번) 먼저 갱신(KI-12 · KI-13 · KI-19 · KI-31)
-// - 만료 2분 전(서버 시각 어림)이면 새 토큰으로 곧바로 다시 붙는다(renewLink — 사람이 정할 것 5번 권고 · 그동안 「다시 맞추는 중」)
+// - 만료 2분 전(서버 시각 어림)이면 새 토큰으로 곧바로 다시 붙는다(renewLink — 사람이 정할 것 5번 권고 · 그동안 「동기화하는 중」)
 // - 서버 DISCONNECT 0x98(폐기 · 재발급)이면 연결을 멈추고 K-1 · 갱신 자격 지움(KI-14 · KI-15)
 // - 받은 전체 상태가 키오스크 꼴이 아니면(사람 계정 토큰 — 예약에 mine이 없음 · 볼 수 없는 기기가 있음) 그리지 않고 K-1(KI-7)
 // - 예약 목록(/api/reservations)을 2초마다 다시 받아 이 단말이 만든 것 · 체크인 · 상태를 얹는다(이벤트는 공용 칸뿐 — 판정 표 09 「사람이 정할 것」 18번).
@@ -38,7 +38,7 @@ export type ReservationPoll = {
 
 export type LiveState = {
   readonly snap: RealtimeSnapshot
-  /** 새 토큰으로 곧바로 다시 붙는 중 — 끊김이 아니라 「다시 맞추는 중」으로 보인다 */
+  /** 새 토큰으로 곧바로 다시 붙는 중 — 끊김이 아니라 「동기화하는 중」으로 보인다 */
   readonly renewing: boolean
   /** 맞춘 서버 세대가 앞과 다르다(KI-19 — 한 번 읽는 안내) */
   readonly generationChanged: boolean

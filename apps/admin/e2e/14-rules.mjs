@@ -165,9 +165,9 @@ export async function run(ctx) {
   )
   ctx.check(
     (await ctx.bodyText(page)).includes(
-      "여기서 바꾼 규칙은 다른 방문자에게도 걸립니다"
+      "여기서 바꾼 규칙은 다른 방문자에게도 적용됩니다"
     ),
-    "AR-26 A-4 「다른 방문자에게도 걸립니다」 없음"
+    "AR-26 A-4 「다른 방문자에게도 적용됩니다」 없음"
   )
   await ctx.wide(ctx, page, "AR-29 A-4 기본")
   // AR-40 12 — 320 · 640

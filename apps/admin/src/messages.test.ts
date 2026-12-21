@@ -42,7 +42,7 @@ test("AD-9 범위는 하이픈 — 물결 · 줄표(–)를 숫자 사이에 쓰
   for (const [k, v] of all) expect(v, k).not.toMatch(/\d\s*[~～–]\s*\d/)
 })
 
-test("AD-1 · AD-7 지원자 개인 데모 표시 · 함께 쓰는 데모 안내(04:00 · 처음 상태로 단추)", () => {
+test("AD-1 · AD-7 지원자 개인 데모 표시 · 함께 쓰는 데모 안내(04:00 · 초기화 단추)", () => {
   expect(messages.demoNotice).toBe("지원자 개인 데모")
   expect(messages.login.top).toContain("지원자 개인 데모")
   expect(messages.login.shared).toContain(
@@ -52,7 +52,7 @@ test("AD-1 · AD-7 지원자 개인 데모 표시 · 함께 쓰는 데모 안내
     "지원자 개인 데모 · 이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다"
   )
   expect(messages.sharedDemo.text).toContain("04:00(한국 시간)")
-  expect(messages.sharedDemo.text).toContain("처음 상태로")
+  expect(messages.sharedDemo.text).toContain("초기화 단추")
   // 좁은 폭은 짧은 글 — 넓은 글보다 짧고 지원자 개인 데모 · 04:00을 품는다
   expect(messages.sharedDemo.short.length).toBeLessThan(
     messages.sharedDemo.text.length / 2
@@ -67,15 +67,15 @@ test("AD-13 문구 둘이 판정 표(플랜 452행)의 글자 그대로", () => 
   expect(row).toContain(`「${messages.status.restartReverts}」`)
   expect(row).toContain(`「${messages.status.sharedApplies}」`)
   expect(messages.status.restartReverts).toBe(
-    "서버가 다시 뜨면 여기서 바꾼 권한과 등록한 단말이 시드로 돌아갑니다"
+    "서버가 재시작되면 여기서 바꾼 권한과 등록한 단말이 초기 데이터로 되돌아갑니다"
   )
   expect(messages.status.sharedApplies).toBe(
-    "여기서 바꾼 권한은 다른 방문자에게도 걸립니다"
+    "여기서 바꾼 권한은 다른 방문자에게도 적용됩니다"
   )
 })
 
 test("AD-14 「재시작되면 돌아가는 것」 줄이 README 표(플랜 3장 3번)와 같다", () => {
-  // README 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」 표의 줄 → 이 패널의 줄 · 그 줄이 시드로 돌아감인지 사라짐인지
+  // README 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」(제목은 플랜 487행 글 그대로) 표의 줄 → 이 패널의 줄 · 그 줄이 초기 데이터로 복구인지 삭제됨인지
   // (제목은 판정 표 13 DR-43 · 루트 `pnpm check:readme`가 지킨다 — 제목을 바꾸면 그 검사가 먼저 빨강)
   const table = readme
     .split("## 서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것")[1]
@@ -97,20 +97,88 @@ test("AD-14 「재시작되면 돌아가는 것」 줄이 README 표(플랜 3장
   for (const r of REVERTS) {
     const line = source[r.id]
     expect(line, r.id).not.toBe("")
-    // 시드로 돌아감 = 표가 「시드」를 말함 · 사라짐 = 「사라짐」 · 「무효」 · 「꺼짐」만
-    if (r.kind === "seed") expect(line, r.id).toMatch(/시드/)
-    else expect(line, r.id).toMatch(/사라짐|무효|꺼짐/)
+    // 초기 데이터로 복구 = 표가 「초기 데이터」를 말함 · 삭제됨 = 「삭제됨」 · 「무효」 · 「꺼짐」만
+    if (r.kind === "seed") expect(line, r.id).toMatch(/초기 데이터/)
+    else expect(line, r.id).toMatch(/삭제됨|무효|꺼짐/)
     expect(line, r.id).toBeTruthy()
   }
   expect(REVERTS.map((r) => revertText(r.kind))).toEqual([
-    "시드로 돌아감",
-    "시드로 돌아감",
-    "시드로 돌아감",
-    "시드로 돌아감",
-    "시드로 돌아감",
-    "사라짐",
-    "사라짐",
-    "사라짐",
-    "사라짐",
+    "초기 데이터로 복구",
+    "초기 데이터로 복구",
+    "초기 데이터로 복구",
+    "초기 데이터로 복구",
+    "초기 데이터로 복구",
+    "삭제됨",
+    "삭제됨",
+    "삭제됨",
+    "삭제됨",
   ])
+})
+
+// D-055 · D-063 — 옛 화면 말이 다시 생기지 않게. 사전은 docs/decisions.md D-055 「바꾼 말」 · D-063(시드 · 처음 상태로 · 걸립니다 · 사라짐)
+// 네 앱(web · admin · kiosk · mobile)의 messages.test.ts가 같은 목록을 쓴다 — 하나를 고치면 넷을 함께
+const OLD_WORDS = [
+  "까닭",
+  "닿지 않",
+  "다시 붙",
+  "붙음",
+  "붙은 시각",
+  "응답 성공",
+  "기준 넘",
+  "다시 떠",
+  "다시 뜨",
+  "다시 뜬",
+  "다시 뜰",
+  "다시 맞추",
+  "세대",
+  "뜬 시각",
+  "열린 연결",
+  "손 조작",
+  "자동화가 돌지",
+  "풀림",
+  "풀립니다",
+  "뒤에 있는 동안",
+  "맡은",
+  "할 수 있는 일",
+  "이름 붙인",
+  "내주",
+  "단말 자격",
+  "꼴",
+  "차례",
+  "시드",
+  "처음 상태",
+  "걸립니다",
+  "사라짐",
+] as const
+/** 다른 뜻이라 남기는 글 — 키 경로마다 허락한 옛 말 */
+const OLD_WORD_EXCEPT: Readonly<Record<string, readonly string[]>> = {
+  // 장애 주입의 무작위 시드(난수 시드 — 다른 뜻 · D-055 「바꾸지 않은 것」)
+  "messages.status.faultRandom": ["시드"],
+}
+
+/** 글 원문 전부 — 함수는 원문(템플릿 글)을 그대로 읽어 갈래마다의 글을 다 본다 */
+function sources(
+  v: unknown,
+  at: string,
+  out: [string, string][]
+): [string, string][] {
+  if (typeof v === "string") out.push([at, v])
+  else if (typeof v === "function") out.push([at, v.toString()])
+  else if (Array.isArray(v)) v.forEach((x, i) => sources(x, `${at}[${i}]`, out))
+  else if (v !== null && typeof v === "object")
+    for (const [k, x] of Object.entries(v)) sources(x, `${at}.${k}`, out)
+  return out
+}
+
+test("D-063 옛 화면 말이 없다(D-055 사전 — 다른 뜻은 키를 이름 붙여 뺌)", () => {
+  const found: string[] = []
+  for (const [k, v] of sources(messages, "messages", []))
+    for (const w of OLD_WORDS)
+      if (v.includes(w) && !(OLD_WORD_EXCEPT[k] ?? []).includes(w))
+        found.push(`${k} 「${w}」`)
+  expect(found).toEqual([])
+  // 예외 키가 실제로 있고 그 말을 품는다(키 이름이 바뀌어 예외가 헛돌지 않게)
+  const all = new Map(sources(messages, "messages", []))
+  for (const [k, ws] of Object.entries(OLD_WORD_EXCEPT))
+    for (const w of ws) expect(all.get(k), k).toContain(w)
 })

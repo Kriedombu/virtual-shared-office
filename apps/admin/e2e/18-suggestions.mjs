@@ -191,7 +191,7 @@ export async function run(ctx) {
     ctx.check(
       text.includes("모의 분석 결과입니다") &&
         text.includes("가상 운영 데이터입니다") &&
-        text.includes("여기서 승인한 제안은 다른 방문자에게도 걸립니다"),
+        text.includes("여기서 승인한 제안은 다른 방문자에게도 적용됩니다"),
       "SG-2 · SG-19 목록 머리 안내 없음"
     )
     ctx.check(!/\bAI\b/.test(text), "SG-2 화면에 「AI」가 있음")
@@ -274,7 +274,7 @@ export async function run(ctx) {
     await dialog.waitFor()
     ctx.check(
       (await dialog.innerText()).includes(
-        "여기서 승인한 제안은 다른 방문자에게도 걸립니다"
+        "여기서 승인한 제안은 다른 방문자에게도 적용됩니다"
       ),
       "SG-19 확인 대화상자에 함께 씀 안내 없음"
     )
