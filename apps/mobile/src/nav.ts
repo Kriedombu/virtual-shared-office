@@ -8,6 +8,12 @@ export type TabParams = {
         readonly at?: number
       }
     | undefined
-  alerts: undefined
+  /** 운영체제 알림을 누르면 그 알림(묶음이면 alertId 없음 — M-2 맨 위 · 판정 표 20 NT-7) */
+  alerts:
+    | {
+        readonly alertId?: string
+        readonly at?: number
+      }
+    | undefined
   rooms: undefined
 }

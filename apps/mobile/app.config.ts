@@ -29,7 +29,12 @@ const config: ExpoConfig = {
   },
   // 웹 내보내기의 <html lang> — 기본 en이면 스크린 리더가 한국어 문구를 영어 규칙으로 읽는다(WCAG 3.1.1 · check:mobile-web이 봄)
   web: { favicon: "./assets/favicon.png", lang: "ko" },
-  plugins: ["expo-font"],
+  // 알림(M-4 · 판정 표 20): 앱이 내는 로컬 알림만 — iOS 원격 알림 자격(aps-environment)을 넣지 않음(NT-8).
+  // 설정 플러그인은 새 빌드에서만 듣는다(Expo Go는 알림 모듈을 이미 가짐) — 옛 설치 파일에 업데이트를 보내기 전에 다시 빌드한다(D-061)
+  plugins: [
+    "expo-font",
+    ["expo-notifications", { enableRemoteNotifications: false }],
+  ],
   // EAS(판정 표 16 MS-5 · MS-14) — 값은 scripts/deploy/targets.mjs EAS와 같아야 한다(eas.test.mjs가 견줌 · 앱은 scripts를 가져다 쓰지 않음)
   // runtimeVersion은 SDK 판 정책(exposdk:58.0.0) — 스토어 Expo Go가 여는 런타임과 같은 꼴(길 2 · MS-15 — 실제로 열리는지는 기기로 확인)
   runtimeVersion: { policy: "sdkVersion" },

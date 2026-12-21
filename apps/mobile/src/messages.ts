@@ -18,6 +18,13 @@ export function ro(word: string): string {
   return final === 0 || final === 8 ? "로" : "으로"
 }
 
+/** 조사 이 · 가 — 받침이 있으면 「이」 · 없으면 「가」(한글이 아니면 「가」 — 영문 이름은 서버가 주는 자리만) */
+export function ga(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00
+  if (code < 0 || code > 11171) return "가"
+  return code % 28 === 0 ? "가" : "이"
+}
+
 const kinds: Readonly<Record<DeviceKind, string>> = {
   light: "조명",
   hvac: "냉난방",
@@ -175,7 +182,9 @@ export const messages = {
     filters: {
       all: "전체",
       temperature: "온도",
+      humidity: "습도",
       pm25: "미세먼지",
+      outletWatts: "전력",
       stale: "연결 끊김",
       occupancyUnknown: "재실 알 수 없음",
     },
@@ -209,6 +218,34 @@ export const messages = {
     goDevice: (name: string) => `${name} 제어로 가기`,
     // 센서 · 재실 알림 — M-1에는 제어할 수 있는 기기만 있어 그 방을 연다(MB-32)
     goRoom: (place: string) => `${place} 기기 제어로 가기`,
+  },
+
+  // ── M-4 이상 발생 알림(앱이 내는 로컬 알림 · 판정 표 20) ──
+  notify: {
+    metricTitle: (place: string, metric: string) =>
+      `${place} ${metric}${ga(metric)} 기준을 넘었습니다`,
+    staleTitle: (where: string) => `${where} 연결이 끊겼습니다`,
+    staleBody: "보고가 5초 넘게 오지 않습니다",
+    occupancyTitle: (place: string) => `${place} 재실을 알 수 없습니다`,
+    occupancyBody: "재실 센서가 30초 넘게 보고하지 않습니다",
+    body: (parts: readonly (string | null)[]) =>
+      parts.filter((p): p is string => p !== null && p !== "").join(" · "),
+    batchTitle: (n: number) => `이상 ${n}건이 생겼습니다`,
+    batchBody: "눌러서 이상 알림 목록에서 봅니다",
+    /** Android 알림 채널 이름(휴대폰 설정에 보임) */
+    channel: "이상 알림",
+    // M-2 위 줄
+    offer: "알림을 켜면 앱 밖에서도 이상을 알 수 있습니다",
+    enable: "알림 켜기",
+    denied: "알림이 꺼져 있습니다",
+    deniedNote:
+      "휴대폰 설정에서 이 앱의 알림을 켜면 앱 밖에서도 알 수 있습니다",
+    openSettings: "설정 열기",
+    web: "웹에서는 알림을 보내지 않습니다",
+    webNote: "휴대폰 앱에서는 이상이 생기면 알림이 뜹니다",
+    missed: (n: number) => `앱이 백그라운드에 있는 동안 생긴 이상 ${n}건`,
+    missedNote: "그때는 알림을 보내지 못했습니다. 아래 목록에서 봅니다",
+    ack: "확인",
   },
 
   // ── M-3 예약과 QR 입장권 ──

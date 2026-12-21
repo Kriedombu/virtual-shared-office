@@ -2,6 +2,7 @@
 // 세션 하나에 REST 클라이언트 하나 · 실시간 연결 하나. 로그아웃 · 만료 · 세대 바뀜이면 연결을 닫고 캐시를 비운 뒤 로그인 화면으로(MB-21)
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs"
 import {
+  createNavigationContainerRef,
   DefaultTheme,
   NavigationContainer,
   type Theme,
@@ -22,6 +23,7 @@ import { AppContext, type AppCtx } from "./src/context.tsx"
 import { Live } from "./src/live.ts"
 import { messages } from "./src/messages.ts"
 import type { TabParams } from "./src/nav.ts"
+import { notifyOs } from "./src/notify-os"
 import { anonymousApi, createQueryClient, sessionApi } from "./src/query.ts"
 import { AlertsScreen } from "./src/screens/Alerts.tsx"
 import { ControlScreen } from "./src/screens/Control.tsx"
@@ -109,6 +111,11 @@ function Tabs({ fonts }: { readonly fonts: boolean }) {
   )
 }
 
+/** 알림을 눌러 M-2로 — 같은 알림을 다시 눌러도 옮기도록 누른 때를 함께 */
+function openParams(alertId: string | null): TabParams["alerts"] {
+  return { ...(alertId === null ? {} : { alertId }), at: Date.now() }
+}
+
 /** 로그인 뒤 — 세션마다 REST 클라이언트 · 실시간 연결을 새로(앞 세션 것을 이어 쓰지 않음) */
 function SignedIn({
   session,
@@ -125,18 +132,42 @@ function SignedIn({
       session,
       sessions,
       api: sessionApi(httpUrl, session, sessions),
-      live: new Live({ httpUrl, wsUrl, sessions }),
+      live: new Live({
+        httpUrl,
+        wsUrl,
+        sessions,
+        // 운영체제 알림(M-4) — 권한이 없으면 운영체제가 보이지 않는다(실패는 화면을 막지 않음)
+        notify: (note) => void notifyOs.present(note).catch(() => {}),
+      }),
     }
   }, [session, sessions])
+  const [nav] = useState(() => createNavigationContainerRef<TabParams>())
   useEffect(() => {
     if (ctx === null) return
     ctx.live.start()
     return () => ctx.live.stop()
   }, [ctx])
+  // 알림을 누르면 M-2의 그 알림(판정 표 20 NT-7) — 앱이 뒤에 있던 때
+  useEffect(
+    () =>
+      notifyOs.onOpen((alertId) => {
+        if (nav.isReady()) nav.navigate("alerts", openParams(alertId))
+      }),
+    [nav]
+  )
   if (ctx === null) return null
   return (
     <AppContext.Provider value={ctx}>
-      <NavigationContainer theme={navTheme}>
+      <NavigationContainer
+        theme={navTheme}
+        ref={nav}
+        // 앱이 꺼져 있다가 알림을 눌러 열린 때(로그인 뒤 처음 그릴 때 한 번)
+        onReady={() => {
+          const launch = notifyOs.takeLaunch()
+          if (launch !== null)
+            nav.navigate("alerts", openParams(launch.alertId))
+        }}
+      >
         <Tabs fonts={fonts} />
       </NavigationContainer>
     </AppContext.Provider>

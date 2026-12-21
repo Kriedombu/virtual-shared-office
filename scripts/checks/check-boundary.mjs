@@ -15,6 +15,8 @@ const UI = "packages/ui/src"
 // 웹 번들(LogoSVG/index.js)에는 들어오지 않는다 — 여기서 본다
 const SVG_CSS = "node_modules/css-what/"
 const SVG_CSS_SELECT = "node_modules/css-select/"
+// 알림 패키지 — Expo 알림은 웹을 지원하지 않는다. 웹 내보내기는 아무것도 하지 않는 notify-os.ts만(판정 표 20 NT-17 · NT-22)
+const NOTIFICATIONS = "node_modules/expo-notifications/"
 
 // [번들 폴더, 들어 있으면 안 되는 경로...]
 const RULES = [
@@ -34,6 +36,7 @@ const RULES = [
     REALTIME_NATIVE,
     SVG_CSS,
     SVG_CSS_SELECT,
+    NOTIFICATIONS,
   ],
 ]
 
@@ -46,18 +49,20 @@ const MUST = [
   ["apps/admin/dist-demo", API_HOOKS, REALTIME_BROWSER, UI],
   // kiosk도 같은 판정이 ui · 브라우저 어댑터를 덮는다(판정 표 11 KI-4 — api는 `.`만 써서 훅은 없음)
   ["apps/kiosk/dist", REALTIME_BROWSER, UI],
-  // react-native-svg가 들어 있어야 웹의 SVG_CSS 판정이 QR 그림을 덮는다
+  // react-native-svg가 들어 있어야 웹의 SVG_CSS 판정이 QR 그림을 덮는다 · ios · android에 알림 패키지가 있어야 웹의 NOTIFICATIONS 판정이 뜻을 가진다
   [
     "apps/mobile/dist-ios",
     REALTIME_NATIVE,
     "packages/api/src/index",
     "node_modules/react-native-svg/",
+    NOTIFICATIONS,
   ],
   [
     "apps/mobile/dist-android",
     REALTIME_NATIVE,
     "packages/api/src/index",
     "node_modules/react-native-svg/",
+    NOTIFICATIONS,
   ],
   [
     "apps/mobile/dist-web",

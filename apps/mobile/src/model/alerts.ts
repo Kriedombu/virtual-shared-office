@@ -12,7 +12,9 @@ export type AlertFilter = keyof typeof t.filters
 export const FILTERS: readonly AlertFilter[] = [
   "all",
   "temperature",
+  "humidity",
   "pm25",
+  "outletWatts",
   "stale",
   "occupancyUnknown",
 ]

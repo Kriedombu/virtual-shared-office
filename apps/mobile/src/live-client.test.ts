@@ -4,7 +4,7 @@ import type { RealtimeClient, RealtimeSnapshot } from "@vso/realtime"
 import { describe, expect, test, vi } from "vitest"
 import { Live } from "./live.ts"
 import { createSessionStore, type Session } from "./session.ts"
-import { office } from "./testing/office.ts"
+import { office, T0 } from "./testing/office.ts"
 
 const session: Session = {
   token: "tok-test",
@@ -127,6 +127,57 @@ describe("Live — 주입", () => {
       live.ackGeneration()
       await vi.runAllTimersAsync()
       expect(live.getState().generationChanged).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe("Live — 운영체제 알림(판정 표 20 M-4)", () => {
+  test("NT-9 맞춘 뒤 새로 생긴 이상에 notify 한 번 · 이어지는 동안 다시 부르지 않음 · 처음 맞춤은 부르지 않음", async () => {
+    vi.useFakeTimers()
+    try {
+      const sessions = createSessionStore()
+      sessions.signIn(session)
+      const fake = fakeClient()
+      const notes: string[] = []
+      const live = new Live({
+        httpUrl: "http://sim.test",
+        wsUrl: "ws://sim.test/mqtt",
+        sessions,
+        now: () => 1_000,
+        realtime: () => fake.client,
+        notify: (n) => void notes.push(n.title),
+      })
+      live.start()
+      fake.emit({ phase: "live", generation: "g1", data: office() })
+      const dusty = (at: number) =>
+        office({
+          values: {
+            "room-a-env": {
+              kind: "envSensor",
+              temperature: 23.4,
+              humidity: 45,
+              pm25: 80,
+            },
+          },
+          reportAt: Object.fromEntries(
+            [
+              "room-a-light-1",
+              "room-a-hvac",
+              "room-a-env",
+              "room-a-occ",
+              "room-b-light-1",
+              "lounge-light-1",
+              "lounge-outlet-1",
+            ].map((id) => [id, at])
+          ),
+        })
+      fake.emit({ data: dusty(T0 + 1_000) })
+      fake.emit({ data: dusty(T0 + 2_000) })
+      await vi.runAllTimersAsync()
+      expect(notes).toEqual(["Room A 미세먼지가 기준을 넘었습니다"])
+      expect(live.getState().missed).toBe(0)
     } finally {
       vi.useRealTimers()
     }

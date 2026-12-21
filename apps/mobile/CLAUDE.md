@@ -1,7 +1,7 @@
 # apps/mobile — 모바일 앱(Expo SDK 58)
 
-- 역할: 모바일 앱. React Native · React 판은 Expo SDK 58이 고른 것(`npx expo install`로 올린다 — D-009). Metro 설정 파일 없이 workspace 패키지를 가져다 쓴다. 판정 표 `docs/judgement/15-mobile.md`(MB-1-MB-67) · 결정 D-051 · D-052
-  - 화면: M-0 데모 로그인 · 아래 탭 셋 — M-1 기기 제어 · M-2 이상 알림 · M-3 회의실 예약과 QR 입장권
+- 역할: 모바일 앱. React Native · React 판은 Expo SDK 58이 고른 것(`npx expo install`로 올린다 — D-009). Metro 설정 파일 없이 workspace 패키지를 가져다 쓴다. 판정 표 `docs/judgement/15-mobile.md`(MB-1-MB-67) · `20-모바일-이상-알림.md`(NT-1-NT-28 — M-4) · 결정 D-051 · D-052 · D-061
+  - 화면: M-0 데모 로그인 · 아래 탭 셋 — M-1 기기 제어 · M-2 이상 알림 · M-3 회의실 예약과 QR 입장권 · M-4 운영체제 알림(앱이 내는 로컬 알림 — 서버 푸시 아님)
 - 가져다 써도 되는 것: packages/core · realtime(`react-native` 조건 → `./native`) · tokens · api의 `.` 진입점만(개발 의존: packages/config)
 - 가져다 쓰면 안 되는 것: api `./hooks`(React 판이 다르다 — 훅은 이 폴더 안에서 만든다) · packages/ui · kriedombu-ui
 - 건드리면 안 되는 곳: 다른 apps/\* · packages/\*
@@ -21,20 +21,21 @@
 
 ## 파일
 
-| 파일                                                        | 역할                                                                                                                                                                                                                    |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `App.tsx`                                                   | 뿌리 — 글꼴 · 서버 상태 · 세션 → 로그인 또는 아래 탭 셋. 로그아웃 · 만료 · 세대 바뀜이면 연결을 닫고 캐시를 비움                                                                                                        |
-| `app.config.ts`                                             | 앱 설정 — 색은 tokens 라이트 묶음에서(MB-13) · EAS 주인 · 프로젝트 ID · 업데이트 주소 · 런타임 `sdkVersion`(exposdk — Expo Go가 엶 · 판정 표 16 · 값은 루트 `scripts/deploy/targets.mjs` `EAS`와 같게 — `eas.test.mjs`) |
-| `src/config.ts` · `session.ts` · `context.tsx` · `nav.ts`   | 서버 주소 · 세션(토큰은 메모리만 — MB-20) · 로그인 뒤 함께 쓰는 것 · 아래 탭 이름                                                                                                                                       |
-| `src/query.ts`                                              | 서버 상태 훅(TanStack Query · api `.` · 키는 api `queryKeys`)                                                                                                                                                           |
-| `src/live.ts`                                               | 실시간 연결 — 세션 하나에 하나 · 인증 거절이면 로그인으로 · 받은 값 → 이상 알림(core `AlertBook`) · 시계 · 클라이언트 주입(시험 — `live-client.test.ts`)                                                                |
-| `src/adapter.ts` · `adapter.native.ts` · `adapter-types.ts` | 실시간 어댑터 — 웹 내보내기(브라우저 숨긴 탭 규칙) · ios · android(AppState — 뒤로 30초면 놓음). 가져올 때 확장자를 쓰지 않는다                                                                                         |
-| `src/model/*.ts`                                            | 화면 없는 계산 — 로그인 상태 · 연결 줄 · 기기 제어 · 알림 · 예약 · 글 꼴 · 한 번만 보내기(같은 입력 같은 결과 · 시험 옆에)                                                                                              |
-| `src/screens/*.tsx`                                         | M-0 Login · M-1 Control · M-2 Alerts · M-3 Rooms                                                                                                                                                                        |
-| `src/ui/parts.tsx` · `icons.tsx` · `top.tsx`                | 짝 부품 · 아이콘(탭 · 상태 · 닫기) · 탭 화면 위 줄(연결 줄은 라이브 영역 아님 — MB-29)                                                                                                                                  |
-| `src/theme.ts`                                              | 화면 값 — 모두 tokens에서(compact · 모서리 base · 라이트 고정) · 부품 고정 값 `SHEET_FIXED`(kui가 토큰 없이 쓰는 px — K-20)                                                                                             |
-| `src/messages.ts`                                           | 화면 문구 한 파일                                                                                                                                                                                                       |
-| `src/testing/office.ts`                                     | 시험 견본                                                                                                                                                                                                               |
+| 파일                                                              | 역할                                                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `App.tsx`                                                         | 뿌리 — 글꼴 · 서버 상태 · 세션 → 로그인 또는 아래 탭 셋. 로그아웃 · 만료 · 세대 바뀜이면 연결을 닫고 캐시를 비움                                                                                                                                              |
+| `app.config.ts`                                                   | 앱 설정 — 색은 tokens 라이트 묶음에서(MB-13) · EAS 주인 · 프로젝트 ID · 업데이트 주소 · 런타임 `sdkVersion`(exposdk — Expo Go가 엶 · 판정 표 16 · 값은 루트 `scripts/deploy/targets.mjs` `EAS`와 같게 — `eas.test.mjs`)                                       |
+| `src/config.ts` · `session.ts` · `context.tsx` · `nav.ts`         | 서버 주소 · 세션(토큰은 메모리만 — MB-20) · 로그인 뒤 함께 쓰는 것 · 아래 탭 이름                                                                                                                                                                             |
+| `src/query.ts`                                                    | 서버 상태 훅(TanStack Query · api `.` · 키는 api `queryKeys`)                                                                                                                                                                                                 |
+| `src/live.ts`                                                     | 실시간 연결 — 세션 하나에 하나 · 인증 거절이면 로그인으로 · 받은 값 → 이상 알림(core `AlertBook`) · 시계 · 클라이언트 주입(시험 — `live-client.test.ts`)                                                                                                      |
+| `src/adapter.ts` · `adapter.native.ts` · `adapter-types.ts`       | 실시간 어댑터 — 웹 내보내기(브라우저 숨긴 탭 규칙) · ios · android(AppState — 뒤로 30초면 놓음). 가져올 때 확장자를 쓰지 않는다                                                                                                                               |
+| `src/notify-os.ts` · `notify-os.native.ts` · `notify-os-types.ts` | 알림(M-4) — 웹은 아무것도 하지 않음 · ios · android는 `expo-notifications`(채널 먼저 → 권한 · 앞에 있을 때 배너 · 누름 · 꺼진 앱을 알림으로 엶). 확장자 없이 `./notify-os`로 가져온다 · 알림 패키지는 `notify-os.native.ts`에서만 · 푸시 토큰 함수 금지(린트) |
+| `src/model/*.ts`                                                  | 화면 없는 계산 — 로그인 상태 · 연결 줄 · 기기 제어 · 알림 · 운영체제 알림 고르기(`notify.ts` — 열쇠마다 한 번 · 60초 · 묶음 · 백그라운드에서 돌아옴 · 로컬) · 예약 · 글 꼴 · 한 번만 보내기(같은 입력 같은 결과 · 시험 옆에)                                  |
+| `src/screens/*.tsx`                                               | M-0 Login · M-1 Control · M-2 Alerts · M-3 Rooms                                                                                                                                                                                                              |
+| `src/ui/parts.tsx` · `icons.tsx` · `top.tsx`                      | 짝 부품 · 아이콘(탭 · 상태 · 닫기) · 탭 화면 위 줄(연결 줄은 라이브 영역 아님 — MB-29)                                                                                                                                                                        |
+| `src/theme.ts`                                                    | 화면 값 — 모두 tokens에서(compact · 모서리 base · 라이트 고정) · 부품 고정 값 `SHEET_FIXED`(kui가 토큰 없이 쓰는 px — K-20)                                                                                                                                   |
+| `src/messages.ts`                                                 | 화면 문구 한 파일                                                                                                                                                                                                                                             |
+| `src/testing/office.ts`                                           | 시험 견본                                                                                                                                                                                                                                                     |
 
 ## 확인
 

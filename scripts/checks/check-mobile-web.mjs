@@ -347,6 +347,18 @@ async function main() {
       .catch(() =>
         failures.push("M-2 알림: 「뒤에 있는 동안」 한 줄이 없음(MB-35)")
       )
+    // M-4 — 웹 내보내기는 알림을 내지 않고 그 사실을 M-2 위에(판정 표 20 NT-17) · 「알림 켜기」는 없음
+    await p
+      .getByTestId("notify-web")
+      .getByText("웹에서는 알림을 보내지 않습니다")
+      .waitFor({ timeout: STEP_MS })
+      .catch(() =>
+        failures.push(
+          "M-2 알림: 웹 안내 「웹에서는 알림을 보내지 않습니다」가 없음(NT-17)"
+        )
+      )
+    if ((await p.getByTestId("notify-enable").count()) !== 0)
+      failures.push("M-2 알림: 웹에 「알림 켜기」가 보임(NT-17)")
     await measure(p, AxeBuilder, "M-2 알림 · 빈", failures)
     // 시험 약속으로 방 C 온도 · 미세먼지를 기준(core 28 · 50) 밖으로 → 앱이 받은 값으로 알림을 만듦(D-029 · MB-30) · 카드형 목록 · 배지
     await simApi(sim.url).setValues("room-c-env", {

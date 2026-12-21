@@ -3,6 +3,7 @@
 // - 전체 상태(/api/state) 실패면 멈추고 「기기 정보를 받지 못했습니다」 + 다시 시도
 // - 화면 알림은 그림 차례에 한 번 · 몰리면 core PAINT_MIN_GAP_MS에 한 번(realtime paint.ts — 웹 live.ts와 같은 꼴)
 // - 이상 알림: 받은 데이터를 core AlertBook에 넣는다(D-029). 시계는 서버 시각(가장 늦은 기기 보고) — 해소 대기도 그 시계로 센다
+// - 운영체제 알림(M-4): 알림 줄 → NotifyPicker가 고른 것만 notify로 낸다(판정 표 20 · 앱이 내는 로컬 알림)
 import {
   AlertBook,
   PAINT_MIN_GAP_MS,
@@ -21,6 +22,7 @@ import type {
 import { createLocalSimulator } from "@vso/realtime/sim"
 import { createPaintScheduler, createRealtime, globalPaintEnv } from "./adapter"
 import type { AdapterOptions } from "./adapter-types.ts"
+import { NotifyPicker, type Note } from "./model/notify.ts"
 import type { Account, SessionStore } from "./session.ts"
 
 export type LiveState = {
@@ -34,6 +36,8 @@ export type LiveState = {
   readonly alerts: readonly Alert[]
   /** 서버 시각(가장 늦은 기기 보고 ms) — 「오늘」 기준 */
   readonly serverNow: number | null
+  /** 뒤에 있다 돌아왔을 때 새로 보인 이상 수 — 그때는 알림을 내지 않았다(M-2 위 한 줄 · NT-12) */
+  readonly missed: number
 }
 
 /** 역할마다의 구독 — 웹 topicsFor와 같은 규칙(관리자 · 운영자 층 와일드카드 · 일반 사용자는 보이는 기기마다) + 방마다 재실 · 예약 */
@@ -159,6 +163,8 @@ export type LiveOptions = {
   /** 시험이 넣는 것(MB-56) — 앱 시계 · 실시간 클라이언트 만들기. 없으면 Date.now · 플랫폼 어댑터 */
   readonly now?: () => number
   readonly realtime?: (opts: AdapterOptions) => RealtimeClient
+  /** 운영체제 알림 한 장 내기(M-4) — 없으면 내지 않음(시험 · 웹 내보내기는 notify-os가 아무것도 하지 않음) */
+  readonly notify?: (note: Note) => void
 }
 
 const isStateUrl = (url: string) => /\/api\/state(?:\?|$)/.test(url)
@@ -170,6 +176,7 @@ export class Live {
   private published: LiveState
   private readonly listeners = new Set<() => void>()
   private readonly feed = new AlertFeed()
+  private readonly picker = new NotifyPicker()
   private unsubscribe: (() => void) | undefined
   private lastServerGeneration: string | undefined
   private readonly schedule = createPaintScheduler(
@@ -194,6 +201,7 @@ export class Live {
       generationChanged: false,
       alerts: [],
       serverNow: null,
+      missed: 0,
     }
     this.published = this.state
   }
@@ -243,15 +251,33 @@ export class Live {
     this.set({ generationChanged: false })
   }
 
+  /** M-2의 「뒤에 있는 동안 생긴 이상 n건」을 읽음 */
+  ackMissed(): void {
+    this.picker.ackMissed()
+    this.set({})
+  }
+
   private set(patch: Partial<LiveState>): void {
     const snap = patch.snap ?? this.state.snap
-    this.feed.observe(snap.data, snap.mode.kind === "local")
+    const local = snap.mode.kind === "local"
+    this.feed.observe(snap.data, local)
+    const alerts = this.feed.list()
+    const serverNow = this.feed.serverNow()
+    const picked = this.picker.step({
+      alerts,
+      data: snap.data,
+      phase: snap.phase,
+      local,
+      serverNow,
+    })
+    for (const note of picked.notes) this.opts.notify?.(note)
     this.state = {
       ...this.state,
       ...patch,
       receivedAt: this.now(),
-      alerts: this.feed.list(),
-      serverNow: this.feed.serverNow(),
+      alerts,
+      serverNow,
+      missed: picked.missed,
     }
     this.schedule()
   }
