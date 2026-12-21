@@ -699,11 +699,11 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       helpers.installSteadyClick(page)
       // 키 누르기 전 늦은 초점 옮김 돌리기(flow-helpers installSteadyKeys — 대화상자 · 목록이 뜬 뒤 · 빠진 뒤 rAF · setTimeout 0에 초점이 옮겨 감 · 48 · 47)
       helpers.installSteadyKeys(page)
-      // 파이어폭스 unroute 경합(flow-helpers keepInterception) — 같은 문맥에서 모듈이 연 다른 페이지도
-      await helpers.keepInterception(page, engine)
+      // 마지막 route를 걷을 때의 경합(flow-helpers keepInterception — 모든 엔진) — 같은 문맥에서 모듈이 연 다른 페이지도
+      await helpers.keepInterception(page)
       context.on("page", (p) => {
         helpers.installSteadyKeys(p)
-        void helpers.keepInterception(p, engine).catch(() => {})
+        void helpers.keepInterception(p).catch(() => {})
       })
       // 페이지 오류 — 첫 줄 + 스택 첫 자리(어느 코드가 던졌는지 · 검증기록 W2)
       page.on("pageerror", (e) => {

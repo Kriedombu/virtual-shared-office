@@ -674,21 +674,20 @@ export async function tileText(page, label) {
 }
 
 /**
- * 파이어폭스 가로채기를 페이지가 사는 동안 켜 둔다 — 아무 주소에도 맞지 않는 route 하나.
- * 마지막 route를 걷으면 Playwright가 가로채기를 끄며(Network.setRequestInterception false) 가로챈 채 끊기는 중인 요청을 되돌리다
- * `NS_BINDING_ABORTED [nsIInterceptedChannel.resetInterceptionWithURI]`로 `unroute`가 던진다(판정 표 10 AD-31 부하 반복 2/10번 —
- * 재현: 요청을 끊는 route를 300-1,500번 걷음 → 옛 꼴 오류 338/1,500 · 이 route를 둔 꼴 0/1,500). 크로뮴 · 웹킷에서는 나지 않아 파이어폭스만
+ * 가로채기를 페이지가 사는 동안 켜 둔다 — 아무 주소에도 맞지 않는 route 하나를 모든 엔진에.
+ * 마지막 route를 걷으면 Playwright가 가로채기를 끄며 그때 처리 중인 요청을 서버 쪽에서 먼저 넘겨 버린다(1.63 `Route.removeHandler`):
+ * - 파이어폭스: 가로챈 채 끊기는 중인 요청을 되돌리다 `NS_BINDING_ABORTED [nsIInterceptedChannel.resetInterceptionWithURI]`로
+ *   `unroute`가 던진다(판정 표 10 AD-31 — 요청을 끊는 route를 1,500번 걷음 → 옛 꼴 오류 338 · 이 route를 둔 꼴 0)
+ * - 크로뮴 · 웹킷: `route.fetch()`를 기다리던 손잡이가 뒤늦게 `fulfill`하면 서버가 「Route is already handled!」로 거절해
+ *   기다리지 않은 실패가 된다(CI web 크로뮴 — 2초 주기 받기를 `rewriteJson`으로 바꾸던 route를 걷음 · 앱 밖 최소 재현: 받는 중 걷기 5번 →
+ *   옛 꼴 크로뮴 5/5 · 웹킷 5/5 · 이 route를 둔 꼴 0/5 · 0/5)
+ * 패턴 목록이 비지 않으면 서버가 가로채기를 끄지 않아 둘 다 나지 않는다
  */
 export const NEVER_URL = /^vso-never:/
-export async function keepInterception(page, engine) {
-  if (engine !== "firefox") return
+export async function keepInterception(page) {
   await page.route(NEVER_URL, (route) => route.fallback())
 }
 
-/**
- * 응답을 붙잡아 두는 route — release()까지 요청을 서버로 넘기지 않는다(로딩 · 처리 중 · 다시 맞추는 중을 보려고).
- * 풀면 붙잡힌 요청 · 그 뒤 요청 모두 서버로(fallback) · route를 걷는다. 걷은 뒤 이미 처리된 route의 오류는 무시한다(풀림과 걷음의 순서 경합)
- */
 export async function holdRoute(page, pattern) {
   let open
   const gate = new Promise((r) => (open = r))

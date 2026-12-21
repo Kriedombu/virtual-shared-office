@@ -6,6 +6,8 @@ import { test } from "node:test"
 import {
   dailyResetShift,
   isWebkitUnloadFetch,
+  keepInterception,
+  NEVER_URL,
   SEED_SPAN_MS,
   waitFor,
 } from "./flow-helpers.mjs"
@@ -115,4 +117,12 @@ test("waitFor — 막힌 읽기만 되풀이되면 한도에서 까닭과 함께
     ),
     /조건 한 번 읽기가 100ms 넘게 막혀 버림/
   )
+})
+
+test("keepInterception — 엔진을 가리지 않고 맞지 않는 route 하나(마지막 route를 걷어도 가로채기가 꺼지지 않게)", async () => {
+  const routes = []
+  await keepInterception({ route: async (url, h) => routes.push([url, h]) })
+  assert.equal(routes.length, 1)
+  assert.equal(routes[0][0], NEVER_URL)
+  assert.equal(NEVER_URL.test("http://127.0.0.1/api/reservations"), false)
 })
