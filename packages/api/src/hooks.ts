@@ -99,6 +99,13 @@ export const useRules = (api: ApiClient) =>
     queryFn: ({ signal }) => api.listRules({ signal }),
   })
 
+/** 승인형 제안(계약 1.10.0) — 다시 받는 간격은 앱이 정한다(MQTT 토픽 없음 · 판정 표 19 SG-27) */
+export const useSuggestions = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.suggestions(api.scope()),
+    queryFn: ({ signal }) => api.listSuggestions({ signal }),
+  })
+
 // ── 명령 ──────────────────────────────────────────────────────────
 
 type Attempt<I> = { readonly input: I; readonly key: string }
@@ -285,6 +292,28 @@ export const useSetRuleEnabled = (api: ApiClient) =>
     (input: { readonly id: string; readonly body: RuleEnabledInput }, key) =>
       api.setRuleEnabled(input.id, input.body, key),
     ruleKeys
+  )
+
+/** 제안 승인 · 거절 — 끝나면(성공 · 실패 모두) 제안 · 규칙 키 무효(승인은 규칙을 바꾼다 · 409면 서버 값으로 다시 받음 — SG-15 · SG-16) */
+const suggestionKeys = (scope: string) => [
+  queryKeys.suggestions(scope),
+  queryKeys.rules(scope),
+]
+
+export const useApproveSuggestion = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string }, key) =>
+      api.approveSuggestion(input.id, key),
+    suggestionKeys
+  )
+
+export const useRejectSuggestion = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string }, key) =>
+      api.rejectSuggestion(input.id, key),
+    suggestionKeys
   )
 
 const faultKeys = (scope: string) => [

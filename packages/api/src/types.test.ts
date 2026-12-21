@@ -73,6 +73,19 @@ type Aliases = {
   RuleDeviceKind: Same<T.RuleDeviceKind, S["RuleDeviceKind"]>
   RuleRun: Same<T.RuleRun, S["RuleRun"]>
   RuleRejectionCode: Same<T.RuleRejectionCode, S["RuleRejectionCode"]>
+  Suggestion: Same<T.Suggestion, S["Suggestion"]>
+  SuggestionList: Same<T.SuggestionList, S["SuggestionList"]>
+  SuggestionApplied: Same<T.SuggestionApplied, S["SuggestionApplied"]>
+  SuggestionChange: Same<T.SuggestionChange, S["SuggestionChange"]>
+  SuggestionEvidence: Same<T.SuggestionEvidence, S["SuggestionEvidence"]>
+  SuggestionEvent: Same<T.SuggestionEvent, S["SuggestionEvent"]>
+  SuggestionStatus: Same<T.SuggestionStatus, S["SuggestionStatus"]>
+  SuggestionEventKind: Same<T.SuggestionEventKind, S["SuggestionEventKind"]>
+  SuggestionField: Same<T.SuggestionField, S["SuggestionField"]>
+  SuggestionRejectionCode: Same<
+    T.SuggestionRejectionCode,
+    S["SuggestionRejectionCode"]
+  >
   CommandRejected: Same<T.CommandRejected, S["CommandRejected"]>
   CommandRejectionCode: Same<T.CommandRejectionCode, S["CommandRejectionCode"]>
 }
@@ -126,6 +139,16 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   RuleDeviceKind: true,
   RuleRun: true,
   RuleRejectionCode: true,
+  Suggestion: true,
+  SuggestionList: true,
+  SuggestionApplied: true,
+  SuggestionChange: true,
+  SuggestionEvidence: true,
+  SuggestionEvent: true,
+  SuggestionStatus: true,
+  SuggestionEventKind: true,
+  SuggestionField: true,
+  SuggestionRejectionCode: true,
   CommandRequest: true,
   CommandAccepted: true,
   CommandRejected: true,
@@ -189,6 +212,9 @@ const bodies: Bodies = {
   createRule: true,
   updateRule: true,
   setRuleEnabled: true,
+  listSuggestions: true,
+  approveSuggestion: true,
+  rejectSuggestion: true,
 }
 
 // 요청 본문 — 본문이 있는 연산의 입력 매개변수가 계약 requestBody와 같음
@@ -343,9 +369,9 @@ type UnionToTuple<U, Last = LastOf<U>> = [U] extends [never]
   ? []
   : [...UnionToTuple<Exclude<U, Last>>, Last]
 type LastOf<U> = UnionToIntersection<U> extends () => infer R ? R : never
-// 메서드 수 = 계약 연산 37 − 시험 약속 6 = 31(A-25의 26에 1.7.0 서버 상태 하나 — AD-21 · 1.9.0 자동화 규칙 넷 — 판정 표 18 AR-7)
-const methodCount: Same<CountAll<Method>, 31> = true
-const opCount: Same<CountAll<keyof operations>, 37> = true
+// 메서드 수 = 계약 연산 40 − 시험 약속 6 = 34(A-25의 26에 1.7.0 서버 상태 하나 — AD-21 · 1.9.0 자동화 규칙 넷 — 판정 표 18 AR-7 · 1.10.0 승인형 제안 셋 — 판정 표 19)
+const methodCount: Same<CountAll<Method>, 34> = true
+const opCount: Same<CountAll<keyof operations>, 40> = true
 
 describe("A-1c · A-4 타입은 계약에서만", () => {
   test("A-1c · A-4 · AD-21 · AD-49 형 검사가 판정(이 파일이 tsc를 통과하면 통과)", () => {

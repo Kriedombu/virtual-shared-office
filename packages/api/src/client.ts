@@ -286,6 +286,9 @@ export function createApiClient(options: ApiClientOptions) {
       get<OkBody<"listAnomalies">>("/anomalies", o),
     /** GET /rules — 자동화 규칙(계약 1.9.0 · 관리자 · 운영자 · 다시 받는 간격은 앱 몫) */
     listRules: (o?: RequestOptions) => get<OkBody<"listRules">>("/rules", o),
+    /** GET /suggestions — 승인형 제안(계약 1.10.0 · 관리자 · 운영자 · 실시간 토픽 없음 — 다시 받는 간격은 앱 몫) */
+    listSuggestions: (o?: RequestOptions) =>
+      get<OkBody<"listSuggestions">>("/suggestions", o),
 
     // ── 로그인 · 단말 자격(명령이 아님 — 키 없음 · D-021) ──
     /** POST /login — 데모 로그인 */
@@ -407,6 +410,20 @@ export function createApiClient(options: ApiClientOptions) {
     /** PUT /rules/{id} — 고치기(수정 순번이 다르면 409 RULE_CHANGED) */
     updateRule: (id: string, input: RuleUpdate, key: string) =>
       send<OkBody<"updateRule">>("PUT", `/rules/${seg(id)}`, key, input),
+    /** POST /suggestions/{id}/approve — 승인 → 적용 한 덩어리(관리자만 · 409 SUGGESTION_FINISHED · RULE_CHANGED) */
+    approveSuggestion: (id: string, key: string) =>
+      send<OkBody<"approveSuggestion">>(
+        "POST",
+        `/suggestions/${seg(id)}/approve`,
+        key
+      ),
+    /** POST /suggestions/{id}/reject — 거절(관리자만 · 규칙 그대로) */
+    rejectSuggestion: (id: string, key: string) =>
+      send<OkBody<"rejectSuggestion">>(
+        "POST",
+        `/suggestions/${seg(id)}/reject`,
+        key
+      ),
     /** PUT /rules/{id}/enabled — 켜고 끄기(수정 순번이 다르면 409 RULE_CHANGED) */
     setRuleEnabled: (id: string, input: RuleEnabledInput, key: string) =>
       send<OkBody<"setRuleEnabled">>(

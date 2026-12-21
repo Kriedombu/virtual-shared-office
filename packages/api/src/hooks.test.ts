@@ -259,6 +259,27 @@ const CASES: {
     input: { id: "anm-1" },
   },
   {
+    name: "제안 승인(판정 표 19 SG-10)",
+    command: hooks.useApproveSuggestion,
+    list: hooks.useSuggestions,
+    path: "/suggestions",
+    input: { id: "sg-1" },
+  },
+  {
+    name: "제안 승인 — 규칙 목록도(SG-10 화면 A-4 같은 값)",
+    command: hooks.useApproveSuggestion,
+    list: hooks.useRules,
+    path: "/rules",
+    input: { id: "sg-1" },
+  },
+  {
+    name: "제안 거절(SG-12)",
+    command: hooks.useRejectSuggestion,
+    list: hooks.useSuggestions,
+    path: "/suggestions",
+    input: { id: "sg-1" },
+  },
+  {
     name: "장애 주입",
     command: hooks.useInjectFault,
     list: hooks.useFaults,
