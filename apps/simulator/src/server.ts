@@ -30,7 +30,15 @@ import { Automation } from "./automation.ts"
 import { INTERNAL_PROBLEM } from "./problems.ts"
 import { corsHeaders, handleRest, publishReservationEvent } from "./rest.ts"
 import { CommandTrace } from "./trace.ts"
-import { DEVICES, FLOOR, SEED_ATTENDEES, SEED_RNG } from "./seed.ts"
+import {
+  DEVICES,
+  FLOOR,
+  perfDevices,
+  SEED_ATTENDEES,
+  SEED_RNG,
+} from "./seed.ts"
+import type { PerfRecorder } from "./perf.ts"
+import type { BufferedBytes } from "./broker.ts"
 import { Store } from "./store.ts"
 import { TokenSigner } from "./tokens.ts"
 
@@ -76,6 +84,10 @@ export type ServerOptions = {
   readonly reviewClockOffsetMs?: number
   /** REST 허용 출처 — 기본은 ALLOWED_ORIGINS(없으면 CORS `*` — D-017 · 판정 표 13 DR-5) */
   readonly allowedOrigins?: readonly string[] | undefined
+  /** 성능 시드 — 시드 60대에 더할 합성 기기 수(판정 표 17 PF-5). 검토 모드에서만(아니면 시작에서 멈춤) · 실행 진입점 main.ts는 넘기지 않는다 */
+  readonly perfDevices?: number
+  /** 성능 기록기(판정 표 17 PF-9 - PF-16) — 검토 모드에서만 */
+  readonly perf?: PerfRecorder
 }
 
 /** 한 세대의 메모리 전부 — 다시 뜨면 통째로 새로 만든다 */
@@ -110,6 +122,8 @@ export type SimulatorServer = {
   readonly review: ReviewClock | undefined
   /** 그 방의 사람 수를 정한다(재실 센서가 곧바로 보고) — 시험 · 손 탐색용 */
   setPeople: (roomId: string, count: number | undefined) => void
+  /** 실시간 연결들이 아직 내보내지 못한 바이트(성능 기록 — 판정 표 17 PF-11 ①) */
+  buffered: () => BufferedBytes
   close: () => Promise<void>
 }
 
@@ -123,6 +137,12 @@ export async function startServer(
   const reviewMode = options.review ?? config.reviewMode
   if (demo && reviewMode)
     throw new Error("데모 모드와 검토 모드를 함께 켜지 않습니다")
+  const extraDevices = options.perfDevices ?? 0
+  if ((extraDevices > 0 || options.perf !== undefined) && !reviewMode)
+    throw new Error("성능 시드 · 성능 기록은 검토 모드에서만 켭니다")
+  const devices =
+    extraDevices > 0 ? [...DEVICES, ...perfDevices(extraDevices)] : DEVICES
+  const perf = options.perf
   // 바탕 시계(실제 · 시험의 가짜) — 검토 모드면 그 위에 시험 시계를 얹어 서버 전체가 시험 시계를 따른다(B-6)
   const baseClock = options.clock ?? realClock()
   const review = reviewMode ? new ReviewClock(baseClock) : undefined
@@ -195,7 +215,7 @@ export async function startServer(
     const now = clock.now()
     const view = occupancyView(occ, now)
     w.lastView.set(roomId, view)
-    const sensor = DEVICES.find(
+    const sensor = devices.find(
       (d) => d.kind === "occupancySensor" && d.roomId === roomId
     )
     bus.publish(topics.occupancy(roomId), {
@@ -217,6 +237,7 @@ export async function startServer(
     const w = current()
     const msg = payload as DeviceMessage
     const now = clock.now()
+    const arrivedAt = msg?.type === "report" ? perf?.reportArrived() : undefined
     if (msg?.type === "response") {
       intake.onDeviceResponse(msg.response)
       return
@@ -230,6 +251,7 @@ export async function startServer(
     if (msg?.type !== "report") return
     const result = w.store.acceptDeviceReport(msg.report, now)
     if (!result.accepted) {
+      perf?.reportRejected()
       w.store.reject({
         at: now,
         where: "report",
@@ -241,6 +263,7 @@ export async function startServer(
     const s = result.state
     const device = w.store.devices.get(s.deviceId)
     if (device === undefined) return
+    if (arrivedAt !== undefined) perf?.reportAccepted(arrivedAt)
     // 이상 기록 — 받아들인 보고만(S-61 · 거절된 보고는 위에서 돌아감)
     w.anomalies.observe(device, s.values, now)
     // 반영 확인 — 그 기기의 끝나지 않은 명령에 보고를 준다(core 안 2-b)
@@ -258,16 +281,23 @@ export async function startServer(
         applied.push(next.commandId)
     }
     for (const c of applied) trace?.mark(c, s.deviceId, "applied")
-    bus.publish(topics.state(device.floorId, device.id), {
-      type: "state",
-      generation: s.generation,
-      deviceId: s.deviceId,
-      stateVersion: s.stateVersion,
-      reportSeq: s.reportSeq,
-      appliedSeq: s.appliedSeq,
-      values: s.values,
-      lastReportAt: toSeoulIso(s.lastReportAt),
-    })
+    bus.publish(
+      topics.state(device.floorId, device.id),
+      {
+        type: "state",
+        generation: s.generation,
+        deviceId: s.deviceId,
+        stateVersion: s.stateVersion,
+        reportSeq: s.reportSeq,
+        appliedSeq: s.appliedSeq,
+        values: s.values,
+        lastReportAt: toSeoulIso(s.lastReportAt),
+      },
+      {},
+      perf === undefined || arrivedAt === undefined
+        ? undefined
+        : () => perf.stateWritten(arrivedAt)
+    )
     for (const c of applied) trace?.mark(c, s.deviceId, "emitted")
     if (result.occupancyChanged && device.roomId !== undefined) {
       publishOccupancy(device.roomId)
@@ -304,7 +334,7 @@ export async function startServer(
 
   function boot(): void {
     world?.timers.clearAll()
-    const store = new Store(clock.now())
+    const store = new Store(clock.now(), devices)
     const timers = new TimerGroup(clock)
     const building: { world?: World } = {}
     const sim = new DeviceSim({
@@ -312,11 +342,12 @@ export async function startServer(
       clock,
       timers,
       generation: store.generation,
-      devices: DEVICES,
+      devices,
       rngSeed: options.rngSeed ?? SEED_RNG,
       peopleIn: peopleIn(() => building.world ?? current()),
       logFault: (e) => store.logFault(e),
       periodicReports: options.periodicReports ?? true,
+      ...(perf === undefined ? {} : { onReport: () => perf.reportEmitted() }),
     })
     const automation = new Automation({
       store,
@@ -477,6 +508,7 @@ export async function startServer(
     idle: () => bus.idle(),
     review,
     setPeople,
+    buffered: ws.buffered,
     close: async () => {
       if (closed) return
       closed = true

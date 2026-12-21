@@ -6,6 +6,20 @@ import type { OfficeData } from "../types.ts"
 
 export const PAINTED_MARK = "vso:painted"
 
+/**
+ * 대량 기기 성능 기록(판정 표 17 PF-18)의 브라우저 손잡이 — 측정 실행기(`scripts/perf.mjs`)가 페이지에 심을 때만 있다(평소에는 undefined · 하는 일 없음).
+ * 받음(실시간 스냅숏이 바뀐 때) → 화면에 넘김(그림 차례에 한 번 — live.ts) → 커밋(W-1이 그 상태로 그림) 세 지점만 알리고,
+ * 그려진 때(rAF 안 rAF — W1-48과 같은 재는 법)와 표본 버퍼는 실행기 쪽 기록기가 맡는다
+ */
+export type PerfHook = {
+  readonly received: () => void
+  readonly published: (state: object) => void
+  readonly committed: (state: object) => void
+}
+
+export const perfHook = (): PerfHook | undefined =>
+  (globalThis as { __vsoPerf?: PerfHook }).__vsoPerf
+
 export type PaintedDetail = {
   readonly deviceId: string
   readonly appliedSeq: number

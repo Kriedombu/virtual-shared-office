@@ -26,6 +26,8 @@ export default [
       "scripts/lib/part-size.mjs",
       // 흐름 실행기 — 모듈이 실패한 때 페이지마다 초점 상태를 page.evaluate로 읽는다(검증기록 13 §11-10)
       "scripts/check-flow-engines.mjs",
+      // 판정 표 17 — 성능 기록은 addInitScript로 페이지 기록기를 심는다
+      "scripts/perf.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },

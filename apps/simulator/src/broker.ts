@@ -170,18 +170,26 @@ export type WsOptions = {
   readonly writeTogether: boolean
 }
 
+/** 연결들이 아직 내보내지 못한 바이트 — 연결 수 · 합 · 가장 많은 연결 */
+export type BufferedBytes = {
+  readonly connections: number
+  readonly total: number
+  readonly max: number
+}
+
 /** 같은 포트의 HTTP 서버에 MQTT over WebSocket(`/mqtt`)을 붙인다 */
 export function attachWebSocket(
   httpServer: HttpServer,
   broker: Aedes,
   opts: WsOptions
-): { close: () => Promise<void> } {
+): { close: () => Promise<void>; buffered: () => BufferedBytes } {
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: opts.maxPayload,
     handleProtocols: (protocols) => (protocols.has("mqtt") ? "mqtt" : false),
   })
   const sockets = new Set<WebSocket>()
+  const streams = new Map<WebSocket, Duplex>()
   httpServer.on("upgrade", (req: IncomingMessage, socket: Duplex, head) => {
     const url = new URL(req.url ?? "/", "http://localhost")
     if (url.pathname !== "/mqtt") {
@@ -195,14 +203,29 @@ export function attachWebSocket(
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.add(ws)
-      ws.on("close", () => sockets.delete(ws))
       const stream = createWebSocketStream(ws)
+      streams.set(ws, stream)
+      ws.on("close", () => {
+        sockets.delete(ws)
+        streams.delete(ws)
+      })
       if (opts.writeTogether) writeTogether(stream)
       stream.on("error", () => {})
       broker.handle(opts.streamFix ? drainAllOnRead(stream) : stream, req)
     })
   })
   return {
+    // 연결마다 아직 내보내지 못한 양 — 스트림 쓰기 버퍼 + WebSocket 보낼 버퍼(판정 표 17 PF-11 ①)
+    buffered: () => {
+      let total = 0
+      let max = 0
+      for (const ws of sockets) {
+        const bytes = ws.bufferedAmount + (streams.get(ws)?.writableLength ?? 0)
+        total += bytes
+        if (bytes > max) max = bytes
+      }
+      return { connections: sockets.size, total, max }
+    },
     close: async () => {
       for (const ws of sockets) ws.terminate()
       await new Promise<void>((resolve) => wss.close(() => resolve()))

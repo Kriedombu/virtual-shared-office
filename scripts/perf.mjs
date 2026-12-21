@@ -1,0 +1,479 @@
+// 대량 기기 성능 기록(판정 표 17) — 기기 1,000대 × 1초 갱신을 세 영역(서버 · 실시간 전달 · 브라우저)으로 따로 잰다
+// 사용: pnpm perf(빌드 + 승인된 반복) · pnpm perf:pilot(예비 측정 한 번 — PF-1) — 사람이 터미널에서 · 세션은 요약만 읽는다
+// - 한 실행 = simulator(검토 모드 · 성능 시드 · 성능 기록기 — scripts/perf/server.mjs) + web 빌드(vite preview) + 크롬 W-1 한 탭(관리자 · 1280 · 서버 연결)
+//   셋을 함께 재고 영역마다 따로 적는다(사람이 정할 것 3번 · D-029) — 서버와 브라우저가 같은 맥의 CPU를 나눈다는 것을 조건에 적는다
+// - 시간: 맞춤이 끝난 뒤부터 PERF_SECONDS(기본 600) · 앞 PERF_WARM_SECONDS(기본 60)는 데우기 — 판정 값은 데우기 뒤 표본으로(사람이 정할 것 4번)
+// - 반복: PERF_RUNS(기본 3 — 사람이 정할 것 8번) · 실행마다 서버 · 브라우저를 새로 띄운다(같은 서버 처음 상태 — PF-4)
+// - 무효(PF-8): 벽시계와 단조 시계가 1초 넘게 벌어짐(맥이 잠듦) · 표본 간격이 3초를 넘음 — 무효 실행은 지우지 않고 「무효 — 까닭」으로 남긴다
+// - 위반 주입: PERF_END=accepted(전달 구간의 끝을 상태 저장소 반영 직후로 — PF-13) · PERF_RECORD=0(서버 기록 끔 — PF-16 처리량 견줌)
+// 출력: .perf-runs/<시각>.json(실행마다 모든 표본) · <시각>-요약.txt · 끝에 알림 도우미(notify-done.sh — gate-run과 같은 꼴)
+// 백그라운드 실행 없음 — 띄운 것은 모두 이 스크립트 안에서 닫는다(레포 CLAUDE.md 「금지 사항」)
+import { execSync, fork, spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { cpus, homedir, platform, release, totalmem } from "node:os"
+import { join } from "node:path"
+import { performance } from "node:perf_hooks"
+
+import { load, ROOT, startPreview } from "./lib/flow-env.mjs"
+import { DEMO_GUIDE_CLOSED, signIn } from "./lib/flow-helpers.mjs"
+import {
+  clockDrift,
+  distribution,
+  droppedFrames,
+  frameLength,
+  growth,
+  maxAfter,
+  SLEEP_LIMIT_MS,
+  worstWindow,
+} from "./lib/perf-stats.mjs"
+
+const PILOT = process.argv.includes("--pilot")
+const RUNS = PILOT ? 1 : Number(process.env.PERF_RUNS ?? 3)
+const SECONDS = Number(process.env.PERF_SECONDS ?? 600)
+const WARM = Number(process.env.PERF_WARM_SECONDS ?? 60)
+const VIEWPORT = { width: 1280, height: 800 }
+const HEAP_EVERY_S = 10
+const GAP_LIMIT_S = 3
+
+const pad = (v) => String(v).padStart(2, "0")
+const stamp = () => {
+  const d = new Date()
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+}
+const runDir = join(ROOT, ".perf-runs")
+mkdirSync(runDir, { recursive: true })
+const id = stamp()
+const jsonFile = join(runDir, `${id}.json`)
+const summaryFile = join(runDir, `${id}-요약.txt`)
+const clock = () => new Date().toTimeString().slice(0, 8)
+const say = (s) => console.log(`[${clock()}] ${s}`)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const notifyPath =
+  process.env.PERF_NOTIFY ??
+  join(homedir(), ".claude", "hooks", "notify-done.sh")
+function notify(file) {
+  if (notifyPath === "" || !existsSync(notifyPath)) return
+  spawnSync(notifyPath, [PILOT ? "perf:pilot" : "perf", file], {
+    stdio: "ignore",
+    timeout: 30_000,
+  })
+}
+const sh = (cmd) => {
+  try {
+    return execSync(cmd, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim()
+  } catch {
+    return ""
+  }
+}
+
+// ── 페이지 기록기 — 측정 때만 심는다(앱은 `globalThis.__vsoPerf`가 있을 때만 알린다 — apps/web/src/dashboard/measure.ts) ──
+// 받음 → 화면에 넘김 → 커밋 → rAF 안 rAF(그려짐 — W1-48과 같은 재는 법) · rAF 간격 · 긴 작업. 표본은 고정 크기 버퍼(재는 동안 늘지 않게 — PF-16)
+function pageProbe() {
+  const CAP = 1_500_000
+  const latency = new Float64Array(CAP)
+  const frames = new Float64Array(200_000)
+  let nLat = 0
+  let nFrame = 0
+  let overflow = 0
+  let on = false
+  let pending = []
+  const batches = []
+  let lastFrame = 0
+  const longtasks = []
+  const tick = (t) => {
+    if (on && lastFrame !== 0 && nFrame < frames.length)
+      frames[nFrame++] = t - lastFrame
+    lastFrame = t
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+  new PerformanceObserver((list) => {
+    if (!on) return
+    for (const e of list.getEntries()) longtasks.push(e.duration)
+  }).observe({ type: "longtask", buffered: false })
+  const marks = {}
+  globalThis.__vsoPerf = {
+    received() {
+      if (on) pending.push(performance.now())
+    },
+    published(state) {
+      if (!on || pending.length === 0) return
+      batches.push({ state, times: pending })
+      pending = []
+    },
+    committed(state) {
+      if (!on) return
+      const i = batches.findIndex((b) => b.state === state)
+      if (i < 0) return
+      // React가 건너뛴 앞 상태의 받음도 이 커밋에 함께 그려졌다
+      const taken = batches.splice(0, i + 1)
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const painted = performance.now()
+          for (const b of taken)
+            for (const r of b.times) {
+              if (nLat < CAP) latency[nLat++] = painted - r
+              else overflow += 1
+            }
+        })
+      )
+    },
+    begin() {
+      on = true
+      nLat = 0
+      nFrame = 0
+      overflow = 0
+      pending = []
+      batches.length = 0
+      longtasks.length = 0
+      marks.begin = { wall: Date.now(), mono: performance.now() }
+    },
+    warm() {
+      marks.warm = { lat: nLat, frame: nFrame, longtask: longtasks.length }
+    },
+    end() {
+      on = false
+      marks.end = { wall: Date.now(), mono: performance.now() }
+      return {
+        latency: Array.from(latency.subarray(0, nLat)),
+        frames: Array.from(frames.subarray(0, nFrame)),
+        longtasks: [...longtasks],
+        overflow,
+        marks,
+        waitingBatches: batches.length,
+      }
+    },
+  }
+}
+
+function demoGuideClosed({ key, value }) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // 저장소를 못 쓰면 서랍이 열린 채 — 재는 화면은 같다
+  }
+}
+
+// ── 서버 프로세스 ──────────────────────────────────────────────────
+
+function startServerProcess() {
+  const child = fork(join(ROOT, "scripts/perf/server.mjs"), [], {
+    cwd: ROOT,
+    env: { ...process.env, DEMO_MODE: "" },
+    stdio: ["ignore", "ignore", "pipe", "ipc"],
+  })
+  let err = ""
+  child.stderr.on("data", (b) => (err += b.toString()))
+  const exited = new Promise((done) => child.on("exit", done))
+  const next = (type) =>
+    new Promise((done, fail) => {
+      const on = (m) => {
+        if (m?.type !== type) return
+        child.off("message", on)
+        done(m)
+      }
+      child.on("message", on)
+      void exited.then((code) =>
+        fail(new Error(`서버 프로세스가 끝남(${code}): ${err.slice(0, 400)}`))
+      )
+    })
+  return {
+    child,
+    next,
+    send: (type) => child.send({ type }),
+    async close() {
+      if (child.exitCode !== null) return
+      child.send({ type: "close" })
+      const t = setTimeout(() => child.kill("SIGTERM"), 10_000)
+      await exited
+      clearTimeout(t)
+    },
+  }
+}
+
+// ── 한 실행 ───────────────────────────────────────────────────────
+
+async function oneRun(n, chromium) {
+  const server = startServerProcess()
+  const { port } = await server.next("listening")
+  const simUrl = `http://127.0.0.1:${port}`
+  const preview = await startPreview(simUrl)
+  const browser = await chromium.launch()
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    locale: "ko-KR",
+    timezoneId: "Asia/Seoul",
+  })
+  await context.addInitScript(demoGuideClosed, DEMO_GUIDE_CLOSED)
+  await context.addInitScript(pageProbe)
+  const page = await context.newPage()
+  try {
+    // 화면 재생률 — 부하가 걸리기 전(로그인 화면)에 2초 동안 rAF 간격을 잰다(사람이 정할 것 5번 · 1번 「화면 재생률과 한 프레임 길이를 함께 적고」)
+    await page.goto(`${preview.url}/`)
+    const refresh = await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const gaps = []
+          let last = 0
+          const until = performance.now() + 2000
+          const step = (t) => {
+            if (last !== 0) gaps.push(t - last)
+            last = t
+            if (t < until) requestAnimationFrame(step)
+            else done(gaps)
+          }
+          requestAnimationFrame(step)
+        })
+    )
+    say(`실행 ${n}: 로그인 · W-1 맞춤 기다림`)
+    await signIn(page, preview.url, "admin")
+    const cdp = await context.newCDPSession(page)
+    await cdp.send("Performance.enable")
+    const metrics = async () => {
+      const { metrics: m } = await cdp.send("Performance.getMetrics")
+      return Object.fromEntries(m.map((x) => [x.name, x.value]))
+    }
+    const heap = []
+    const started = { wall: Date.now(), mono: performance.now() }
+    server.send("begin")
+    await page.evaluate(() => globalThis.__vsoPerf.begin())
+    const m0 = await metrics()
+    let mWarm
+    say(`실행 ${n}: 재는 중 ${SECONDS}초(데우기 ${WARM}초)`)
+    for (let s = HEAP_EVERY_S; s <= SECONDS; s += HEAP_EVERY_S) {
+      const target = started.mono + s * 1000
+      if (WARM > s - HEAP_EVERY_S && WARM <= s) {
+        await sleep(Math.max(0, started.mono + WARM * 1000 - performance.now()))
+        server.send("warm")
+        await page.evaluate(() => globalThis.__vsoPerf.warm())
+        mWarm = await metrics()
+      }
+      await sleep(Math.max(0, target - performance.now()))
+      const m = await metrics()
+      heap.push({
+        t: s,
+        heapMb: m.JSHeapUsedSize / 1024 / 1024,
+        taskS: m.TaskDuration,
+      })
+      if (s % 60 === 0) say(`실행 ${n}: ${s}초`)
+    }
+    const page1 = await page.evaluate(() => globalThis.__vsoPerf.end())
+    const m1 = await metrics()
+    server.send("end")
+    const srv = await server.next("result")
+    const ended = { wall: Date.now(), mono: performance.now() }
+    return {
+      run: n,
+      started,
+      ended,
+      server: srv,
+      page: page1,
+      refresh,
+      cdp: { m0, mWarm: mWarm ?? m0, m1, heap },
+      chrome: browser.version(),
+    }
+  } finally {
+    await context.close().catch(() => {})
+    await browser.close().catch(() => {})
+    await preview.stop().catch(() => {})
+    await server.close()
+  }
+}
+
+// ── 셈 ────────────────────────────────────────────────────────────
+
+function analyse(r) {
+  const s = r.server
+  const p = r.page
+  const invalid = []
+  const runnerDrift = clockDrift({
+    wallStart: r.started.wall,
+    wallEnd: r.ended.wall,
+    monoStart: r.started.mono,
+    monoEnd: r.ended.mono,
+  })
+  const serverDrift = clockDrift(s.clock)
+  const pageDrift = clockDrift({
+    wallStart: p.marks.begin.wall,
+    wallEnd: p.marks.end.wall,
+    monoStart: p.marks.begin.mono,
+    monoEnd: p.marks.end.mono,
+  })
+  for (const [who, d] of [
+    ["실행기", runnerDrift],
+    ["서버", serverDrift],
+    ["페이지", pageDrift],
+  ])
+    if (d > SLEEP_LIMIT_MS)
+      invalid.push(
+        `${who} 벽시계 · 단조 시계 차이 ${Math.round(d)}ms(맥이 잠듦 추정)`
+      )
+  const maxGap = Math.max(...s.samples.map((x) => x.dt))
+  if (maxGap > GAP_LIMIT_S) invalid.push(`서버 표본 간격 최대 ${maxGap}초`)
+
+  const warmS = WARM
+  const after = s.samples.filter((x) => x.t >= warmS)
+  const sum = (k) => after.reduce((a, x) => a + x[k], 0)
+  const secs = after.reduce((a, x) => a + x.dt, 0)
+  const frames = p.frames.slice(p.marks.warm?.frame ?? 0)
+  const frameMs = frameLength(r.refresh)
+  const longtasks = p.longtasks.slice(p.marks.warm?.longtask ?? 0)
+  const lt = distribution(longtasks)
+  const wallS = (r.ended.mono - r.started.mono) / 1000
+  const taskWarm = r.cdp.m1.TaskDuration - r.cdp.mWarm.TaskDuration
+  const browserSecs = SECONDS - WARM
+  return {
+    invalid,
+    server: {
+      perSecond: {
+        emitted: sum("emitted") / secs,
+        accepted: sum("accepted") / secs,
+        rejected: sum("rejected") / secs,
+        written: sum("written") / secs,
+      },
+      backlogMax: maxAfter(s.samples, "backlog", warmS),
+      unwrittenMax: maxAfter(s.samples, "unwritten", warmS),
+      bufMax: maxAfter(s.samples, "bufMax", warmS),
+      eldP99Max: maxAfter(s.samples, "eldP99", warmS),
+      eldMax: maxAfter(s.samples, "eldMax", warmS),
+      cpu: distribution(after.map((x) => x.cpuPct)),
+      heap: growth(s.samples, "heapMb", SECONDS),
+      rss: growth(s.samples, "rssMb", SECONDS),
+      heapEndMb: s.samples.at(-1)?.heapMb,
+      rssEndMb: s.samples.at(-1)?.rssMb,
+    },
+    delivery: { ...s.latency, end: s.end },
+    browser: {
+      paint: {
+        ...distribution(p.latency.slice(p.marks.warm?.lat ?? 0)),
+        overflow: p.overflow,
+        waitingBatches: p.waitingBatches,
+      },
+      frames: {
+        ...droppedFrames(frames, frameMs),
+        worst60s: worstWindow(frames, frameMs),
+      },
+      longtasks: {
+        count: lt.count,
+        totalMs: longtasks.reduce((a, b) => a + b, 0),
+        p50: lt.p50,
+        max: lt.max,
+      },
+      mainThreadPct: (taskWarm / browserSecs) * 100,
+      heap: growth(
+        r.cdp.heap.map((h) => ({ t: h.t, heapMb: h.heapMb })),
+        "heapMb",
+        SECONDS
+      ),
+      heapStartMb: r.cdp.m0.JSHeapUsedSize / 1024 / 1024,
+      heapEndMb: r.cdp.m1.JSHeapUsedSize / 1024 / 1024,
+    },
+    wallS,
+  }
+}
+
+const f1 = (v) => (v === null || v === undefined ? "—" : Number(v).toFixed(1))
+const f0 = (v) =>
+  v === null || v === undefined
+    ? "—"
+    : Math.round(Number(v)).toLocaleString("en-US")
+const pct = (g) =>
+  g === null || g?.percent === null || g === undefined
+    ? "—"
+    : `${f1(g.early)} → ${f1(g.late)}(${g.percent >= 0 ? "+" : ""}${f1(g.percent)}%)`
+
+function summaryLines(conditions, results) {
+  const lines = []
+  const valid = results.filter((r) => r.a.invalid.length === 0)
+  lines.push(
+    `성능 기록 ${PILOT ? "예비 측정(PF-1)" : "본 측정"} · 실행 ${results.length}(유효 ${valid.length}) · 커밋 ${conditions.commit} · ${new Date().toISOString()}`,
+    `전체 기록: .perf-runs/${id}.json`,
+    "",
+    "조건(PF-4 — 전후 · 세 영역 모두 같은 값이어야 같은 표에 견줌)",
+    ...Object.entries(conditions).map(([k, v]) => `  ${k}: ${v}`),
+    ""
+  )
+  for (const r of results) {
+    const a = r.a
+    lines.push(
+      `── 실행 ${r.run}${a.invalid.length ? ` — 무효: ${a.invalid.join(" · ")}` : ""} (벽시계 ${f1(a.wallS)}초)`,
+      "서버(PF-9 - PF-12 · 데우기 뒤)",
+      `  초당 낸 보고 ${f1(a.server.perSecond.emitted)} · 받아들임 ${f1(a.server.perSecond.accepted)} · 거절 ${f1(a.server.perSecond.rejected)} · 구독자에게 다 씀 ${f1(a.server.perSecond.written)}`,
+      `  쌓임 최대: 서버 안 보고 ${f0(a.server.backlogMax)} · 아직 못 쓴 상태 이벤트 ${f0(a.server.unwrittenMax)} · 연결 쓰기 버퍼 ${f0(a.server.bufMax)}바이트`,
+      `  사건 고리 늦음: 초마다 p99의 최대 ${f1(a.server.eldP99Max)}ms · 최대 ${f1(a.server.eldMax)}ms`,
+      `  CPU(한 코어 = 100%) p50 ${f1(a.server.cpu.p50)}% · p95 ${f1(a.server.cpu.p95)}% · 최대 ${f1(a.server.cpu.max)}%`,
+      `  heapUsed 2-4분 평균 → 마지막 3분 평균(MB) ${pct(a.server.heap)} · rss ${pct(a.server.rss)} · 끝 heap ${f1(a.server.heapEndMb)} · rss ${f1(a.server.rssEndMb)}`,
+      `실시간 전달(PF-13 - PF-15 · 받음 → ${a.delivery.end === "written" ? "구독자 연결에 다 씀" : "상태 저장소 반영 직후(위반 주입)"} · 데우기 뒤)`,
+      `  표본 ${f0(a.delivery.count)} · p50 ${f1(a.delivery.p50)}ms · p95 ${f1(a.delivery.p95)}ms · p99 ${f1(a.delivery.p99)}ms · 최대 ${f1(a.delivery.max)}ms${a.delivery.overflow ? ` · 버림 ${a.delivery.overflow}` : ""}`,
+      "브라우저(PF-17 - PF-21 · W-1 · 관리자 · 데우기 뒤)",
+      `  받음 → 그려짐 표본 ${f0(a.browser.paint.count)} · p50 ${f1(a.browser.paint.p50)}ms · p95 ${f1(a.browser.paint.p95)}ms · p99 ${f1(a.browser.paint.p99)}ms · 최대 ${f1(a.browser.paint.max)}ms${a.browser.paint.overflow ? ` · 버림 ${a.browser.paint.overflow}` : ""}`,
+      `  한 프레임(부하 전 로그인 화면 2초 · rAF 간격 중앙값) ${f1(a.browser.frames.frameMs)}ms · 떨어뜨린 프레임 ${f0(a.browser.frames.dropped)} / 기대 ${f0(a.browser.frames.expected)} = ${f1(a.browser.frames.ratio * 100)}% · 가장 나쁜 60초 창 ${a.browser.frames.worst60s ? `${f1(a.browser.frames.worst60s.ratio * 100)}%` : "—"}`,
+      `  긴 작업 ${f0(a.browser.longtasks.count)}개 · 합 ${f1(a.browser.longtasks.totalMs / 1000)}초 · p50 ${f1(a.browser.longtasks.p50)}ms · 가장 긴 것 ${f1(a.browser.longtasks.max)}ms`,
+      `  주 스레드 작업 시간 ${f1(a.browser.mainThreadPct)}%(CDP TaskDuration) · JS 힙(MB) ${pct(a.browser.heap)} · 시작 ${f1(a.browser.heapStartMb)} · 끝 ${f1(a.browser.heapEndMb)}`,
+      ""
+    )
+  }
+  lines.push(
+    PILOT
+      ? "판정: 예비 측정은 통과 · 실패를 가리지 않는다(PF-1) — 이 값을 근거로 기준 · 반복 횟수를 승인받는다(PF-2)"
+      : "판정: 승인된 기준(PF-2 · 결정 기록)과 견준다 — 기준을 낮춰 통과시키지 않는다(PF-3)"
+  )
+  return lines
+}
+
+// ── 시작 ──────────────────────────────────────────────────────────
+
+const cpu = cpus()
+const conditions = {
+  commit:
+    sh("git rev-parse --short HEAD") +
+    (sh("git status --porcelain") ? " + 커밋 안 한 변경" : ""),
+  기계: `${cpu[0]?.model ?? "?"} · 코어 ${cpu.length} · 메모리 ${Math.round(totalmem() / 1024 ** 3)}GB · ${platform()} ${release()}`,
+  전원:
+    platform() === "darwin"
+      ? sh("pmset -g batt | head -1").replace(/^Now drawing from /, "") || "—"
+      : "—",
+  Node: process.version,
+  "기기 · 갱신": "1,000대(시드 60 + 합성 940 — 성능 시드) × 1초 주기 보고",
+  "서버 처음 상태":
+    "검토 모드 · 성능 시드 · 장애 주입 끔 · 센서 시드 고정(SEED_RNG) · 실행마다 새로 띄움",
+  "재는 시간": `${SECONDS}초(데우기 ${WARM}초 뺌) · 반복 ${RUNS}`,
+  화면: `W-1 관제 대시보드 · 관리자(1,000대 모두 구독) · 크롬 한 탭 · ${VIEWPORT.width}×${VIEWPORT.height} · 헤드리스 · 서버 연결 모드 · 맞춤 끝난 뒤부터`,
+  "함께 돎": "simulator · vite preview · 크롬이 같은 맥의 CPU를 나눔(PF-7)",
+  "다른 앱": "사람이 닫고 돌림(확인: 실행 전 다른 앱 종료)",
+  위반주입: `PERF_END=${process.env.PERF_END ?? "written"} · PERF_RECORD=${process.env.PERF_RECORD ?? "1"}`,
+}
+
+const chromium = await load("playwright", "chromium")
+const results = []
+let exitCode = 0
+try {
+  for (let n = 1; n <= RUNS; n += 1) {
+    const r = await oneRun(n, chromium)
+    conditions.크롬 = r.chrome
+    r.a = analyse(r)
+    results.push(r)
+    writeFileSync(jsonFile, JSON.stringify({ conditions, results }, null, 0))
+    say(
+      `실행 ${n} 끝${r.a.invalid.length ? ` — 무효: ${r.a.invalid.join(" · ")}` : ""}`
+    )
+  }
+} catch (e) {
+  exitCode = 1
+  say(`실패: ${e instanceof Error ? e.stack : String(e)}`)
+  results.push({
+    run: results.length + 1,
+    failed: String(e instanceof Error ? e.message : e),
+  })
+}
+const ok = results.filter((r) => r.a !== undefined)
+const lines = summaryLines(conditions, ok)
+for (const r of results.filter((x) => x.failed))
+  lines.splice(3, 0, `실패한 실행 ${r.run}: ${r.failed}`)
+writeFileSync(summaryFile, `${lines.join("\n")}\n`)
+console.log(`\n${lines.join("\n")}\n요약: .perf-runs/${id}-요약.txt`)
+notify(summaryFile)
+process.exit(exitCode)

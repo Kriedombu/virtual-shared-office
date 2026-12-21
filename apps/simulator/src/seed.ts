@@ -90,6 +90,32 @@ export const DEVICES: readonly Device[] = [
   ...loungeDevices(),
 ]
 
+/** 성능 시드(판정 표 17 PF-5)에서 시드 60대에 더하는 합성 기기 수 — 합쳐 1,000대 */
+export const PERF_EXTRA_DEVICES = 1000 - 60
+
+/**
+ * 성능 시드의 합성 기기 — 환경 센서 · 콘센트를 번갈아 방 넷에 차례로 나눈다(판정 표 17 「사람이 정할 것」 2번 · D-029).
+ * 시드 60대의 동작(시연용 넷 · 재실 · 자동화)은 그대로 두려고 재실 센서 · 조명 · 냉난방은 만들지 않고, 시연용으로도 두지 않는다.
+ * 콘센트는 방 기기처럼 꺼진 채로 시작한다(예약 · 0명 끄기 자동화가 측정 동안 명령을 내지 않게)
+ */
+export function perfDevices(count: number): Device[] {
+  const out: Device[] = []
+  for (let i = 1; i <= count; i += 1) {
+    const room = ROOMS[(i - 1) % ROOMS.length]!
+    const kind: Device["kind"] = i % 2 === 1 ? "envSensor" : "outlet"
+    out.push({
+      id: `perf-${kind === "envSensor" ? "env" : "outlet"}-${String(i).padStart(4, "0")}`,
+      kind,
+      floorId: room.floorId,
+      zoneId: room.zoneId,
+      roomId: room.id,
+      shared: false,
+      demo: false,
+    })
+  }
+  return out
+}
+
 /** 처음 값 — 기기 종류와 자리마다 정해 둔다 */
 export function initialValues(device: Device, index: number): DeviceValues {
   switch (device.kind) {

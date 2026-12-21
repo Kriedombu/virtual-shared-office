@@ -60,6 +60,8 @@ export type DeviceSimDeps = {
   readonly logFault: (entry: FaultLogEntry) => void
   /** 1초 주기 보고를 돌릴지(시험에서 끌 수 있음) */
   readonly periodicReports: boolean
+  /** 보고를 낼 때마다 — 성능 기록(판정 표 17 PF-9)만 쓴다 */
+  readonly onReport?: () => void
 }
 
 export class DeviceSim {
@@ -308,6 +310,7 @@ export class DeviceSim {
 
   private sendReport(report: DeviceReport): void {
     this.lastReport.set(report.deviceId, report)
+    this.deps.onReport?.()
     this.send(report.deviceId, { type: "report", report })
   }
 

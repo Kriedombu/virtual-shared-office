@@ -147,9 +147,8 @@ const isLive = (r: StoredReservation) => !r.cancelled && !r.released
 export class Store {
   readonly generation = randomUUID()
   readonly seedVersion = SEED_VERSION
-  readonly devices: ReadonlyMap<string, Device> = new Map(
-    DEVICES.map((d) => [d.id, d])
-  )
+  /** 기기 목록 — 시드 60대(DEVICES) · 성능 시드면 합성 기기를 더한 목록(판정 표 17 PF-5) */
+  readonly devices: ReadonlyMap<string, Device>
   readonly rooms: ReadonlyMap<string, Room> = new Map(
     ROOMS.map((r) => [r.id, r])
   )
@@ -188,8 +187,9 @@ export class Store {
 
   readonly startedAt: number
 
-  constructor(startedAt: number) {
+  constructor(startedAt: number, devices: readonly Device[] = DEVICES) {
     this.startedAt = startedAt
+    this.devices = new Map(devices.map((d) => [d.id, d]))
     this.intake = createIntake(this.generation)
     for (const a of ACCOUNTS)
       this.accounts.set(a.userId, { ...a, zoneIds: [...a.zoneIds], rev: 1 })

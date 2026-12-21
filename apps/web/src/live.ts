@@ -24,6 +24,7 @@ import type { Target } from "@vso/core"
 import { createLocalSimulator } from "@vso/realtime/sim"
 import type { Session, SessionStore } from "./session.ts"
 import type { OfficeData } from "./types.ts"
+import { perfHook } from "./dashboard/measure.ts"
 
 /** DISCONNECT 0x98 Administrative action — 권한 변경(simulator broker REASON.disconnectAdmin) */
 const ADMIN_DISCONNECT = 0x98
@@ -112,6 +113,7 @@ export class Live {
   private readonly schedule = createPaintScheduler(
     () => {
       this.published = this.state
+      perfHook()?.published(this.published)
       for (const l of [...this.listeners]) l()
     },
     PAINT_MIN_GAP_MS,
@@ -194,6 +196,7 @@ export class Live {
     const now = performance.now()
     const data = patch.snap?.data
     if (data !== undefined && data !== this.state.snap.data) {
+      perfHook()?.received()
       const before = this.state.snap.data
       if (before === undefined || before.generation !== data.generation)
         this.appliedAt.clear()

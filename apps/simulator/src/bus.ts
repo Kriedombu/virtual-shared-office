@@ -15,10 +15,12 @@ export class Bus {
     this.broker = broker
   }
 
+  /** `done`은 aedes가 그 발행을 구독자 모두에게 쓴 뒤(발행 콜백) — 성능 기록(판정 표 17 PF-13)만 쓴다 */
   publish(
     topic: string,
     payload: unknown,
-    opts: { qos?: 0 | 1; retain?: boolean } = {}
+    opts: { qos?: 0 | 1; retain?: boolean } = {},
+    done?: () => void
   ): void {
     const retain = opts.retain ?? false
     if (retain && topic !== topics.generation)
@@ -35,6 +37,7 @@ export class Bus {
       },
       () => {
         this.pending -= 1
+        done?.()
       }
     )
   }

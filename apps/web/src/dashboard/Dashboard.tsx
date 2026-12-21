@@ -36,7 +36,13 @@ import {
   type Column,
   type DetailItem,
 } from "kriedombu-ui"
-import { useMemo, useRef, useSyncExternalStore, type ReactNode } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { connectionView, useNow } from "../connection-view.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
@@ -47,7 +53,7 @@ import { linkTone, occupancyTone } from "../status.ts"
 import type { OfficeData } from "../types.ts"
 import { Anomalies } from "./Anomalies.tsx"
 import { isDisconnected } from "./connection.ts"
-import { usePaintedMarks } from "./measure.ts"
+import { perfHook, usePaintedMarks } from "./measure.ts"
 import {
   buildDashboard,
   exceedText,
@@ -113,6 +119,10 @@ export function Dashboard({
 
   // W1-48 그린 때 — 반영 순번이 바뀐 기기를 그린 뒤 적는다
   usePaintedMarks(data, state.appliedAt, state.receivedAt)
+  // 대량 기기 성능 기록(판정 표 17 PF-18) — 이 상태로 그린 커밋을 알린다(측정 때만 손잡이가 있음)
+  useEffect(() => {
+    perfHook()?.committed(state)
+  }, [state])
 
   const history = useRef(powerHistory())
   const points = board ? history.current.push(board) : []
