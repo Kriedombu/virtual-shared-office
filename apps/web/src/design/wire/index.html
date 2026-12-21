@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>와이어프레임 — 기준 화면 아홉</title>
+    <title>와이어프레임 — 모든 화면</title>
     <!-- 개발 서버 전용(S4a 와이어프레임 · 납품 전 지움) — 빌드 입력에 들어가지 않는다 -->
     <style>
       :root {
@@ -199,7 +199,7 @@
   </head>
   <body>
     <main>
-      <h1>와이어프레임 — 기준 화면 아홉(1280 · 360)</h1>
+      <h1>와이어프레임 — 모든 화면(1280 · 360)</h1>
       <p class="why">
         S4a(사이클 워크플로). 회색 상자 = 영역, 상자 안 글 = 들어갈 것. n/N =
         출시 제품 실제 화면에서 그 배치를 쓴 수(시안 · 콘셉트 0). 모양 · 색 ·
@@ -979,6 +979,701 @@
             1280 펼침 — 대시보드 본문 맨 위(고를 것 6-A). 접으면 한 줄. 360은 해
             볼 것이 한 열 · 첫 방문에도 한 줄 접힘(모바일은 줄임 — 표본 1)
           </p>
+        </div>
+      </div>
+
+      <!-- ============ 2026-12-21 남은 화면 ============ -->
+      <h2>남은 화면 — 2차 고를 것(2026-12-21)</h2>
+      <p class="why">
+        2026-12-18 와이어프레임은 기준 화면 아홉만 덮었다. 남은 화면 열 개(S-1 ·
+        M-0 · A-1 · A-4 · A-5 · A-6 · A-7 · K-1 · K-3 · M-4)를 같은 꼴로 더했다.
+        근거는 출시 제품 실제 화면 빈도(레포 밖
+        <code>scratch/s4a-20261221/</code>
+        — 자동화 규칙 · 승인형 제안 · 서버 상태와 사용 리포트와 알림 · 진입 화면
+        넷). 과반이 없는 곳만 아래 「고를 것」으로 올리고 권고(검은 칸)를 미리
+        골랐다.
+      </p>
+      <table>
+        <tr>
+          <th>#</th>
+          <th>무엇</th>
+          <th>A</th>
+          <th>B</th>
+          <th>근거</th>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td>A-6 상세 자리</td>
+          <td>
+            <span class="pick rec">A</span>목록 위에 덮는 오른쪽 서랍(A-8과 같은
+            꼴)
+          </td>
+          <td>
+            <span class="pick">B</span>고정 두 칸(<code>ListDetailPage</code> —
+            화면 정리 첫 안)
+          </td>
+          <td>목록 옆 상세 7곳 중 덮는 서랍 5 · 고정 두 칸 · 블레이드 2</td>
+        </tr>
+        <tr>
+          <td>8</td>
+          <td>A-6 처리 이력</td>
+          <td>
+            <span class="pick rec">A</span>상태 탭 「새 제안 · 처리됨」(건수) —
+            처리됨 줄에 누가 · 언제 · 결과
+          </td>
+          <td>
+            <span class="pick">B</span>상세 안 세로 타임라인(화면 정리 첫 안)
+          </td>
+          <td>
+            제안 안 타임라인 0/13 · 이력은 따로 표 · 쪽 3 · 상태 탭 4/12(탭에
+            건수 4/4)
+          </td>
+        </tr>
+        <tr>
+          <td>9</td>
+          <td>A-5 대상(방 · 기기 종류) 자리</td>
+          <td>
+            <span class="pick rec">A</span>「무엇을」 블록 안(동작 줄과 함께)
+          </td>
+          <td><span class="pick">B</span>조건 앞 따로 칸</td>
+          <td>조건 · 동작 줄 안 5/11 · 따로 칸 4/11</td>
+        </tr>
+        <tr>
+          <td>10</td>
+          <td>A-5 「재실 0명」 지속 분 입력</td>
+          <td>
+            <span class="pick rec">A</span>숫자 칸 + 「분」(1-240 — 서버와 같은
+            검사)
+          </td>
+          <td>
+            <span class="pick">B</span>미리 정한 값 드롭다운(5 · 10 · 15 · 30 ·
+            60)
+          </td>
+          <td>
+            숫자 칸 1/4 · 드롭다운 2/4 · 종류 고르기 1 — 과반 없음. 범위가
+            1-240이라 A
+          </td>
+        </tr>
+        <tr>
+          <td>11</td>
+          <td>S-1 역할 고르기 꼴</td>
+          <td>
+            <span class="pick rec">A</span>역할 카드 셋(역할 · 설명 한 줄 ·
+            들어가기) — 1280 가로 · 360 세로
+          </td>
+          <td>
+            <span class="pick">B</span>지금 — 가운데 좁은 패널 + 단추 셋(설명
+            없음)
+          </td>
+          <td>
+            큰 카드 8/11 · 1280 가로 9/11 · 360 세로 8/8 · 설명 한 줄 7/11 ·
+            좁은 가운데 패널 0(앱 안 진입 화면 표본 3뿐 — 편향)
+          </td>
+        </tr>
+        <tr>
+          <td>12</td>
+          <td>M-4 알림 권한 묻는 때</td>
+          <td>
+            <span class="pick rec">A</span>M-2 위 「알림 켜기」 단추를 누를
+            때(사람의 행동에서)
+          </td>
+          <td>
+            <span class="pick">B</span>앱 첫 실행에 전체 화면 안내 → 운영체제 창
+          </td>
+          <td>
+            제품 그림 1(전체 화면 · 위치 권한) · Android 공식 지침 「사용자
+            행동에서 · 쓰임이 분명한 자리에서 묻기」
+          </td>
+        </tr>
+        <tr>
+          <td>13</td>
+          <td>K-3 예약 제목 칸</td>
+          <td>
+            <span class="pick rec">A</span>둠(기본 「현장 예약」 · 바꿀 수 있음
+            — 화면 정리 · 구현 그대로)
+          </td>
+          <td><span class="pick">B</span>뺌(「현장 예약」 고정)</td>
+          <td>
+            제목 칸 없음 7/8. 원문 기능을 빼는 쪽은 권고로 올리지 않는다(전역
+            규칙)
+          </td>
+        </tr>
+      </table>
+      <p class="thin">
+        빈도와 어긋나지만 고르지 않는 것(알림): ① A-1 연결 목록(업계 9/11) ·
+        상태 낱말 · 판 표시는 플랜 10번에 없다 — 넣지 않는다 ② A-7 「오늘」 고정
+        · 기간 고르기 없음(업계 기간 고르기 7/8)은 서버 메모리가 그 세대 것만
+        가져서다(B12) · 장소 필터(8/9)는 한 층 방 넷이라 해당 없음 ③ K-3 길이 30
+        · 60분 · 연장 30분 고정은 승인 값(D-010 5번 — 업계 15분부터 · 넷 이상
+        5/7) ④ K-1 「체험 단말로 시작」은 업계 0/9 — 데모 입구라 둔다 ⑤ A-5 조건
+        하나(업계 조건 여럿 묶기 6/9) — 규칙 꼴이 조건 하나(D-059) ⑥ A-4 조건
+        칸(업계 3/9) · 마지막 실행 칸(3/9)은 판정 표 18 줄이라 둔다
+      </p>
+
+      <!-- ============ S-1 · M-0 ============ -->
+      <h2>⑩ S-1 데모 로그인(웹 · admin) · M-0(모바일)</h2>
+      <p class="why">
+        비밀번호 칸 없음 11/12 · 큰 카드 8/11 · 1280 가로 9/11 · 360 세로 8/8 ·
+        선택지마다 설명 한 줄 7/11 · 「데모」 낱말을 제목에 10/12(배지 0) ·
+        초기화 안내 6/11 · 로고 위 왼쪽 11/12 · 360 단추 폭 = 내용 폭 5/8. M-0은
+        그림 N=1 — S-1을 따른다(글 근거: 데모 진입이 로그인 첫 화면에 8/11)
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 v pad gray">
+            <div class="h" style="height: 30px">
+              <div class="b w" style="width: 200px">앱 이름(위 왼쪽)</div>
+              <div class="g"></div>
+              <div class="b w" style="width: 150px">지원자 개인 데모</div>
+            </div>
+            <div class="v g" style="margin: 30px 110px 0; gap: 10px">
+              <div class="b m" style="height: 26px">
+                notice — 실패 얼럿 · 다시 시도(오류 · 빈 · 거절 상태만)
+              </div>
+              <div class="b w" style="height: 46px">
+                <b>제목</b> 「데모로 들어가기」 · 설명 한 줄(함께 쓰는 한 공간)
+              </div>
+              <div class="h" style="height: 170px">
+                <div class="b w g">
+                  <b>역할 카드</b> 일반 사용자<br />설명 한 줄 — 관제 · 제어 ·
+                  예약<br /><br />[들어가기]
+                </div>
+                <div class="b w g">
+                  <b>역할 카드</b> 운영자<br />설명 한 줄 — 맡은 구역 제어<br /><br />[들어가기]
+                </div>
+                <div class="b w g">
+                  <b>역할 카드</b> 관리자<br />설명 한 줄 — 모든 기기 · 관리자
+                  웹<br /><br />[들어가기]
+                </div>
+              </div>
+              <div class="b w" style="height: 26px">
+                초기화 안내 — 매일 04:00(한국 시간) 처음 상태로 · 다른 방문자도
+                함께 씀
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 S-1(웹 셋 · admin은 관리자 · 운영자 둘). 고를 것 11-A. 로딩은
+            카드 자리 스켈레톤 · 누른 카드 단추 안 처리 중
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v pad gray">
+            <div class="b w" style="height: 28px">
+              앱 이름 · 지원자 개인 데모
+            </div>
+            <div class="b m" style="height: 24px">실패 얼럿</div>
+            <div class="b w" style="height: 40px"><b>제목</b> · 설명</div>
+            <div class="b w" style="height: 70px">
+              역할 카드 — 일반 사용자 · 설명 · [들어가기]
+            </div>
+            <div class="b w" style="height: 70px">역할 카드 — 운영자</div>
+            <div class="b w" style="height: 70px">역할 카드 — 관리자</div>
+            <div class="b w g">초기화 안내 한 줄</div>
+          </div>
+          <p class="cap">
+            360 S-1 · M-0(앱 — 위 앱 이름 · 꽉 찬 단추는 앱 관례)
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ A-1 ============ -->
+      <h2>⑪ A-1 서버 상태(admin)</h2>
+      <p class="why">
+        맨 위 숫자 요약 6/10(3-7칸) · 연결 수 9/10 · 왼쪽 사이드 7/11 · 가동
+        정보는 경과 시간 4/10(뜬 시각 절대 0/10 — 플랜 「뜬 시각」대로 둠) ·
+        시계열 차트 4/10(뺌 — 과반 아님) · 강제 끊기 자리 과반 없음(이 화면은
+        끊지 않음 — A-2 · A-3)
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 158px">
+              사이드(펼침 ≈210)<br /><b>서버 상태</b><br />오늘 회의실 사용<br />사용자
+              · 권한<br />단말<br />제어 기록<br />자동화 규칙<br />제안
+            </div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 34px">
+                상단 바 — 위치 · 연결 모드
+              </div>
+              <div class="v g pad">
+                <div class="h" style="height: 36px">
+                  <div class="b w g">
+                    <b>제목</b> 서버 상태 · 설명 한 줄(D3)
+                  </div>
+                  <div class="b w" style="width: 130px"><b>처음 상태로</b></div>
+                </div>
+                <div class="b m" style="height: 26px">
+                  notice — 지원자 개인 데모 · 바꾼 권한은 다른 방문자에게도
+                </div>
+                <div class="h" style="height: 62px">
+                  <div class="b w g">타일 지금 세대(짧은 꼴)</div>
+                  <div class="b w g">타일 뜬 시각</div>
+                  <div class="b w g">타일 열린 연결</div>
+                  <div class="b w g">타일 기기 60 · 시연용 4</div>
+                </div>
+                <div class="h g">
+                  <div class="v g">
+                    <div class="b w g">
+                      <b>패널</b> 다시 뜨면 돌아가는 것<br />권한 · 단말 · 예약
+                      · 명령 기록 · 자동화 규칙
+                    </div>
+                    <div class="b w" style="height: 62px">
+                      <b>패널</b> 자동화 규칙(A-1.5)<br />켜진 규칙 2 · 마지막
+                      실행 · 「자동화 규칙」으로
+                    </div>
+                  </div>
+                  <div class="v g">
+                    <div class="b w" style="height: 92px">
+                      <b>패널</b> 되돌리기<br />다음 매일 되돌림 04:00 · 마지막
+                      되돌림
+                    </div>
+                    <div class="b w g">
+                      <b>패널</b> 장애 주입 기록 — 표(기기 · 시나리오 · 켠 시각)
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280. 「처음 상태로」 → 확인 대화상자(관리자만 · 운영자는 잠금 +
+            까닭). 자동화 규칙 패널은 D-059 10번(순서 18 화면 때 더함)
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">
+              ☰ 서버 상태 · 처음 상태로
+            </div>
+            <div class="v g pad">
+              <div class="b m" style="height: 34px">notice</div>
+              <div class="grid2" style="height: 110px">
+                <div class="b w">세대</div>
+                <div class="b w">뜬 시각</div>
+                <div class="b w">연결</div>
+                <div class="b w">기기</div>
+              </div>
+              <div class="b w" style="height: 70px">다시 뜨면 돌아가는 것</div>
+              <div class="b w" style="height: 46px">자동화 규칙 줄</div>
+              <div class="b w" style="height: 46px">되돌리기</div>
+              <div class="b w g">장애 주입 기록(행 카드)</div>
+            </div>
+          </div>
+          <p class="cap">360 — 타일 2열 · 패널 한 열</p>
+        </div>
+      </div>
+
+      <!-- ============ A-4 ============ -->
+      <h2>⑫ A-4 자동화 규칙 목록(admin)</h2>
+      <p class="why">
+        표 6/9 · 이름 9/9 · 동작 요약(종류 칩) 5/9 · 켜짐 스위치 목록에 5/9(행
+        끝 3) · 만들기 단추 오른쪽 위 7/9 · 페이지 안 검색 7/9 · 개수 5/9 · 행을
+        누르면 다른 쪽 3/7(과반 아님 — <code>ListPage</code> → A-5) · 행 끝 메뉴
+        없음 4/9 · 표 행 ≈45 · 빈 상태 「없습니다」 4/4
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 158px">
+              사이드(펼침 ≈210)<br />서버 상태<br />…<br /><b>자동화 규칙</b
+              ><br />제안
+            </div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 34px">상단 바</div>
+              <div class="v g pad">
+                <div class="h" style="height: 36px">
+                  <div class="b w g">
+                    <b>제목</b> 자동화 규칙 · 설명 한 줄(D3)
+                  </div>
+                  <div class="b w" style="width: 110px"><b>규칙 만들기</b></div>
+                </div>
+                <div class="b m" style="height: 24px">
+                  notice — 서버가 잠든 동안 · 다시 뜨면 시드 규칙 둘로
+                </div>
+                <div class="h" style="height: 30px">
+                  <div class="b w" style="width: 220px">검색(이름)</div>
+                  <div class="b w g"></div>
+                  <div class="b w" style="width: 70px">n개</div>
+                </div>
+                <div class="b w g">
+                  <b>표</b> — 이름(링크 → A-5) | 조건 요약 「매일 09:00」 ·
+                  「재실 0명 10분」 | 동작 칩 「조명 · 냉난방 켜기」 · 방 4 |
+                  마지막 실행 「오늘 09:00 · 방 4 켬」 | 켜짐 스위치(행 끝)<br />행
+                  ≈45 · 행 끝 메뉴 없음
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280. 스위치 → 곧바로 적용 · 토스트(성공 · 성공 + 경고). 로컬
+            시뮬레이션 · 일반 사용자는 스위치 잠금 + 까닭
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">☰ 자동화 규칙 ＋</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 28px">검색</div>
+              <div class="b w" style="height: 74px">
+                규칙 카드 — 이름 · 조건 · 동작 칩 · 마지막 실행 · 스위치(카드
+                안)
+              </div>
+              <div class="b w" style="height: 74px">규칙 카드</div>
+              <div class="b w g">…</div>
+            </div>
+          </div>
+          <p class="cap">
+            360 — 카드 세로 · 스위치 카드 안 · ＋ 오른쪽 위(2/2)
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ A-5 ============ -->
+      <h2>⑬ A-5 자동화 규칙 편집(admin)</h2>
+      <p class="why">
+        노드 편집기 아님 12/15 · 한 쪽 양식 8/12 · 이름 맨 위 9/11 · 「언제 →
+        무엇을」 위아래 블록 6/11 · 저장 아래 9/11 · 켜짐 스위치 편집 화면에
+        없음 5/7 · 시험 실행 없음 7/10 · 오류는 칸 바로 아래 3/4 · 템플릿에서
+        시작 2/12
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 158px">
+              사이드<br />…<br /><b>자동화 규칙</b>
+            </div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 34px">
+                상단 바 — 자동화 규칙 › 규칙 이름
+              </div>
+              <div class="v g pad" style="padding: 8px 120px">
+                <div class="b w" style="height: 34px">
+                  <b>제목</b> 규칙 고치기 · 수정 순번 n
+                </div>
+                <div class="b m" style="height: 24px">
+                  오류 요약(저장 실패 때) · 충돌 얼럿 — 다른 사람이 먼저 바꿈 →
+                  [새로 불러오기]
+                </div>
+                <div class="b w" style="height: 40px">
+                  <b>이름</b> 칸(1-40자)
+                </div>
+                <div class="b w" style="height: 96px">
+                  <b>언제</b> 블록<br />조건 종류: (●) 영업 시작 시각 ( ) 재실
+                  0명이 이어지면<br />시각 칸 09:00(매일 · 한국 시간) / 숫자 칸
+                  10 「분」(1-240)
+                </div>
+                <div class="b w" style="height: 96px">
+                  <b>무엇을</b> 블록<br />동작: 켜기(영업 시작) · 끄기(재실 0명)
+                  — 조건이 정함<br />대상 방: ☑ A ☑ B ☑ C ☑ D · 기기 종류: ☑
+                  조명 ☑ 냉난방 ☐ 콘센트
+                </div>
+                <div class="g"></div>
+                <div class="h" style="height: 34px">
+                  <div class="g"></div>
+                  <div class="b w" style="width: 80px">취소</div>
+                  <div class="b w" style="width: 80px"><b>저장</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 고치기(만들기는 같은 양식 · 비어 있음 — 이름 · 조건 첫 값).
+            가운데 좁은 열(꽉 참 4/7 · 좁은 열 3/7 — <code>FormPage</code>
+            기본). 떠나면 이탈 확인 대화상자(A-5.5)
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">‹ 규칙 고치기 · 저장</div>
+            <div class="v g pad">
+              <div class="b m" style="height: 26px">오류 요약</div>
+              <div class="b w" style="height: 36px">이름</div>
+              <div class="b w" style="height: 110px">
+                언제 — 조건 종류 · 시각 / 분
+              </div>
+              <div class="b w" style="height: 130px">
+                무엇을 — 동작 · 대상 방 · 기기 종류
+              </div>
+              <div class="b w g"></div>
+              <div class="b w" style="height: 34px">[저장](아래 꽉 참)</div>
+            </div>
+          </div>
+          <p class="cap">
+            360 — 위 막대 오른쪽 저장(Apple) · 아래 꽉 찬 저장(SmartThings) —
+            아래로
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ A-6 ============ -->
+      <h2>⑭ A-6 승인형 제안(admin)</h2>
+      <p class="why">
+        목록 표 7/11 · 영향 크기 칸 10/10 · 범주 칸 7/11 · 위 요약 7/11 · 거절
+        계열 동작 9/12 · 승인 · 거절 같은 줄 4/5(승인 채움 · 거절 글 단추) ·
+        전후 비교 7/13(현재 · 제안 열 — 제안이 오른쪽 6/6) + 한 줄 요약 문장 7/7
+        · 근거 수치 11/13 · 「추정」 낱말 7/8 · 확신도 0/14 · 여럿 한꺼번에 적용
+        0/12 · 근거 기간은 상세에만 3/13(목록 0/11)
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 158px">
+              사이드<br />…<br />자동화 규칙<br /><b>제안</b>
+            </div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 34px">상단 바</div>
+              <div class="v g pad">
+                <div class="b w" style="height: 34px">
+                  <b>제목</b> 제안 · 설명 한 줄 — 「모의 분석 결과입니다」
+                </div>
+                <div class="h" style="height: 46px">
+                  <div class="b w g">요약 — 새 제안 n · 추정 절감 kWh</div>
+                  <div class="b w g">요약 — 처리됨 n</div>
+                </div>
+                <div class="b w" style="height: 26px">
+                  탭 「새 제안 n」 「처리됨 n」
+                </div>
+                <div class="b w g">
+                  <b>표</b> — 제안 제목 | 범주(규칙 바꾸기) | 영향 「추정 하루 n
+                  kWh」 | 대상 방<br />처리됨 탭: + 결과 · 누가 · 언제(A-6.4)
+                </div>
+              </div>
+            </div>
+            <div
+              class="b w"
+              style="width: 330px; border-left: 2px solid var(--ink)"
+            >
+              <b>오른쪽 서랍(덮음 · ≈54%)</b><br />제목 · 「모의 분석 결과」
+              표시<br /><br />요약 문장 「회의실 C를 18:30에 끄면 하루 n kWh
+              절감(추정)」<br /><br /><b>전후 비교</b> 표 — 항목 | 현재 |
+              제안<br />조건 · 대상 · 동작<br /><br /><b>근거 수치</b> 이름-값 —
+              관찰 기간 · 18시 뒤 재실 비율 · …<br /><br />[승인](채움)
+              [거절](글 단추) — 근거 · 비교 뒤 아래 왼쪽
+            </div>
+          </div>
+          <p class="cap">
+            1280 — 고를 것 7-A · 8-A. 승인 → 확인 대화상자 → 규칙 적용(A-4로
+            가는 링크) · 거절 → 확인 대화상자(까닭 입력 없음)
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">☰ 제안</div>
+            <div class="v g pad">
+              <div class="b w" style="height: 26px">탭 새 제안 · 처리됨</div>
+              <div class="b w" style="height: 64px">
+                제안 카드 — 제목 · 영향
+              </div>
+              <div class="b w" style="height: 64px">제안 카드</div>
+              <div class="b d g">
+                누르면 전체 쪽 상세 — 요약 · 비교 · 근거 · 아래 고정 [승인]
+                [거절]
+              </div>
+            </div>
+          </div>
+          <p class="cap">360 — 휴대폰 승인 표본 0(근거 얇음)</p>
+        </div>
+      </div>
+
+      <!-- ============ A-7 ============ -->
+      <h2>⑮ A-7 오늘 회의실 사용(admin)</h2>
+      <p class="why">
+        수치 카드 줄 7/10(가운데값 4칸 — B12 셋만) · 차트 10/10(막대가 가장
+        많음) · 노쇼 · 체크인 지표 6/10 · 방마다 표 3/10(B12 원문대로 둠) · 기간
+        고르기 7/8 · 장소 필터 8/9(이 데모는 「오늘 · 서버 세대 안」 · 한 층 방
+        넷 — 위 알림 ②)
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h" style="gap: 0">
+            <div class="b d" style="width: 158px">
+              사이드<br />서버 상태<br /><b>오늘 회의실 사용</b><br />…
+            </div>
+            <div class="v g" style="gap: 0">
+              <div class="b w" style="height: 34px">상단 바</div>
+              <div class="v g pad">
+                <div class="b w" style="height: 34px">
+                  <b>제목</b> 오늘 회의실 사용 · 「오늘 00:00부터 · 서버가 다시
+                  뜨면 처음부터」
+                </div>
+                <div class="h" style="height: 60px">
+                  <div class="b w g">예약 시간 합</div>
+                  <div class="b w g">재실 있음 시간 합</div>
+                  <div class="b w g">풀린 예약 수</div>
+                </div>
+                <div class="b w g">
+                  <b>방마다 표</b> — 방 | 예약 시간 | 재실 있음 시간 | 풀린 예약
+                  | 막대(예약 대비 재실 — 칸 안 가로 막대)
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            1280 — 차트는 표 칸 안 막대(방 넷이라 따로 차트 판을 두지 않음)
+          </p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">☰ 오늘 회의실 사용</div>
+            <div class="v g pad">
+              <div class="grid2" style="height: 110px">
+                <div class="b w">예약</div>
+                <div class="b w">재실</div>
+                <div class="b w">풀림</div>
+                <div class="b w">갱신 시각</div>
+              </div>
+              <div class="b w" style="height: 62px">방 카드 — 막대 · 수</div>
+              <div class="b w" style="height: 62px">방 카드</div>
+              <div class="b w g">…</div>
+            </div>
+          </div>
+          <p class="cap">360 — 카드 2열 · 방 카드</p>
+        </div>
+      </div>
+
+      <!-- ============ K-1 ============ -->
+      <h2>⑯ K-1 체험 단말 시작 · 단말 등록(키오스크 · 가로)</h2>
+      <p class="why">
+        단말에서 방 고르기 없음 9/9 · 제목 위 가운데 6/8 · 안내 글 제목 아래 ·
+        입력 위 5/7 · QR 없음 8/9 · 단계 표시 없음 8/9 · 가운데 열 6/9 · 어두운
+        바탕 6/9(키오스크 바탕은 시안 판정 7①) · 확인 단추 칸 바로 아래 3/4 ·
+        코드 칸 나눔 3/4(N 4 — 약함 · 한 칸 둠: 붙여 넣기)
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 v pad">
+            <div class="h" style="height: 26px">
+              <div class="b w" style="width: 180px">지원자 개인 데모</div>
+            </div>
+            <div class="v g" style="margin: 20px 260px; gap: 8px">
+              <div class="b m" style="height: 26px">
+                notice — 「단말 등록이 없습니다」 · 실패
+              </div>
+              <div class="b w" style="height: 38px; text-align: center">
+                <b>제목</b> 키오스크 시작(가운데)
+              </div>
+              <div class="b w" style="height: 26px">
+                안내 한 줄 — 관리자 웹이 내준 등록 코드
+              </div>
+              <div class="b w" style="height: 40px">
+                [체험 단말로 시작](데모 입구)
+              </div>
+              <div class="b w" style="height: 12px"></div>
+              <div class="b w" style="height: 40px">등록 코드 칸(한 칸)</div>
+              <div class="b w" style="height: 40px">[등록](칸 바로 아래)</div>
+              <div class="b w g">
+                패널 아래 — 체험 단말은 데모용 입구 · 실제는 등록 코드
+              </div>
+            </div>
+          </div>
+          <p class="cap">가로 단말(1280 × 800 틀). 고정 크기 + 확대 200%</p>
+        </div>
+      </div>
+
+      <!-- ============ K-3 ============ -->
+      <h2>⑰ K-3 지금 예약 · 연장 · 지금 끝내기 · 취소(키오스크)</h2>
+      <p class="why">
+        끝 시각 함께 6/8 · 확인 단추 따로 5/8(오른쪽 아래 4/5) · 취소는 확인
+        왼쪽 3/4 · 인증 없음 8/8 · 연장은 대화상자 4/5 · 낱말 「끝내기」 4/5 ·
+        끝내기 확인 대화상자 5/5(글 근거 포함) · 그릇: 대화상자 4 · 본 화면 칩
+        4(과반 없음 — 지금 꼴 대화상자 그대로)
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f1280 h pad" style="background: var(--box2)">
+            <div class="b d g">K-2 문 앞 패널(뒤 — 흐림)</div>
+            <div
+              class="v"
+              style="
+                position: absolute;
+                left: 290px;
+                top: 110px;
+                width: 316px;
+                height: 330px;
+                background: #fff;
+                border: 2px solid var(--ink);
+                padding: 8px;
+                box-sizing: border-box;
+              "
+            >
+              <div class="b w" style="height: 30px">
+                <b>지금 예약</b> · 회의실 B
+              </div>
+              <div class="h" style="height: 56px">
+                <div class="b w g">30분<br />14:05-14:35</div>
+                <div class="b d g">60분<br />꺼짐 — 15:00 다음 예약</div>
+              </div>
+              <div class="b w" style="height: 26px">까닭 글(꺼진 칸)</div>
+              <div class="b w" style="height: 36px">
+                예약 제목 칸 「현장 예약」(13-A)
+              </div>
+              <div class="g"></div>
+              <div class="h" style="height: 34px">
+                <div class="g"></div>
+                <div class="b w" style="width: 70px">취소</div>
+                <div class="b w" style="width: 80px"><b>예약</b></div>
+              </div>
+            </div>
+          </div>
+          <p class="cap">
+            지금 예약(K-3.1). 연장(K-3.2) — 「끝 시각 14:35 → 15:05」 한 줄 ·
+            [취소] [30분 연장] · 2번까지. 지금 끝내기 · 취소(K-3.3) — 확인
+            대화상자(그 키오스크에서 만든 예약만). 60초 손대지 않으면 닫고
+            입력을 지움
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ M-4 ============ -->
+      <h2>⑱ M-4 이상 발생 알림(모바일)</h2>
+      <p class="why">
+        알림 글: 기기 이름 7/7 · 사건 낱말 7/7 · 시각은 운영체제가 붙임 5/7 · 방
+        · 값 · 다음 행동 각 2/7 · 심각도 1/7 · 제목 꼴 과반 없음(기기 이름 3 ·
+        사건 문장 2). 권한 앞 안내 그림 1 · 거절 뒤 안내 그림 0(글 4 — 목록 위
+        띠 + 설정 링크 1) — 근거 얇음
+      </p>
+      <div class="row">
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">이상 알림(M-2)</div>
+            <div class="v g pad">
+              <div class="b m" style="height: 74px">
+                <b>권한 앞 안내(M-4.1)</b> — 이상이 생기면 앱 밖에서도 알립니다
+                · [알림 켜기] → 운영체제 창
+              </div>
+              <div class="b w" style="height: 26px">지금 · 오늘 해소됨</div>
+              <div class="b w g">이상 줄 …</div>
+            </div>
+          </div>
+          <p class="cap">고를 것 12-A — 사람이 누를 때 묻는다</p>
+        </div>
+        <div>
+          <div class="frame f360 v" style="gap: 0">
+            <div class="b w" style="height: 36px">이상 알림(M-2)</div>
+            <div class="v g pad">
+              <div class="b m" style="height: 50px">
+                <b>거절 뒤 띠(M-4.2)</b> — 알림이 꺼져 있습니다 · [설정 열기]
+              </div>
+              <div class="b w" style="height: 40px">
+                앱이 뒤로 가면 30초 뒤 새 이상을 알 수 없음(한 줄)
+              </div>
+              <div class="b w g">이상 줄 …</div>
+            </div>
+          </div>
+          <p class="cap">목록 위 띠 + 설정 링크(글 근거 1)</p>
+        </div>
+        <div>
+          <div class="frame f360 v pad gray">
+            <div class="b w" style="height: 70px">
+              <b>알림(M-4.3)</b> — 앱 이름 · 시각(운영체제)<br />제목 회의실 B ·
+              환경 센서<br />본문 미세먼지가 기준을 넘었습니다(n µg/m³)
+            </div>
+            <div class="b d g">
+              운영체제 알림 센터 · 잠금 화면 — 모양은 운영체제가
+            </div>
+          </div>
+          <p class="cap">누르면 M-2의 그 이상 줄로(끊김은 M-1 그 기기)</p>
         </div>
       </div>
     </main>
