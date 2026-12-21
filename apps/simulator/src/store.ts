@@ -8,6 +8,7 @@ import {
   disconnectOccupancy,
   findConflict,
   checkRange,
+  toWholeSecond,
   type CheckIn,
   type CommandRecord,
   type Device,
@@ -407,7 +408,7 @@ export class Store {
     | { ok: true; reservation: StoredReservation }
     | { ok: false; reason: "room" | "order" | "conflict" } {
     if (!this.rooms.has(input.roomId)) return { ok: false, reason: "room" }
-    const range = checkRange(input.range)
+    const range = checkRange(wholeSeconds(input.range))
     if (!range.ok) return { ok: false, reason: "order" }
     if (
       findConflict(this.reservations.values(), {
@@ -460,7 +461,7 @@ export class Store {
     if (current === undefined) return { ok: false, reason: "notFound" }
     if (current.cancelled) return { ok: false, reason: "cancelled" }
     if (current.released) return { ok: false, reason: "released" }
-    const checked = checkRange(range)
+    const checked = checkRange(wholeSeconds(range))
     if (!checked.ok) return { ok: false, reason: "order" }
     if (
       findConflict(this.reservations.values(), {
@@ -533,7 +534,7 @@ export class Store {
     if (current === undefined) throw new Error("없는 예약을 끝냄")
     const next: StoredReservation = {
       ...current,
-      endAt,
+      endAt: toWholeSecond(endAt),
       revision: current.revision + 1,
     }
     this.reservations.set(id, next)
@@ -667,5 +668,13 @@ export class Store {
       if (v.terminalId === terminalId) this.codes.delete(h)
     for (const [h, v] of this.refresh)
       if (v.terminalId === terminalId) this.refresh.delete(h)
+  }
+}
+
+/** 예약 시각을 API 정밀도(초)로 — 저장 값 = 응답 값(core `toWholeSecond` · 판정 표 11 KI-53) */
+function wholeSeconds(range: TimeRange): TimeRange {
+  return {
+    startAt: toWholeSecond(range.startAt),
+    endAt: toWholeSecond(range.endAt),
   }
 }

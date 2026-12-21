@@ -33,6 +33,7 @@ import {
   releaseAtOf,
   reservationStatus,
   toSeoulIso,
+  toWholeSecond,
   topics,
   type BookingRuleCode,
   type KioskAbilities,
@@ -987,7 +988,7 @@ command(
     const w = ctx.world()
     if (w.automation.releaseIfDue(r)) releasedProblem()
     const now = ctx.clock.now()
-    const endAt = Math.max(Math.floor(now / 1000) * 1000, r.startAt + 1000)
+    const endAt = Math.max(toWholeSecond(now), r.startAt + 1000)
     const next = w.store.finishReservation(r.id, endAt)
     w.automation.run({
       reservationId: next.id,

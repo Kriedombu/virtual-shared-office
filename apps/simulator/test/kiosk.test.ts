@@ -547,3 +547,39 @@ describe("닿지 못하는 API 목록 — 표대로(판정 표 11 KI-20 · docs/
     expect(got).toEqual(want)
   })
 })
+
+describe("예약 시각은 API가 보이는 정밀도(초)로 저장 — 판정 표 11 KI-53(CI 2c3002e firefox 재현)", () => {
+  test("칸 경계 0.4초 뒤 즉시 예약 → 연장 끝이 다음 예약 시작과 맞닿으면 200 · 저장 값 = 응답 값", async () => {
+    // 서버 지금이 칸 경계 + 0.4초(T0는 09:00 칸) — 즉시 예약 09:00:00.4-09:30:00.4를 응답은 09:00:00-09:30:00으로 보인다
+    const { server } = await start({ at: T0 + 400 })
+    const door = await doorTerminal(server, "room-d", ALL_ABILITIES)
+    const made = await api(server, "/api/kiosk/reservations", {
+      token: door.token,
+      body: { minutes: 30 },
+    })
+    expect(made.status).toBe(201)
+    const r = made.body.reservation as { id: string; endAt: string }
+    const shownEnd = Date.parse(r.endAt)
+    // 화면 · 시험이 아는 끝(응답)에서 30분 연장한 때 = 다음 예약 시작
+    const next = await api(server, "/api/reservations", {
+      token: await login(server, "demo-user"),
+      body: {
+        roomId: "room-d",
+        startAt: toSeoulIso(shownEnd + 30 * MIN),
+        endAt: toSeoulIso(shownEnd + 45 * MIN),
+      },
+    })
+    expect(next.status).toBe(201)
+    const extended = await api(server, `/api/reservations/${r.id}/extend`, {
+      token: door.token,
+      body: {},
+    })
+    expect(extended.status).toBe(200)
+    expect(
+      Date.parse((extended.body.reservation as { endAt: string }).endAt)
+    ).toBe(shownEnd + 30 * MIN)
+    const stored = server.world().store.reservations.get(r.id)!
+    expect([stored.startAt % 1000, stored.endAt % 1000]).toEqual([0, 0])
+    expect(stored.endAt).toBe(shownEnd + 30 * MIN)
+  })
+})

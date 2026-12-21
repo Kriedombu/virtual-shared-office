@@ -62,6 +62,15 @@ function pad(n: number, width = 2): string {
   return String(n).padStart(width, "0")
 }
 
+/**
+ * 초 아래를 버린 시각 — API는 시각을 초까지만 보인다(`toSeoulIso`).
+ * 서버가 예약 시각을 저장할 때 이것을 거쳐, 저장 값과 응답 값이 같게 한다.
+ * 어긋나면 응답 끝으로 계산한 연장이 서버에서는 다음 예약과 겹친다(판정 표 11 KI-53)
+ */
+export function toWholeSecond(ms: number): number {
+  return Math.floor(ms / 1000) * 1000
+}
+
 /** epoch ms → Asia/Seoul 시각의 ISO 8601(예: 2026-12-17T10:00:00+09:00) */
 export function toSeoulIso(ms: number): string {
   const t = new Date(ms + SEOUL_OFFSET_MS)
