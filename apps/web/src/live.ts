@@ -196,7 +196,7 @@ export class Live {
     const now = performance.now()
     const data = patch.snap?.data
     if (data !== undefined && data !== this.state.snap.data) {
-      perfHook()?.received()
+      perfHook()?.applied()
       const before = this.state.snap.data
       if (before === undefined || before.generation !== data.generation)
         this.appliedAt.clear()
@@ -244,6 +244,8 @@ export class Live {
       topics: (data) => topicsFor(this.account()?.role ?? "user", data),
       local: createLocalSimulator(),
       fetch: watched,
+      // 성능 기록(판정 표 17 PF-18) — 받은 때는 묶어 적용하기 전(측정 때만 손잡이가 있음)
+      onLiveEvent: () => perfHook()?.received(),
     })
   }
 

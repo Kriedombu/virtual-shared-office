@@ -6,6 +6,8 @@ import {
   isNewerStateEvent,
   isTerminal,
   KEEPALIVE_S,
+  LIVE_BATCH_MAX_WAIT_MS,
+  LIVE_BATCH_MS,
   routeAll,
   routeReport,
   routeToCommand,
@@ -228,6 +230,8 @@ export type RealtimeOptions = {
   readonly localAfterMs?: number
   /** 잼용 — PINGREQ를 보낸 때 */
   readonly onPing?: (at: number) => void
+  /** 잼용 — 실시간 단계에서 이벤트를 받은 때(묶어 적용하기 전 — 판정 표 17 PF-18 「받음」) */
+  readonly onLiveEvent?: () => void
 }
 
 export type SendResult =
@@ -265,6 +269,38 @@ type Applied =
   | { readonly ok: true; readonly data: OfficeData }
   | { readonly ok: false; readonly why: LogKind }
 
+/** 묶어 적용하는 동안의 작업 사본 — 표마다 처음 바꿀 때 한 번만 복사한다(PF-23) */
+type Work = {
+  readonly data: OfficeData
+  devices?: Map<
+    string,
+    OfficeData["devices"] extends ReadonlyMap<string, infer V> ? V : never
+  >
+  rooms?: Map<
+    string,
+    OfficeData["rooms"] extends ReadonlyMap<string, infer V> ? V : never
+  >
+  reservations?: Map<
+    string,
+    OfficeData["reservations"] extends ReadonlyMap<string, infer V> ? V : never
+  >
+}
+
+function finish(w: Work): OfficeData {
+  if (
+    w.devices === undefined &&
+    w.rooms === undefined &&
+    w.reservations === undefined
+  )
+    return w.data
+  return {
+    ...w.data,
+    ...(w.devices === undefined ? {} : { devices: w.devices }),
+    ...(w.rooms === undefined ? {} : { rooms: w.rooms }),
+    ...(w.reservations === undefined ? {} : { reservations: w.reservations }),
+  }
+}
+
 /**
  * 이벤트 하나를 데이터에 — 지금 세대의 것만 · 앞선 것만
  * - 기기 상태: 상태 버전이 큰 것만(core isNewerStateEvent — 같은 · 낮은 버전 · 다른 세대는 버림)
@@ -277,17 +313,57 @@ export function applyEvent(
   generation: string,
   live: boolean
 ): Applied {
-  if (ev.generation !== generation) return { ok: false, why: "otherGeneration" }
+  const w: Work = { data }
+  const why = applyInto(w, ev, generation, live)
+  return why === undefined ? { ok: true, data: finish(w) } : { ok: false, why }
+}
+
+/**
+ * 이벤트 여럿을 받은 차례대로 한 번에(PF-23) — 거르는 규칙은 applyEvent와 한 벌(같은 함수 applyInto).
+ * 앞 이벤트가 바꾼 값 위에서 다음 이벤트를 견주므로 하나씩 적용한 것과 결과가 같다(sync.test.ts PF-23)
+ */
+export function applyEvents(
+  data: OfficeData,
+  evs: readonly EventMessage[],
+  generation: string,
+  live: boolean
+): {
+  readonly data: OfficeData
+  readonly applied: readonly EventMessage[]
+  readonly rejected: readonly {
+    readonly ev: EventMessage
+    readonly why: LogKind
+  }[]
+} {
+  const w: Work = { data }
+  const applied: EventMessage[] = []
+  const rejected: { ev: EventMessage; why: LogKind }[] = []
+  for (const ev of evs) {
+    const why = applyInto(w, ev, generation, live)
+    if (why === undefined) applied.push(ev)
+    else rejected.push({ ev, why })
+  }
+  return { data: finish(w), applied, rejected }
+}
+
+/** 이벤트 하나를 작업 사본에 — 적용하면 undefined · 버리면 까닭 */
+function applyInto(
+  w: Work,
+  ev: EventMessage,
+  generation: string,
+  live: boolean
+): LogKind | undefined {
+  if (ev.generation !== generation) return "otherGeneration"
   if (ev.type === "state") {
-    const d = data.devices.get(ev.deviceId)
-    if (d === undefined) return { ok: false, why: "unknownTarget" }
+    const d = (w.devices ?? w.data.devices).get(ev.deviceId)
+    if (d === undefined) return "unknownTarget"
     const current =
       d.state === null
         ? undefined
         : { generation, stateVersion: d.state.stateVersion }
-    if (!isNewerStateEvent(current, ev, generation))
-      return { ok: false, why: "stale" }
-    const devices = new Map(data.devices)
+    if (!isNewerStateEvent(current, ev, generation)) return "stale"
+    w.devices ??= new Map(w.data.devices)
+    const devices = w.devices
     devices.set(ev.deviceId, {
       ...d,
       state: {
@@ -298,12 +374,12 @@ export function applyEvent(
         lastReportAt: ev.lastReportAt,
       },
     })
-    return { ok: true, data: { ...data, devices } }
+    return undefined
   }
   if (ev.type === "occupancy") {
-    const room = data.rooms.get(ev.roomId)
-    if (room === undefined) return { ok: false, why: "unknownTarget" }
-    const sensor = [...data.devices.values()].find(
+    const room = (w.rooms ?? w.data.rooms).get(ev.roomId)
+    if (room === undefined) return "unknownTarget"
+    const sensor = [...(w.devices ?? w.data.devices).values()].find(
       (d) => d.kind === "occupancySensor" && d.roomId === ev.roomId
     )
     const base =
@@ -312,9 +388,9 @@ export function applyEvent(
       base === undefined ||
       ev.stateVersion > base ||
       (live && ev.stateVersion === base && ev.view !== room.occupancy.view)
-    if (!newer) return { ok: false, why: "stale" }
-    const rooms = new Map(data.rooms)
-    rooms.set(ev.roomId, {
+    if (!newer) return "stale"
+    w.rooms ??= new Map(w.data.rooms)
+    w.rooms.set(ev.roomId, {
       ...room,
       occupancy: {
         view: ev.view,
@@ -323,17 +399,21 @@ export function applyEvent(
         stateVersion: ev.stateVersion,
       },
     })
-    return { ok: true, data: { ...data, rooms } }
+    return undefined
   }
-  const cur = data.reservations.get(ev.reservation.id)
+  const cur = (w.reservations ?? w.data.reservations).get(ev.reservation.id)
   if (cur !== undefined && ev.reservation.revision <= cur.revision)
-    return { ok: false, why: "stale" }
-  const reservations = new Map(data.reservations)
-  reservations.set(ev.reservation.id, ev.reservation)
-  return { ok: true, data: { ...data, reservations } }
+    return "stale"
+  w.reservations ??= new Map(w.data.reservations)
+  w.reservations.set(ev.reservation.id, ev.reservation)
+  return undefined
 }
 
 // ── 연결 ───────────────────────────────────────────────────────────
+
+/** 이름 붙인 타이머 — 이름마다 하나 */
+type TimerName =
+  "retry" | "step" | "local" | "release" | "command" | "localTick" | "live"
 
 export class RealtimeClient {
   private readonly opts: RealtimeOptions
@@ -354,6 +434,10 @@ export class RealtimeClient {
   private seen: string | undefined
   /** 맞추는 동안 모아 둔 이벤트 */
   private buffer: EventMessage[] = []
+  /** 실시간 단계에서 받아 아직 적용하지 않은 이벤트 — 받은 차례 그대로 · 묶음 창(core LIVE_BATCH_MS) 뒤 한 번에(PF-23) */
+  private liveQueue: EventMessage[] = []
+  /** 묶음에 첫 이벤트가 든 때 — 타이머가 굶어도 받을 때마다 이 나이를 본다(LIVE_BATCH_MAX_WAIT_MS) */
+  private liveQueuedAt = 0
   private token: string | undefined
   private subscribed: readonly string[] = []
   private topicBasis: OfficeData | undefined
@@ -372,10 +456,7 @@ export class RealtimeClient {
   private stopped = false
   private started = false
   private unsubscribeLifecycle: (() => void) | undefined
-  private readonly timers = new Map<
-    "retry" | "step" | "local" | "release" | "command" | "localTick",
-    TimerId
-  >()
+  private readonly timers = new Map<TimerName, TimerId>()
 
   constructor(opts: RealtimeOptions) {
     this.opts = opts
@@ -503,6 +584,8 @@ export class RealtimeClient {
   // ── 스냅숏 바꾸기 — 알림은 commit 한 번에 한 번 ──
 
   private commit(patch: Partial<RealtimeSnapshot>): void {
+    // 다른 일로 스냅숏을 바꾸기 전에 모아 둔 실시간 이벤트부터 — 받은 차례를 지킨다(세대 바뀜 · 끊김 · 명령 응답보다 앞서 온 보고가 먼저)
+    if (this.liveQueue.length > 0) this.flushLive()
     const next = { ...this.snap, ...patch }
     const syncing =
       next.mode.kind === "server" && SYNCING_PHASES.has(next.phase)
@@ -530,7 +613,8 @@ export class RealtimeClient {
   }
 
   private setTimer(
-    name: "retry" | "step" | "local" | "release" | "command" | "localTick",
+    name:
+      "retry" | "step" | "local" | "release" | "command" | "localTick" | "live",
     ms: number,
     fn: () => void
   ): void {
@@ -545,9 +629,7 @@ export class RealtimeClient {
     this.timers.set(name, id)
   }
 
-  private clearTimer(
-    name: "retry" | "step" | "local" | "release" | "command" | "localTick"
-  ): void {
+  private clearTimer(name: TimerName): void {
     const id = this.timers.get(name)
     if (id !== undefined) this.clock.clearTimeout(id)
     this.timers.delete(name)
@@ -694,8 +776,15 @@ export class RealtimeClient {
       return
     }
     const phase = this.snap.phase
-    if (phase === "live") this.applyLive(ev)
-    else if (COLLECTING.has(phase)) this.buffer.push(ev)
+    if (phase === "live") {
+      this.opts.onLiveEvent?.()
+      this.liveQueue.push(ev)
+      if (this.liveQueue.length === 1) {
+        this.liveQueuedAt = this.clock.now()
+        this.setTimer("live", LIVE_BATCH_MS, () => this.flushLive())
+      } else if (this.clock.now() - this.liveQueuedAt >= LIVE_BATCH_MAX_WAIT_MS)
+        this.flushLive()
+    } else if (COLLECTING.has(phase)) this.buffer.push(ev)
   }
 
   private onGeneration(generation: string): void {
@@ -866,28 +955,33 @@ export class RealtimeClient {
     if (sameGeneration) this.resend(now)
   }
 
-  /** 7단계 — 오는 대로 적용 */
-  private applyLive(ev: EventMessage): void {
+  /** 7단계 — 받은 이벤트를 묶음마다 한 번에 적용(PF-23) · 알림 한 번 */
+  private flushLive(): void {
+    this.clearTimer("live")
+    const evs = this.liveQueue
+    this.liveQueue = []
     const generation = this.snap.generation
     const data = this.snap.data
-    if (generation === undefined || data === undefined) return
-    const r = applyEvent(data, ev, generation, true)
-    if (!r.ok) {
-      this.log(r.why, { type: ev.type, generation: ev.generation })
+    if (evs.length === 0 || generation === undefined || data === undefined)
       return
-    }
-    const commands =
-      ev.type === "state"
-        ? routeReport(this.snap.commands, ev.deviceId, {
-            type: "report",
-            at: this.clock.now(),
-            generation: ev.generation,
-            appliedSeq: ev.appliedSeq,
-          })
-        : this.snap.commands
-    this.serverData = r.data
-    this.commit({ data: r.data, commands })
-    if (commands !== this.snap.commands) this.scheduleCommandTick()
+    const r = applyEvents(data, evs, generation, true)
+    const at = this.clock.now()
+    let commands = this.snap.commands
+    for (const ev of r.applied)
+      if (ev.type === "state")
+        commands = routeReport(commands, ev.deviceId, {
+          type: "report",
+          at,
+          generation: ev.generation,
+          appliedSeq: ev.appliedSeq,
+        })
+    let log = this.snap.log
+    for (const { ev, why } of r.rejected)
+      log = this.withLog(log, why, { type: ev.type, generation: ev.generation })
+    if (r.data !== data) this.serverData = r.data
+    const before = this.snap.commands
+    this.commit({ data: r.data, commands, log })
+    if (commands !== before) this.scheduleCommandTick()
   }
 
   // ── 명령 ──

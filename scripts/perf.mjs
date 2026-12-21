@@ -79,7 +79,9 @@ function pageProbe() {
   let nFrame = 0
   let overflow = 0
   let on = false
+  // 받았으나 아직 적용 전 → 적용됨(다음 화면 넘김에 실림)
   let pending = []
+  let ready = []
   const batches = []
   let lastFrame = 0
   const longtasks = []
@@ -99,10 +101,15 @@ function pageProbe() {
     received() {
       if (on) pending.push(performance.now())
     },
-    published(state) {
+    applied() {
       if (!on || pending.length === 0) return
-      batches.push({ state, times: pending })
+      for (const t of pending) ready.push(t)
       pending = []
+    },
+    published(state) {
+      if (!on || ready.length === 0) return
+      batches.push({ state, times: ready })
+      ready = []
     },
     committed(state) {
       if (!on) return
@@ -127,6 +134,7 @@ function pageProbe() {
       nFrame = 0
       overflow = 0
       pending = []
+      ready = []
       batches.length = 0
       longtasks.length = 0
       marks.begin = { wall: Date.now(), mono: performance.now() }
