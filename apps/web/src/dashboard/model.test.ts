@@ -278,13 +278,15 @@ test("W1-55 도움말 글의 숫자는 core 값과 같다(임계값 넷 · 끊�
     expect.arrayContaining([DEVICE_STALE_MS / 1000, OCCUPANCY_VALID_MS / 1000])
   )
   expect(nums(h.resolve)).toContain(ANOMALY_RESOLVE_WAIT_MS / 1000)
-  // 출처 · 데모가 정한 값 · 8시간 평균과의 차이
+  // 출처 · 데모 기준 값 · 8시간 평균과의 차이
   expect(h.pm25).toContain("출처")
   expect(h.pm25).toContain("8시간 평균")
   expect(h.humidity).toContain("출처")
   expect(h.temperature).toContain("출처")
-  expect(h.temperature).toContain("데모가 정한 값")
-  expect(h.outletWatts).toContain("데모가 정한 값")
+  expect(h.temperature).toContain("데모 기준 값")
+  expect(h.outletWatts).toContain("데모 기준 값")
+  // 값 근거(초기 데이터의 몇 배)는 화면에 싣지 않는다(D-065)
+  expect(h.outletWatts).not.toContain("1.5배")
 })
 
 // ── W1-56 · W1-57 이상 기록 두 묶음 · 같은 이상 묶기 ────────────────────

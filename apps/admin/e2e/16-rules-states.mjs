@@ -217,7 +217,7 @@ export async function run(ctx) {
     ctx.check(
       (
         await page.locator('[data-part="rules-locked-local"]').innerText()
-      ).includes("로컬 시뮬레이션 중에는 규칙을 켜고 끌 수 없습니다"),
+      ).includes("오프라인 모드 중에는 규칙을 켜고 끌 수 없습니다"),
       "AR-33 로컬 잠금 글"
     )
     const all = switches(page)
@@ -278,7 +278,7 @@ export async function run(ctx) {
     ctx.check(
       (
         await page.locator('[data-part="rule-locked-local"]').innerText()
-      ).includes("로컬 시뮬레이션 중에는 규칙을 저장할 수 없습니다"),
+      ).includes("오프라인 모드 중에는 규칙을 저장할 수 없습니다"),
       "AR-38 로컬 저장 잠금 글"
     )
     const save = page

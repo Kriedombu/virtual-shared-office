@@ -152,7 +152,7 @@ test("AD-45 서버 시각 어림 = 마지막 보고 + 받은 뒤 흐른 시간(�
   expect(serverNow(undefined, received, 42)).toBe(42)
 })
 
-test("AD-20 장애 기록 — 켜 두고 아직 걸리지 않은 것이 위 · 걸린 기록은 새것이 위 · 한 장애의 단계는 한 줄(처음 걸린 때) · 시나리오 이름은 서버 글", () => {
+test("AD-20 장애 기록 — 켜 두고 아직 걸리지 않은 것이 위 · 걸린 기록은 새것이 위 · 한 장애의 단계는 한 줄(처음 걸린 때) · 시나리오 이름은 화면 글 표", () => {
   const board: FaultBoard = {
     scenarios: [{ name: "drop-and-return", label: "10초 끊겼다 돌아옴" }],
     active: [
@@ -205,6 +205,47 @@ test("AD-20 장애 기록 — 켜 두고 아직 걸리지 않은 것이 위 · �
   ])
 })
 
+test("AD-20 · D-065 장애 이름은 messages 표의 글 — 서버 글의 괄호 근거 설명을 싣지 않음 · 모르는 이름만 서버 글", () => {
+  const log = (name: string) => ({
+    at: "2026-12-18T14:00:01+09:00",
+    deviceId: `d-${name}`,
+    step: { kind: "sensorSilence", ms: 1 },
+    source: { kind: "scenario", name },
+    condition: "c",
+  })
+  const board = {
+    scenarios: [
+      {
+        name: "long-sensor-silence",
+        label: "15분 보고 멈춤(재실 0명 끄기 10분보다 김)",
+      },
+      {
+        name: "late-zero",
+        label: "0명 보고를 35초 늦춰 보냄(늦은 보고 한도 30초 넘음)",
+      },
+      {
+        name: "late-old-report",
+        label: "지금 보고를 5초 뒤 다시 보냄(옛 보고의 늦은 도착)",
+      },
+      { name: "new-one", label: "서버만 아는 시나리오" },
+    ],
+    active: [],
+    log: ["long-sensor-silence", "late-zero", "late-old-report", "new-one"].map(
+      log
+    ),
+  } as unknown as FaultBoard
+  const names = faultRows(board).map((r) => r.scenario)
+  expect(names).toEqual(
+    expect.arrayContaining([
+      "센서 15분 침묵",
+      "0명 보고를 35초 늦춰 보냄",
+      "옛 보고가 5초 뒤 다시 옴",
+      "서버만 아는 시나리오",
+    ])
+  )
+  for (const n of names) expect(n).not.toMatch(/보다 김|한도|늦은 도착/)
+})
+
 test("AD-43 · AD-53 코드 남은 시간은 수명보다 길게 보이지 않음 — 늦은 서버 시각 어림을 내준 시각으로 받침", () => {
   const end = "2026-12-18T14:10:00+09:00"
   const issued = Date.parse(end) - CODE_TTL_MS
@@ -248,7 +289,7 @@ test("AR-29 조건 · 동작 · 대상 칸 — 기기 종류는 정한 차례 ·
     "조명 · 냉난방 켜기"
   )
   expect(ruleActionText({ kinds: ["outlet"], power: "off" })).toBe(
-    "콘센트 전원 차단"
+    "콘센트 끄기"
   )
   expect(
     ruleTargetText(

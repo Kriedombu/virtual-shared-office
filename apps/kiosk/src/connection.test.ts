@@ -51,7 +51,7 @@ test("KI-43 로컬 — 잠금 local · 까닭 글", () => {
   const v = connectionView(s, AT)
   expect(v.kind).toBe("local")
   if (v.kind !== "local") return
-  expect(v.title).toBe("로컬 시뮬레이션")
+  expect(v.title).toBe("오프라인 모드")
   expect(v.note).toBe("이 화면의 예약 정보는 실제와 다를 수 있습니다")
 })
 

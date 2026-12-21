@@ -96,10 +96,10 @@ export async function run(ctx) {
   ctx.check(lay.badges === 0, "KI-37 방 이름 옆에 상태 배지(띠만 둠)")
   const v0 = await ctx.doorView(page)
   ctx.check(
-    v0.band === "busy" && v0.bandText.includes("쓰는 중"),
-    `KI-38 시드 회의실 B는 「쓰는 중」 — ${v0.band} ${v0.bandText}`
+    v0.band === "busy" && v0.bandText.includes("사용 중"),
+    `KI-38 시드 회의실 B는 「사용 중」 — ${v0.band} ${v0.bandText}`
   )
-  await ctx.fixedSize(ctx, page, "KI-37 K-2 쓰는 중", "door", {
+  await ctx.fixedSize(ctx, page, "KI-37 K-2 사용 중", "door", {
     oneScreen: true,
   })
 

@@ -5,7 +5,7 @@
 //          로컬에서 만든 것이 서버로 가지 않음(예약 요청 0) · 다시 띄우면 로컬 값을 버리고 다시 맞춤(새 체험 토큰 · /api/state · 세대 바뀜 안내)
 // KI-58 대화상자를 연 채 로컬로 넘어가면 닫힘 · 잠긴 단추를 눌러도 열리지 않음
 // KI-65 층 입구 로컬 → 카드 값 대신 「서버가 답하지 않아 현황을 확인할 수 없습니다」(띠 · 지금 예약 · 재실 · 도면 칠하기 없음)
-export const name = "KI-43 · KI-58 · KI-65 로컬 시뮬레이션"
+export const name = "KI-43 · KI-58 · KI-65 오프라인 모드"
 
 /** 모드 표시가 지나간 값을 페이지 안에서 모두 적는다(한 번이라도 로컬이었는지) */
 async function recordModes(page) {
@@ -105,7 +105,7 @@ export async function run(ctx) {
     .locator('[data-part="connection"]')
     .evaluate((e) => e.textContent.replace(/\s+/g, " ").trim())
   ctx.check(
-    conn.includes("로컬 시뮬레이션") &&
+    conn.includes("오프라인 모드") &&
       conn.includes("이 화면의 예약 정보는 실제와 다를 수 있습니다"),
     `KI-43 로컬 글 — ${conn}`
   )
@@ -122,7 +122,7 @@ export async function run(ctx) {
   )
   ctx.check(
     loc.lockReason ===
-      "로컬 시뮬레이션에서는 예약할 수 없습니다. 서버에 다시 연결되면 예약할 수 있습니다",
+      "오프라인 모드에서는 예약할 수 없습니다. 서버에 다시 연결되면 예약할 수 있습니다",
     `KI-43 잠금 까닭 — ${loc.lockReason}`
   )
   // 잠긴 단추에 누름 사건을 직접 보냄(누름 도우미는 잠긴 단추를 기다리다 멈춤) — 대화상자가 열리지 않음

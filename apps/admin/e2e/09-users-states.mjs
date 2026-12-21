@@ -112,7 +112,7 @@ export async function run(ctx) {
   await locked.waitFor()
   ctx.check(
     (await page.locator('[data-part="role-lock-reason"]').innerText()).includes(
-      "로컬 시뮬레이션 중에는 권한을 바꿀 수 없습니다"
+      "오프라인 모드 중에는 권한을 바꿀 수 없습니다"
     ),
     "AD-39 로컬 잠금 글"
   )

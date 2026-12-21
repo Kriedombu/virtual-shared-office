@@ -324,7 +324,7 @@ export async function run(ctx) {
     )
     .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
     .map((r) => r.id)
-  mine = await ctx.waitFor("W3-70 내 예약 — 시드 C 수정 순번 2", async () => {
+  mine = await ctx.waitFor("W3-70 내 예약 — 시드 C 버전 2", async () => {
     const m = await myRows(page)
     return m.find((r) => r.id === "rsv-seed-3")?.revision === 2 ? m : false
   })
@@ -338,13 +338,13 @@ export async function run(ctx) {
   ctx.check(
     rowA.text.includes("회의실 A") &&
       rowA.text.includes(STATUS_TEXT[rowA.status] ?? "?") &&
-      !rowA.text.includes("수정 순번") &&
+      !rowA.text.includes("버전") &&
       rowA.actions.join(",") === "시간 변경,연장,취소",
     `W3-70 시드 A 줄 — ${JSON.stringify(rowA)}`
   )
   ctx.check(
-    rowC?.text.includes("수정 순번 2") && rowC.text.includes("회의실 C"),
-    `W3-70 수정 순번 — ${JSON.stringify(rowC)}`
+    rowC?.text.includes("버전 2") && rowC.text.includes("회의실 C"),
+    `W3-70 버전 — ${JSON.stringify(rowC)}`
   )
   const order1280 = await page.evaluate(() => {
     const grid = document.querySelector('[data-part="rooms-tabs"]')

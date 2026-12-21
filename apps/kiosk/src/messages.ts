@@ -27,16 +27,6 @@ export const messages = {
     reset:
       "되돌리는 법: 매일 04:00(한국 시간)에 초기화됩니다. 관리자는 관리자 웹의 초기화 단추로 언제든 되돌릴 수 있습니다",
     heading: "이 데모에서 해 볼 것",
-    checkLabel: "확인할 것",
-    judgement: (table: string, id: string) => `판정 표 ${table} ${id}`,
-    // 판정 표 파일 이름(공개 레포 docs/judgement — 링크 주소에 들어감)
-    files: {
-      web1: "07-web-관제.md",
-      web2: "08-web-제어.md",
-      web3: "09-web-예약.md",
-      admin: "10-admin.md",
-      kiosk: "11-kiosk.md",
-    },
     scenarios: {
       live: "① 실시간 관제",
       command: "② 명령과 실제 상태",
@@ -81,7 +71,7 @@ export const messages = {
   // ── 연결 모드(화면 정리 2-0-1 · K-2 · K-4) ──
   connection: {
     server: "서버 연결",
-    localTitle: "로컬 시뮬레이션",
+    localTitle: "오프라인 모드",
     localReason: localReasons,
     localNote: "이 화면의 예약 정보는 실제와 다를 수 있습니다",
     offlineTitle: "네트워크가 끊겼습니다",
@@ -111,7 +101,7 @@ export const messages = {
     tabNote: "탭을 닫으면 다시 등록해야 합니다",
     // Electron(apps/desktop) 안 — 갱신 자격을 운영체제 보안 저장소에 둔다(판정 표 12 DT-30 · DT-33 · 쓸 수 없으면 메모리에만)
     desktopNote:
-      "등록은 이 기계의 보안 저장소에 둡니다. 저장소를 쓸 수 없으면 앱을 다시 띄울 때 다시 등록해야 합니다",
+      "기기 보안 영역에 등록 정보를 저장합니다. 저장할 수 없으면 다시 실행할 때 등록해 주십시오",
     trialNote:
       "체험 단말은 데모용 입구입니다. 실제 단말은 관리자 웹에서 발급한 등록 코드로 등록합니다",
     unreachableTitle: "서버에 연결할 수 없습니다",
@@ -135,8 +125,8 @@ export const messages = {
     trialStarted: (room: string) =>
       `체험 단말로 시작했습니다. ${room}만 예약할 수 있습니다`,
     band: {
-      free: "쓸 수 있음",
-      busy: "쓰는 중",
+      free: "예약 가능",
+      busy: "사용 중",
       soon: "곧 시작",
       // B6 — 「체크인 전 — n분 뒤 자동 해제」(색과 글로)
       awaiting: (min: number) => `체크인 전 — ${min}분 뒤 자동 해제`,
@@ -179,7 +169,7 @@ export const messages = {
     lockedOffline: "연결이 끊겨 예약할 수 없습니다",
     lockedSyncing: "동기화하는 중이라 예약할 수 없습니다",
     lockedLocal:
-      "로컬 시뮬레이션에서는 예약할 수 없습니다. 서버에 다시 연결되면 예약할 수 있습니다",
+      "오프라인 모드에서는 예약할 수 없습니다. 서버에 다시 연결되면 예약할 수 있습니다",
     noRoomTitle: "이 단말의 지정 방을 찾지 못했습니다",
     noRoom: "단말 정보와 서버 상태가 맞지 않습니다. 다시 등록해야 합니다",
   },

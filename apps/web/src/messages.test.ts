@@ -4,15 +4,6 @@ import { expect, test } from "vitest"
 import { messages } from "./messages.ts"
 import { SCENARIOS } from "./shell/guide.ts"
 
-// 공개 레포의 판정 표 — 안내의 링크가 가리키는 파일 · 줄 ID가 실제로 있는지 본다(W1-52)
-const JUDGEMENT = import.meta.glob<string>("../../../docs/judgement/*.md", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-})
-const judgement = (file: string): string | undefined =>
-  JUDGEMENT[`../../../docs/judgement/${file}`]
-
 /** 모든 글 — 함수는 흉내 값으로 불러 글을 얻는다 */
 function texts(
   v: unknown,
@@ -50,7 +41,7 @@ test("W1-1 · W1-11 화면에 지원자 개인 데모 표시가 있다 · 머리
   expect(messages.shell.sharedDemo.open).toBe("데모 안내")
 })
 
-test("W1-52 시나리오 셋 · 시나리오마다 해 볼 것 3-5줄 · 줄마다 글과 「확인할 것」", () => {
+test("W1-52 시나리오 셋 · 시나리오마다 해 볼 것 3-5줄 · 줄마다 글과 설명 한 줄(D-065)", () => {
   const g = messages.shell.guide
   expect(SCENARIOS.map((sc) => sc.id)).toEqual(["live", "command", "flow"])
   for (const sc of SCENARIOS) {
@@ -60,24 +51,9 @@ test("W1-52 시나리오 셋 · 시나리오마다 해 볼 것 3-5줄 · 줄마�
     for (const step of sc.steps) {
       expect(g.steps[step.id].text.length, step.id).toBeGreaterThan(0)
       expect(g.steps[step.id].check.length, step.id).toBeGreaterThan(0)
-      expect(step.refs.length, step.id).toBeGreaterThan(0)
     }
   }
   expect(g.reset).toContain("04:00")
-})
-
-test("W1-52 판정 표 링크 — 파일이 레포에 있고 그 줄 ID가 그 파일의 표 줄에 있다", () => {
-  expect(Object.keys(JUDGEMENT).length).toBeGreaterThan(0)
-  for (const sc of SCENARIOS)
-    for (const step of sc.steps)
-      for (const ref of step.refs) {
-        const text = judgement(ref.file)
-        expect(text, `${step.id} ${ref.file}`).toBeDefined()
-        // 표 줄의 첫 칸(칸 폭을 맞춘 빈칸이 뒤에 붙을 수 있음)
-        expect(text!, `${step.id} ${ref.id}`).toMatch(
-          new RegExp(`^\\| ${ref.id} +\\|`, "m")
-        )
-      }
 })
 
 test("W1-53 제목 아래 설명 한 줄 — 기기 수 같은 숫자를 박지 않는다(「1초마다」의 갱신 주기는 뺌)", () => {
@@ -86,7 +62,7 @@ test("W1-53 제목 아래 설명 한 줄 — 기기 수 같은 숫자를 박지 
   expect(d.replace("1초마다", "")).not.toMatch(/\d/)
 })
 
-// D-055 · D-063 — 옛 화면 말이 다시 생기지 않게. 사전은 docs/decisions.md D-055 「바꾼 말」 · D-063(시드 · 처음 상태로 · 걸립니다 · 사라짐)
+// D-055 · D-063 · D-065 — 옛 화면 말이 다시 생기지 않게. 사전은 docs/decisions.md D-055 「바꾼 말」 · D-063(시드 · 처음 상태로 · 걸립니다 · 사라짐) · D-065(풀었 — 「자동 해제」)
 // 네 앱(web · admin · kiosk · mobile)의 messages.test.ts가 같은 목록을 쓴다 — 하나를 고치면 넷을 함께
 const OLD_WORDS = [
   "까닭",
@@ -120,11 +96,11 @@ const OLD_WORDS = [
   "처음 상태",
   "걸립니다",
   "사라짐",
+  "풀었",
 ] as const
 /** 다른 뜻이라 남기는 글 — 키 경로마다 허락한 옛 말 */
 const OLD_WORD_EXCEPT: Readonly<Record<string, readonly string[]>> = {
   // 장애 주입의 무작위 시드(난수 시드 — 다른 뜻 · D-055 「바꾸지 않은 것」)
-  "messages.control.fault.random": ["시드"],
   "messages.control.fault.randomLabel": ["시드"],
 }
 
@@ -153,4 +129,25 @@ test("D-063 옛 화면 말이 없다(D-055 사전 — 다른 뜻은 키를 이�
   const all = new Map(sources(messages, "messages", []))
   for (const [k, ws] of Object.entries(OLD_WORD_EXCEPT))
     for (const w of ws) expect(all.get(k), k).toContain(w)
+})
+
+// D-065 — 데모 화면에 개발 기록(판정 표 · 판정 ID · 검증 말 · API 칸 이름 · 옛 모드 이름)을 싣지 않는다
+// 네 앱(web · admin · kiosk · mobile)의 messages.test.ts가 같은 목록을 쓴다 — 하나를 고치면 넷을 함께
+const INTERNAL_WORDS: readonly (readonly [string, RegExp])[] = [
+  ["판정 표", /판정 표/],
+  ["판정 ID(W1-22 꼴)", /\b[A-Z]{1,2}\d?-\d+\b/],
+  ["확인할 것", /확인할 것/],
+  ["다 봄", /다 봄/],
+  ["Idempotency-Key", /Idempotency-Key/],
+  ["errors[]", /errors\[\]/],
+  ["ISO 8601", /ISO 8601/],
+  ["로컬 시뮬레이션", /로컬 시뮬레이션/],
+]
+
+test("D-065 화면 글에 내부 기록이 없다(판정 표 · 판정 ID · 검증 말 · API 칸 이름 · 옛 모드 이름)", () => {
+  const found: string[] = []
+  for (const [k, v] of sources(messages, "messages", []))
+    for (const [name, re] of INTERNAL_WORDS)
+      if (re.test(v)) found.push(`${k} 「${name}」`)
+  expect(found).toEqual([])
 })

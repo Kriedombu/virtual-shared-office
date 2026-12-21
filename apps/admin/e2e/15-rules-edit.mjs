@@ -61,8 +61,8 @@ export async function run(ctx) {
   await page.waitForURL(/\/rules\/edit\?rule=rule-empty$/)
   await ctx.waitAdmin(page)
   ctx.check(
-    (await ctx.bodyText(page)).includes(`수정 순번 ${empty.revision}`),
-    `AR-34 머리에 「수정 순번 ${empty.revision}」 없음`
+    (await ctx.bodyText(page)).includes(`버전 ${empty.revision}`),
+    `AR-34 머리에 「버전 ${empty.revision}」 없음`
   )
   ctx.check(
     (await minutesInput(page).inputValue()) === String(empty.condition.minutes),
@@ -103,7 +103,7 @@ export async function run(ctx) {
   const edited = rules.find((r) => r.id === "rule-empty")
   ctx.check(
     edited.condition.minutes === 15 && edited.revision === empty.revision + 1,
-    `AR-34 저장 뒤 서버 ${JSON.stringify(edited.condition)} · 수정 순번 ${empty.revision} → ${edited.revision}`
+    `AR-34 저장 뒤 서버 ${JSON.stringify(edited.condition)} · 버전 ${empty.revision} → ${edited.revision}`
   )
   await ctx.waitFor("AR-34 A-4 줄 = 저장한 값", async () => {
     const row = (await ctx.adminRows(page, "rules-table")).find(

@@ -303,7 +303,7 @@ describe("U-4 연결 모드 표시", () => {
       <ConnectionNotice
         view={{
           kind: "local",
-          title: "로컬 시뮬레이션",
+          title: "오프라인 모드",
           reason: "서버가 10초 넘게 답하지 않습니다.",
           note: "다른 화면과 맞춰지지 않습니다.",
         }}
@@ -417,7 +417,7 @@ describe("U-7 인증 · 권한 오류", () => {
     expect(box?.textContent).toContain("TOKEN_EXPIRED")
   })
 
-  test("U-7 권한 거절은 그 동작만 막는 위험 얼럿 — 둘 다 로컬 시뮬레이션(경고 모드 표시)으로 그리지 않음", () => {
+  test("U-7 권한 거절은 그 동작만 막는 위험 얼럿 — 둘 다 오프라인 모드(경고 모드 표시)으로 그리지 않음", () => {
     const { container } = render(
       <ActionDenied
         title="이 기기를 제어할 권한이 없습니다"

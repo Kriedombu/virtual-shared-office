@@ -38,7 +38,7 @@ export async function run(ctx) {
       `W1-32 ${how} 글`
     )
     ctx.check(
-      !(await page.locator("body").innerText()).includes("로컬 시뮬레이션"),
+      !(await page.locator("body").innerText()).includes("오프라인 모드"),
       `W1-32 ${how} 로컬로 넘어감`
     )
     await ctx.wide(ctx, page, `W1-32 ${how}`)

@@ -19,7 +19,7 @@ async function rejectedShown(ctx, page, sockets, where) {
     `AD-3 ${where} 거절 글 — ${await alert.innerText()}`
   )
   const body = await ctx.bodyText(page)
-  ctx.check(!body.includes("로컬 시뮬레이션"), `AD-3 ${where} 로컬로 넘어감`)
+  ctx.check(!body.includes("오프라인 모드"), `AD-3 ${where} 로컬로 넘어감`)
   ctx.check(
     (await page
       .locator(
@@ -139,7 +139,7 @@ export async function run(ctx) {
     )
     ctx.check(refused() >= 1, "AD-58 로그인을 다시 부르지 않음")
     ctx.check(
-      !(await ctx.bodyText(p2)).includes("로컬 시뮬레이션"),
+      !(await ctx.bodyText(p2)).includes("오프라인 모드"),
       "AD-58 로컬로 넘어감"
     )
     await ctx.wide(ctx, p2, "AD-58 인증 거절")
@@ -170,7 +170,7 @@ export async function run(ctx) {
     )
     const shown = page.locator('[data-part="sign-in-required"]')
     ctx.check(
-      !(await ctx.bodyText(page)).includes("로컬 시뮬레이션"),
+      !(await ctx.bodyText(page)).includes("오프라인 모드"),
       "AD-59 로컬로 넘어감"
     )
     const leaked = [...logs, ...urls, page.url()].filter(

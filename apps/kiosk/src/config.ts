@@ -12,23 +12,13 @@ export const httpUrl: string =
 /** MQTT over WebSocket 주소 */
 export const wsUrl: string = `${httpUrl.replace(/^http/, "ws")}/mqtt`
 
-/** 사용자 웹 · 관리자 웹 주소(데모 안내 서랍의 링크 — 끝 / 없음) */
+/** 사용자 웹 · 관리자 웹 주소(데모 안내 Drawer의 링크 — 끝 / 없음) */
 export const webUrl: string =
   trim(import.meta.env.VITE_WEB_URL as string | undefined) ??
   "http://localhost:5173"
 export const adminUrl: string =
   trim(import.meta.env.VITE_ADMIN_URL as string | undefined) ??
   "http://localhost:5174"
-
-/** 판정 표 줄 링크의 밑 — 공개 레포의 docs/judgement(web과 같은 환경 변수) */
-const judgementBase: string =
-  trim(import.meta.env.VITE_JUDGEMENT_BASE as string | undefined) ??
-  "https://github.com/Kriedombu/virtual-shared-office/blob/main/docs/judgement"
-
-/** 판정 표 줄 링크 — 파일 주소 + 그 줄 ID로 가는 글 조각 */
-export function judgementHref(file: string, id: string): string {
-  return `${judgementBase}/${encodeURIComponent(file)}#:~:text=${encodeURIComponent(id)}`
-}
 
 /**
  * 갱신 자격을 두는 sessionStorage 키 — 값은 갱신 자격 글 하나(D-010 5번 · KI-23 · KI-24).

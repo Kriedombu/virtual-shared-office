@@ -77,30 +77,18 @@ export const messages = {
       control: "도면 제어",
       rooms: "회의실 예약",
     },
-    // 「함께 쓰는 데모」 안내(W1-11 · D-037) — 화면마다 페이지 머리의 배지 + 「데모 안내」 단추 → 오른쪽 서랍 하나
+    // 「함께 쓰는 데모」 안내(W1-11 · D-037) — 화면마다 페이지 머리의 배지 + 「데모 안내」 단추 → 오른쪽 Drawer 하나
     sharedDemo: {
       badge: "함께 쓰는 데모",
       open: "데모 안내",
       title: "데모 안내",
       text: "지원자 개인 데모 · 이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다",
     },
-    // 데모 시나리오 안내(W1-52 · G-1 — 「데모 안내」 서랍 안). 줄의 차례 · 가는 곳 · 판정 표 줄은 shell/guide.ts
+    // 데모 시나리오 안내(W1-52 · G-1 — 「데모 안내」 Drawer 안). 줄의 차례 · 가는 곳은 shell/guide.ts
     guide: {
       title: "이 데모에서 해 볼 것",
       reset:
         "되돌리는 법: 매일 04:00(한국 시간)에 초기화됩니다. 관리자는 관리자 웹의 초기화 단추로 언제든 되돌릴 수 있습니다",
-      checkLabel: "확인할 것",
-      // 판정 표 파일 이름(공개 레포 docs/judgement — 링크 주소에 들어감 · 이름에 한글이 있어 글 파일 한 곳에 둠)
-      files: {
-        web1: "07-web-관제.md",
-        web2: "08-web-제어.md",
-        web3: "09-web-예약.md",
-        admin: "10-admin.md",
-        kiosk: "11-kiosk.md",
-      },
-      seen: "다 봄",
-      seenLabel: (step: string) => `${step} — 다 봄`,
-      judgement: (table: string, id: string) => `판정 표 ${table} ${id}`,
       newTab: "새 탭에서 열립니다",
       needsAdmin: "관리자로 들어가면 해 볼 수 있습니다",
       scenarios: {
@@ -117,7 +105,7 @@ export const messages = {
         "live-anomaly": {
           text: "관제 대시보드의 이상 목록을 펼쳐 기준을 넘은 값을 봅니다",
           check:
-            "값이 기준 안으로 돌아와도 줄을 지우지 않고 오늘 해소됨으로 옮깁니다",
+            "값이 정상 범위로 돌아와도 줄을 지우지 않고 오늘 해소됨으로 옮깁니다",
         },
         "live-ack": {
           text: "관리자나 운영자로 이상 줄의 확인 단추를 누릅니다",
@@ -140,7 +128,7 @@ export const messages = {
         },
         "command-retry": {
           text: "시간 초과로 끝난 명령의 다시 시도를 누릅니다",
-          check: "다시 시도는 새 명령 ID로 보내고 기록에 두 줄이 남습니다",
+          check: "다시 시도하면 새 명령으로 보내고 기록에 두 줄이 남습니다",
         },
         "flow-book": {
           text: "회의실 예약에서 회의실을 예약합니다",
@@ -235,7 +223,7 @@ export const messages = {
       resolvedLabel: "오늘 해소된 값",
       resolvedEmpty: "오늘 해소된 값이 없습니다",
       since: (t: string) => `${t}부터`,
-      waiting: "기준 안 · 해소 확인 중",
+      waiting: "정상 범위 · 해소 확인 중",
       over: "기준 초과",
       done: "해소됨",
       range: (from: string, to: string) => `${from}-${to}`,
@@ -267,13 +255,13 @@ export const messages = {
       humidity:
         "습도 40-60% 밖이면 경고합니다. 출처: 정책브리핑 「쾌적하고 건강한 습도 40-60%」",
       temperature:
-        "온도 18-28℃ 밖이면 경고합니다. 하한 출처: 정책뉴스 겨울 권장 18-20℃. 상한 28℃는 데모가 정한 값입니다",
+        "온도 18-28℃ 밖이면 경고합니다. 하한 출처: 정책뉴스 겨울 권장 18-20℃. 상한 28℃는 데모 기준 값입니다",
       outletWatts:
-        "콘센트 한 대 150W를 넘으면 경고합니다. 공식 기준이 없어 데모가 정한 값입니다(초기 데이터 최대 100W의 1.5배)",
+        "콘센트 한 대 150W를 넘으면 경고합니다. 공식 기준이 없어 데모 기준 값입니다",
       stale:
         "기기 보고가 다른 기기보다 5초 넘게 늦으면 「끊김」으로 봅니다. 재실 센서는 30초가 지나면 「알 수 없음」입니다",
       resolve:
-        "기준 안으로 돌아온 뒤 30초 동안 다시 넘지 않으면 「오늘 해소됨」으로 옮깁니다. 그동안은 「기준 안 · 해소 확인 중」입니다",
+        "정상 범위로 돌아온 뒤 30초 동안 다시 넘지 않으면 「오늘 해소됨」으로 옮깁니다. 그동안은 「정상 범위 · 해소 확인 중」입니다",
     },
     roomsTitle: "회의실",
     room: {
@@ -343,8 +331,8 @@ export const messages = {
     planTitle: (floor: string) => `${floor} 도면`,
     planLabel: (floor: string) => `${floor} 도면 — 기기 표시`,
     view: { label: "보기", plan: "도면", table: "표" },
-    // 방 칠하기 레이어(W2-46 · W2-47 · 사람이 정할 것 10번 — 「보기」와 겹치지 않는 이름)
-    layer: { label: "방 칠하기", status: "상태", occupancy: "재실" },
+    // 공간 표시 레이어(W2-46 · W2-47 · 사람이 정할 것 10번 — 「보기」와 겹치지 않는 이름)
+    layer: { label: "공간 표시", status: "상태", occupancy: "재실" },
     zoomIn: "도면 확대",
     zoomOut: "도면 축소",
     zoomFit: "도면 맞춤",
@@ -354,10 +342,10 @@ export const messages = {
       kinds: "기기 종류",
       states: "보고한 상태",
       fault: "장애 주입이 켜진 시연용 기기",
-      fill: "방 칠",
-      fillNone: "칠 없음",
+      fill: "공간 표시",
+      fillNone: "색 없음",
     },
-    // 방 칠 글(방 이름 옆 — 색만으로 말하지 않음)
+    // 공간 표시 글(방 이름 옆 — 색만으로 말하지 않음)
     paint: {
       over: (n: number) => `기준 초과 ${n}`,
       stale: (n: number) => `끊김 ${n}`,
@@ -451,9 +439,9 @@ export const messages = {
     timedOutTitle: "시간 초과 — 기기가 바뀌지 않았다는 뜻은 아닙니다",
     timedOut: (state: string) =>
       `시간 초과 — 기기가 바뀌지 않았다는 뜻은 아닙니다. 지금 기기는 『${state}』으로 보고합니다`,
-    supersededTitle: "반영 확인 — 뒤 명령이 결과를 덮었습니다",
+    supersededTitle: "반영 확인 — 나중 명령이 적용됨",
     superseded:
-      "이 명령을 반영했다고 확인했을 때 이미 뒤 명령이 적용돼 있었습니다. 기기 표시는 지금 보고한 상태입니다",
+      "이 명령을 반영했다고 확인했을 때 이미 나중 명령이 적용돼 있었습니다. 기기 표시는 지금 보고한 상태입니다",
     failedTitle: "명령이 실패했습니다",
     failedDevice: "명령이 실패했습니다 — 기기가 실패로 답했습니다",
     failedServer: "명령이 실패했습니다 — 서버가 명령을 받지 않았습니다",
@@ -469,10 +457,10 @@ export const messages = {
     offlineLock: "연결이 끊겨 제어할 수 없습니다",
     syncingLock:
       "최신 상태로 동기화하는 중입니다. 완료될 때까지 제어할 수 없습니다",
-    localTitle: "로컬 시뮬레이션 — 이 명령은 서버로 보내지 않습니다",
+    localTitle: "오프라인 모드 — 이 명령은 서버로 보내지 않습니다",
     local:
-      "이 브라우저 안에서만 계산합니다. 서버에 다시 연결되면 로컬에서 바꾼 것은 모두 버립니다",
-    localTag: "로컬",
+      "이 브라우저 안에서만 계산합니다. 서버에 다시 연결되면 오프라인 모드에서 바꾼 것은 모두 버립니다",
+    localTag: "오프라인",
     // 최근 명령 기록
     historyTitle: "최근 명령 기록",
     historyLabel: "이 기기에 낸 최근 명령",
@@ -485,7 +473,7 @@ export const messages = {
       description:
         "시연용 기기에만 적용됩니다. 켜 두면 다른 사람의 화면에도 이 기기 옆에 보입니다",
       scenario: "시나리오",
-      random: "무작위(시연용 기기 넷 · 시드 없음)",
+      random: "무작위(시연용 기기 넷)",
       switchLabel: "장애 주입 켜기",
       on: (label: string) => `장애 주입 켜짐 — ${label}`,
       onShort: "장애 주입 켜짐",
@@ -498,10 +486,10 @@ export const messages = {
   // ── 연결 모드(화면 정리 2-0-1) ──
   connection: {
     server: "서버 연결",
-    localTitle: "로컬 시뮬레이션",
+    localTitle: "오프라인 모드",
     localReason: localReasons,
     localNote:
-      "로컬 시뮬레이션입니다. 이 브라우저 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다",
+      "오프라인 모드입니다. 이 브라우저 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다",
     offlineTitle: "서버와 연결이 끊겼습니다",
     offlineReason: "값은 마지막으로 받은 그대로입니다.",
     retryIn: (s: number) =>
@@ -587,7 +575,7 @@ export const messages = {
     statusLabel: "상태",
     timeLabel: "시각",
     titleLabel: "제목",
-    revisionLabel: "수정 순번",
+    revisionLabel: "버전",
     back: "뒤로",
     checkIn: "체크인",
     finish: "지금 끝내기",
@@ -647,8 +635,8 @@ export const messages = {
     organizer: "주최",
     onSite: "현장 예약",
     cancelled: "취소됨",
-    localTag: "로컬",
-    revision: (n: number) => `수정 순번 ${n}`,
+    localTag: "오프라인",
+    revision: (n: number) => `버전 ${n}`,
     automationTitle: "자동화 실행 기록",
     automationLabel: (title: string) => `${title} 자동화 실행 기록`,
     automationEmpty: "서버가 남긴 실행 기록이 없습니다",
@@ -660,7 +648,7 @@ export const messages = {
       on: (at: string) => `자동으로 켰습니다 ${at}`,
       off: (at: string) => `자동으로 껐습니다 ${at}`,
       emptyOff: (at: string) => `재실 0명 10분이라 껐습니다 ${at}`,
-      release: (at: string) => `체크인이 없어 예약을 풀었습니다 ${at}`,
+      release: (at: string) => `체크인이 없어 예약을 자동 해제했습니다 ${at}`,
       releaseKeptForNext: "다음 예약이 이어져 기기는 그대로 두었습니다",
       keptForNext: (at: string) => `다음 예약이 이어져 그대로 두었습니다 ${at}`,
       allKeptOn: (at: string) =>
@@ -721,10 +709,10 @@ export const messages = {
       `${room} 예약을 ${range}로 늘렸습니다`,
     cancelledDone: (range: string, room: string) =>
       `${range} ${room} 예약을 취소했습니다`,
-    localBookedTitle: "로컬 시뮬레이션 — 여기서 만든 예약은 저장되지 않습니다",
+    localBookedTitle: "오프라인 모드 — 여기서 만든 예약은 저장되지 않습니다",
     localBooked:
-      "이 브라우저 안에만 있습니다. 서버에 다시 연결되면 로컬에서 만든 예약은 버립니다",
-    localLocked: "로컬 시뮬레이션 중에는 서버 예약을 바꿀 수 없습니다",
+      "이 브라우저 안에만 있습니다. 서버에 다시 연결되면 오프라인 모드에서 만든 예약은 버립니다",
+    localLocked: "오프라인 모드 중에는 서버 예약을 바꿀 수 없습니다",
     // 거절 · 오류(대화상자 안 — W3-6 · W3-8 · W3-9)
     errors: {
       conflict:

@@ -122,12 +122,12 @@ export async function run(ctx) {
   )
   const range = `${ctx.seoulHm(Date.parse(made.startAt))}-${ctx.seoulHm(Date.parse(made.endAt))}`
   await ctx.waitFor(
-    "KI-45 K-2 쓰는 중 · 현장 예약",
+    "KI-45 K-2 사용 중 · 현장 예약",
     async () => (await ctx.doorView(page)).band === "busy"
   )
   const after = await ctx.doorView(page)
   ctx.check(
-    after.bandText.endsWith("쓰는 중") &&
+    after.bandText.endsWith("사용 중") &&
       after.now.includes(`${typed} · ${range} · 현장 예약`),
     `KI-45 K-2 반영 — ${JSON.stringify({ band: after.bandText, now: after.now })}`
   )

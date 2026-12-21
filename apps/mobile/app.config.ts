@@ -2,8 +2,11 @@
 import type { ExpoConfig } from "expo/config"
 import { color } from "@vso/tokens"
 
+import { messages } from "./src/messages.ts"
+
 const config: ExpoConfig = {
-  name: "virtual-shared-office",
+  // 기기 홈 화면 · 웹 탭에 보이는 앱 이름(D-065 — 글은 src/messages.ts) — slug · 식별자 · scheme은 그대로
+  name: messages.appName,
   slug: "virtual-shared-office",
   // EAS 프로젝트 주인(판정 표 16 MS-5 · 사람이 정할 것 1 — 개인 계정 · 팀 계정이 아님)
   owner: "kriedombu",

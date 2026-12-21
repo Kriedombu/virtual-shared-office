@@ -210,6 +210,6 @@ export async function run(ctx) {
     `KI-52 거절 뒤 예약이 바뀜 — ${JSON.stringify({ before, after })}`
   )
   ctx.note(
-    `KI-52 끝 ${ctx.seoulHm(Date.parse(ma.endAt))} · 다음 예약 ${ctx.seoulHm(sa)} → REST ${r52.status} · 수정 순번 ${after.revision} 그대로`
+    `KI-52 끝 ${ctx.seoulHm(Date.parse(ma.endAt))} · 다음 예약 ${ctx.seoulHm(sa)} → REST ${r52.status} · 버전 ${after.revision} 그대로`
   )
 }

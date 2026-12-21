@@ -12,15 +12,11 @@ export const httpUrl: string =
 /** MQTT over WebSocket 주소 */
 export const wsUrl: string = `${httpUrl.replace(/^http/, "ws")}/mqtt`
 
-// 데모 안내(W1-52)가 가리키는 바깥 주소 — 한 곳(판정 표 07 「사람이 정할 것」 16번 · D-035)
-// 판정 표 줄 링크: 공개 레포의 docs/judgement 파일 · 관리자 웹 · 키오스크: 배포 주소(VITE_ADMIN_URL · VITE_KIOSK_URL)가 정해지기 전에는 로컬 개발 주소
+// 데모 안내(W1-52)가 가리키는 다른 앱 주소 — 한 곳(판정 표 07 「사람이 정할 것」 16번 · D-065)
+// 관리자 웹 · 키오스크: 배포 주소(VITE_ADMIN_URL · VITE_KIOSK_URL)가 정해지기 전에는 로컬 개발 주소
 const trim = (v: string | undefined): string | undefined =>
   v?.replace(/\/+$/, "") || undefined
 
-/** 판정 표 파일이 있는 폴더(공개 레포 · 끝 / 없음) */
-export const judgementBase: string =
-  trim(import.meta.env.VITE_JUDGEMENT_BASE as string | undefined) ??
-  "https://github.com/Kriedombu/virtual-shared-office/blob/main/docs/judgement"
 /** 관리자 웹 주소(끝 / 없음) — 로컬 기본은 web(5173) 다음 vite 포트 */
 export const adminUrl: string =
   trim(import.meta.env.VITE_ADMIN_URL as string | undefined) ??
@@ -29,11 +25,6 @@ export const adminUrl: string =
 export const kioskUrl: string =
   trim(import.meta.env.VITE_KIOSK_URL as string | undefined) ??
   "http://localhost:5175"
-
-/** 판정 표 줄 링크 — 파일 주소 + 그 줄 ID로 가는 글 조각(#:~:text= — 받지 않는 브라우저는 파일 맨 위) */
-export function judgementHref(file: string, id: string): string {
-  return `${judgementBase}/${encodeURIComponent(file)}#:~:text=${encodeURIComponent(id)}`
-}
 
 /**
  * 모드 버튼 설정(kriedombu-ui ThemeConfigProvider). colors는 주소창 색 meta에만 쓰이는데 index.html에 그 meta를 두지 않는다 —

@@ -323,8 +323,8 @@ export async function run(ctx) {
       "AD-42 체험 단말 표시 없음(이름 밖)"
     )
     ctx.check(
-      text.includes("초기 데이터에 고정 — 넓힐 수 없음"),
-      "AD-42 「초기 데이터에 고정 — 넓힐 수 없음」 없음"
+      text.includes("초기 데이터 고정 · 변경 불가"),
+      "AD-42 「초기 데이터 고정 · 변경 불가」 없음"
     )
     const room = (await detailFields(page))["지정 방"]
     ctx.check(

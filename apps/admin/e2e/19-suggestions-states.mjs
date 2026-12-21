@@ -192,7 +192,7 @@ export async function run(ctx) {
       const after = await serverOf(ctx)
       ctx.check(
         after.rules.find((r) => r.id === "rule-empty").revision === 2,
-        "SG-14 같은 키로 다시 보냈는데 수정 순번이 두 번 오름"
+        "SG-14 같은 키로 다시 보냈는데 버전이 두 번 오름"
       )
     }
 
@@ -312,7 +312,7 @@ export async function run(ctx) {
     ctx.check(
       (
         await page.locator('[data-part="suggestion-lock-reason"]').innerText()
-      ).includes("로컬 시뮬레이션 중에는 승인할 수 없습니다"),
+      ).includes("오프라인 모드 중에는 승인할 수 없습니다"),
       "SG-24 로컬 잠금 이유 없음"
     )
     ctx.check(

@@ -14,7 +14,7 @@ async function unreachable(ctx, page, what) {
   const text = await alert.innerText()
   ctx.check(text.includes(UNREACHABLE), `${what} 글 — ${text}`)
   ctx.check(
-    !(await ctx.bodyText(page)).includes("로컬 시뮬레이션"),
+    !(await ctx.bodyText(page)).includes("오프라인 모드"),
     `${what} 로컬로 가는 길이 보인다`
   )
 }

@@ -156,8 +156,8 @@ export async function run(ctx) {
   )
   ctx.check(
     (await bad.locator('[data-part="connection"]').count()) === 0 &&
-      !(await bad.locator("body").innerText()).includes("로컬 시뮬레이션"),
-    "KI-34 K-1에서 로컬 시뮬레이션으로 들어감"
+      !(await bad.locator("body").innerText()).includes("오프라인 모드"),
+    "KI-34 K-1에서 오프라인 모드으로 들어감"
   )
   await bad.unroute("**/api/terminal/register")
 

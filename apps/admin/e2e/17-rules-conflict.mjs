@@ -102,8 +102,8 @@ export async function run(ctx) {
     const before = await ruleOf(ctx, "rule-opening")
     await openEdit(ctx, page, "rule-opening")
     ctx.check(
-      (await ctx.bodyText(page)).includes(`수정 순번 ${before.revision}`),
-      `AR-10 준비 — 머리에 「수정 순번 ${before.revision}」 없음`
+      (await ctx.bodyText(page)).includes(`버전 ${before.revision}`),
+      `AR-10 준비 — 머리에 「버전 ${before.revision}」 없음`
     )
     await nameInput(page).fill("화면에서 고친 이름")
     const otherName = "다른 관리자가 고친 이름"
@@ -143,13 +143,13 @@ export async function run(ctx) {
     const server = await ruleOf(ctx, "rule-opening")
     ctx.check(
       server.name === otherName && server.revision === before.revision + 1,
-      `AR-10 서버 규칙이 바뀜 — ${server.name} · 수정 순번 ${server.revision}`
+      `AR-10 서버 규칙이 바뀜 — ${server.name} · 버전 ${server.revision}`
     )
     await ctx.waitFor(
       "AR-10 양식이 서버 값으로 다시",
       async () =>
         (await nameInput(page).inputValue()) === otherName &&
-        (await ctx.bodyText(page)).includes(`수정 순번 ${server.revision}`)
+        (await ctx.bodyText(page)).includes(`버전 ${server.revision}`)
     )
     ctx.check(
       new URL(page.url()).pathname === "/rules/edit",
@@ -189,7 +189,7 @@ export async function run(ctx) {
     const mid = await ruleOf(ctx, "rule-empty")
     ctx.check(
       mid.revision === before.revision + 1,
-      `AR-9 준비 — 끊긴 첫 저장이 서버에 닿지 않음(수정 순번 ${mid.revision})`
+      `AR-9 준비 — 끊긴 첫 저장이 서버에 닿지 않음(버전 ${mid.revision})`
     )
     await save(page).click()
     await toastHas(ctx, page, "AR-9 다시 저장 토스트", "저장했습니다")
@@ -203,7 +203,7 @@ export async function run(ctx) {
     ctx.check(
       after.revision === before.revision + 1 &&
         after.condition.minutes === want,
-      `AR-9 서버 수정 순번 ${before.revision} → ${after.revision}(한 번만) · 분 ${after.condition.minutes}`
+      `AR-9 서버 버전 ${before.revision} → ${after.revision}(한 번만) · 분 ${after.condition.minutes}`
     )
   }
 
@@ -230,7 +230,7 @@ export async function run(ctx) {
     const seed = await ruleOf(ctx, "rule-empty")
     ctx.check(
       seed.revision !== before.revision,
-      `AR-37 준비 — 시드 수정 순번이 고치기 전과 같음(${seed.revision})`
+      `AR-37 준비 — 시드 버전이 고치기 전과 같음(${seed.revision})`
     )
     await save(page).click()
     await page

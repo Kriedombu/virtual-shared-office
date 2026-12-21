@@ -42,7 +42,7 @@ export const KEY_REUSED: Reply = {
   body: problem(
     422,
     "IDEMPOTENCY_KEY_REUSED",
-    "같은 Idempotency-Key를 다른 요청에 썼습니다. 새 요청은 새 키로 보내 주십시오"
+    "같은 요청 키를 다른 요청에 썼습니다. 새 요청은 새 키로 보내 주십시오"
   ),
 }
 

@@ -135,7 +135,7 @@ export async function run(ctx) {
   ctx.check(
     /주간 회의/.test(seed.text) &&
       /주최/.test(seed.text) &&
-      /수정 순번 1/.test(seed.text) &&
+      /버전 1/.test(seed.text) &&
       /상태/.test(seed.text) &&
       seed.statusText === "예약됨",
     `W3-64 상세 내용 — ${seed.text.slice(0, 300)}`
@@ -401,7 +401,7 @@ export async function run(ctx) {
   )
   // 보낸 뒤 상세로 돌아옴(같은 대화상자) — 수정 순번 2가 보임
   await ctx.waitFor(
-    "W3-3 바꾼 뒤 상세에 수정 순번 2",
+    "W3-3 바꾼 뒤 상세에 버전 2",
     async () =>
       (await detail.getAttribute("data-mode")) === "detail" &&
       (await detail.getAttribute("data-revision")) === "2"

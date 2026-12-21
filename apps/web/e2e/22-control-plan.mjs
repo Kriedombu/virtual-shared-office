@@ -345,7 +345,7 @@ export async function run(ctx) {
       "꺼짐",
       "보고 없음",
       "장애 주입 켜짐",
-      "방 칠",
+      "공간 표시",
       "기준 초과",
     ].every((w) => plan.legend?.includes(w)),
     `W2-7 범례 — ${plan.legend}`
@@ -629,7 +629,7 @@ export async function run(ctx) {
   await page.locator('[data-part="control-table"]').waitFor()
   ctx.check(
     (await page.locator('[data-part="control-layer"]').count()) === 0,
-    "W2-51 표 보기에서 방 칠하기 고르기가 보임"
+    "W2-51 표 보기에서 공간 표시 고르기가 보임"
   )
   const rows = await page.evaluate(() =>
     [

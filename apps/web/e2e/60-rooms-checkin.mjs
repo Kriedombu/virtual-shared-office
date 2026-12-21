@@ -500,7 +500,7 @@ export async function run(ctx) {
   )
   const record = rel.automation.find((a) => a.kind === "release")
   const relLines = (await ctx.dayItem(pu, r3.id, "room-c"))?.lines ?? []
-  const want = `체크인이 없어 예약을 풀었습니다 ${ctx.hms(ctx.seoulIso(Date.parse(record.at)))}`
+  const want = `체크인이 없어 예약을 자동 해제했습니다 ${ctx.hms(ctx.seoulIso(Date.parse(record.at)))}`
   ctx.check(
     record !== undefined && relLines.some((l) => l.text.includes(want)),
     `W3-74 실행 기록 — ${JSON.stringify(relLines)} · 기대 ${want}`

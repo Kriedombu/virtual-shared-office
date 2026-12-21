@@ -138,7 +138,7 @@ export async function run(ctx) {
     async () => (await mode(page)) === "local",
     { timeout: 25_000 }
   )
-  const LOCAL = "로컬 시뮬레이션 중에는 단말을 등록하거나 폐기할 수 없습니다"
+  const LOCAL = "오프라인 모드 중에는 단말을 등록하거나 폐기할 수 없습니다"
   await ctx.waitFor("AD-50 로컬 잠금 글", async () =>
     (
       await page.locator('[data-part="issue-lock-reason"]').innerText()

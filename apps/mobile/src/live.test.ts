@@ -159,7 +159,7 @@ describe("MB-30 · MB-32 알림 만들기", () => {
     expect(line.extra).toBe(t.lastOk("14:02:32"))
   })
 
-  test("MB-36 로컬 시뮬레이션에서 생긴 알림은 local", () => {
+  test("MB-36 오프라인 모드에서 생긴 알림은 local", () => {
     const feed = new AlertFeed()
     feed.observe(at(T0, { values: { "room-a-env": env(31) } }), true)
     expect(

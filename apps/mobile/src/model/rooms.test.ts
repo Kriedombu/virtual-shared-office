@@ -193,7 +193,7 @@ describe("MB-41 · MB-42 거절 · 오류 글", () => {
 })
 
 describe("MB-43 끊김 동안 예약 단추", () => {
-  test("MB-43 서버 모드면 끊김 · 다시 맞추는 중에도 열림(예약은 REST) · 로컬 시뮬레이션이면 잠김 · 방 목록 전이면 잠김", () => {
+  test("MB-43 서버 모드면 끊김 · 다시 맞추는 중에도 열림(예약은 REST) · 오프라인 모드이면 잠김 · 방 목록 전이면 잠김", () => {
     expect(bookingOpen({ mode: "server", loaded: true })).toBe(true)
     expect(bookingOpen({ mode: "local", loaded: true })).toBe(false)
     expect(bookingOpen({ mode: "server", loaded: false })).toBe(false)

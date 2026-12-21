@@ -86,7 +86,7 @@ export async function run(ctx) {
   }
   const freeAgain = (page, where) =>
     ctx.waitFor(
-      `${where} 뒤 쓸 수 있음`,
+      `${where} 뒤 예약 가능`,
       async () => (await ctx.doorView(page)).band === "free"
     )
 
@@ -211,7 +211,7 @@ export async function run(ctx) {
   const s1 = await stored(byOther.id)
   ctx.check(
     s0.revision + 1 === s1.revision,
-    `KI-77 다른 단말 거절 뒤 수정 순번 — ${s0.revision} → ${s1.revision}(만든 단말이 끝낸 한 번만 오름)`
+    `KI-77 다른 단말 거절 뒤 버전 — ${s0.revision} → ${s1.revision}(만든 단말이 끝낸 한 번만 오름)`
   )
   // 관리자가 비움
   expect(
@@ -303,7 +303,7 @@ export async function run(ctx) {
     `KI-76 web 예약 체크인 — ${JSON.stringify({ k: ci.reservation.checkedIn, s: ciStored.checkIn })}`
   )
   await ctx.waitFor(
-    "KI-76 체크인 뒤 쓰는 중",
+    "KI-76 체크인 뒤 사용 중",
     async () => (await ctx.doorView(pd)).band === "busy"
   )
   expect(

@@ -86,7 +86,7 @@ describe("Live — 인증 거절", () => {
     expect(sessions.get()).toEqual({ kind: "out", reason: "restarted" })
   })
 
-  test("MB-21 권한 거절(forbidden)은 로그인 화면으로 보내지 않는다 · 로컬 시뮬레이션으로 넘어가지 않음", async () => {
+  test("MB-21 권한 거절(forbidden)은 로그인 화면으로 보내지 않는다 · 오프라인 모드으로 넘어가지 않음", async () => {
     const { sessions, fake, made } = setup()
     fake.emit({ phase: "error", error: { code: "forbidden", status: 403 } })
     await flush()

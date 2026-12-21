@@ -71,7 +71,7 @@ export const DEPLOY = { ...APPS, mobile: MOBILE }
 /** simulator가 REST CORS를 허용할 출처 — render.yaml ALLOWED_ORIGINS와 같아야 한다(vercel-config 시험) */
 export const ORIGINS = Object.values(DEPLOY).map((a) => a.url)
 
-/** 앱 빌드에 넣는 다른 앱 주소(데모 안내 서랍 · 판정 표 링크) — config.ts가 읽는 이름 그대로 */
+/** 앱 빌드에 넣는 다른 앱 주소(데모 안내 Drawer의 링크) — config.ts가 읽는 이름 그대로 */
 export function crossLinks(
   urls = { web: APPS.web.url, admin: APPS.admin.url, kiosk: APPS.kiosk.url }
 ) {

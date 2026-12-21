@@ -5,7 +5,7 @@
 // W2-47 레이어 「재실」: 있음 info · 없음 success · 알 수 없음 neutral + 「알 수 없음 · 마지막 정상 보고 hh:mm:ss」(W-1 방 패널과 같은 글) ·
 //   라운지 칠 없음 + 「재실 센서 없음」 · 인원은 시험 약속 「방 인원 넣기」 · 알 수 없음은 sensor-silence + 시계 31초
 // W2-48 본문 위 왼쪽 「층」 고르기 — 선택지 하나 「3층」 · 도면 이름 「3층 도면 — 기기 표시」
-export const name = "W2-46 · W2-47 · W2-48 방 칠하기 레이어 · 층 고르기"
+export const name = "W2-46 · W2-47 · W2-48 공간 표시 레이어 · 층 고르기"
 
 /** 방의 칠(rect data-tone)과 방 이름 옆 글 */
 const paintOf = (page, room) =>

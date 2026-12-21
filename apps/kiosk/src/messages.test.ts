@@ -51,7 +51,7 @@ test("KI-1 · KI-30 지원자 개인 데모 · 함께 쓰는 데모 · 체험 �
   expect(messages.shared.trial).toBe("체험 단말은 데모용 입구입니다")
 })
 
-test("판정 표 원문 글자 그대로 — 잠금 · 빈 · 충돌 · 연장 · 끊김 · 로컬 · 층 입구", () => {
+test("판정 표 원문 글자 그대로 — 잠금 · 빈 · 충돌 · 연장 · 끊김 · 오프라인 · 층 입구", () => {
   expect(messages.door.lockedOffline).toBe("연결이 끊겨 예약할 수 없습니다") // KI-58
   expect(messages.dialog.empty("14:15")).toBe(
     "다음 예약이 14:15에 시작해 지금 예약할 수 없습니다"
@@ -73,7 +73,7 @@ test("판정 표 원문 글자 그대로 — 잠금 · 빈 · 충돌 · 연장 �
   expect(messages.connection.offlineTitle).toBe("네트워크가 끊겼습니다") // KI-41
   expect(messages.connection.retryIn(8)).toBe("다시 연결하는 중입니다(8초 뒤)")
   expect(messages.connection.syncing).toBe("동기화하는 중입니다") // KI-42
-  expect(messages.connection.localTitle).toBe("로컬 시뮬레이션") // KI-43
+  expect(messages.connection.localTitle).toBe("오프라인 모드") // KI-43 · D-065
   expect(messages.connection.localNote).toBe(
     "이 화면의 예약 정보는 실제와 다를 수 있습니다"
   )
@@ -95,7 +95,7 @@ test("판정 표 원문 글자 그대로 — 잠금 · 빈 · 충돌 · 연장 �
   expect(messages.start.notRegistered).toBe("단말 등록이 없습니다") // KI-63 · KI-18
 })
 
-// D-055 · D-063 — 옛 화면 말이 다시 생기지 않게. 사전은 docs/decisions.md D-055 「바꾼 말」 · D-063(시드 · 처음 상태로 · 걸립니다 · 사라짐)
+// D-055 · D-063 · D-065 — 옛 화면 말이 다시 생기지 않게. 사전은 docs/decisions.md D-055 「바꾼 말」 · D-063(시드 · 처음 상태로 · 걸립니다 · 사라짐) · D-065(풀었 — 「자동 해제」)
 // 네 앱(web · admin · kiosk · mobile)의 messages.test.ts가 같은 목록을 쓴다 — 하나를 고치면 넷을 함께
 const OLD_WORDS = [
   "까닭",
@@ -129,6 +129,7 @@ const OLD_WORDS = [
   "처음 상태",
   "걸립니다",
   "사라짐",
+  "풀었",
 ] as const
 /** 다른 뜻이라 남기는 글 — 키 경로마다 허락한 옛 말 */
 const OLD_WORD_EXCEPT: Readonly<Record<string, readonly string[]>> = {}
@@ -158,4 +159,25 @@ test("D-063 옛 화면 말이 없다(D-055 사전 — 다른 뜻은 키를 이�
   const all = new Map(sources(messages, "messages", []))
   for (const [k, ws] of Object.entries(OLD_WORD_EXCEPT))
     for (const w of ws) expect(all.get(k), k).toContain(w)
+})
+
+// D-065 — 데모 화면에 개발 기록(판정 표 · 판정 ID · 검증 말 · API 칸 이름 · 옛 모드 이름)을 싣지 않는다
+// 네 앱(web · admin · kiosk · mobile)의 messages.test.ts가 같은 목록을 쓴다 — 하나를 고치면 넷을 함께
+const INTERNAL_WORDS: readonly (readonly [string, RegExp])[] = [
+  ["판정 표", /판정 표/],
+  ["판정 ID(W1-22 꼴)", /\b[A-Z]{1,2}\d?-\d+\b/],
+  ["확인할 것", /확인할 것/],
+  ["다 봄", /다 봄/],
+  ["Idempotency-Key", /Idempotency-Key/],
+  ["errors[]", /errors\[\]/],
+  ["ISO 8601", /ISO 8601/],
+  ["로컬 시뮬레이션", /로컬 시뮬레이션/],
+]
+
+test("D-065 화면 글에 내부 기록이 없다(판정 표 · 판정 ID · 검증 말 · API 칸 이름 · 옛 모드 이름)", () => {
+  const found: string[] = []
+  for (const [k, v] of sources(messages, "messages", []))
+    for (const [name, re] of INTERNAL_WORDS)
+      if (re.test(v)) found.push(`${k} 「${name}」`)
+  expect(found).toEqual([])
 })

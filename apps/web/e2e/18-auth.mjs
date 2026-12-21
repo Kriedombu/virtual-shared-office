@@ -32,7 +32,7 @@ export async function run(ctx) {
   )
   ctx.check(refused >= 1, "W1-42 로그인을 다시 부르지 않음")
   ctx.check(
-    !(await page.locator("body").innerText()).includes("로컬 시뮬레이션"),
+    !(await page.locator("body").innerText()).includes("오프라인 모드"),
     "W1-42 로컬로 넘어감"
   )
   await ctx.wide(ctx, page, "W1-42 인증 거절")

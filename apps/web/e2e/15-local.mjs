@@ -2,7 +2,7 @@
 // W1-37 simulator를 멈추고 10초 넘게 답이 없으면 「로컬 시뮬레이션 — 까닭: …」 · 「다른 화면과 맞춰지지 않습니다」 · 서버 다시 붙기는 뒤에서 계속
 //   다시 띄우면 로컬 값을 모두 버리고 다시 맞춤(타일 = 그때의 /api/state) · 맞추는 동안(/api/state를 붙잡음) 로컬 값이 보이지 않음(불러오는 중)
 // W1-41 다시 붙으면 새 세대 · 시드 값 · 새 토큰(같은 데모 계정으로 /api/login — 사람이 정할 것 8번) · 세대 바뀜 안내
-export const name = "W1-37 · W1-41 로컬 시뮬레이션 · 다시 띄움"
+export const name = "W1-37 · W1-41 오프라인 모드 · 다시 띄움"
 
 /**
  * 다시 맞추는 동안(/api/state를 붙잡음) 로컬 값이 서버 값처럼 보이지 않음 — 서버로 돌아온 뒤 화면은 불러오는 중(U-6 · 판정 표 10 AD-28에서 찾은 같은 결함 2026-12-19).
@@ -49,7 +49,7 @@ export async function run(ctx) {
   )
   const localAfter = Date.now() - stoppedAt
   const body = await page.locator("body").innerText()
-  ctx.check(body.includes("로컬 시뮬레이션"), "W1-37 로컬 제목")
+  ctx.check(body.includes("오프라인 모드"), "W1-37 로컬 제목")
   const reason = /원인: (?:서버가 )?10초 넘게 [^.]+\./.exec(body)?.[0]
   ctx.check(reason !== undefined, "W1-37 까닭 글 없음")
   ctx.check(
@@ -86,7 +86,7 @@ export async function run(ctx) {
   ctx.check(logins.length > n0, "W1-41 새 토큰을 받지 않음")
   await page.locator('[data-part="generation-changed"]').waitFor()
   ctx.check(
-    !(await page.locator("body").innerText()).includes("로컬 시뮬레이션"),
+    !(await page.locator("body").innerText()).includes("오프라인 모드"),
     "W1-37 돌아온 뒤 로컬 글이 남음"
   )
   ctx.note(

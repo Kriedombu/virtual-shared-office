@@ -28,8 +28,7 @@ export async function run(ctx) {
   await ctx.waitFor("W2-21 앞 명령도 반영 확인(덮음)", async () => {
     const rows = await ctx.historyRows(page)
     const a = rows.find((r) => r.commandId === first.commandId)
-    return a?.status === "applied" &&
-      a.text.includes("뒤 명령이 결과를 덮었습니다")
+    return a?.status === "applied" && a.text.includes("나중 명령이 적용됨")
       ? rows
       : false
   })

@@ -67,7 +67,7 @@ export async function run(ctx) {
       "on"
   )
   await ctx.waitFor(
-    "KI-67 K-2 · K-4 쓰는 중",
+    "KI-67 K-2 · K-4 사용 중",
     async () =>
       (await ctx.doorView(door)).band === "busy" &&
       (await ctx.floorView(floor)).rows.find((r) => r.room === "room-c")
@@ -85,7 +85,7 @@ export async function run(ctx) {
     `KI-67 web W-3 실행 기록 — ${JSON.stringify(detail?.lines)}`
   )
   ctx.note(
-    `KI-67 ${range} web 예약 → 시작 +1초 → 서버 기록 ${rec.commands.map((c) => c.deviceId).join(",")} → K-2 · K-4 쓰는 중`
+    `KI-67 ${range} web 예약 → 시작 +1초 → 서버 기록 ${rec.commands.map((c) => c.deviceId).join(",")} → K-2 · K-4 사용 중`
   )
 
   // ── KI-68 ② admin 화면에서 코드 → K-2 · 등록됨 · 폐기 → K-1 ──

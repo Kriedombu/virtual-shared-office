@@ -95,5 +95,5 @@ export function problem(
 export const INTERNAL_PROBLEM = problem(
   500,
   "INTERNAL",
-  "서버가 요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주십시오. 명령은 같은 Idempotency-Key로 다시 보내면 한 번만 처리됩니다"
+  "서버가 요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주십시오. 같은 요청을 다시 보내도 한 번만 처리됩니다"
 )

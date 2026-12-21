@@ -268,8 +268,11 @@ function sourceLabel(
 ): { readonly scenario: string; readonly source: string } {
   if (source.kind === "scenario")
     return {
+      // 화면 글은 messages 표(서버 글의 괄호 설명을 싣지 않음 — D-065) · 모르는 이름만 서버 글
       scenario:
-        scenarios.find((x) => x.name === source.name)?.label ?? source.name,
+        s.faultScenarios[source.name] ??
+        scenarios.find((x) => x.name === source.name)?.label ??
+        source.name,
       source: s.faultSource.scenario,
     }
   return { scenario: s.faultRandom(source.seed), source: s.faultSource.random }

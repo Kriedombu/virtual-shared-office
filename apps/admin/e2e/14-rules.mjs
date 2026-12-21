@@ -23,7 +23,7 @@ const condText = (c) =>
 const actText = (r) =>
   `${ORDER.filter((k) => r.kinds.includes(k))
     .map((k) => KIND[k])
-    .join(" · ")} ${r.power === "on" ? "켜기" : "전원 차단"}`
+    .join(" · ")} ${r.power === "on" ? "켜기" : "끄기"}`
 const targetText = (r, rooms) =>
   rooms
     .filter((x) => r.roomIds.includes(x.id))
@@ -216,7 +216,7 @@ export async function run(ctx) {
   const off = s.rules.find((r) => r.id === "rule-empty")
   ctx.check(
     off.enabled === false && off.revision === before.revision + 1,
-    `AR-32 서버 enabled ${off.enabled} · 수정 순번 ${before.revision} → ${off.revision}`
+    `AR-32 서버 enabled ${off.enabled} · 버전 ${before.revision} → ${off.revision}`
   )
   // AR-40 7 — 키보드만으로(초점 → Space) 다시 켬
   await empty().focus()

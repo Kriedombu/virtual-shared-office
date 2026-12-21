@@ -58,7 +58,7 @@ export async function run(ctx) {
     return r.length === 1 && r[0].state === "waiting"
   })
   ctx.check(
-    (await rowsOf(page, "now"))[0].text.includes("기준 안 · 해소 확인 중"),
+    (await rowsOf(page, "now"))[0].text.includes("정상 범위 · 해소 확인 중"),
     "W1-57 해소 확인 중 글이 없다"
   )
   ctx.check(

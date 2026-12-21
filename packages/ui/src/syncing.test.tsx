@@ -81,7 +81,7 @@ describe("U-6 다시 맞추는 중", () => {
     expect(container.textContent).toBe("세대 2 · 켜짐")
   })
 
-  test("U-6 다른 출처(로컬 시뮬레이션)에서 붙잡은 값은 서버로 돌아와 맞추는 동안 내지 않는다 — 지금 값(없으면 불러오는 중)", () => {
+  test("U-6 다른 출처(오프라인 모드)에서 붙잡은 값은 서버로 돌아와 맞추는 동안 내지 않는다 — 지금 값(없으면 불러오는 중)", () => {
     const { container, rerender } = render(
       <Shown value="세대 local · 켜짐" syncing={false} source="local" />
     )

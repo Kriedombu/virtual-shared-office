@@ -106,7 +106,7 @@ function checkShell(ctx, s, where) {
   )
 }
 
-/** 데모 안내 서랍(D2) — 시나리오 셋 · 닫기 */
+/** 데모 안내 Drawer(D2) — 시나리오 셋 · 개발 기록 없음(D-065 — 판정 표 링크 · 판정 ID · 「확인할 것」) · 닫기 */
 async function demoGuide(ctx, page, where) {
   await page.locator('[data-part="demo-guide-open"]').click()
   const drawer = page.locator('[data-part="demo-drawer"]')
@@ -115,6 +115,15 @@ async function demoGuide(ctx, page, where) {
   ctx.check(
     scenarios === 3,
     `${where} KI-1 데모 안내 시나리오 ${scenarios}(기대 3)`
+  )
+  const text = await drawer.innerText()
+  const hrefs = await drawer
+    .locator("a")
+    .evaluateAll((els) => els.map((a) => a.getAttribute("href") ?? ""))
+  ctx.check(
+    !/판정 표|확인할 것|\b[A-Z]{1,2}\d?-\d+\b/.test(text) &&
+      !hrefs.some((h) => /docs\/judgement|github\.com/.test(h)),
+    `${where} KI-1 D-065 데모 안내에 개발 기록이 남음`
   )
   await page.keyboard.press("Escape")
   await drawer.waitFor({ state: "detached" })

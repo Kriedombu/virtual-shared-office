@@ -12,6 +12,22 @@ const roles: Readonly<Record<PersonRole, string>> = {
   user: "일반 사용자",
 }
 
+/** 장애 시나리오 이름 → 화면 글(simulator faults.ts의 이름 — web과 같은 글 · 모르는 이름은 서버가 준 글을 그대로 · D-065) */
+const faultScenarios: Readonly<Record<string, string>> = {
+  "slow-response": "늦은 응답(3초)",
+  "very-slow-response": "아주 늦은 응답(8초 — 시간 초과)",
+  "double-response": "응답 두 번",
+  reorder: "다음 명령 둘의 순서 바꿈",
+  "drop-and-return": "10초 끊겼다 돌아옴",
+  "late-old-report": "옛 보고가 5초 뒤 다시 옴",
+  "sensor-silence": "센서 60초 침묵",
+  "long-sensor-silence": "센서 15분 침묵",
+  "double-delivery": "기기에 두 번 전달",
+  "ack-no-apply": "응답만 하고 적용 · 보고를 8초 미룸",
+  "fail-response": "기기가 실패로 답함",
+  "late-zero": "0명 보고를 35초 늦춰 보냄",
+}
+
 /** 로컬 시뮬레이션이 된 까닭(realtime LocalReason) */
 const localReasons: Readonly<Record<LocalReason, string>> = {
   timeout: "원인: 서버가 10초 넘게 응답하지 않습니다.",
@@ -81,10 +97,10 @@ export const messages = {
   // ── 연결 모드(화면 정리 2-0-1 — web과 같은 글) ──
   connection: {
     server: "서버 연결",
-    localTitle: "로컬 시뮬레이션",
+    localTitle: "오프라인 모드",
     localReason: localReasons,
     localNote:
-      "로컬 시뮬레이션입니다. 이 브라우저 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다",
+      "오프라인 모드입니다. 이 브라우저 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다",
     offlineTitle: "서버와 연결이 끊겼습니다",
     offlineReason: "값은 마지막으로 받은 그대로입니다.",
     retryIn: (s: number) =>
@@ -135,9 +151,9 @@ export const messages = {
     unconfirmed: "확인 못 함",
     connectionsAdminOnly: "활성 연결 수는 관리자만 볼 수 있습니다",
     connectionsPaused: "연결이 끊겨 연결 수가 멈췄습니다",
-    localUnknownTitle: "로컬 시뮬레이션 중에는 서버 상태를 알 수 없습니다",
+    localUnknownTitle: "오프라인 모드 중에는 서버 상태를 알 수 없습니다",
     localUnknown:
-      "로컬 시뮬레이션 중에는 서버 상태를 알 수 없습니다. 서버에 다시 연결되면 서버 값으로 동기화합니다",
+      "오프라인 모드 중에는 서버 상태를 알 수 없습니다. 서버에 다시 연결되면 서버 값으로 동기화합니다",
     // 「초기화」(AD-15-AD-17)
     reset: "초기화",
     resetAsk: "데모를 초기화하시겠습니까?",
@@ -159,7 +175,7 @@ export const messages = {
     resetRetry: "다시 시도",
     resetAdminOnly: "초기화는 관리자만 할 수 있습니다",
     resetLocked: "동기화하는 동안 · 연결이 끊긴 동안은 초기화할 수 없습니다",
-    resetLockedLocal: "로컬 시뮬레이션 중에는 초기화할 수 없습니다",
+    resetLockedLocal: "오프라인 모드 중에는 초기화할 수 없습니다",
     // 패널 「재시작되면 돌아가는 것」(AD-14 — 플랜 3장 3번 표 요약)
     revertsTitle: "재시작되면 돌아가는 것",
     revertsLabel: "재시작될 때 바뀌는 것",
@@ -197,6 +213,7 @@ export const messages = {
       random: "무작위",
     },
     faultRandom: (seed: number) => `무작위(시드 ${seed})`,
+    faultScenarios,
     faultPending: "켜 둠 · 아직 걸리지 않음",
     faultsRetry: "다시 시도",
   },
@@ -245,7 +262,7 @@ export const messages = {
     cannotChange: "이 사용자의 권한을 바꿀 수 없습니다",
     cannotChangeOperator:
       "이 사용자의 권한을 바꿀 수 없습니다. 권한 바꾸기는 관리자만 할 수 있습니다",
-    lockedLocal: "로컬 시뮬레이션 중에는 권한을 바꿀 수 없습니다",
+    lockedLocal: "오프라인 모드 중에는 권한을 바꿀 수 없습니다",
     lockedSync: "동기화하는 동안 · 연결이 끊긴 동안은 권한을 바꿀 수 없습니다",
     connectionsPaused: "연결이 끊겨 연결 수가 멈췄습니다",
     revertedTitle: "서버가 재시작되어 권한이 초기 데이터로 되돌아갔습니다",
@@ -298,10 +315,10 @@ export const messages = {
     sleeps:
       "서버가 잠든 동안에는 규칙이 돌지 않고, 깨어난 뒤에 지난 시각을 돌리지 않습니다",
     reverts:
-      "서버가 재시작되면 규칙이 초기 데이터의 규칙 둘(영업 시작 09:00 · 재실 0명 10분)로 되돌아갑니다",
+      "서버가 재시작되면 규칙이 초기 데이터의 규칙 2종(영업 시작 09:00 · 재실 0명 10분)으로 복구됩니다",
     revertedTitle: "서버가 재시작되어 규칙이 초기 데이터로 되돌아갔습니다",
     reverted:
-      "만든 규칙 · 바꾼 조건 · 켜고 끈 것 · 마지막 실행이 사라지고 초기 데이터의 규칙 둘로 되돌아갔습니다",
+      "만든 규칙 · 바꾼 조건 · 켜고 끈 것 · 마지막 실행이 사라지고 초기 데이터의 규칙 2종으로 복구되었습니다",
     lastRunPaused: "연결이 끊겨 마지막 실행이 멈췄습니다",
     cols: {
       name: "이름",
@@ -314,7 +331,7 @@ export const messages = {
     conditionOpening: (time: string) => `영업 시작 매일 ${time}`,
     conditionEmpty: (minutes: string) => `재실 0명 ${minutes}분`,
     actionOn: (kinds: string) => `${kinds} 켜기`,
-    actionOff: (kinds: string) => `${kinds} 전원 차단`,
+    actionOff: (kinds: string) => `${kinds} 끄기`,
     kinds: {
       light: "조명",
       hvac: "냉난방",
@@ -336,13 +353,13 @@ export const messages = {
     changedTitle: "다른 사람이 먼저 고쳤습니다",
     changed:
       "다른 사람이 먼저 이 규칙을 고쳤습니다. 서버의 지금 값으로 다시 그렸습니다. 확인한 뒤 다시 바꿔 주십시오",
-    lockedLocal: "로컬 시뮬레이션 중에는 규칙을 켜고 끌 수 없습니다",
+    lockedLocal: "오프라인 모드 중에는 규칙을 켜고 끌 수 없습니다",
     // 화면 A-5(AR-34-AR-39)
     newTitle: "규칙 만들기",
     editTitle: "규칙 고치기",
     formDescription:
       "조건 하나와 켜고 끌 방 · 기기 종류를 정합니다. 조건이 켜기 · 끄기를 정합니다",
-    revision: (n: string) => `수정 순번 ${n}`,
+    revision: (n: string) => `버전 ${n}`,
     formLoading: "규칙을 불러오는 중입니다",
     nameField: "규칙 이름",
     nameHelp: "1-40자",
@@ -385,7 +402,7 @@ export const messages = {
     notFound:
       "서버가 재시작되어 만든 규칙이 사라졌거나 주소가 틀렸습니다. 규칙 목록에서 다시 골라 주십시오",
     toList: "규칙 목록으로",
-    lockedLocalSave: "로컬 시뮬레이션 중에는 규칙을 저장할 수 없습니다",
+    lockedLocalSave: "오프라인 모드 중에는 규칙을 저장할 수 없습니다",
     // 칸 오류 — 서버(core checkRuleInput 까닭 코드)와 같은 문장(AR-4 · AR-35)
     fieldErrors: {
       required: {
@@ -446,13 +463,13 @@ export const messages = {
       "근거 수치는 가상 운영 데이터입니다. 실제 운영 데이터를 분석하지 않았습니다",
     shared: "여기서 승인한 제안은 다른 방문자에게도 적용됩니다",
     reverts:
-      "서버가 재시작되면 제안이 초기 데이터의 제안 셋으로 되돌아가고 승인 · 거절 이력은 사라집니다",
+      "서버가 재시작되면 제안이 초기 데이터의 제안 3종으로 복구되고 승인 · 거절 이력은 사라집니다",
     // 셸 공통 안내 「데모가 초기화되었습니다」와 겹치지 않게 — 이 화면에서 바뀐 것만(A-4 규칙 화면과 같은 꼴)
     revertedTitle: "서버가 재시작되어 제안이 초기 데이터로 되돌아갔습니다",
     reverted: "규칙도 초기 데이터로 되돌아갔고 승인 · 거절 이력은 사라졌습니다",
     adminOnly: "제안은 관리자만 승인할 수 있습니다",
     adminOnlyHint: "운영자는 제안을 볼 수만 있습니다",
-    lockedLocal: "로컬 시뮬레이션 중에는 승인할 수 없습니다",
+    lockedLocal: "오프라인 모드 중에는 승인할 수 없습니다",
     lockedSync: "동기화하는 동안 · 연결이 끊긴 동안은 승인할 수 없습니다",
     listPaused: "연결이 끊겨 제안 목록이 멈췄습니다",
     cols: {
@@ -505,7 +522,7 @@ export const messages = {
     reject: "거절",
     approveAsk: "이 제안을 승인하고 규칙에 적용할까요?",
     approveNotes: [
-      "승인하면 곧바로 규칙에 적용합니다. 규칙의 수정 순번이 하나 오릅니다",
+      "승인하면 곧바로 규칙에 적용합니다. 규칙의 버전이 하나 오릅니다",
       "여기서 승인한 제안은 다른 방문자에게도 적용됩니다",
     ],
     approveAction: "승인하고 적용",
@@ -562,7 +579,7 @@ export const messages = {
     trial: "체험 단말",
     // 층 입구 단말(계약 1.8.0)은 맡은 방 대신 층 전체를 보기만 한다(D-045)
     floorWide: "층 입구 — 층 전체 보기만",
-    seedFixed: "초기 데이터에 고정 — 넓힐 수 없음",
+    seedFixed: "초기 데이터 고정 · 변경 불가",
     refreshedNever: "받은 적 없음",
     refreshedAt: (hms: string) => `${hms}`,
     connectionsCount: (n: number) => `${n}개`,
@@ -632,7 +649,7 @@ export const messages = {
     trialLocked:
       "체험 단말은 초기 데이터에 고정되어 폐기하거나 재발급할 수 없습니다",
     adminOnlyAction: "단말 등록 · 폐기 · 재발급은 관리자만 할 수 있습니다",
-    lockedLocal: "로컬 시뮬레이션 중에는 단말을 등록하거나 폐기할 수 없습니다",
+    lockedLocal: "오프라인 모드 중에는 단말을 등록하거나 폐기할 수 없습니다",
     lockedSync:
       "동기화하는 동안 · 연결이 끊긴 동안은 단말을 등록하거나 폐기할 수 없습니다",
     connectionsPaused: "연결이 끊겨 연결 수가 멈췄습니다",

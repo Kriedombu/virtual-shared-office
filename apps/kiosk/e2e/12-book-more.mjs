@@ -46,7 +46,7 @@ export async function run(ctx) {
   const dialog = ctx.kioskDialog(page)
   const openBook = async () => {
     await ctx.waitFor(
-      "회의실 C 쓸 수 있음",
+      "회의실 C 예약 가능",
       async () => (await ctx.doorView(page)).band === "free",
       { timeout: 15_000 }
     )

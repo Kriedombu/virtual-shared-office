@@ -1067,7 +1067,7 @@ async function main() {
         )
         await until(
           kiosk,
-          "지금 예약 — 쓰는 중",
+          "지금 예약 — 사용 중",
           () =>
             document
               .querySelector('[data-part="band"]')

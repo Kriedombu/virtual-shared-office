@@ -25,7 +25,7 @@ describe("연결 줄", () => {
     })
   })
 
-  test("MB-53 로컬 시뮬레이션 — 까닭 · 덧줄 · 잠그지 않음(로컬 명령은 됨)", () => {
+  test("MB-53 오프라인 모드 — 까닭 · 덧줄 · 잠그지 않음(로컬 명령은 됨)", () => {
     const l = connectionLine(
       snap({ mode: { kind: "local", reason: "timeout" } }),
       T0,

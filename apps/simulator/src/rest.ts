@@ -647,28 +647,26 @@ function publishReservation(ctx: RestContext, r: StoredReservation): void {
 }
 
 const TIME_FORMAT =
-  "시간대가 적힌 ISO 8601 형식이 아닙니다. 예: 2026-12-17T10:00:00+09:00 형식으로 다시 보내 주십시오"
+  "시각에 시간대가 없거나 형식이 올바르지 않습니다. 예: 2026-12-17T10:00:00+09:00 형식으로 다시 보내 주십시오"
 const TIME_ORDER =
   "종료 시각이 시작 시각보다 늦지 않습니다. 종료 시각을 시작 시각 뒤로 고쳐 다시 보내 주십시오"
 
 const KIOSK_MINUTES =
-  "키오스크 연장은 한 번에 30분입니다. minutes를 30으로 보내거나 비워 주십시오"
+  "키오스크 연장은 한 번에 30분입니다. 연장 시간을 30분으로 보내거나 비워 주십시오"
 const EXTEND_MINUTES =
   "연장 분이 1-1440 사이 정수가 아닙니다. 1-1440 사이 정수로 다시 보내 주십시오"
 const INSTANT_MINUTES =
-  "즉시 예약은 30분 또는 60분입니다. minutes를 30이나 60으로 보내 주십시오"
+  "즉시 예약은 30분 또는 60분입니다. 예약 시간을 30분이나 60분으로 보내 주십시오"
 const TRIAL_KIND =
-  "단말 유형이 door · floor 가운데 하나가 아닙니다. 둘 가운데 하나로 보내거나 비워 주십시오"
+  "단말 유형이 문 앞 현황판 · 층 입구 안내 가운데 하나가 아닙니다. 둘 가운데 하나로 보내거나 비워 주십시오"
 const BAD_ROLE =
-  "역할 값이 admin · operator · user 가운데 하나가 아닙니다. 셋 가운데 하나로 다시 보내 주십시오"
+  "역할이 관리자 · 운영자 · 일반 사용자 가운데 하나가 아닙니다. 셋 가운데 하나로 다시 보내 주십시오"
 const BAD_ZONE =
   "모르는 구역 ID가 있습니다. 전체 상태의 구역 ID로 다시 보내 주십시오"
 const BAD_SCENARIO =
   "모르는 장애 시나리오입니다. 장애 주입 목록의 시나리오 이름으로 다시 보내 주십시오"
-const SHIFT_MS =
-  "shiftMs가 정수(밀리초)가 아닙니다. 밀리초 정수로 다시 보내 주십시오"
 const BAD_ABILITIES =
-  "허용 기능(abilities)은 instant · extend · cancel 세 칸을 true나 false로 담은 객체입니다. 세 칸을 모두 담아 다시 보내 주십시오"
+  "허용 기능은 즉시 예약 · 연장 · 취소 세 가지를 켜짐이나 꺼짐으로 정해야 합니다. 세 가지를 모두 정해 다시 보내 주십시오"
 
 /** 예약 규칙 R1-R4(계약 1.5.0 · S-57) — 칸 오류 글(이유 + 다음에 할 일) */
 const RULE_TEXT: Record<BookingRuleCode, string> = {
@@ -682,7 +680,7 @@ const RULE_TEXT: Record<BookingRuleCode, string> = {
     "한 번에 4시간까지 예약합니다. 종료 시각을 앞당기거나 연장 분을 줄여 다시 보내 주십시오",
 }
 const STEP_MINUTES =
-  "연장은 15분 단위입니다. minutes를 15의 배수로 다시 보내 주십시오"
+  "연장은 15분 단위입니다. 연장 시간을 15분 단위로 다시 보내 주십시오"
 
 /** 사람 계정의 만들기 · 바꾸기 · 연장 — 걸리면 enum 순서의 첫째 코드로 400(409 겹침보다 먼저) */
 function checkRules(
@@ -726,7 +724,7 @@ function rangeFrom(body: Record<string, unknown>) {
     return fail(
       400,
       "BAD_TIME",
-      "시각 형식이 올바르지 않습니다. errors[]의 칸을 고쳐 다시 보내 주십시오",
+      "시각 형식이 올바르지 않습니다. 표시한 칸을 고쳐 다시 보내 주십시오",
       errors
     )
   }
@@ -1549,7 +1547,7 @@ function ruleInput(w: World, body: Record<string, unknown>) {
   return fail(
     400,
     "BAD_RULE",
-    "자동화 규칙 값이 올바르지 않습니다. errors[]의 칸을 고쳐 다시 보내 주십시오",
+    "자동화 규칙 값이 올바르지 않습니다. 표시한 칸을 고쳐 다시 보내 주십시오",
     v.errors.map((e) => ({
       field: e.field,
       message: RULE_FIELD_MESSAGES[e.reason][e.field] ?? e.reason,
@@ -1579,18 +1577,18 @@ function ruleOf(w: World, id: string): StoredRule {
   return w.store.rules.get(id) ?? ruleNotFound()
 }
 
-/** 실어 보낸 수정 순번 — 정수가 아니면 400 BAD_REQUEST · 서버 값과 다르면 409 RULE_CHANGED */
+/** 실어 보낸 버전(revision) — 정수가 아니면 400 BAD_REQUEST · 서버 값과 다르면 409 RULE_CHANGED */
 function checkRevision(r: StoredRule, revision: unknown): void {
   if (typeof revision !== "number" || !Number.isInteger(revision))
     fail(
       400,
       "BAD_REQUEST",
-      "수정 순번(revision)이 없습니다. 규칙을 다시 받아 그 값을 실어 보내 주십시오",
+      "버전이 없습니다. 규칙을 다시 받아 그 버전을 실어 보내 주십시오",
       [
         {
           field: "revision",
           message:
-            "수정 순번이 없습니다. 규칙을 다시 받아 그 값을 실어 보내 주십시오",
+            "버전이 없습니다. 규칙을 다시 받아 그 버전을 실어 보내 주십시오",
         },
       ]
     )
@@ -1640,12 +1638,12 @@ command(
       fail(
         400,
         "BAD_REQUEST",
-        "켜짐(enabled) 값이 올바르지 않습니다. 참 · 거짓으로 보내 주십시오",
+        "켜짐 값이 올바르지 않습니다. 켜짐이나 꺼짐으로 보내 주십시오",
         [
           {
             field: "enabled",
             message:
-              "켜짐 값이 참 · 거짓이 아닙니다. 참 · 거짓으로 보내 주십시오",
+              "켜짐 값이 켜짐 · 꺼짐이 아닙니다. 켜짐이나 꺼짐으로 보내 주십시오",
           },
         ]
       )
@@ -1790,12 +1788,16 @@ command(
 
 // ── 시험 약속(계약 x-test-only — 검토 모드에서만 · 일반 실행 404) ──
 // backend 계약 `/review/reset` · `/review/clock`(testReset · testGetClock · testSetClock) — 인증 없음(security: [])
+// 이 절의 오류 글은 공개 배포에 닿지 않아 칸 이름을 그대로 쓴다(D-065 — 공개 경로 오류 글은 화면 말 · test/public-text.test.ts가 이 절 앞까지만 봄)
+
+const SHIFT_MS =
+  "shiftMs가 정수(밀리초)가 아닙니다. 밀리초 정수로 다시 보내 주십시오"
 
 /** 계약에 없는 주소(시험 약속은 일반 실행에서 이것) — 자원이 없는 404(NOT_FOUND)와 코드로 가른다(판정 표 05 A-17 · [추가]) */
 const NO_ROUTE = new HttpError(
   404,
   "ROUTE_NOT_FOUND",
-  "없는 주소입니다. 주소와 메서드를 계약(contract/openapi.yaml)과 맞춰 주십시오"
+  "없는 주소입니다. 주소와 메서드를 확인해 주십시오"
 )
 const noRoute = (): never => {
   throw NO_ROUTE

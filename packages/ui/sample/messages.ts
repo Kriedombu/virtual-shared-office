@@ -6,7 +6,7 @@ export const messages = {
 
   connectionHead: "연결 모드 표시",
   server: "서버 연결",
-  localTitle: "로컬 시뮬레이션",
+  localTitle: "오프라인 모드",
   localReason: "서버가 10초 넘게 답하지 않습니다.",
   localNote: "이 브라우저 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다.",
   offlineTitle: "연결 끊김",

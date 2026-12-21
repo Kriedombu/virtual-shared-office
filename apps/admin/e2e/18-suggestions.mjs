@@ -2,7 +2,7 @@
 // SG-1 사이드 메뉴 「제안」 → A-6
 // SG-2 목록 머리 안내 · 서랍마다 「모의 분석 결과」 · 근거 수치 옆 「가상 운영 데이터」 · 화면 어디에도 「AI」 없음
 // SG-20 표(제안 · 근거 기간 · 바꿀 규칙 · 상태) = /api/suggestions · 상태 탭 건수 · 서랍의 전후 비교 = 규칙 목록 응답의 지금 값 ↔ 제안의 후 값 · 넘침 없음(3폭)
-// SG-8 승인 전에는 규칙 수정 순번 · 값이 그대로(화면을 보고 서랍을 열어도)
+// SG-8 승인 전에는 규칙 버전 · 값이 그대로(화면을 보고 Drawer를 열어도)
 // SG-10 승인(확인 대화상자) → 「승인했습니다. 규칙에 적용했습니다」 · 서버 규칙 값 · 수정 순번 +1 · 처리됨 줄(결과 · 누가 · 언제) · 화면 A-4에도 같은 값
 // SG-16 같은 규칙의 다른 제안은 낡음 — 「규칙이 바뀜」 · 서랍 경고 · 승인 잠김 · 거절은 됨
 // SG-12 거절 → 「제안을 거절했습니다. 규칙은 그대로입니다」 · 서버 규칙 그대로
@@ -166,14 +166,14 @@ export async function run(ctx) {
     "SG-1 A-6 제목"
   )
 
-  // ── SG-8 · SG-20 처음 — 제안 셋 · 규칙 수정 순번 1 ──
+  // ── SG-8 · SG-20 처음 — 제안 셋 · 규칙 버전 1 ──
   let s = await tableMatch(ctx, page, "new", "SG-20 처음")
   // 핵심 줄 SG-8을 먼저 — 시드에서 바로 적용하면 제안이 낡음(SG-20)으로도 보여 뒤에 두면 SG-8 위반이 가려진다
   const revisions = () =>
     s.rules.map((r) => `${r.id}:${r.revision}`).join(" · ")
   ctx.check(
     s.rules.every((r) => r.revision === 1),
-    `SG-8 승인 전에 규칙 수정 순번이 1이 아님 — ${revisions()}`
+    `SG-8 승인 전에 규칙 버전이 1이 아님 — ${revisions()}`
   )
   ctx.check(
     s.suggestions.length === 3 &&
@@ -299,7 +299,7 @@ export async function run(ctx) {
     const got = s.suggestions.find((x) => x.id === minutes.id)
     ctx.check(
       rule.revision === 2 && rule.condition.minutes === minutes.change.after,
-      `SG-10 서버 규칙 수정 순번 ${rule.revision} · ${rule.condition.minutes}분`
+      `SG-10 서버 규칙 버전 ${rule.revision} · ${rule.condition.minutes}분`
     )
     ctx.check(
       got.status === "applied" &&

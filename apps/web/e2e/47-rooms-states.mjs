@@ -181,7 +181,7 @@ export async function run(ctx) {
     ctx,
     page,
     "W3-50 로컬 토스트",
-    "로컬 시뮬레이션 — 여기서 만든 예약은 저장되지 않습니다"
+    "오프라인 모드 — 여기서 만든 예약은 저장되지 않습니다"
   )
   await ctx.closeDialogs(page)
   // 토스트가 떠 있는 로컬 화면 폭 셋 + axe — 뜬 토스트를 곧바로 붙잡는다(초점 — 닫히는 3초 시계를 멈춤).
@@ -189,14 +189,14 @@ export async function run(ctx) {
   await ctx.holdToast(
     page,
     "W3-50 로컬 토스트",
-    "로컬 시뮬레이션 — 여기서 만든 예약은 저장되지 않습니다"
+    "오프라인 모드 — 여기서 만든 예약은 저장되지 않습니다"
   )
-  await ctx.wide(ctx, page, "W3-50 로컬 시뮬레이션", { toasts: "paused" })
+  await ctx.wide(ctx, page, "W3-50 오프라인 모드", { toasts: "paused" })
   await page.keyboard.press("Escape")
   const items = await ctx.dayItems(page, "room-a")
   const mine = items.find((r) => r.text.includes("로컬 예약"))
   ctx.check(
-    mine?.local === true && mine.text.includes("로컬"),
+    mine?.local === true && mine.text.includes("오프라인"),
     `W3-50 로컬 예약 칸 — ${JSON.stringify(mine)}`
   )
   ctx.check(
@@ -207,9 +207,7 @@ export async function run(ctx) {
   ctx.check(
     server !== undefined &&
       server.actions.length === 0 &&
-      server.text.includes(
-        "로컬 시뮬레이션 중에는 서버 예약을 바꿀 수 없습니다"
-      ),
+      server.text.includes("오프라인 모드 중에는 서버 예약을 바꿀 수 없습니다"),
     `W3-50 서버 예약 잠김 — ${JSON.stringify(server)?.slice(0, 300)}`
   )
   // W3-80 로컬에서는 체크인 · 지금 끝내기 단추 대신 잠김 글
@@ -218,7 +216,7 @@ export async function run(ctx) {
   ctx.check(
     localActions.actions.length === 0 &&
       localActions.text.includes(
-        "로컬 시뮬레이션 중에는 서버 예약을 바꿀 수 없습니다"
+        "오프라인 모드 중에는 서버 예약을 바꿀 수 없습니다"
       ),
     `W3-80 로컬 — 단추 ${localActions.actions.join(",")} · ${localActions.text.slice(0, 200)}`
   )

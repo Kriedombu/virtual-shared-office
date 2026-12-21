@@ -200,7 +200,7 @@ describe("NT-12 · NT-13 · NT-14 언제 울리지 않는가", () => {
     ).toBe(0)
   })
 
-  test("NT-14 로컬 시뮬레이션에서 생긴 이상은 운영체제 알림을 내지 않음", () => {
+  test("NT-14 오프라인 모드에서 생긴 이상은 운영체제 알림을 내지 않음", () => {
     const out = run([
       START,
       { alerts: [al("l1", { local: true })], local: true },

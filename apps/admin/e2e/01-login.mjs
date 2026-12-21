@@ -104,7 +104,7 @@ export async function run(ctx) {
     "AD-1 함께 쓰는 데모 한 줄 없음"
   )
   ctx.check(
-    !/일반 사용자로 들어가기|로컬 시뮬레이션/.test(s1),
+    !/일반 사용자로 들어가기|오프라인 모드/.test(s1),
     "AD-1 admin S-1에 일반 사용자 단추 · 로컬로 들어가는 길이 있다"
   )
   await ctx.wide(ctx, page, "AD-1 S-1 기본")

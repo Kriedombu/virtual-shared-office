@@ -103,7 +103,7 @@ export async function run(ctx) {
   await local.waitFor()
   ctx.check(
     (await local.innerText()).includes(
-      "로컬 시뮬레이션 중에는 서버 상태를 알 수 없습니다"
+      "오프라인 모드 중에는 서버 상태를 알 수 없습니다"
     ),
     "AD-28 로컬 글"
   )
@@ -121,7 +121,7 @@ export async function run(ctx) {
   )
   ctx.check(
     (await ctx.bodyText(page)).includes(
-      "로컬 시뮬레이션 중에는 초기화할 수 없습니다"
+      "오프라인 모드 중에는 초기화할 수 없습니다"
     ),
     "AD-28 잠금 까닭 글"
   )
@@ -242,7 +242,7 @@ export async function run(ctx) {
   )
   ctx.check(refused >= 1, "AD-30 로그인을 다시 부르지 않음")
   ctx.check(
-    !(await ctx.bodyText(page)).includes("로컬 시뮬레이션"),
+    !(await ctx.bodyText(page)).includes("오프라인 모드"),
     "AD-30 로컬로 넘어감"
   )
   await ctx.wide(ctx, page, "AD-30 인증 거절")

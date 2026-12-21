@@ -368,14 +368,14 @@ const ACTIONS = {
     },
   ],
   22: [
-    "W-2 로컬 시뮬레이션 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬로 · 다시 누르면 풀어 서버로)",
+    "W-2 오프라인 모드 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬로 · 다시 누르면 풀어 서버로)",
     toggle("cut", true, "REST · WebSocket 끊기를"),
   ],
   23: [
     "W-2 잇단 명령의 순서 바뀜 — 다음 명령 둘을 바꿔 처리(reorder · 「켜기」 뒤 곧 「끄기」)",
     faultFor(
       "reorder",
-      "「켜기」를 누르고 곧 「끄기」 → 끄기가 먼저 반영 · 켜기는 「반영 확인 — 뒤 명령이 결과를 덮었습니다」"
+      "「켜기」를 누르고 곧 「끄기」 → 끄기가 먼저 반영 · 켜기는 「반영 확인 — 나중 명령이 적용됨」"
     ),
   ],
   24: [
@@ -426,7 +426,7 @@ const ACTIONS = {
       `「일반 사용자로 들어가기」 → ${roomsUrl("room=room-b")} → 남의 예약에는 시간 변경 · 연장 · 취소 단추가 없음(서버 403 문구 「이 예약을 바꿀 권한이 없습니다」는 E2E 37이 응답을 고쳐 봄)`,
   ],
   31: [
-    "W-3 거절: 수정 순번 충돌 — 회의실 C 초기 데이터 예약을 서버에서 취소(먼저 「시간 변경」 대화상자를 열어 둔 뒤 누름)",
+    "W-3 거절: 버전 충돌 — 회의실 C 초기 데이터 예약을 서버에서 취소(먼저 「시간 변경」 대화상자를 열어 둔 뒤 누름)",
     async () => {
       await call("POST", "/reservations/rsv-seed-3/cancel", {
         token: await adminToken(),
@@ -493,7 +493,7 @@ const ACTIONS = {
     },
   ],
   41: [
-    "W-3 로컬 시뮬레이션 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬 · 여기서 만든 예약은 저장되지 않음 · 다시 누르면 풀림)",
+    "W-3 오프라인 모드 — REST · WebSocket을 모두 끊음(10초 넘으면 로컬 · 여기서 만든 예약은 저장되지 않음 · 다시 누르면 풀림)",
     toggle("cut", true, "REST · WebSocket 끊기를"),
   ],
   // ── 웹 시연 녹화(판정 표 13 DR-54 · DR-56 — 차례는 docs/녹화-차례.md) ──
@@ -525,7 +525,7 @@ const ACTIONS = {
     },
   ],
   51: [
-    "독립 검증 — 저장된 예약(관리자 토큰 GET /api/reservations): 방 · 시각 · 상태 · 수정 순번 · 체크인 · 주최 · 만든 주체(W3-53 · KI-69)",
+    "독립 검증 — 저장된 예약(관리자 토큰 GET /api/reservations): 방 · 시각 · 상태 · 버전 · 체크인 · 주최 · 만든 주체(W3-53 · KI-69)",
     async () => {
       const list = await call("GET", "/reservations", {
         token: await adminToken(),
@@ -606,7 +606,7 @@ const ACTIONS = {
             t.name,
             t.kind,
             t.roomId ?? `층 ${t.floorId}`,
-            t.revoked ? "폐기됨" : "쓰는 중",
+            t.revoked ? "폐기됨" : "등록됨",
             t.trial ? "체험" : "",
             t.seed ? "초기 데이터" : "",
             `허용 기능 ${JSON.stringify(t.abilities)}`,

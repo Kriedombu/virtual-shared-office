@@ -64,12 +64,12 @@ export async function run(ctx) {
   const body = await page.locator("body").innerText()
   const reason = /원인: (?:서버가 )?10초 넘게 [^.]+\./.exec(body)?.[0]
   ctx.check(
-    body.includes("로컬 시뮬레이션") && reason !== undefined,
+    body.includes("오프라인 모드") && reason !== undefined,
     "W3-40 로컬 제목 · 까닭 글 없음"
   )
   ctx.check(localAfter >= 10_000, `W3-40 ${localAfter}ms 만에 로컬(10초 전)`)
   await page.locator('[data-part="rooms-local"]').waitFor()
-  await ctx.wide(ctx, page, "W3-40 로컬 시뮬레이션")
+  await ctx.wide(ctx, page, "W3-40 오프라인 모드")
 
   // ── 다시 띄움 → 붙어 다시 맞춤 · 새 세대 · 새 토큰 · 처음 상태 안내 ──
   const n0 = logins.length

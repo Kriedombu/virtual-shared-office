@@ -189,7 +189,7 @@ describe("MB-23 · MB-24 · MB-26 · MB-27 명령 진행", () => {
     expect(v.canRetry).toBe(false)
   })
 
-  test("MB-27 로컬 시뮬레이션 명령은 「서버로 보내지 않습니다」 · 다시 시도 없음", () => {
+  test("MB-27 오프라인 모드 명령은 「서버로 보내지 않습니다」 · 다시 시도 없음", () => {
     const v = commandView(
       command("c1", { power: "on" }, [{ type: "tick", at: T0 + 3_000 }]),
       off,

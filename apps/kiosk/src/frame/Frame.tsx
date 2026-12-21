@@ -22,9 +22,9 @@ import {
   TextLink,
 } from "kriedombu-ui"
 import { useState, type ReactNode } from "react"
-import { adminUrl, judgementHref, webUrl } from "../config.ts"
+import { adminUrl, webUrl } from "../config.ts"
 import { messages } from "../messages.ts"
-import { SCENARIOS, tableNo, type GuideStep } from "./guide.ts"
+import { SCENARIOS, type GuideStep } from "./guide.ts"
 
 const g = messages.guide
 
@@ -49,24 +49,12 @@ function StepRow({ step }: { readonly step: GuideStep }) {
           </TextLink>
         )
       }
-      description={
-        <>
-          {g.checkLabel}: {text.check}
-          {step.refs.map((r) => (
-            <span key={`${r.file}#${r.id}`}>
-              {" · "}
-              <TextLink href={judgementHref(r.file, r.id)} isExternal>
-                {g.judgement(tableNo(r.file), r.id)}
-              </TextLink>
-            </span>
-          ))}
-        </>
-      }
+      description={text.check}
     />
   )
 }
 
-/** 시나리오 셋(D2) — 서랍 본문 */
+/** 시나리오 셋(D2) — Drawer 본문 */
 function DemoGuide() {
   return (
     <Stack data-part="demo-guide">

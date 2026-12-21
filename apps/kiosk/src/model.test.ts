@@ -54,7 +54,7 @@ test("KI-47 10 · KI-66 10 시각 글은 브라우저 시간대와 상관없이 
   expect(range(at, at + 30 * MIN)).toBe("14:07-14:37")
 })
 
-test("B6 띠 넷 — 쓸 수 있음 · 곧 시작(15분 안) · 쓰는 중 · 체크인 전 n분 뒤 자동 해제", () => {
+test("B6 띠 넷 — 예약 가능 · 곧 시작(15분 안) · 사용 중 · 체크인 전 n분 뒤 자동 해제", () => {
   expect(roomNow(room, [], NOW).band.kind).toBe("free")
   const soon = booking({
     id: "s",

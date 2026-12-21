@@ -35,7 +35,7 @@ async function missedSeedB(ctx, page, where) {
     now.status !== "released" &&
       !now.automation.some((a) => a.kind === "release") &&
       shown.statusText !== "자동 해제" &&
-      !shown.text.includes("체크인이 없어 예약을 풀었습니다"),
+      !shown.text.includes("체크인이 없어 예약을 자동 해제했습니다"),
     `W3-81 ${where} 회의실 B 풀림 — 상태 ${now.status} · 기록 ${JSON.stringify(now.automation.map((a) => a.kind))} · 화면 ${shown.statusText}`
   )
   return seed

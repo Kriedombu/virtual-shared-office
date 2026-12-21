@@ -3,7 +3,7 @@
 //   /api/state에 로컬 명령의 흔적 없음 · 막기를 풀면 로컬 상태를 모두 버리고 다시 맞춤(맞추는 동안 로컬 값이 보이지 않음 — 불러오는 중).
 //   넘어가기 전에 낸 서버 명령(very-slow-response로 접수됨에 붙잡음)은 로컬 명령으로 바뀌지 않고 서버 명령의 시간 초과를 따름
 // (나) simulator를 멈춤 → 로컬 → 다시 띄움 → 새 세대로 다시 맞춤(세대 바뀜 안내)
-export const name = "W2-35 로컬 시뮬레이션"
+export const name = "W2-35 오프라인 모드"
 
 const LIGHT = "room-a-light-1"
 const OTHER = "room-b-light-1"
@@ -61,7 +61,7 @@ export async function run(ctx) {
       const row = (await ctx.historyRows(page)).find(
         (r) => r.commandId === server.commandId
       )
-      return row?.status === "timedOut" && !row.text.includes("로컬")
+      return row?.status === "timedOut" && !row.text.includes("오프라인")
     }
   )
   // 로컬 명령 — 다른 기기(열린 카드를 연 채 도면 표시를 눌러 고름 — 주소만 바뀜 · 비모달 팝오버 D-038)
@@ -80,7 +80,7 @@ export async function run(ctx) {
   ctx.check(
     local.note === "local" &&
       local.noteText.includes(
-        "로컬 시뮬레이션 — 이 명령은 서버로 보내지 않습니다"
+        "오프라인 모드 — 이 명령은 서버로 보내지 않습니다"
       ),
     `W2-35 로컬 명령 글 — ${local.noteText}`
   )
@@ -91,7 +91,10 @@ export async function run(ctx) {
   const rowLocal = (await ctx.historyRows(page)).find(
     (r) => r.commandId === local.commandId
   )
-  ctx.check(rowLocal?.text.includes("로컬"), "W2-35 기록에 로컬 표시 없음")
+  ctx.check(
+    rowLocal?.text.includes("오프라인"),
+    "W2-35 기록에 오프라인 표시 없음"
+  )
   const during = await ctx.deviceNow(ctx.api, OTHER)
   ctx.check(
     during.state.values.power === "off" &&

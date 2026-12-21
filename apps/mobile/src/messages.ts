@@ -85,7 +85,7 @@ export const messages = {
     hint: "역할을 고르면 바로 들어갑니다. 비밀번호는 없습니다",
     loading: "데모 계정을 불러오는 중입니다",
     empty: "데모 계정이 없습니다",
-    emptyHint: "서버 설정을 확인해야 합니다",
+    emptyHint: "잠시 뒤 다시 시도해 주십시오",
     error: "서버가 응답하지 않습니다",
     retry: "다시 시도",
     failed: "들어가지 못했습니다. 다시 시도해 주십시오",
@@ -102,9 +102,9 @@ export const messages = {
   // ── 연결 줄(화면 정리 2-0-1) ──
   connection: {
     server: "서버 연결",
-    local: (reason: LocalReason) => `로컬 시뮬레이션 — ${localReasons[reason]}`,
+    local: (reason: LocalReason) => `오프라인 모드 — ${localReasons[reason]}`,
     localNote:
-      "로컬 시뮬레이션입니다. 이 휴대폰 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다",
+      "오프라인 모드입니다. 이 휴대폰 안에서만 계산하므로 다른 화면과 맞춰지지 않습니다",
     lost: (seconds: number | null) =>
       seconds === null
         ? "서버와 연결이 끊겼습니다"
@@ -156,7 +156,7 @@ export const messages = {
       `시간 초과 — 지금 기기는 『${reported}』으로 보고합니다`,
     superseded: "다른 명령이 뒤에 반영됐습니다",
     responded: "기기가 받았습니다. 반영 보고를 기다립니다",
-    local: "로컬 시뮬레이션 — 이 명령은 서버로 보내지 않습니다",
+    local: "오프라인 모드 — 이 명령은 서버로 보내지 않습니다",
     failed: {
       forbidden: "이 기기를 제어할 권한이 없습니다",
       unknownDevice: "서버가 모르는 기기입니다",
@@ -197,9 +197,9 @@ export const messages = {
     howTo:
       "웹 관제 화면의 장애 주입이나 서버가 보내는 기준 초과 값으로 알림이 생깁니다",
     open: "이어지는 중",
-    waiting: "기준 안 · 해소 확인 중",
+    waiting: "정상 범위 · 해소 확인 중",
     resolved: "해소됨",
-    local: "로컬 시뮬레이션에서 생긴 알림입니다",
+    local: "오프라인 모드에서 생긴 알림입니다",
     severity: { warning: "주의", danger: "위험" },
     metricLine: (name: string, value: string, unit: string) =>
       `${name} ${value}${unit} · 기준 초과`,
@@ -261,8 +261,8 @@ export const messages = {
     ticketFor: (room: string, time: string) => `${room} · ${time} 입장권`,
     ticketNo: (id: string) => `예약 번호 ${id}`,
     ticketUntil: (t: string) => `${t}까지 쓸 수 있습니다`,
-    ticketDisplayOnly: "표시용 — 실제 출입 연동은 하지 않습니다",
-    ticketLocal: "로컬 — 서버가 모르는 입장권입니다",
+    ticketDisplayOnly: "안내 전용 · 출입문 연동 없음",
+    ticketLocal: "오프라인 — 서버가 모르는 입장권입니다",
     ticketGone:
       "서버가 재시작되어 이 예약이 사라졌습니다. 입장권을 쓸 수 없습니다",
     extend: "15분 연장",
@@ -284,7 +284,7 @@ export const messages = {
       "예약했습니다. 서버가 재시작되면 이 예약과 입장권은 사라집니다",
     extended: "15분 연장했습니다",
     cancelled: "예약을 취소했습니다",
-    localLocked: "로컬 시뮬레이션 중에는 예약할 수 없습니다",
+    localLocked: "오프라인 모드 중에는 예약할 수 없습니다",
     errors: {
       overlap: "같은 시간에 이미 예약이 있습니다",
       forbidden: "이 예약을 바꿀 권한이 없습니다",

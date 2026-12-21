@@ -94,7 +94,7 @@ export const kioskCases = (L, T = tag(L)) => [
       await notesBox.waitFor()
       const notes = await notesBox.innerText()
       check(
-        notes.includes("등록은 이 기계의 보안 저장소에 둡니다") &&
+        notes.includes("기기 보안 영역에 등록 정보를 저장합니다") &&
           !notes.includes("탭을 닫으면"),
         `${T(30)} K-1 안내 — ${notes}`
       )
@@ -174,7 +174,7 @@ export const kioskCases = (L, T = tag(L)) => [
       )
       check(booked.status() === 201, `KI-48 즉시 예약 → ${booked.status()}`)
       await waitFor(
-        "KI-48 K-2 쓰는 중",
+        "KI-48 K-2 사용 중",
         async () => (await k.doorView(page)).band === "busy"
       )
 

@@ -383,7 +383,7 @@ test("W2-24 · W2-25 실패 까닭 — 브로커 발행 거절(PUBACK 135)과 FO
   })
 })
 
-test("W2-35 로컬 명령은 「로컬 시뮬레이션」 · 다시 시도 없음", () => {
+test("W2-35 로컬 명령은 「오프라인 모드」 · 다시 시도 없음", () => {
   const rec = command("l1", { power: "on" }, [])
   const v = commandView({ ...rec, status: "applied" }, undefined, true)
   expect(v.note).toEqual({ kind: "local" })

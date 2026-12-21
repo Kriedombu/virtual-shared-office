@@ -9,7 +9,7 @@ export const only = "chromium"
 
 const ROOM = "room-c"
 const SEED_IDS = ["rsv-seed-1", "rsv-seed-2", "rsv-seed-3", "rsv-seed-4"]
-const RELEASE_TEXT = "체크인이 없어 예약을 풀었습니다"
+const RELEASE_TEXT = "체크인이 없어 예약을 자동 해제했습니다"
 
 const realWait = (ms) => new Promise((r) => setTimeout(r, ms))
 
