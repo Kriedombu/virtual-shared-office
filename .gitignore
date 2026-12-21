@@ -41,3 +41,5 @@ playwright-report/
 .measure-runs/
 # 사람이 돌린 성능 기록(pnpm perf · perf:pilot — 판정 표 17)
 .perf-runs/
+# 세션이 찍은 웹 시연 녹화(pnpm record:demo — 영상은 레포에 넣지 않음 · 판정 표 13 DR-54 · D-064)
+.record-runs/

@@ -28,6 +28,8 @@ export default [
       "scripts/check-flow-engines.mjs",
       // 판정 표 17 — 성능 기록은 addInitScript로 페이지 기록기를 심는다
       "scripts/perf.mjs",
+      // 판정 표 13 DR-54 — 웹 시연 녹화는 addInitScript로 커서 · 자막을 얹고 page.evaluate로 명령 진행을 적는다(D-064)
+      "scripts/record-demo.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
