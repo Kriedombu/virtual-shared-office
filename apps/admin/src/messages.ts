@@ -34,7 +34,10 @@ export const messages = {
       status: "서버 상태",
       users: "사용자 · 권한",
       terminals: "단말",
+      rules: "자동화 규칙",
     },
+    ruleNew: "규칙 만들기",
+    ruleEdit: "규칙 고치기",
     logout: "로그아웃",
   },
 
@@ -167,6 +170,7 @@ export const messages = {
       permissions: "권한(역할 · 담당 구역)",
       terminals: "단말 등록",
       reservations: "예약",
+      rules: "자동화 규칙",
       commands: "명령 기록",
       automation: "자동화 기록",
       tokens: "사용자 토큰",
@@ -264,6 +268,151 @@ export const messages = {
     openAt: (hms: string) => `${hms}에 연결됨`,
     openId: "연결 ID",
     openSince: "연결 시각",
+  },
+
+  // ── 화면 A-4 · A-5 자동화 규칙(판정 표 18 AR-1 · AR-26 · AR-28-AR-41) ──
+  rules: {
+    title: "자동화 규칙",
+    description:
+      "정한 시각이나 재실 조건이 되면 서버가 방의 조명 · 냉난방 · 콘센트를 켜고 끕니다",
+    listLabel: "자동화 규칙 목록",
+    create: "규칙 만들기",
+    searchLabel: "규칙 이름 검색",
+    searchPlaceholder: "규칙 이름",
+    count: (n: number) => `규칙 ${n}개`,
+    loading: "규칙을 불러오는 중입니다",
+    empty: "자동화 규칙이 없습니다",
+    emptyHint:
+      "규칙을 만들면 정한 시각이나 재실 조건에 서버가 기기를 켜고 끕니다",
+    noMatch: "검색한 이름의 규칙이 없습니다",
+    loadFailedTitle: "규칙을 받지 못했습니다",
+    loadFailed:
+      "서버가 규칙 목록을 보내지 못했습니다. 다시 시도를 누르면 다시 받습니다",
+    retry: "다시 시도",
+    forbiddenTitle: "자동화 규칙은 관리자와 운영자만 바꿀 수 있습니다",
+    forbidden:
+      "이 계정은 자동화 규칙을 보거나 바꿀 수 없습니다. 관리자나 운영자 데모 계정으로 들어가 주십시오",
+    // 함께 쓰는 상태(AR-26) · 서버가 잠들면 · 다시 뜨면(플랜 440행 · 사람이 정할 것 10번)
+    noticeTitle: "규칙은 서버가 깨어 있을 때만 돕니다",
+    shared: "여기서 바꾼 규칙은 다른 방문자에게도 걸립니다",
+    sleeps:
+      "서버가 잠든 동안에는 규칙이 돌지 않고, 깨어난 뒤에 지난 시각을 돌리지 않습니다",
+    reverts:
+      "서버가 다시 뜨면 규칙이 시드 둘(영업 시작 09:00 · 재실 0명 10분)로 돌아갑니다",
+    revertedTitle: "서버가 다시 떠 규칙이 시드로 돌아갔습니다",
+    reverted:
+      "만든 규칙 · 바꾼 조건 · 켜고 끈 것 · 마지막 실행이 사라지고 시드 규칙 둘로 돌아갔습니다",
+    lastRunPaused: "연결이 끊겨 마지막 실행이 멈췄습니다",
+    cols: {
+      name: "이름",
+      condition: "조건",
+      action: "동작",
+      target: "대상",
+      enabled: "켜짐",
+      lastRun: "마지막 실행",
+    },
+    conditionOpening: (time: string) => `영업 시작 매일 ${time}`,
+    conditionEmpty: (minutes: string) => `재실 0명 ${minutes}분`,
+    actionOn: (kinds: string) => `${kinds} 켜기`,
+    actionOff: (kinds: string) => `${kinds} 전원 차단`,
+    kinds: {
+      light: "조명",
+      hvac: "냉난방",
+      outlet: "콘센트",
+    },
+    neverRan: "아직 돌지 않았습니다",
+    ranRooms: (n: string, on: string) =>
+      on === "on" ? `방 ${n}곳 켬` : `방 ${n}곳 끔`,
+    ranNothing: "바꾼 기기 없음",
+    // 켜고 끔(AR-32)
+    switchLabel: "켜짐",
+    switchName: (name: string) => `${name} 켜짐`,
+    turnedOn: "규칙을 켰습니다",
+    turnedOnWarn: "서버가 잠든 동안에는 돌지 않습니다",
+    turnedOff: "규칙을 껐습니다",
+    toggleFailed: "규칙을 켜고 끄지 못했습니다",
+    toggleFailedDetail:
+      "서버가 켜고 끄기를 처리하지 못했습니다. 규칙은 그대로입니다. 다시 눌러 주십시오",
+    changedTitle: "다른 사람이 먼저 고쳤습니다",
+    changed:
+      "다른 사람이 먼저 이 규칙을 고쳤습니다. 서버의 지금 값으로 다시 그렸습니다. 확인한 뒤 다시 바꿔 주십시오",
+    lockedLocal: "로컬 시뮬레이션 중에는 규칙을 켜고 끌 수 없습니다",
+    // 화면 A-5(AR-34-AR-39)
+    newTitle: "규칙 만들기",
+    editTitle: "규칙 고치기",
+    formDescription:
+      "조건 하나와 켜고 끌 방 · 기기 종류를 정합니다. 조건이 켜기 · 끄기를 정합니다",
+    revision: (n: string) => `수정 순번 ${n}`,
+    formLoading: "규칙을 불러오는 중입니다",
+    nameField: "규칙 이름",
+    nameHelp: "1-40자",
+    whenTitle: "언제",
+    conditionField: "조건",
+    conditionOpeningLabel: "영업 시작 시간",
+    conditionOpeningHelp: "매일 이 시각(한국 시간)에 켭니다",
+    conditionEmptyLabel: "재실 0명이 이어지면",
+    conditionEmptyHelp: "방에 아무도 없는 시간이 이만큼 이어지면 끕니다",
+    timeField: "시각",
+    timeHelp: "매일 · 한국 시간 · 지난 시각으로 고치면 다음 날부터 돕니다",
+    minutesField: "재실 0명 시간",
+    minutesUnit: "분",
+    minutesHelp: "1-240분",
+    whatTitle: "무엇을",
+    actionField: "동작",
+    actionOnText: "켜기 — 영업 시작 시간은 켜는 조건입니다",
+    actionOffText: "전원 차단 — 재실 0명은 끄는 조건입니다",
+    roomsField: "대상 방",
+    roomsHelp: "하나 이상 고릅니다",
+    roomsLoading: "방 목록을 받는 중입니다",
+    kindsField: "기기 종류",
+    kindsHelp: "하나 이상 고릅니다. 센서는 켜고 끄는 대상이 아닙니다",
+    save: "저장",
+    saving: "저장하는 중입니다",
+    cancel: "취소",
+    errorTitle: "고칠 칸이 있습니다",
+    saveFailed: "규칙을 저장하지 못했습니다",
+    saveFailedDetail:
+      "서버가 저장을 처리하지 못했습니다. 저장을 다시 누르면 같은 요청으로 다시 보냅니다",
+    created: "규칙을 저장했습니다",
+    createdWarn: "서버가 다시 뜨면 만든 규칙은 사라집니다",
+    saved: "저장했습니다",
+    savedWarn: "서버가 다시 뜨면 이 규칙은 시드로 돌아갑니다",
+    formReverted: "서버가 다시 떠 저장 전 규칙이 시드로 돌아갔습니다",
+    formRevertedDetail:
+      "고치던 값은 그대로 두었습니다. 저장하면 지금 서버의 규칙에 맞춰 다시 확인합니다",
+    notFoundTitle: "그 규칙이 없습니다",
+    notFound:
+      "서버가 다시 떠 만든 규칙이 사라졌거나 주소가 틀렸습니다. 규칙 목록에서 다시 골라 주십시오",
+    toList: "규칙 목록으로",
+    lockedLocalSave: "로컬 시뮬레이션 중에는 규칙을 저장할 수 없습니다",
+    // 칸 오류 — 서버(core checkRuleInput 까닭 코드)와 같은 문장(AR-4 · AR-35)
+    fieldErrors: {
+      required: {
+        name: "규칙 이름이 비었습니다. 1-40자로 넣어 주십시오",
+        roomIds: "대상 방이 없습니다. 방을 하나 이상 골라 주십시오",
+        kinds: "켜고 끌 기기 종류가 없습니다. 하나 이상 골라 주십시오",
+      },
+      tooLong: { name: "규칙 이름이 40자를 넘습니다. 줄여 주십시오" },
+      badKind: {
+        condition:
+          "모르는 조건입니다. 영업 시작 시간이나 재실 0명 가운데 하나를 골라 주십시오",
+      },
+      badTime: {
+        "condition.time":
+          "시각 꼴이 올바르지 않습니다. 00:00-23:59의 HH:MM으로 넣어 주십시오",
+      },
+      badMinutes: {
+        "condition.minutes":
+          "재실 0명 시간은 1분 이상이어야 합니다. 1-240분으로 넣어 주십시오",
+      },
+      unknownRoom: {
+        roomIds: "없는 방이 있습니다. 방 목록을 새로 불러 다시 골라 주십시오",
+      },
+      badDeviceKind: {
+        kinds:
+          "고를 수 없는 기기 종류입니다. 조명 · 냉난방 · 콘센트 가운데 골라 주십시오",
+      },
+    },
   },
 
   // ── 화면 A-3 단말 등록 · 상태(판정 표 10 AD-42-AD-53) ──

@@ -1,5 +1,6 @@
 // 주소 — History API 하나(데모 로그인 + 화면 셋). kriedombu-ui AriaRouter · NavLocation이 이 이동과 지금 주소를 쓴다(web `router.ts` 꼴)
 // 화면 A-2 · A-3은 고른 사용자 · 단말을 주소 `?user=` · `?terminal=`에 둔다 — 새로고침 · 뒤로 가기 뒤에도 고른 것이 남는다(AD-41 점검 2)
+// 화면 A-5는 만들기 `/rules/new` · 고치기 `/rules/edit?rule=` — 고치던 규칙이 주소에 남는다(판정 표 18 AR-40 점검 2)
 import { useSyncExternalStore } from "react"
 
 export const paths = {
@@ -7,6 +8,9 @@ export const paths = {
   status: "/status",
   users: "/users",
   terminals: "/terminals",
+  rules: "/rules",
+  ruleNew: "/rules/new",
+  ruleEdit: "/rules/edit",
 } as const
 
 const EVENT = "vso:navigate"
@@ -56,4 +60,11 @@ export function terminalsHref(terminalId?: string): string {
   return terminalId === undefined
     ? paths.terminals
     : `${paths.terminals}?terminal=${encodeURIComponent(terminalId)}`
+}
+
+/** 화면 A-5 주소 — 규칙 ID가 없으면 만들기 */
+export function ruleHref(ruleId?: string): string {
+  return ruleId === undefined
+    ? paths.ruleNew
+    : `${paths.ruleEdit}?rule=${encodeURIComponent(ruleId)}`
 }

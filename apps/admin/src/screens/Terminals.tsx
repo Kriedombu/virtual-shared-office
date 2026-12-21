@@ -6,19 +6,14 @@
 //   로컬 시뮬레이션 · 다시 맞추는 중 · 끊김은 코드 내주기 · 폐기 · 재발급 잠금(AD-50)
 import { roomNameOf } from "@vso/realtime"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  isApiError,
-  queryKeys,
-  type ApiClient,
-  type ApiError,
-  type TerminalInput,
-} from "@vso/api"
+import { queryKeys, type ApiClient, type TerminalInput } from "@vso/api"
 import {
   useAdminCreateTerminal,
   useAdminReissueTerminal,
   useAdminRevokeTerminal,
   useAdminTerminals,
 } from "@vso/api/hooks"
+import { commandError, retryable } from "../errors.ts"
 import { KIOSK_ABILITIES } from "@vso/core"
 import { useSharedDemoNarrow } from "@vso/ui"
 import {
@@ -760,24 +755,4 @@ function CodeDialog({
       )}
     </FormDialog>
   )
-}
-
-const retryable = (e: unknown) =>
-  !isApiError(e) ||
-  e.failure.kind === "network" ||
-  e.failure.kind === "timeout" ||
-  (e.failure.kind === "problem" && e.failure.status >= 500)
-
-/** 명령 실패 → 대화상자 거절 글(서버 problem detail이 있으면 그대로 — 체험 단말 DEMO_LOCKED 등) */
-function commandError(e: ApiError | null, title: string, serverFailed: string) {
-  if (e === null) return null
-  const f = e.failure
-  if (f.kind === "network") return { title, detail: messages.errors.network }
-  if (f.kind === "timeout") return { title, detail: messages.errors.timeout }
-  const detail = "problem" in f ? f.problem?.detail : undefined
-  if (f.kind === "forbidden")
-    return { title, detail: detail ?? messages.errors.forbidden }
-  if (f.kind === "problem" && f.status >= 500)
-    return { title, detail: detail ?? serverFailed }
-  return { title, detail: detail ?? messages.errors.unexpected }
 }

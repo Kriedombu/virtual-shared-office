@@ -87,6 +87,7 @@ test("AD-14 「재시작되면 돌아가는 것」 줄이 README 표(플랜 3장
     permissions: rowOf("관리자 웹에서 바꾼 권한"),
     terminals: rowOf("단말 등록"),
     reservations: rowOf("예약     "),
+    rules: rowOf("자동화 규칙 "),
     commands: rowOf("명령 기록"),
     automation: rowOf("예약 자동화"),
     tokens: rowOf("사용자 토큰"),
@@ -101,6 +102,7 @@ test("AD-14 「재시작되면 돌아가는 것」 줄이 README 표(플랜 3장
     expect(line, r.id).toBeTruthy()
   }
   expect(REVERTS.map((r) => revertText(r.kind))).toEqual([
+    "시드로 돌아감",
     "시드로 돌아감",
     "시드로 돌아감",
     "시드로 돌아감",

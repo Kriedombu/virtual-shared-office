@@ -1,4 +1,4 @@
-// 화면 없는 계산 — 서버 상태(A-1) · 권한 표(A-2) · 단말(A-3)이 쓰는 값. 같은 입력이면 같은 결과(model.test.ts)
+// 화면 없는 계산 — 서버 상태(A-1) · 권한 표(A-2) · 단말(A-3) · 자동화 규칙(A-4 · A-5)이 쓰는 값. 같은 입력이면 같은 결과(model.test.ts)
 // 시각은 모두 한국 시간(core toSeoulIso — 브라우저 시간대가 달라도 · AD-12 · AD-18 · AD-53 점검 10)
 import {
   canAckAnomaly,
@@ -6,16 +6,27 @@ import {
   canViewDevice,
   NO_ROOMS,
   parseInstant,
+  RULE_DEVICE_KINDS,
   toSeoulIso,
   type Principal,
+  type RuleFieldError,
 } from "@vso/core"
+import { roomNameOf } from "@vso/realtime"
+import { dateTimeText } from "kriedombu-ui"
 import { messages } from "./messages.ts"
 import type { SessionAccount } from "./session.ts"
-import type { Account, FaultBoard, OfficeData } from "./types.ts"
+import type {
+  Account,
+  AutomationRule,
+  FaultBoard,
+  OfficeData,
+  RuleRun,
+} from "./types.ts"
 
 const s = messages.status
 const u = messages.users
 const tm = messages.terminals
+const ru = messages.rules
 
 /** 「HH:MM:SS」(Asia/Seoul) — 읽지 못하는 글이면 undefined */
 export function seoulHms(iso: string | null | undefined): string | undefined {
@@ -224,6 +235,8 @@ export const REVERTS: readonly RevertRow[] = [
   { id: "permissions", kind: "seed" },
   { id: "terminals", kind: "seed" },
   { id: "reservations", kind: "seed" },
+  // 자동화 규칙(D-059 10번 — 플랜 표에 더한 줄 · README 「다시 뜬 뒤」 표와 같음)
+  { id: "rules", kind: "seed" },
   { id: "commands", kind: "gone" },
   { id: "automation", kind: "gone" },
   { id: "tokens", kind: "gone" },
@@ -294,4 +307,67 @@ export function faultRows(board: FaultBoard): readonly FaultRow[] {
         ]
   )
   return [...pending, ...logged]
+}
+
+// ── 자동화 규칙(A-4 · A-5 — 판정 표 18) ─────────────────────────
+
+/** 조건 칸 — 「영업 시작 매일 09:00」 · 「재실 0명 10분」 */
+export function ruleConditionText(
+  rule: Pick<AutomationRule, "condition">
+): string {
+  const c = rule.condition
+  return c.kind === "openingTime"
+    ? ru.conditionOpening(c.time)
+    : ru.conditionEmpty(String(c.minutes))
+}
+
+/** 동작 칸 — 기기 종류(정한 차례) + 켜기 · 전원 차단(조건이 정함 — 사람이 정할 것 2 · 3번) */
+export function ruleActionText(
+  rule: Pick<AutomationRule, "kinds" | "power">
+): string {
+  const kinds = RULE_DEVICE_KINDS.filter((k) => rule.kinds.includes(k))
+    .map((k) => ru.kinds[k])
+    .join(" · ")
+  return rule.power === "on" ? ru.actionOn(kinds) : ru.actionOff(kinds)
+}
+
+/** 대상 칸 — 방 이름(서버 방 차례) · 모르는 방은 앱 문구(내부 ID를 보이지 않음) */
+export function ruleTargetText(
+  rule: Pick<AutomationRule, "roomIds">,
+  data: OfficeData | undefined
+): string {
+  const order = data === undefined ? [] : [...data.rooms.keys()]
+  const ids = [...rule.roomIds].sort((a, b) => {
+    const ia = order.indexOf(a)
+    const ib = order.indexOf(b)
+    return (ia < 0 ? order.length : ia) - (ib < 0 ? order.length : ib)
+  })
+  return ids.map((id) => roomNameOf(data, id, messages.unknownRoom)).join(" · ")
+}
+
+/**
+ * 마지막 실행 칸 — 서버 실행 기록에서만(AR-28 — 시각으로 미루어 채우지 않음). 기록이 없으면 「아직 돌지 않았습니다」.
+ * 시각은 한국 시간(브라우저 시간대가 달라도 — AR-40 점검 10)
+ */
+export function ruleRunText(
+  run: RuleRun | null,
+  power: AutomationRule["power"]
+): string {
+  if (run === null) return ru.neverRan
+  // 「12월 21일 오전 9:00」 — 서울 시각(kriedombu-ui dateTimeText · 브라우저 시간대가 달라도)
+  const when = dateTimeText(run.at, { style: "monthDay" }) || run.at
+  const changed = run.rooms.filter((r) => r.commands.length > 0).length
+  return `${when} · ${changed === 0 ? ru.ranNothing : ru.ranRooms(String(changed), power)}`
+}
+
+/** core 검사의 칸 오류 → 칸 이름마다 문장(서버 400 `errors[]`와 같은 문장 — AR-35) */
+export function ruleFieldMessages(
+  errors: readonly RuleFieldError[]
+): Readonly<Record<string, string>> {
+  const out: Record<string, string> = {}
+  for (const e of errors) {
+    const byField: Readonly<Record<string, string>> = ru.fieldErrors[e.reason]
+    out[e.field] = byField[e.field] ?? messages.errors.unexpected
+  }
+  return out
 }

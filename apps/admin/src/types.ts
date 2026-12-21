@@ -9,7 +9,9 @@ export type {
 export type {
   Account,
   AdminStatus,
+  AutomationRule,
   FaultBoard,
+  RuleRun,
   Terminal,
   TerminalAbilities,
 } from "@vso/api"

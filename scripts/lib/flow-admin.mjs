@@ -14,11 +14,12 @@ export const ADMIN_KEYS = {
   session: "vso-admin-session",
   theme: "vso-admin-theme",
 }
-/** 메뉴 셋 — 주소 · 이름(apps/admin/src/messages.ts shell.nav) */
+/** 메뉴 넷 — 주소 · 이름(apps/admin/src/messages.ts shell.nav · 자동화 규칙은 판정 표 18 AR-1) */
 export const ADMIN_NAV = {
   "/status": "서버 상태",
   "/users": "사용자 · 권한",
   "/terminals": "단말",
+  "/rules": "자동화 규칙",
 }
 /** 문구 둘 — 플랜 452행 그대로(판정 표 10 AD-13) */
 export const CHANGES_NOTE = [
@@ -38,6 +39,7 @@ export const FLOOR_WIDE = "층 입구 — 층 전체 보기만"
  * 서버 연결 · 맞춤 끝 · 그 화면의 값이 그려짐.
  * A-1(관리자): 타일 · 헤더 meta 「…에 시작했습니다」 · 활성 연결 수 · 장애 기록 패널(스켈레톤 없음) / 운영자: 타일 · meta
  * A-2 · A-3(관리자): 표에 줄이 있고 스켈레톤 없음 · 활성 연결 칸이 「—」 아님 / 운영자 · 관리자만 화면: 그 화면
+ * A-4: 규칙 표 · 빈 · 받기 실패 · 거절 가운데 하나(스켈레톤 없음) / A-5: 양식 · 없는 규칙 · 받기 실패 · 거절 가운데 하나(판정 표 18)
  */
 export async function waitAdmin(page, timeout = 20_000) {
   await waitFor(
@@ -56,6 +58,21 @@ export async function waitAdmin(page, timeout = 20_000) {
         if (q('[data-part="users-failed"], [data-part="terminals-failed"]'))
           return true
         const p = location.pathname
+        if (p === "/rules")
+          return (
+            q('[data-part="rules-loading"]') === null &&
+            q(
+              '[data-part="rules-table"], [data-part="rules-empty"], [data-part="rules-failed"], [data-part="rules-forbidden"]'
+            ) !== null
+          )
+        // 규칙 폼은 이름 칸이 실시간 전체 상태보다 먼저 그려진다 — 방 칸(전체 상태의 방 목록)까지 와야 맞춤이 끝난 것
+        // (이름 칸만 보고 끝내 맞춤 도중에 서버를 멈춘 AR-38이 「서버 상태를 받지 못했습니다」로 가 로컬로 넘어가지 않았다 · 2026-12-21)
+        if (p === "/rules/new" || p === "/rules/edit")
+          return (
+            q(
+              '[data-part="rule-form"] [data-part="rule-rooms"], [data-part="rule-not-found"], [data-part="rules-failed"], [data-part="rules-forbidden"]'
+            ) !== null
+          )
         const role = q("[data-role]")?.getAttribute("data-role")
         if (p === "/status") {
           const tiles = q('[data-part="status-tiles"]')

@@ -1,5 +1,6 @@
 // 앱 — 주소마다 화면 하나(web `App.tsx` 꼴). 세션(데모 로그인 토큰)이 있으면 실시간 연결 하나를 세션 동안 살린다(화면을 옮겨도 다시 붙지 않음)
 // - 「/」 데모 로그인(S-1) · 「/status」 서버 상태(A-1) · 「/users」 사용자 · 권한(A-2) · 「/terminals」 단말(A-3)
+// - 「/rules」 자동화 규칙(A-4) · 「/rules/new」 · 「/rules/edit?rule=」 규칙 만들기 · 고치기(A-5 — 판정 표 18)
 // - 세션 없이 안쪽 주소면 「/」로(로그아웃 뒤 뒤로 가기로 A-1이 보이지 않음 — AD-5) · 세션이 있는데 「/」면 A-1로(새로고침 — AD-5)
 // - 저장소에 관리자 · 운영자가 아닌 토큰이 있으면(다른 앱의 세션 · 단말 세션) 거절 — 화면 A-1 - A-3를 그리지 않고 실시간에 붙지 않는다(AD-3)
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -9,7 +10,9 @@ import { httpUrl, wsUrl } from "./config.ts"
 import { Live, renewToken } from "./live.ts"
 import { Login } from "./login/Login.tsx"
 import { renewing } from "./renewing.ts"
-import { navigate, paths, usePathname } from "./router.ts"
+import { navigate, paths, pickOf, usePathname, useSearch } from "./router.ts"
+import { RuleForm } from "./screens/RuleForm.tsx"
+import { Rules } from "./screens/Rules.tsx"
 import { Status } from "./screens/Status.tsx"
 import { Terminals } from "./screens/Terminals.tsx"
 import { Users } from "./screens/Users.tsx"
@@ -30,7 +33,14 @@ const queryClient = new QueryClient({
 })
 const api = createApiClient({ baseUrl: httpUrl })
 
-const INSIDE: readonly string[] = [paths.status, paths.users, paths.terminals]
+const INSIDE: readonly string[] = [
+  paths.status,
+  paths.users,
+  paths.terminals,
+  paths.rules,
+  paths.ruleNew,
+  paths.ruleEdit,
+]
 
 /** 세션 하나에 연결 하나 — 세션(사용자)이 바뀌면 새로. 토큰만 바뀐 것(다시 로그인)은 그대로 */
 function useLive(
@@ -57,6 +67,7 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
   const session = useSyncExternalStore(store.subscribe, store.get)
   const rejected = useSyncExternalStore(store.subscribe, store.rejected)
   const pathname = usePathname()
+  const search = useSearch()
   const live = useLive(store, session)
   // 로그인한 주체의 REST — 토큰은 부를 때마다 세션에서(다시 로그인하면 새 토큰)
   const authed = useMemo(
@@ -99,6 +110,20 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
       <Users live={live} sessions={store} api={renewedApi} />
     ) : pathname === paths.terminals ? (
       <Terminals live={live} sessions={store} api={renewedApi} />
+    ) : pathname === paths.rules ? (
+      <Rules live={live} sessions={store} api={renewedApi} />
+    ) : pathname === paths.ruleNew || pathname === paths.ruleEdit ? (
+      <RuleForm
+        key={pathname + search}
+        live={live}
+        sessions={store}
+        api={renewedApi}
+        ruleId={
+          pathname === paths.ruleEdit
+            ? (pickOf(search, "rule") ?? "")
+            : undefined
+        }
+      />
     ) : (
       <Status
         live={live}

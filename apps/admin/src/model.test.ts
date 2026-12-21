@@ -1,5 +1,7 @@
+// 판정 표 18 AR-28 · AR-29 · AR-35 · AR-40 점검 10(자동화 규칙 칸 글)
 // 판정 표 10 AD-12 · AD-18(한국 시간) · AD-20(장애 기록) · AD-32(권한 표 = core 규칙) · AD-43 · AD-53 점검 10(코드 남은 시간)
 import type { DeviceEntry, OfficeData } from "@vso/realtime/browser"
+import { checkRuleInput } from "@vso/core"
 import { expect, test } from "vitest"
 import {
   CODE_TTL_MS,
@@ -8,6 +10,11 @@ import {
   deviceCounts,
   faultRows,
   permissionRows,
+  ruleActionText,
+  ruleConditionText,
+  ruleFieldMessages,
+  ruleRunText,
+  ruleTargetText,
   seoulHms,
   serverNow,
   zoneSummary,
@@ -208,4 +215,106 @@ test("AD-43 · AD-53 코드 남은 시간은 수명보다 길게 보이지 않�
     issued + 9 * 60_000
   )
   expect(codeNow("시각 아님", wall, 7, wall)).toBe(7)
+})
+
+// ── 자동화 규칙(판정 표 18) ─────────────────────────────────────
+
+const roomsOffice: OfficeData = {
+  ...office([]),
+  rooms: new Map(
+    (
+      [
+        ["room-a", "회의실 A"],
+        ["room-b", "회의실 B"],
+        ["room-c", "회의실 C"],
+        ["room-d", "회의실 D"],
+      ] as const
+    ).map(([id, name]) => [id, { id, name } as never])
+  ),
+}
+
+test("AR-29 조건 · 동작 · 대상 칸 — 기기 종류는 정한 차례 · 방은 서버 방 차례 · 방 넷 모두", () => {
+  expect(
+    ruleConditionText({ condition: { kind: "openingTime", time: "09:00" } })
+  ).toBe("영업 시작 매일 09:00")
+  expect(
+    ruleConditionText({ condition: { kind: "emptyFor", minutes: 10 } })
+  ).toBe("재실 0명 10분")
+  expect(ruleActionText({ kinds: ["hvac", "light"], power: "on" })).toBe(
+    "조명 · 냉난방 켜기"
+  )
+  expect(ruleActionText({ kinds: ["outlet"], power: "off" })).toBe(
+    "콘센트 전원 차단"
+  )
+  expect(
+    ruleTargetText(
+      { roomIds: ["room-d", "room-b", "room-a", "room-c"] },
+      roomsOffice
+    )
+  ).toBe("회의실 A · 회의실 B · 회의실 C · 회의실 D")
+  // 방 이름을 아직 모르면(다시 맞추는 중) 내부 ID 대신 앱 문구
+  expect(ruleTargetText({ roomIds: ["room-x"] }, undefined)).toBe("회의실")
+})
+
+test("AR-28 마지막 실행은 서버 실행 기록에서만 — 없으면 「아직 돌지 않았습니다」 · 바꾼 방 수 · 바꾼 것이 없으면 그렇게", () => {
+  expect(ruleRunText(null, "on")).toBe("아직 돌지 않았습니다")
+  const run = {
+    at: "2026-12-21T09:00:00+09:00",
+    ruleRevision: 1,
+    rooms: [
+      {
+        roomId: "room-a",
+        note: "",
+        kept: [],
+        commands: [{ deviceId: "a-light", commandId: "c1", power: "on" }],
+      },
+      { roomId: "room-b", note: "", kept: ["b-light"], commands: [] },
+    ],
+  } as const
+  const text = ruleRunText(
+    {
+      ...run,
+      rooms: run.rooms.map((r) => ({
+        ...r,
+        kept: [...r.kept],
+        commands: [...r.commands],
+      })),
+    },
+    "on"
+  )
+  expect(text).toContain("12월 21일")
+  expect(text).toContain("9:00")
+  expect(text).toContain("방 1곳 켬")
+  expect(
+    ruleRunText({ at: run.at, ruleRevision: 1, rooms: [] }, "off")
+  ).toContain("바꾼 기기 없음")
+})
+
+test("AR-40 점검 10 마지막 실행 시각은 한국 시간 — UTC로 적힌 기록도 서울 시각으로", () => {
+  const text = ruleRunText(
+    { at: "2026-12-21T00:00:00Z", ruleRevision: 1, rooms: [] },
+    "on"
+  )
+  expect(text).toContain("12월 21일")
+  expect(text).toContain("9:00")
+})
+
+test("AR-35 화면 검사는 core 한 곳 — 0분 · 빈 이름 · 대상 방 없음이 칸 오류 문장으로", () => {
+  const v = checkRuleInput(
+    {
+      name: " ",
+      condition: { kind: "emptyFor", minutes: 0 },
+      roomIds: [],
+      kinds: ["light"],
+    },
+    new Set(["room-a"])
+  )
+  expect(v.ok).toBe(false)
+  const errors = v.ok ? {} : ruleFieldMessages(v.errors)
+  expect(errors["condition.minutes"]).toContain(
+    "재실 0명 시간은 1분 이상이어야 합니다"
+  )
+  expect(errors.name).toContain("규칙 이름이 비었습니다")
+  expect(errors.roomIds).toContain("대상 방이 없습니다")
+  expect(errors.kinds).toBeUndefined()
 })

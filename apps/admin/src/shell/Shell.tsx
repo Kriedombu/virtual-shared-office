@@ -1,9 +1,15 @@
 // admin 셸 — AdminFrame(화면 정리 2-0 admin · 패키지 예제 admin-frame.tsx · web `shell/Shell.tsx` 꼴)
 // ① 사이드(이름 · 메뉴 셋 — 서버 상태 · 사용자 · 권한 · 단말 · 아래 사람 행 — 이름 · 역할 · 로그아웃) → ② 상단 바(접기 · 지금 위치 · 모드 메뉴) → ③ 본문. 좁으면 사이드가 드로어
-// 뒤 순서 18 · 19의 메뉴(자동화 규칙 · 제안)는 그 화면과 함께 넣는다(판정 표 10 사람이 정할 것 5번 — 아직 없는 화면으로 가는 메뉴를 두지 않음)
+// 순서 18의 「자동화 규칙」은 화면 A-4 · A-5와 함께 넣었다(판정 표 18 AR-1). 19의 「제안」은 그 화면과 함께(판정 표 10 사람이 정할 것 5번 — 아직 없는 화면으로 가는 메뉴를 두지 않음)
+// A-5(만들기 · 고치기)는 상단 바 위치가 「자동화 규칙 › 규칙 만들기 · 규칙 이름」(고치기는 화면이 SetCrumb으로 이름을) — 앞 칸은 A-4 링크
 // 「지원자 개인 데모 · 함께 쓰는 데모」는 AdminFrame에 밴드가 없어 페이지마다 notice 자리 Alert(info — shell/page.tsx · AD-7)
-import { AdminFrame, NavLocation, type SideNavGroup } from "kriedombu-ui"
-import { Server, TabletSmartphone, UsersRound } from "lucide-react"
+import {
+  AdminFrame,
+  NavLocation,
+  type Crumb,
+  type SideNavGroup,
+} from "kriedombu-ui"
+import { Server, TabletSmartphone, UsersRound, Workflow } from "lucide-react"
 import type { ReactNode } from "react"
 import { messages } from "../messages.ts"
 import { paths, usePathname } from "../router.ts"
@@ -22,14 +28,24 @@ const NAV: readonly SideNavGroup[] = [
         label: s.nav.terminals,
         icon: <TabletSmartphone />,
       },
+      { href: paths.rules, label: s.nav.rules, icon: <Workflow /> },
     ],
   },
 ]
 
-const CRUMB: Readonly<Record<string, string>> = {
-  [paths.status]: s.nav.status,
-  [paths.users]: s.nav.users,
-  [paths.terminals]: s.nav.terminals,
+const RULES: Crumb = { label: s.nav.rules, href: paths.rules }
+const CRUMBS: Readonly<Record<string, readonly Crumb[]>> = {
+  [paths.status]: [{ label: s.nav.status }],
+  [paths.users]: [{ label: s.nav.users }],
+  [paths.terminals]: [{ label: s.nav.terminals }],
+  [paths.rules]: [{ label: s.nav.rules }],
+  [paths.ruleNew]: [RULES, { label: s.ruleNew }],
+  [paths.ruleEdit]: [RULES, { label: s.ruleEdit }],
+}
+/** A-5는 사이드 메뉴에서 A-4(자동화 규칙)를 지금 위치로 */
+const NAV_PATH: Readonly<Record<string, string>> = {
+  [paths.ruleNew]: paths.rules,
+  [paths.ruleEdit]: paths.rules,
 }
 
 export function Shell({
@@ -52,7 +68,8 @@ export function Shell({
           description: messages.roles[account.role],
           items: [[{ label: s.logout, onPress: onSignOut }]],
         }}
-        crumbs={[{ label: CRUMB[pathname] ?? s.nav.status }]}
+        crumbs={[...(CRUMBS[pathname] ?? [{ label: s.nav.status }])]}
+        current={NAV_PATH[pathname]}
         defaultIsRail={false}
         data-role={account.role}
       >
