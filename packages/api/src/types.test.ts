@@ -64,6 +64,15 @@ type Aliases = {
   AnomalySide: Same<T.AnomalySide, S["AnomalySide"]>
   CommandRequest: Same<T.CommandRequest, S["CommandRequest"]>
   CommandAccepted: Same<T.CommandAccepted, S["CommandAccepted"]>
+  AutomationRule: Same<T.AutomationRule, S["AutomationRule"]>
+  RuleList: Same<T.RuleList, S["RuleList"]>
+  RuleInput: Same<T.RuleInput, S["RuleInput"]>
+  RuleUpdate: Same<T.RuleUpdate, S["RuleUpdate"]>
+  RuleEnabledInput: Same<T.RuleEnabledInput, S["RuleEnabledInput"]>
+  RuleCondition: Same<T.RuleCondition, S["RuleCondition"]>
+  RuleDeviceKind: Same<T.RuleDeviceKind, S["RuleDeviceKind"]>
+  RuleRun: Same<T.RuleRun, S["RuleRun"]>
+  RuleRejectionCode: Same<T.RuleRejectionCode, S["RuleRejectionCode"]>
   CommandRejected: Same<T.CommandRejected, S["CommandRejected"]>
   CommandRejectionCode: Same<T.CommandRejectionCode, S["CommandRejectionCode"]>
 }
@@ -108,6 +117,15 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   AnomalyList: true,
   AnomalyMetric: true,
   AnomalySide: true,
+  AutomationRule: true,
+  RuleList: true,
+  RuleInput: true,
+  RuleUpdate: true,
+  RuleEnabledInput: true,
+  RuleCondition: true,
+  RuleDeviceKind: true,
+  RuleRun: true,
+  RuleRejectionCode: true,
   CommandRequest: true,
   CommandAccepted: true,
   CommandRejected: true,
@@ -167,6 +185,10 @@ const bodies: Bodies = {
   clearFaults: true,
   listAnomalies: true,
   ackAnomaly: true,
+  listRules: true,
+  createRule: true,
+  updateRule: true,
+  setRuleEnabled: true,
 }
 
 // 요청 본문 — 본문이 있는 연산의 입력 매개변수가 계약 requestBody와 같음
@@ -321,9 +343,9 @@ type UnionToTuple<U, Last = LastOf<U>> = [U] extends [never]
   ? []
   : [...UnionToTuple<Exclude<U, Last>>, Last]
 type LastOf<U> = UnionToIntersection<U> extends () => infer R ? R : never
-// 메서드 수 = 계약 연산 33 − 시험 약속 6 = 27(A-25의 26에 1.7.0 서버 상태 하나 — AD-21)
-const methodCount: Same<CountAll<Method>, 27> = true
-const opCount: Same<CountAll<keyof operations>, 33> = true
+// 메서드 수 = 계약 연산 37 − 시험 약속 6 = 31(A-25의 26에 1.7.0 서버 상태 하나 — AD-21 · 1.9.0 자동화 규칙 넷 — 판정 표 18 AR-7)
+const methodCount: Same<CountAll<Method>, 31> = true
+const opCount: Same<CountAll<keyof operations>, 37> = true
 
 describe("A-1c · A-4 타입은 계약에서만", () => {
   test("A-1c · A-4 · AD-21 · AD-49 형 검사가 판정(이 파일이 tsc를 통과하면 통과)", () => {

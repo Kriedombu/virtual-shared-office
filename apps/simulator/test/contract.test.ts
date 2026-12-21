@@ -1028,6 +1028,138 @@ describe("A-2 · A-24 1.6.0 이상 기록", () => {
   })
 })
 
+describe("A-2 1.9.0 자동화 규칙(판정 표 18 AR-7 - AR-11)", () => {
+  test("A-2 · AR-7 listRules · createRule · updateRule · setRuleEnabled — 성공 · 400 BAD_RULE · 400 · 401 · 403 · 404 · 409 RULE_CHANGED · 413이 계약과 맞음", async () => {
+    const { server } = await start()
+    const token = await admin(server)
+    const operator = await login(server, "demo-operator")
+    const user = await login(server, "demo-user")
+    const kiosk = await trialToken(server)
+    const list = await call(server, "GET", "/api/rules", { token })
+    expect((list.body.rules as { id: string }[]).map((r) => r.id)).toEqual([
+      "rule-opening",
+      "rule-empty",
+    ])
+    expect(
+      (await call(server, "GET", "/api/rules", { token: operator })).status
+    ).toBe(200)
+    expect((await call(server, "GET", "/api/rules")).status).toBe(401)
+    for (const t of [user, kiosk])
+      expect(
+        (await call(server, "GET", "/api/rules", { token: t })).status
+      ).toBe(403)
+    const input = {
+      name: "저녁 끄기 전 확인",
+      condition: { kind: "emptyFor", minutes: 30 },
+      roomIds: ["room-c"],
+      kinds: ["light", "outlet"],
+    }
+    const made = await call(server, "POST", "/api/rules", {
+      token: operator,
+      body: input,
+    })
+    expect(made.status).toBe(201)
+    expect(made.body).toMatchObject({
+      power: "off",
+      revision: 1,
+      lastRun: null,
+    })
+    const id = made.body.id as string
+    const bad = await call(server, "POST", "/api/rules", {
+      token,
+      body: { ...input, name: "", condition: { kind: "emptyFor", minutes: 0 } },
+    })
+    expect(bad.body).toMatchObject({ code: "BAD_RULE" })
+    expect(
+      (bad.body.errors as { field: string }[]).map((e) => e.field)
+    ).toEqual(["name", "condition.minutes"])
+    for (const t of [user, kiosk])
+      expect(
+        (await call(server, "POST", "/api/rules", { token: t, body: input }))
+          .status
+      ).toBe(403)
+    expect(
+      (await call(server, "POST", "/api/rules", { token, raw: "{" })).status
+    ).toBe(400)
+    expect(
+      (
+        await call(server, "POST", "/api/rules", {
+          token,
+          raw: JSON.stringify({ pad: "x".repeat(20_000) }),
+        })
+      ).status
+    ).toBe(413)
+    const path = `/api/rules/${id}`
+    const updated = await call(server, "PUT", path, {
+      token,
+      body: { ...input, revision: 1, name: "저녁 끄기" },
+    })
+    expect(updated.body).toMatchObject({ name: "저녁 끄기", revision: 2 })
+    // 옛 수정 순번 → 409 RULE_CHANGED · 규칙 그대로
+    expect(
+      (
+        await call(server, "PUT", path, {
+          token,
+          body: { ...input, revision: 1 },
+        })
+      ).body
+    ).toMatchObject({ code: "RULE_CHANGED", status: 409 })
+    expect(
+      (await call(server, "PUT", path, { token, body: input })).body
+    ).toMatchObject({ code: "BAD_REQUEST" })
+    expect(
+      (
+        await call(server, "PUT", "/api/rules/rule-none", {
+          token,
+          body: { ...input, revision: 1 },
+        })
+      ).status
+    ).toBe(404)
+    expect(
+      (await call(server, "PUT", path, { token: user, body: input })).status
+    ).toBe(403)
+    expect((await call(server, "PUT", path, { body: input })).status).toBe(401)
+    const enabled = `${path}/enabled`
+    const off = await call(server, "PUT", enabled, {
+      token,
+      body: { revision: 2, enabled: false },
+    })
+    expect(off.body).toMatchObject({ enabled: false, revision: 3 })
+    expect(
+      (
+        await call(server, "PUT", enabled, {
+          token,
+          body: { revision: 2, enabled: true },
+        })
+      ).status
+    ).toBe(409)
+    expect(
+      (
+        await call(server, "PUT", enabled, {
+          token,
+          body: { revision: 3, enabled: "yes" },
+        })
+      ).body
+    ).toMatchObject({ code: "BAD_REQUEST" })
+    expect(
+      (
+        await call(server, "PUT", "/api/rules/rule-none/enabled", {
+          token,
+          body: { revision: 1, enabled: true },
+        })
+      ).status
+    ).toBe(404)
+    expect(
+      (
+        await call(server, "PUT", enabled, {
+          token: kiosk,
+          body: { revision: 3, enabled: true },
+        })
+      ).status
+    ).toBe(403)
+  })
+})
+
 describe("A-2 1.7.0 관리자 서버 상태 · 단말의 할 수 있는 일(판정 표 10 「사람이 정할 것」 1 · 2번)", () => {
   test("A-2 · AD-21 · AD-49 adminGetStatus(200 · 401 · 403) · Terminal abilities · lastRefreshedAt · 할 수 있는 일 400 · 꺼진 일 403이 계약과 맞음", async () => {
     const { server } = await start()

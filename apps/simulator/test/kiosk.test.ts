@@ -29,7 +29,7 @@ const MIN = 60_000
 const ROOMS = ["room-a", "room-b", "room-c", "room-d"]
 const NONE = { instant: false, extend: false, cancel: false }
 
-/** 서버가 가진 예약 · 단말 · 접수 기록 — 거절된 요청 앞뒤로 견준다(「거절해도 상태가 바뀌지 않음」) */
+/** 서버가 가진 예약 · 단말 · 자동화 규칙 · 접수 기록 — 거절된 요청 앞뒤로 견준다(「거절해도 상태가 바뀌지 않음」) */
 function snapshot(server: SimulatorServer): string {
   const s = server.world().store
   return JSON.stringify({
@@ -43,6 +43,7 @@ function snapshot(server: SimulatorServer): string {
       r.kioskExtensions,
     ]),
     terminals: [...s.terminals.values()].map((t) => [t.terminalId, t.rev]),
+    rules: [...s.rules.values()].map((r) => [r.id, r.revision]),
     idempotency: s.idempotency.entries.size,
   })
 }
@@ -498,6 +499,7 @@ describe("닿지 못하는 API 목록 — 표대로(판정 표 11 KI-20 · docs/
             .replace("{terminalId}", "kiosk-trial")
             .replace("{userId}", "demo-user")
             .replace("{anomalyId}", "anm-none")
+            .replace("{ruleId}", "rule-opening")
             .replace("{deviceId}", "room-a-env")
             .replace("{roomId}", "room-a"),
         {

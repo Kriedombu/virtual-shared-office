@@ -610,12 +610,42 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
         )
       ).status
     ).toBe(200)
+    // 자동화 규칙(계약 1.9.0 · 판정 표 18 AR-9) — 만들기 · 고치기 · 켜고 끔
+    const rule = await send("POST", "/api/rules", admin, {
+      name: "같은 키 규칙",
+      condition: { kind: "openingTime", time: "08:30" },
+      roomIds: ["room-a"],
+      kinds: ["light"],
+    })
+    expect(rule.status).toBe(201)
+    const ruleId = (rule.body as { id: string }).id
+    expect(
+      (
+        await send("PUT", `/api/rules/${ruleId}`, admin, {
+          revision: 1,
+          name: "같은 키 규칙 고침",
+          condition: { kind: "openingTime", time: "08:45" },
+          roomIds: ["room-a"],
+          kinds: ["light"],
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await send("PUT", `/api/rules/${ruleId}/enabled`, admin, {
+          revision: 2,
+          enabled: false,
+        })
+      ).status
+    ).toBe(200)
     const before = {
       reservations: store.reservations.size,
       terminals: store.terminals.size,
       operatorRev: store.accounts.get("demo-operator")!.rev,
       faultLog: store.faultLog.length,
       reissuedRev: store.terminals.get(tid)!.rev,
+      rules: store.rules.size,
+      ruleRev: store.rules.get(ruleId)!.revision,
     }
     // B-13 — 모두 같은 키 · 같은 본문으로 다시 보냄 → 처음 응답과 똑같음
     for (const s of sent) {
@@ -642,6 +672,8 @@ describe("B-12 · B-13 REST 명령의 Idempotency-Key", () => {
       operatorRev: store.accounts.get("demo-operator")!.rev,
       faultLog: store.faultLog.length,
       reissuedRev: store.terminals.get(tid)!.rev,
+      rules: store.rules.size,
+      ruleRev: store.rules.get(ruleId)!.revision,
     }).toEqual(before)
     // 같은 키 · 다른 본문 → 422 IDEMPOTENCY_KEY_REUSED · 아무것도 만들지 않음
     expect(

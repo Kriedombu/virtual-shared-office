@@ -8,6 +8,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import {
   canAckAnomaly,
+  canManageRules,
+  checkRuleInput,
+  rulePower,
   canKioskAct,
   canKioskCheckIn,
   canKioskEnd,
@@ -31,6 +34,7 @@ import {
   type KioskAbility,
   type KioskKind,
   type Principal,
+  type RuleFieldError,
   type TimeRange,
 } from "@vso/core"
 import type { Anomaly } from "./anomalies.ts"
@@ -44,7 +48,12 @@ import { remembered, type Reply } from "./idempotency.ts"
 import { problem, type FieldError, type ProblemCode } from "./problems.ts"
 import { FLOOR, SITE_NAME, ZONES } from "./seed.ts"
 import type { World } from "./server.ts"
-import type { Account, StoredReservation, Terminal } from "./store.ts"
+import type {
+  Account,
+  StoredReservation,
+  StoredRule,
+  Terminal,
+} from "./store.ts"
 import {
   REFRESH_TTL_MS,
   REGISTRATION_CODE_TTL_MS,
@@ -219,6 +228,9 @@ function automationOf(world: World, r: StoredReservation) {
       at: toSeoulIso(e.at),
       revision: e.revision,
       note: e.note,
+      ...(e.ruleId === undefined
+        ? {}
+        : { ruleId: e.ruleId, ruleRevision: e.ruleRevision }),
       commands: e.commands,
       kept: e.kept,
       ...(e.keptForNext === true ? { keptForNext: true } : {}),
@@ -1461,6 +1473,181 @@ command(
       at: ctx.clock.now(),
     })!
     return [200, anomalyView(acked)]
+  }
+)
+
+// ── 자동화 규칙(판정 표 18 · 계약 1.9.0) ──
+// 보기 · 바꾸기 = 관리자 · 운영자(core canManageRules — AR-5 · AR-8). 데모 잠금 대상 아님(사람이 정할 것 6번) · MQTT 토픽 없음(AR-42)
+
+/** 규칙의 보이는 꼴 — 「마지막 실행」은 서버 실행 기록에서만(AR-28) */
+function ruleView(w: World, r: StoredRule) {
+  const run = w.store.ruleRuns.get(r.id)
+  return {
+    id: r.id,
+    name: r.name,
+    condition: r.condition,
+    power: rulePower(r.condition),
+    roomIds: r.roomIds,
+    kinds: r.kinds,
+    enabled: r.enabled,
+    revision: r.revision,
+    lastRun:
+      run === undefined
+        ? null
+        : {
+            at: toSeoulIso(run.at),
+            ruleRevision: run.ruleRevision,
+            rooms: run.rooms,
+          },
+  }
+}
+
+const RULE_FIELD_MESSAGES: Record<
+  RuleFieldError["reason"],
+  Record<string, string>
+> = {
+  required: {
+    name: "규칙 이름이 비었습니다. 1-40자로 넣어 주십시오",
+    roomIds: "대상 방이 없습니다. 방을 하나 이상 골라 주십시오",
+    kinds: "켜고 끌 기기 종류가 없습니다. 하나 이상 골라 주십시오",
+  },
+  tooLong: { name: "규칙 이름이 40자를 넘습니다. 줄여 주십시오" },
+  badKind: {
+    condition:
+      "모르는 조건입니다. 영업 시작 시간이나 재실 0명 가운데 하나를 골라 주십시오",
+  },
+  badTime: {
+    "condition.time":
+      "시각 꼴이 올바르지 않습니다. 00:00-23:59의 HH:MM으로 넣어 주십시오",
+  },
+  badMinutes: {
+    "condition.minutes":
+      "재실 0명 시간은 1분 이상이어야 합니다. 1-240분으로 넣어 주십시오",
+  },
+  unknownRoom: {
+    roomIds: "없는 방이 있습니다. 방 목록을 새로 불러 다시 골라 주십시오",
+  },
+  badDeviceKind: {
+    kinds:
+      "고를 수 없는 기기 종류입니다. 조명 · 냉난방 · 콘센트 가운데 골라 주십시오",
+  },
+}
+
+/** 규칙 입력 검사(core checkRuleInput — 화면과 같은 검사 · AR-4) — 틀리면 400 BAD_RULE + errors[] */
+function ruleInput(w: World, body: Record<string, unknown>) {
+  const v = checkRuleInput(body, new Set(w.store.rooms.keys()))
+  if (v.ok) return v.input
+  return fail(
+    400,
+    "BAD_RULE",
+    "자동화 규칙 값이 올바르지 않습니다. errors[]의 칸을 고쳐 다시 보내 주십시오",
+    v.errors.map((e) => ({
+      field: e.field,
+      message: RULE_FIELD_MESSAGES[e.reason][e.field] ?? e.reason,
+    }))
+  )
+}
+
+const ruleNotFound = (): never =>
+  fail(
+    404,
+    "NOT_FOUND",
+    "그 규칙이 없습니다. 규칙 목록을 새로 불러 다시 골라 주십시오"
+  )
+
+const ruleChanged = (): never =>
+  fail(
+    409,
+    "RULE_CHANGED",
+    "다른 사람이 먼저 이 규칙을 고쳤습니다. 지금 규칙을 다시 받아 확인한 뒤 고쳐 주십시오"
+  )
+
+function requireRules(p: Principal): void {
+  if (!canManageRules(p)) forbid()
+}
+
+function ruleOf(w: World, id: string): StoredRule {
+  return w.store.rules.get(id) ?? ruleNotFound()
+}
+
+/** 실어 보낸 수정 순번 — 정수가 아니면 400 BAD_REQUEST · 서버 값과 다르면 409 RULE_CHANGED */
+function checkRevision(r: StoredRule, revision: unknown): void {
+  if (typeof revision !== "number" || !Number.isInteger(revision))
+    fail(
+      400,
+      "BAD_REQUEST",
+      "수정 순번(revision)이 없습니다. 규칙을 다시 받아 그 값을 실어 보내 주십시오",
+      [
+        {
+          field: "revision",
+          message:
+            "수정 순번이 없습니다. 규칙을 다시 받아 그 값을 실어 보내 주십시오",
+        },
+      ]
+    )
+  if (revision !== r.revision) ruleChanged()
+}
+
+route("GET", /^\/api\/rules$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  requireRules(p)
+  const w = ctx.world()
+  return [
+    200,
+    {
+      generation: w.store.generation,
+      rules: [...w.store.rules.values()].map((r) => ruleView(w, r)),
+    },
+  ]
+})
+
+command("POST", /^\/api\/rules$/, async (ctx, p, body) => {
+  requireRules(p)
+  const w = ctx.world()
+  const rule = w.store.createRule(ruleInput(w, body), ctx.clock.now())
+  w.automation.scheduleRule(rule)
+  return [201, ruleView(w, rule)]
+})
+
+command("PUT", /^\/api\/rules\/([\w-]+)$/, async (ctx, p, body, [id]) => {
+  requireRules(p)
+  const w = ctx.world()
+  const old = ruleOf(w, id!)
+  const input = ruleInput(w, body)
+  checkRevision(old, body.revision)
+  const rule = w.store.updateRule(old.id, input)
+  w.automation.scheduleRule(rule)
+  return [200, ruleView(w, rule)]
+})
+
+command(
+  "PUT",
+  /^\/api\/rules\/([\w-]+)\/enabled$/,
+  async (ctx, p, body, [id]) => {
+    requireRules(p)
+    const w = ctx.world()
+    const old = ruleOf(w, id!)
+    if (typeof body.enabled !== "boolean")
+      fail(
+        400,
+        "BAD_REQUEST",
+        "켜짐(enabled) 값이 올바르지 않습니다. 참 · 거짓으로 보내 주십시오",
+        [
+          {
+            field: "enabled",
+            message:
+              "켜짐 값이 참 · 거짓이 아닙니다. 참 · 거짓으로 보내 주십시오",
+          },
+        ]
+      )
+    checkRevision(old, body.revision)
+    const rule = w.store.setRuleEnabled(
+      old.id,
+      body.enabled as boolean,
+      ctx.clock.now()
+    )
+    if (rule !== old) w.automation.scheduleRule(rule)
+    return [200, ruleView(w, rule)]
   }
 )
 

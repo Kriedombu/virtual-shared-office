@@ -21,6 +21,8 @@ import {
   type Principal,
   type Reservation,
   type Room,
+  type RuleInput,
+  type AutomationRule,
   type TimeRange,
 } from "@vso/core"
 import {
@@ -34,6 +36,7 @@ import {
   DEVICES,
   RESERVATIONS,
   ROOMS,
+  RULES,
   SEED_VERSION,
   TERMINALS,
 } from "./seed.ts"
@@ -96,6 +99,9 @@ export type AutomationEntry = {
   readonly roomId: string
   readonly reservationId?: string
   readonly revision?: number
+  /** 이 기록을 낸 자동화 규칙 · 그때 수정 순번(재실 0명 끄기 — 계약 1.9.0) */
+  readonly ruleId?: string
+  readonly ruleRevision?: number
   /** 실제로 낸 명령 — 비었으면 돌았지만 바꿀 것이 없었음(이미 켜짐 · 다음 예약이 이어져 둠 등) */
   readonly commands: readonly {
     readonly deviceId: string
@@ -107,6 +113,21 @@ export type AutomationEntry = {
   /** 종료 · 풀림 때 같은 방 다음 예약이 15분 안에 이어져 그대로 둠(D-010 4번 ④ — 판정 표 09 W3-17 · [추가]) */
   readonly keptForNext?: boolean
   readonly note: string
+}
+
+/** 저장한 자동화 규칙 — `countFrom`은 다시 켠 때(그 앞의 0명 · 지난 시각은 세지 않음 — 판정 표 18 AR-21) */
+export type StoredRule = AutomationRule & { readonly countFrom?: number }
+
+/** 규칙이 실제로 돈 한 번(판정 표 18 AR-28 — 「마지막 실행」은 이것에서만) */
+export type RuleRunEntry = {
+  readonly at: number
+  readonly ruleRevision: number
+  readonly rooms: readonly {
+    readonly roomId: string
+    readonly note: string
+    readonly commands: AutomationEntry["commands"]
+    readonly kept: readonly string[]
+  }[]
 }
 
 export type RejectEntry = {
@@ -172,6 +193,13 @@ export class Store {
     { terminalId: string; expiresAt: number }
   >()
   readonly automationLog: AutomationEntry[] = []
+  /** 자동화 규칙(판정 표 18) — 시드 둘에서 시작 · 다시 뜨면 시드로 */
+  readonly rules = new Map<string, StoredRule>()
+  /** 규칙마다 마지막으로 실제로 돈 한 번 */
+  readonly ruleRuns = new Map<string, RuleRunEntry>()
+  /** 자동화(예약 시작 · 영업 시작)가 그 방을 켠 마지막 때 — 0명 셈의 새 시작(판정 표 18 사람이 정할 것 8번) */
+  readonly autoOnAt = new Map<string, number>()
+  private ruleCounter = 0
   /** 손 조작이 앞서는 방 → 그 예약 ID(풀림: 예약 종료 · 취소 · 같은 방 다음 예약 시작) */
   readonly manualOverride = new Map<string, string>()
   readonly rejects: RejectEntry[] = []
@@ -201,6 +229,12 @@ export class Store {
         revoked: false,
         rev: 1,
         lastRefreshedAt: null,
+      })
+    for (const r of RULES)
+      this.rules.set(r.id, {
+        ...r,
+        roomIds: [...r.roomIds],
+        kinds: [...r.kinds],
       })
     // 시드 예약 시각 = 뜬 때 + 상대 시각(올림 없음 — backend `src/seed.ts:2` · 판정 표 B-5)
     const base = startedAt
@@ -495,6 +529,50 @@ export class Store {
 
   logAutomation(entry: AutomationEntry): void {
     pushBounded(this.automationLog, entry)
+  }
+
+  // ── 자동화 규칙(판정 표 18) ─────────────────────────────────────────
+
+  /** 규칙 만들기 — 켜진 채 · 수정 순번 1 */
+  createRule(input: RuleInput, now: number): StoredRule {
+    this.ruleCounter += 1
+    const rule: StoredRule = {
+      id: `rule-${this.ruleCounter}`,
+      ...input,
+      enabled: true,
+      revision: 1,
+      countFrom: now,
+    }
+    this.rules.set(rule.id, rule)
+    return rule
+  }
+
+  /** 규칙 고치기 — 켜짐 · 셈 시작은 그대로 · 수정 순번 + 1 */
+  updateRule(id: string, input: RuleInput): StoredRule {
+    const old = this.rules.get(id)
+    if (old === undefined) throw new Error(`없는 규칙: ${id}`)
+    const rule: StoredRule = { ...old, ...input, revision: old.revision + 1 }
+    this.rules.set(id, rule)
+    return rule
+  }
+
+  /** 켜고 끔 — 같은 값이면 그대로 · 켤 때 그때부터 셈(AR-21) */
+  setRuleEnabled(id: string, enabled: boolean, now: number): StoredRule {
+    const old = this.rules.get(id)
+    if (old === undefined) throw new Error(`없는 규칙: ${id}`)
+    if (old.enabled === enabled) return old
+    const rule: StoredRule = {
+      ...old,
+      enabled,
+      revision: old.revision + 1,
+      ...(enabled ? { countFrom: now } : {}),
+    }
+    this.rules.set(id, rule)
+    return rule
+  }
+
+  logRuleRun(ruleId: string, run: RuleRunEntry): void {
+    this.ruleRuns.set(ruleId, run)
   }
 
   logFault(entry: FaultLogEntry): void {

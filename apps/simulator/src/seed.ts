@@ -1,15 +1,17 @@
 // 시드 — 플랜 3장 「시나리오」: 가상 공유오피스 「모아 워크라운지(가상)」 1개 층 · 회의실 4개 · 기기 약 60대(조명 · 냉난방 · 전원 · 센서)
 // 서버가 뜰 때마다(처음 상태로 · 매일 04:00 포함) 여기서 처음 상태를 만든다. 디스크에 남기지 않는다
 // 시드를 바꾸면 SEED_VERSION을 올린다(README 재현 환경의 「시드 판」)
-import type {
-  Device,
-  DeviceValues,
-  KioskAbilities,
-  KioskKind,
-  Room,
+import {
+  EMPTY_OFF_AFTER_MS,
+  type AutomationRule,
+  type Device,
+  type DeviceValues,
+  type KioskAbilities,
+  type KioskKind,
+  type Room,
 } from "@vso/core"
 
-export const SEED_VERSION = "2026-12-20.1"
+export const SEED_VERSION = "2026-12-21.1"
 
 /** 기기 시뮬레이터의 센서 값 변화에 쓰는 고정 시드(장애 주입 시드와 다름) */
 export const SEED_RNG = 20261217
@@ -288,6 +290,32 @@ export const RESERVATIONS: readonly SeedReservation[] = [
     title: "설비 점검 회의",
     startMin: 240,
     endMin: 300,
+  },
+]
+
+/**
+ * 시드 자동화 규칙 둘(판정 표 18 AR-12 · AR-13 · 플랜 515행 · 사람이 정할 것 1 · 2 · 11번 — D-059).
+ * 「재실 0명 10분 → 전원 차단」은 지금까지 코드에 박혀 있던 0명 끄기(D-010 4번 ③)를 그대로 옮긴 것이다 — 대상 조명 · 냉난방 · 방 넷.
+ * 「영업 시작 시간」은 09:00 · 매일 · 방 넷 · 조명 · 냉난방
+ */
+export const RULES: readonly AutomationRule[] = [
+  {
+    id: "rule-opening",
+    name: "영업 시작 — 조명 · 냉난방 켜기",
+    condition: { kind: "openingTime", time: "09:00" },
+    roomIds: ROOMS.map((r) => r.id),
+    kinds: ["light", "hvac"],
+    enabled: true,
+    revision: 1,
+  },
+  {
+    id: "rule-empty",
+    name: "재실 0명 10분 — 전원 차단",
+    condition: { kind: "emptyFor", minutes: EMPTY_OFF_AFTER_MS / 60_000 },
+    roomIds: ROOMS.map((r) => r.id),
+    kinds: ["light", "hvac"],
+    enabled: true,
+    revision: 1,
   },
 ]
 

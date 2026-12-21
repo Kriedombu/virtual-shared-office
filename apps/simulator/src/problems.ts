@@ -4,6 +4,7 @@
 import type {
   BadRequestCode,
   ReservationRejectionCode,
+  RuleRejectionCode,
   TerminalRejectionCode,
 } from "./contract-types.ts"
 
@@ -12,6 +13,7 @@ export type ProblemCode =
   | BadRequestCode
   | ReservationRejectionCode
   | TerminalRejectionCode
+  | RuleRejectionCode
   | "TOO_LARGE"
   | "UNAUTHORIZED"
   | "FORBIDDEN"
@@ -45,6 +47,8 @@ const TITLES: Record<ProblemCode, string> = {
   BAD_ROLE: "역할 값이 틀렸습니다",
   BAD_ZONE: "구역 값이 틀렸습니다",
   BAD_SCENARIO: "모르는 장애 시나리오입니다",
+  BAD_RULE: "자동화 규칙 값이 올바르지 않습니다",
+  RULE_CHANGED: "다른 사람이 먼저 규칙을 고쳤습니다",
   CANCELLED: "취소된 예약입니다",
   RELEASED: "체크인이 없어 풀린 예약입니다",
   ENDED: "끝난 예약입니다",

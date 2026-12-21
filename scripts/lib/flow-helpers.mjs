@@ -109,7 +109,18 @@ export function simApi(simUrl) {
       )
     return json
   }
+  /** 시드 영업 시작 규칙 끄기(처음 상태 — 수정 순번 1) · 데모 모드(시험 약속 없음)에서도 같은 연산 */
+  const openingRuleOff = async () => {
+    const { token } = await call("POST", "/login", {
+      body: { userId: "demo-admin" },
+    })
+    await call("PUT", "/rules/rule-opening/enabled", {
+      token,
+      body: { revision: 1, enabled: false },
+    })
+  }
   return {
+    openingRuleOff,
     /**
      * 처음 상태로 — 시드 예약(뜬 때 + 상대 분)이 한 날 안에 들도록 시험 시계를 매일 04:00(한국 시간) 되돌림 뒤 04:00:30으로
      * 옮겨 시작하는 때가 둘이다(그 뒤 시드는 옮긴 시각 기준 — 되돌림이 다시 놓음). 화면 · 시험은 오늘을 서버 시각으로 정한다
@@ -119,8 +130,11 @@ export function simApi(simUrl) {
      * (나) 시드가 한국 시간 자정을 넘는 저녁(자정 − 가장 늦은 시드 끝 이후): 시드를 「오늘」로 가정한 시험이 시각에 따라 갈렸다
      *     (21:27에 58 W3-70이 매번 빨강 — 시드 C +120분을 30분 옮기면 다음 날 00:00 · 10 검증기록). 옮김은 몇 ms(10시간 3ms 잼)
      */
-    reset: async () => {
+    reset: async ({ openingRule = false } = {}) => {
       await call("POST", "/review/reset")
+      // 시드 「영업 시작 09:00」 규칙은 끈다 — 실제 시각에 따라 모듈이 09:00(한국 시간)을 지나면 방 넷이 켜져 결과가 갈린다
+      // ((가) · (나)와 같은 까닭 · D-059). 규칙을 보는 모듈만 `export const openingRule = true`로 켠 채 시작한다
+      if (!openingRule) await openingRuleOff()
       const now = Date.parse((await call("GET", "/review/clock")).now)
       const why = dailyResetShift(now)
       if (why === undefined) return { movedPastDailyReset: false }

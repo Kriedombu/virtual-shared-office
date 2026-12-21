@@ -3,7 +3,10 @@
 //   → 취소됐거나 바뀐 예약의 옛 작업은 아무것도 하지 않는다. 옛 작업을 지우지 않고 두어도 그렇다
 // - 시작: 이미 켜진 기기는 그대로(명령 안 냄) · 같은 방의 앞 손 조작을 푼다
 // - 종료: 다음 예약이 15분 안에 이어지면 둠 · 아니면 끔 · 이 예약의 손 조작을 푼다
-// - 재실 0명 10분이면 끔(core shouldTurnOffForEmpty — 「알 수 없음」이면 안 끔) · 손 조작이 앞서는 동안은 안 끔
+// - 재실 0명 끄기는 자동화 규칙(`emptyFor` — 시드 「재실 0명 10분」 · 판정 표 18 AR-13 · D-059)을 읽어 돈다(core shouldTurnOffForEmpty — 「알 수 없음」이면 안 끔) ·
+//   손 조작이 앞서는 동안은 안 끔 · 자동화(예약 시작 · 영업 시작)가 그 방을 켠 때와 규칙을 다시 켠 때부터 다시 센다(사람이 정할 것 8번 · AR-21)
+// - 영업 시작 규칙(`openingTime`): 그 시각(Asia/Seoul · 매일 한 번)에 대상 방의 꺼진 기기를 켠다. 작업에 규칙 ID · 수정 순번 · 세대를 넣고
+//   실행 직전에 다시 읽는다(AR-16) · 이미 켜짐 · 손 조작이 앞서면 그대로 둠(AR-15 · 사람이 정할 것 9번)
 // - 풀림(R5 · 계약 1.5.0 · S-54): 풀릴 시각(시작 + 10분)에 체크인이 없으면 예약을 풀고 종료와 같은 규칙(④)으로 · 그 방 재실 「알 수 없음」이면 끄지 않음.
 //   체크인은 수정 순번을 올리지 않으므로 풀림 작업은 실행 직전 체크인도 다시 읽는다(core isJobCurrent)
 // - 재실 「있음」 보고로 체크인(S-53): 유효 · 순번 맞음(저장소가 받은 보고) · 30초 넘게 늦지 않음 · 만든 때가 [시작, 풀릴 시각) 안
@@ -12,17 +15,27 @@
 import {
   LATE_REPORT_LIMIT_MS,
   NEXT_RESERVATION_KEEP_MS,
+  emptyCountStart,
   isCheckedIn,
   isJobCurrent,
+  nextOpeningAt,
   occupancyView,
+  openingDay,
   releaseAtOf,
   shouldTurnOffForEmpty,
   type AutomationJob,
   type Power,
+  type RuleDeviceKind,
 } from "@vso/core"
 import type { Clock, TimerGroup } from "./clock.ts"
 import { AUTOMATION, type Intake } from "./intake.ts"
-import type { AutomationEntry, Store, StoredReservation } from "./store.ts"
+import type {
+  AutomationEntry,
+  RuleRunEntry,
+  Store,
+  StoredReservation,
+  StoredRule,
+} from "./store.ts"
 
 export type AutomationDeps = {
   readonly store: Store
@@ -33,14 +46,24 @@ export type AutomationDeps = {
   readonly notify?: (r: StoredReservation) => void
 }
 
-/** 자동화가 켜고 끄는 기기 — 조명 · 냉난방(플랜 3장 9번) */
-const AUTOMATED_KINDS = new Set(["light", "hvac"])
+/** 예약 자동화가 켜고 끄는 기기 — 조명 · 냉난방(플랜 3장 9번) */
+const AUTOMATED_KINDS: readonly RuleDeviceKind[] = ["light", "hvac"]
+
+/** 영업 시작 규칙 작업 — 걸 때의 규칙 ID · 수정 순번 · 서버 세대 · 그 시각(AR-16) */
+export type RuleJob = {
+  readonly ruleId: string
+  readonly revision: number
+  readonly generation: string
+  readonly at: number
+}
 
 export class Automation {
   /** 실행 직전에 다시 읽어 아무것도 하지 않은 옛 작업 수(시험의 증거) */
   staleJobs = 0
-  /** 방마다 마지막으로 끈 「0명」 구간(같은 구간에 두 번 끄지 않음) */
+  /** 규칙 · 방마다 마지막으로 끈 「0명」 셈의 시작(같은 구간에 두 번 끄지 않음) */
   private readonly emptyOffDone = new Map<string, number>()
+  /** 영업 시작 규칙마다 마지막으로 돈 날(Asia/Seoul — 하루 한 번 · AR-18) */
+  private readonly openingDone = new Map<string, string>()
 
   private readonly deps: AutomationDeps
 
@@ -50,7 +73,84 @@ export class Automation {
 
   start(): void {
     for (const r of this.deps.store.reservations.values()) this.schedule(r)
+    for (const rule of this.deps.store.rules.values()) this.scheduleRule(rule)
     this.deps.timers.every(1000, () => this.checkEmpty())
+  }
+
+  /**
+   * 영업 시작 규칙을 만들거나 바꾸거나 켤 때마다 그때의 수정 순번으로 다음 시각에 작업을 건다.
+   * 앞 작업은 지우지 않는다(실행 직전에 걸러짐 — AR-16). 꺼진 규칙 · 재실 0명 규칙은 걸지 않는다(1초 점검이 읽음)
+   */
+  scheduleRule(rule: StoredRule, from = this.deps.clock.now()): void {
+    if (!rule.enabled || rule.condition.kind !== "openingTime") return
+    const at = nextOpeningAt(rule.condition.time, from)
+    const job: RuleJob = {
+      ruleId: rule.id,
+      revision: rule.revision,
+      generation: this.deps.store.generation,
+      at,
+    }
+    this.deps.timers.after(Math.max(0, at - this.deps.clock.now()), () =>
+      this.runOpening(job)
+    )
+  }
+
+  /** 영업 시작 작업 실행 — 실행 직전에 다시 읽는다. 돌았으면 true */
+  runOpening(job: RuleJob): boolean {
+    const store = this.deps.store
+    const rule = store.rules.get(job.ruleId)
+    if (
+      rule === undefined ||
+      !rule.enabled ||
+      rule.revision !== job.revision ||
+      job.generation !== store.generation ||
+      rule.condition.kind !== "openingTime"
+    ) {
+      this.staleJobs += 1
+      return false
+    }
+    // 다음 날 작업을 먼저 건다(이 작업이 그날을 맡음)
+    this.scheduleRule(rule, job.at)
+    const day = openingDay(job.at)
+    if (this.openingDone.get(rule.id) === day) return false
+    this.openingDone.set(rule.id, day)
+    const now = this.deps.clock.now()
+    const rooms: RuleRunEntry["rooms"][number][] = []
+    for (const roomId of rule.roomIds) {
+      const devices = this.roomDevices(roomId, rule.kinds)
+      if (store.manualOverride.has(roomId)) {
+        rooms.push({
+          roomId,
+          note: "손 조작이 앞서 그대로 둠",
+          commands: [],
+          kept: devices.map((d) => d.id),
+        })
+        continue
+      }
+      const commands: AutomationEntry["commands"][number][] = []
+      const kept: string[] = []
+      for (const d of devices) {
+        if (this.powerOf(d.id) === "on") {
+          kept.push(d.id)
+          continue
+        }
+        const c = this.command(
+          d.id,
+          "on",
+          `auto-open-${rule.id}-r${rule.revision}-${day}-${d.id}`
+        )
+        if (c) commands.push(c)
+      }
+      if (commands.length > 0) store.autoOnAt.set(roomId, now)
+      rooms.push({
+        roomId,
+        note: commands.length === 0 ? "이미 켜져 있어 그대로 둠" : "켬",
+        commands,
+        kept,
+      })
+    }
+    store.logRuleRun(rule.id, { at: now, ruleRevision: rule.revision, rooms })
+    return true
   }
 
   /** 예약을 만들거나 바꿀 때마다 그때의 수정 순번으로 작업을 건다. 앞 작업은 지우지 않는다(실행 직전에 걸러짐) */
@@ -134,9 +234,13 @@ export class Automation {
     return true
   }
 
-  private roomDevices(roomId: string) {
+  private roomDevices(
+    roomId: string,
+    kinds: readonly RuleDeviceKind[] = AUTOMATED_KINDS
+  ) {
     return [...this.deps.store.devices.values()].filter(
-      (d) => d.roomId === roomId && AUTOMATED_KINDS.has(d.kind)
+      (d) =>
+        d.roomId === roomId && (kinds as readonly string[]).includes(d.kind)
     )
   }
 
@@ -178,6 +282,8 @@ export class Automation {
       )
       if (c) commands.push(c)
     }
+    // 자동화가 켠 방 — 0명 셈을 여기서 다시 시작(사람이 정할 것 8번)
+    if (commands.length > 0) store.autoOnAt.set(r.roomId, this.deps.clock.now())
     store.logAutomation({
       at: this.deps.clock.now(),
       generation: store.generation,
@@ -273,41 +379,65 @@ export class Automation {
     this.deps.notify?.(released)
   }
 
-  /** 재실 0명이 10분 이어진 방을 끈다 — 「알 수 없음」이면 안 끔 · 손 조작이 앞서면 안 끔 */
+  /**
+   * 재실 0명 규칙(`emptyFor`)마다 대상 방을 본다 — 0명이 규칙의 분만큼 이어졌으면 끈다.
+   * 「알 수 없음」이면 안 끔 · 손 조작이 앞서면 안 끔 · 자동화가 켠 때 · 규칙을 다시 켠 때부터 셈 · 같은 구간에 한 번
+   */
   checkEmpty(): void {
     const store = this.deps.store
     const now = this.deps.clock.now()
-    for (const room of store.rooms.values()) {
-      const occ = store.occupancy.get(room.id)
-      if (!shouldTurnOffForEmpty(occ, now) || occ?.emptySince === undefined)
-        continue
-      if (store.manualOverride.has(room.id)) continue
-      if (this.emptyOffDone.get(room.id) === occ.emptySince) continue
-      this.emptyOffDone.set(room.id, occ.emptySince)
-      const commands: AutomationEntry["commands"][number][] = []
-      for (const d of this.roomDevices(room.id)) {
-        if (this.powerOf(d.id) !== "on") continue
-        const c = this.command(
-          d.id,
-          "off",
-          `auto-empty-${room.id}-${occ.emptySince}-${d.id}`
+    for (const rule of store.rules.values()) {
+      if (!rule.enabled || rule.condition.kind !== "emptyFor") continue
+      const afterMs = rule.condition.minutes * 60_000
+      const rooms: RuleRunEntry["rooms"][number][] = []
+      for (const roomId of rule.roomIds) {
+        const occ = store.occupancy.get(roomId)
+        const countFrom = Math.max(
+          rule.countFrom ?? Number.NEGATIVE_INFINITY,
+          store.autoOnAt.get(roomId) ?? Number.NEGATIVE_INFINITY
         )
-        if (c) commands.push(c)
-      }
-      // 그때 진행 중인 예약에 붙인다 — 화면은 예약마다 실행 기록을 그린다(판정 표 09 W3-16 · [추가])
-      const active = store.activeReservation(room.id, now)
-      if (commands.length > 0)
+        if (!shouldTurnOffForEmpty(occ, now, afterMs, countFrom)) continue
+        if (store.manualOverride.has(roomId)) continue
+        const start = emptyCountStart(occ, countFrom)
+        if (start === undefined) continue
+        const key = `${rule.id}:${roomId}`
+        if (this.emptyOffDone.get(key) === start) continue
+        this.emptyOffDone.set(key, start)
+        const commands: AutomationEntry["commands"][number][] = []
+        for (const d of this.roomDevices(roomId, rule.kinds)) {
+          if (this.powerOf(d.id) !== "on") continue
+          const c = this.command(
+            d.id,
+            "off",
+            `auto-empty-${rule.id}-${roomId}-${start}-${d.id}`
+          )
+          if (c) commands.push(c)
+        }
+        if (commands.length === 0) continue
+        const note = `재실 0명 ${rule.condition.minutes}분 — 끔`
+        // 그때 진행 중인 예약에 붙인다 — 화면은 예약마다 실행 기록을 그린다(판정 표 09 W3-16 · [추가])
+        const active = store.activeReservation(roomId, now)
         store.logAutomation({
           at: now,
           generation: store.generation,
           kind: "emptyOff",
-          roomId: room.id,
+          roomId,
           ...(active === undefined
             ? {}
             : { reservationId: active.id, revision: active.revision }),
+          ruleId: rule.id,
+          ruleRevision: rule.revision,
           commands,
           kept: [],
-          note: "재실 0명 10분 — 끔",
+          note,
+        })
+        rooms.push({ roomId, note, commands, kept: [] })
+      }
+      if (rooms.length > 0)
+        store.logRuleRun(rule.id, {
+          at: now,
+          ruleRevision: rule.revision,
+          rooms,
         })
     }
   }

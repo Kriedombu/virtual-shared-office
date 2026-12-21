@@ -460,6 +460,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 자동화 규칙 목록(1.9.0) — 관리자 · 운영자(core canManageRules) · 일반 사용자 · 키오스크는 403 · 캐시 없음
+         * @description 규칙 = 조건 하나 → 목표 상태 → 대상 방 · 대상 기기 종류. 조건 꼴 둘 — 「영업 시작 시간」(`openingTime` · 시각 HH:MM · Asia/Seoul · 매일 한 번) → 켜기 · 「재실 0명」(`emptyFor` · 지속 분) → 끄기. 목표 상태(`power`)는 조건이 정한다(뒤집기 명령 없음).
+         *     서버가 깨어 있을 때만 돈다 — 멈춘 사이 지난 시각은 다시 뜬 뒤 돌지 않는다. `lastRun`은 서버 실행 기록에서만(돌지 않았으면 null — 다음 실행 시각으로 채우지 않음).
+         *     처음 상태로(관리자 단추 · 매일 04:00 · 시험 약속 `testReset`) · 다시 뜸에서 시드 규칙 둘로 돌아간다(편집 · 만든 규칙 · 실행 기록 사라짐 · 새 세대).
+         *     실시간(MQTT) 토픽은 없다 — 화면이 다시 받는다. 데모 잠금(DEMO_LOCKED) 대상이 아니다(바꾼 규칙은 다른 방문자에게도 걸림)
+         */
+        get: operations["listRules"];
+        put?: never;
+        /**
+         * 자동화 규칙 만들기(1.9.0) — 관리자 · 운영자 · 켜진 채 만든다 · 수정 순번 1
+         * @description 차례 401 → 400 · 413(본문) → 403 → 400 BAD_RULE(칸 값 — errors[] · core checkRuleInput)
+         */
+        post: operations["createRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 자동화 규칙 고치기(1.9.0) — 이름 · 조건 · 대상을 통째로 · 실어 보낸 수정 순번이 서버 값과 다르면 409 RULE_CHANGED
+         * @description 차례 401 → 400 · 413(본문) → 403 → 404(없는 ID) → 400 BAD_RULE(칸 값) → 409 RULE_CHANGED(수정 순번). 켜짐은 그대로. 고친 뒤의 시각 · 분부터 돈다 — 오늘 이미 지난 시각으로 고치면 오늘은 돌지 않는다
+         */
+        put: operations["updateRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/{ruleId}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 자동화 규칙 켜고 끄기(1.9.0) — 실어 보낸 수정 순번이 서버 값과 다르면 409 RULE_CHANGED
+         * @description 차례 401 → 400 · 413(본문) → 403 → 404 → 400 BAD_REQUEST(`enabled` · `revision` 꼴) → 409 RULE_CHANGED. 같은 값이면 수정 순번을 올리지 않고 그대로 200. 끈 동안 지난 시각 · 0명 구간은 다시 켠 뒤 몰아 돌리지 않는다(다시 켠 때부터 셈)
+         */
+        put: operations["setRuleEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/review/reset": {
         parameters: {
             query?: never;
@@ -580,10 +647,10 @@ export interface components {
             message: string;
         };
         /**
-         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · 단말의 할 수 있는 일 `abilities` 꼴이 틀림(1.7.0) · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오. R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
+         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · 단말의 할 수 있는 일 `abilities` 꼴이 틀림(1.7.0) · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오 · BAD_RULE 자동화 규칙 칸 값(errors[] — 이름 1-40자 · 시각 HH:MM · 분 1-240 정수 · 대상 방 하나 이상 · 기기 종류 조명 · 냉난방 · 콘센트 하나 이상 · 1.9.0). R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
          * @enum {string}
          */
-        BadRequestCode: "BAD_REQUEST" | "BAD_TIME" | "BAD_ORDER" | "BAD_STEP" | "BAD_PAST" | "BAD_RANGE" | "BAD_LENGTH" | "BAD_MINUTES" | "BAD_ROLE" | "BAD_ZONE" | "BAD_SCENARIO";
+        BadRequestCode: "BAD_REQUEST" | "BAD_TIME" | "BAD_ORDER" | "BAD_STEP" | "BAD_PAST" | "BAD_RANGE" | "BAD_LENGTH" | "BAD_MINUTES" | "BAD_ROLE" | "BAD_ZONE" | "BAD_SCENARIO" | "BAD_RULE";
         BadRequestProblem: components["schemas"]["Problem"] & {
             code?: components["schemas"]["BadRequestCode"];
             /** @constant */
@@ -596,6 +663,16 @@ export interface components {
         ReservationRejectionCode: "CANCELLED" | "RELEASED" | "ENDED" | "NOT_STARTED" | "EXTEND_LIMIT" | "CONFLICT";
         ReservationRejected: components["schemas"]["Problem"] & {
             code?: components["schemas"]["ReservationRejectionCode"];
+            /** @constant */
+            status?: 409;
+        };
+        /**
+         * @description 순서가 우선순위. RULE_CHANGED 저장에 실어 보낸 수정 순번이 서버 값과 다름 — 다른 사람이 먼저 고침(지금 규칙을 다시 받아 고친 뒤 보냄 · 1.9.0)
+         * @enum {string}
+         */
+        RuleRejectionCode: "RULE_CHANGED";
+        RuleRejected: components["schemas"]["Problem"] & {
+            code?: components["schemas"]["RuleRejectionCode"];
             /** @constant */
             status?: 409;
         };
@@ -816,6 +893,10 @@ export interface components {
             /** @description 그 작업이 본 예약 수정 순번 */
             revision?: number;
             note: string;
+            /** @description 이 기록을 낸 자동화 규칙(재실 0명 끄기 emptyOff만 · 1.9.0) */
+            ruleId?: string;
+            /** @description 그때 규칙의 수정 순번(1.9.0) */
+            ruleRevision?: number;
             /** @description 이미 그 상태라 명령을 내지 않은 기기 ID(시작 때 이미 켜짐 · 종료 때 이미 꺼짐 — 1.4.0) */
             kept: string[];
             /** @description 종료 · 풀림 때 같은 방 다음 예약이 15분 안(15분 포함)에 이어져 그대로 둠(kind end · release만 · 1.4.0 · 1.5.0) */
@@ -1172,6 +1253,78 @@ export interface components {
             generation: string;
             anomalies: components["schemas"]["Anomaly"][];
         };
+        /**
+         * @description 규칙이 켜고 끄는 기기 종류 — 제어할 수 있는 것만(센서 아님)
+         * @enum {string}
+         */
+        RuleDeviceKind: "light" | "hvac" | "outlet";
+        RuleCondition: {
+            /** @constant */
+            kind: "openingTime";
+            /** @description 영업 시작 시각(Asia/Seoul · 매일) */
+            time: string;
+        } | {
+            /** @constant */
+            kind: "emptyFor";
+            /** @description 재실 0명이 이어진 분(센서가 보고를 만든 때로 잼 · 자동화가 그 방을 켠 때 · 규칙을 다시 켠 때부터 다시 셈) */
+            minutes: number;
+        };
+        RuleInput: {
+            /** @description 1-40자(앞뒤 공백 뺌) */
+            name: string;
+            condition: components["schemas"]["RuleCondition"];
+            roomIds: string[];
+            kinds: components["schemas"]["RuleDeviceKind"][];
+        };
+        RuleUpdate: {
+            /** @description 고치기 전에 받은 규칙의 수정 순번 */
+            revision: number;
+            /** @description 1-40자(앞뒤 공백 뺌) */
+            name: string;
+            condition: components["schemas"]["RuleCondition"];
+            roomIds: string[];
+            kinds: components["schemas"]["RuleDeviceKind"][];
+        };
+        RuleEnabledInput: {
+            /** @description 바꾸기 전에 받은 규칙의 수정 순번 */
+            revision: number;
+            enabled: boolean;
+        };
+        RuleRunRoom: {
+            roomId: string;
+            note: string;
+            /** @description 이미 그 상태 · 손 조작이 앞서 명령을 내지 않은 기기 ID */
+            kept: string[];
+            commands: {
+                deviceId: string;
+                commandId: string;
+                power: components["schemas"]["Power"];
+            }[];
+        };
+        /** @description 서버가 실제로 돌린 한 번(실행 기록에서만) */
+        RuleRun: {
+            at: components["schemas"]["SeoulTime"];
+            /** @description 그때 규칙의 수정 순번 */
+            ruleRevision: number;
+            rooms: components["schemas"]["RuleRunRoom"][];
+        };
+        AutomationRule: {
+            id: string;
+            name: string;
+            condition: components["schemas"]["RuleCondition"];
+            /** @description 조건이 정한 목표 상태(영업 시작 → on · 재실 0명 → off) */
+            power: components["schemas"]["Power"];
+            roomIds: string[];
+            kinds: components["schemas"]["RuleDeviceKind"][];
+            enabled: boolean;
+            /** @description 수정 순번 — 저장 · 켜고 끔마다 오름 */
+            revision: number;
+            lastRun: components["schemas"]["RuleRun"] | null;
+        };
+        RuleList: {
+            generation: string;
+            rules: components["schemas"]["AutomationRule"][];
+        };
         TestClock: {
             /**
              * Format: date-time
@@ -1328,6 +1481,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["ReservationRejected"];
             };
         };
+        /** @description 자동화 규칙 거절 — code는 RuleRejectionCode */
+        RuleRejected: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["RuleRejected"];
+            };
+        };
         /** @description 시연용이 아닌 기기 — code NOT_DEMO */
         NotDemo: {
             headers: {
@@ -1372,6 +1534,7 @@ export interface components {
         UserId: string;
         TerminalId: string;
         AnomalyId: string;
+        RuleId: string;
     };
     requestBodies: never;
     headers: never;
@@ -2130,6 +2293,129 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 자동화 규칙 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description 만든 규칙 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
+    updateRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                ruleId: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleUpdate"];
+            };
+        };
+        responses: {
+            /** @description 고친 규칙 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RuleRejected"];
+            413: components["responses"]["TooLarge"];
+        };
+    };
+    setRuleEnabled: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 같은 시도는 같은 키로 보낸다 — 같은 키면 처음 결과를 그대로 돌려준다. 새 시도는 새 키(같은 키를 다른 요청에 쓰면 422) */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                ruleId: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleEnabledInput"];
+            };
+        };
+        responses: {
+            /** @description 바꾼 규칙 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RuleRejected"];
             413: components["responses"]["TooLarge"];
         };
     };

@@ -1,0 +1,342 @@
+// 판정 표 18 — 자동화 규칙이 도는 법(AR-12 - AR-25 · AR-27 · 통합+)
+// 시드 규칙 둘: rule-opening(09:00 · 매일 · 방 넷 · 조명 · 냉난방 켜기) · rule-empty(재실 0명 10분 · 방 넷 · 조명 · 냉난방 끄기)
+// 시드 예약 rsv-seed-1: 회의실 A · 뜬 때 + 20분 - + 80분
+import { describe, expect, test } from "vitest"
+import { seoulInstant } from "@vso/core"
+import { api, login, start } from "./helpers.ts"
+import type { SimulatorServer } from "../src/server.ts"
+import type { FakeClock } from "./helpers.ts"
+
+const at = (time: string, date = "2026-12-17") => seoulInstant(date, time)
+const ROOM_A = ["room-a-light-1", "room-a-light-2", "room-a-hvac"]
+
+function powers(server: SimulatorServer, ids = ROOM_A) {
+  const s = server.world().store
+  return ids.map((id) => {
+    const v = s.deviceStates.get(id)?.values
+    return v && "power" in v ? v.power : undefined
+  })
+}
+
+const run = (server: SimulatorServer, id: string) =>
+  server.world().store.ruleRuns.get(id)
+
+const emptyOffs = (server: SimulatorServer) =>
+  server
+    .world()
+    .store.automationLog.filter(
+      (e) => e.kind === "emptyOff" && e.roomId === "room-a"
+    )
+
+async function rules(server: SimulatorServer, token: string) {
+  const r = await api(server, "/api/rules", { token })
+  return r.body.rules as {
+    id: string
+    revision: number
+    enabled: boolean
+    condition: unknown
+    lastRun: { at: string; rooms: { roomId: string; note: string }[] } | null
+  }[]
+}
+
+async function put(
+  server: SimulatorServer,
+  token: string,
+  path: string,
+  body: unknown
+) {
+  return api(server, path, { method: "PUT", token, body })
+}
+
+const OPENING = {
+  name: "영업 시작 — 조명 · 냉난방 켜기",
+  condition: { kind: "openingTime", time: "09:00" },
+  roomIds: ["room-a", "room-b", "room-c", "room-d"],
+  kinds: ["light", "hvac"],
+}
+
+/** 08:50에 뜬 서버(1초 주기 보고 없음 — 재실 「알 수 없음」이라 0명 규칙은 돌지 않음) */
+async function beforeOpening() {
+  const { server, clock } = await start({ at: at("08:50") })
+  const token = await login(server, "demo-admin")
+  return { server, clock, token }
+}
+
+describe("시드 규칙 둘(AR-12 · AR-13)", () => {
+  test("AR-12 · AR-13 시드에 영업 시작 09:00 · 재실 0명 10분 — 켜짐 · 아직 돌지 않음", async () => {
+    const { server, token } = await beforeOpening()
+    expect(
+      (await rules(server, token)).map((r) => [
+        r.id,
+        r.condition,
+        r.enabled,
+        r.lastRun,
+      ])
+    ).toEqual([
+      ["rule-opening", { kind: "openingTime", time: "09:00" }, true, null],
+      ["rule-empty", { kind: "emptyFor", minutes: 10 }, true, null],
+    ])
+  })
+})
+
+describe("영업 시작 규칙(AR-14 - AR-18)", () => {
+  test("AR-14 · AR-15 09:00에 대상 방의 꺼진 조명 · 냉난방을 켬 · 이미 켜진 기기는 그대로 · 실행 기록에 규칙 수정 순번", async () => {
+    const { server, clock, token } = await beforeOpening()
+    // 08:55에 회의실 A 조명만 켜는 규칙 — 09:00에는 조명이 이미 켜져 있다
+    const early = await api(server, "/api/rules", {
+      token,
+      body: {
+        ...OPENING,
+        name: "조명 먼저",
+        condition: { kind: "openingTime", time: "08:55" },
+        roomIds: ["room-a"],
+        kinds: ["light"],
+      },
+    })
+    expect(early.status).toBe(201)
+    await clock.advance(at("08:59:59") - clock.now())
+    expect(powers(server)).toEqual(["on", "on", "off"])
+    expect(run(server, "rule-opening")).toBeUndefined()
+    await clock.advance(at("09:00:01") - clock.now())
+    expect(powers(server)).toEqual(["on", "on", "on"])
+    const r = run(server, "rule-opening")!
+    expect(r.at).toBe(at("09:00"))
+    expect(r.ruleRevision).toBe(1)
+    const a = r.rooms.find((x) => x.roomId === "room-a")!
+    expect(a.commands.map((c) => [c.deviceId, c.power])).toEqual([
+      ["room-a-hvac", "on"],
+    ])
+    expect(a.kept).toEqual(["room-a-light-1", "room-a-light-2"])
+    expect(a.note).toBe("켬")
+    expect(r.rooms.map((x) => x.roomId)).toEqual(OPENING.roomIds)
+    const view = (await rules(server, await login(server, "demo-admin")))[0]!
+    expect(view.lastRun?.at).toBe("2026-12-17T09:00:00+09:00")
+  })
+
+  test("AR-16 규칙을 끈 뒤 · 시각을 고친 뒤 옛 작업은 아무것도 안 함 · 새 시각에 돎", async () => {
+    const { server, clock, token } = await beforeOpening()
+    const stale0 = server.world().automation.staleJobs
+    expect(
+      (
+        await put(server, token, "/api/rules/rule-opening", {
+          ...OPENING,
+          revision: 1,
+          condition: { kind: "openingTime", time: "09:30" },
+        })
+      ).status
+    ).toBe(200)
+    await clock.advance(at("09:00:01") - clock.now())
+    expect(run(server, "rule-opening")).toBeUndefined()
+    expect(server.world().automation.staleJobs).toBe(stale0 + 1)
+    await clock.advance(at("09:30:01") - clock.now())
+    expect(run(server, "rule-opening")?.ruleRevision).toBe(2)
+    // 끈 규칙 — 다음 날 작업도 아무것도 안 함(토큰은 15분 — 다시 받음)
+    const later = await login(server, "demo-admin")
+    expect(
+      (
+        await put(server, later, "/api/rules/rule-opening/enabled", {
+          revision: 2,
+          enabled: false,
+        })
+      ).status
+    ).toBe(200)
+    const before = run(server, "rule-opening")
+    await clock.advance(at("03:59", "2026-12-18") - clock.now())
+    expect(run(server, "rule-opening")).toBe(before)
+  })
+
+  test("AR-17 오늘 이미 지난 시각으로 고치면 오늘은 돌지 않음", async () => {
+    const { server, clock, token } = await beforeOpening()
+    await put(server, token, "/api/rules/rule-opening/enabled", {
+      revision: 1,
+      enabled: false,
+    })
+    await clock.advance(at("09:10") - clock.now())
+    await put(server, token, "/api/rules/rule-opening/enabled", {
+      revision: 2,
+      enabled: true,
+    })
+    await put(server, token, "/api/rules/rule-opening", {
+      ...OPENING,
+      revision: 3,
+      condition: { kind: "openingTime", time: "09:05" },
+    })
+    // 다음 04:00 되돌림 앞까지 — 오늘 09:05는 이미 지났다
+    await clock.advance(at("03:59", "2026-12-18") - clock.now())
+    expect(run(server, "rule-opening")).toBeUndefined()
+  })
+
+  test("AR-18 같은 규칙 · 같은 날 두 번 돌지 않음(돈 뒤 같은 날 뒤 시각으로 고쳐도)", async () => {
+    const { server, clock, token } = await beforeOpening()
+    await clock.advance(at("09:00:01") - clock.now())
+    const first = run(server, "rule-opening")!
+    await put(server, token, "/api/rules/rule-opening", {
+      ...OPENING,
+      revision: 1,
+      condition: { kind: "openingTime", time: "09:20" },
+    })
+    await clock.advance(at("09:30") - clock.now())
+    expect(run(server, "rule-opening")).toBe(first)
+  })
+
+  test("사람이 정할 것 9번 — 손 조작이 앞서는 방은 영업 시작에도 그대로 둠", async () => {
+    const { server, clock } = await beforeOpening()
+    server.world().store.manualOverride.set("room-a", "rsv-seed-1")
+    await clock.advance(at("09:00:01") - clock.now())
+    const a = run(server, "rule-opening")!.rooms.find(
+      (x) => x.roomId === "room-a"
+    )!
+    expect(a).toMatchObject({ note: "손 조작이 앞서 그대로 둠", commands: [] })
+    expect(powers(server)).toEqual(["off", "off", "off"])
+  })
+})
+
+/** 09:21 — 회의실 A 예약이 시작돼 켜짐 · 사람 0명으로 둔 때 */
+async function emptyRoom() {
+  const { server, clock } = await start({ periodicReports: true })
+  await clock.advance(at("09:21") - clock.now())
+  expect(powers(server)).toEqual(["on", "on", "on"])
+  server.setPeople("room-a", 0)
+  await server.idle()
+  const token = await login(server, "demo-admin")
+  return { server, clock, token, t0: clock.now() }
+}
+
+async function walk(clock: FakeClock, to: number) {
+  // 1초 보고가 이어지게 20초씩(한 번에 건너뛰면 「알 수 없음」으로 셈이 다시 시작)
+  while (clock.now() < to)
+    await clock.advance(Math.min(20_000, to - clock.now()))
+}
+
+describe("재실 0명 규칙(AR-19 - AR-22)", () => {
+  test("AR-13 시드 0명 규칙 — 10분 뒤 끔 · 기록에 규칙 ID · 수정 순번", async () => {
+    const { server, clock, t0 } = await emptyRoom()
+    await walk(clock, t0 + 9 * 60_000)
+    expect(emptyOffs(server)).toEqual([])
+    await walk(clock, t0 + 11 * 60_000)
+    expect(powers(server)).toEqual(["off", "off", "off"])
+    expect(emptyOffs(server)).toMatchObject([
+      {
+        ruleId: "rule-empty",
+        ruleRevision: 1,
+        reservationId: "rsv-seed-1",
+        note: "재실 0명 10분 — 끔",
+      },
+    ])
+  })
+
+  test("AR-19 분을 바꾸면 곧바로 새 분으로 셈(사람이 정할 것 7번)", async () => {
+    const { server, clock, token, t0 } = await emptyRoom()
+    await walk(clock, t0 + 2 * 60_000)
+    await put(server, token, "/api/rules/rule-empty", {
+      name: "재실 0명 3분",
+      condition: { kind: "emptyFor", minutes: 3 },
+      roomIds: ["room-a"],
+      kinds: ["light", "hvac"],
+      revision: 1,
+    })
+    await walk(clock, t0 + 2 * 60_000 + 50_000)
+    expect(emptyOffs(server)).toEqual([])
+    await walk(clock, t0 + 4 * 60_000)
+    expect(emptyOffs(server)).toMatchObject([
+      { ruleRevision: 2, note: "재실 0명 3분 — 끔" },
+    ])
+  })
+
+  test("AR-21 끈 동안은 안 끔 · 다시 켠 뒤 그때부터 셈(몰아 돌리지 않음)", async () => {
+    const { server, clock, token, t0 } = await emptyRoom()
+    await put(server, token, "/api/rules/rule-empty/enabled", {
+      revision: 1,
+      enabled: false,
+    })
+    await walk(clock, t0 + 15 * 60_000)
+    expect(emptyOffs(server)).toEqual([])
+    const later = await login(server, "demo-admin")
+    await put(server, later, "/api/rules/rule-empty/enabled", {
+      revision: 2,
+      enabled: true,
+    })
+    const on = clock.now()
+    await walk(clock, on + 9 * 60_000)
+    expect(emptyOffs(server)).toEqual([])
+    await walk(clock, on + 11 * 60_000)
+    expect(emptyOffs(server)).toHaveLength(1)
+  })
+
+  test("AR-22 자동화가 켠 빈 방 — 켠 때부터 셈해 10분 뒤 끔(사람이 정할 것 8번)", async () => {
+    // 회의실 D — 예약이 없는 동안(풀림 · 종료 자동화가 끼지 않음) 08:30부터 빈 방 · 09:00 영업 시작 규칙이 켬
+    const { server, clock } = await start({
+      periodicReports: true,
+      at: at("08:30"),
+    })
+    server.setPeople("room-d", 0)
+    await server.idle()
+    const roomD = [...server.world().store.devices.values()]
+      .filter(
+        (d) =>
+          d.roomId === "room-d" && (d.kind === "light" || d.kind === "hvac")
+      )
+      .map((d) => d.id)
+    await walk(clock, at("09:00:30"))
+    expect(powers(server, roomD).every((p) => p === "on")).toBe(true)
+    await walk(clock, at("09:09:30"))
+    expect(powers(server, roomD).every((p) => p === "on")).toBe(true)
+    await walk(clock, at("09:11"))
+    expect(powers(server, roomD).every((p) => p === "off")).toBe(true)
+    expect(
+      server
+        .world()
+        .store.automationLog.filter(
+          (e) => e.kind === "emptyOff" && e.roomId === "room-d"
+        )
+        .map((e) => e.at)
+    ).toEqual([at("09:10")])
+  })
+})
+
+describe("다시 뜸 · 처음 상태로(AR-24 · AR-25)", () => {
+  test("AR-24 · AR-25 처음 상태로 → 새 세대 · 시드 둘로 · 편집 · 만든 규칙 · 실행 기록 사라짐 · 뜨기 전 지난 시각은 돌지 않음", async () => {
+    const { server, clock, token } = await beforeOpening()
+    await clock.advance(at("09:00:01") - clock.now())
+    await api(server, "/api/rules", {
+      token,
+      body: { ...OPENING, name: "덧 규칙" },
+    })
+    await put(server, token, "/api/rules/rule-empty/enabled", {
+      revision: 1,
+      enabled: false,
+    })
+    expect(
+      (await api(server, "/api/admin/reset", { token, body: {} })).status
+    ).toBe(200)
+    const fresh = await login(server, "demo-admin")
+    const after = await rules(server, fresh)
+    expect(after.map((r) => [r.id, r.enabled, r.revision, r.lastRun])).toEqual([
+      ["rule-opening", true, 1, null],
+      ["rule-empty", true, 1, null],
+    ])
+    // 뜬 때(09:00:01 뒤) 앞의 09:00은 다시 돌지 않는다
+    await clock.advance(at("09:30") - clock.now())
+    expect(run(server, "rule-opening")).toBeUndefined()
+  })
+})
+
+describe("같은 입력 같은 결과(AR-27)", () => {
+  test("AR-27 같은 시드 · 같은 시험 시계로 두 번 → 규칙 실행 기록 같음", async () => {
+    const once = async () => {
+      const { server, clock } = await beforeOpening()
+      await clock.advance(at("09:00:01") - clock.now())
+      const r = run(server, "rule-opening")!
+      return JSON.stringify({
+        at: r.at,
+        rooms: r.rooms.map((x) => [
+          x.roomId,
+          x.note,
+          x.kept,
+          x.commands.map((c) => [c.deviceId, c.power, c.commandId]),
+        ]),
+      })
+    }
+    expect(await once()).toBe(await once())
+  })
+})

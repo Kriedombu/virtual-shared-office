@@ -14,6 +14,9 @@ import type {
   KioskReservationInput,
   ReservationInput,
   ReservationTimes,
+  RuleEnabledInput,
+  RuleInput,
+  RuleUpdate,
   TerminalInput,
   TerminalKind,
   TrialTerminalInput,
@@ -281,6 +284,8 @@ export function createApiClient(options: ApiClientOptions) {
     /** GET /anomalies — 볼 수 있는 기기의 이상 기록(계약 1.6.0 · 다시 받는 간격은 앱 몫) */
     listAnomalies: (o?: RequestOptions) =>
       get<OkBody<"listAnomalies">>("/anomalies", o),
+    /** GET /rules — 자동화 규칙(계약 1.9.0 · 관리자 · 운영자 · 다시 받는 간격은 앱 몫) */
+    listRules: (o?: RequestOptions) => get<OkBody<"listRules">>("/rules", o),
 
     // ── 로그인 · 단말 자격(명령이 아님 — 키 없음 · D-021) ──
     /** POST /login — 데모 로그인 */
@@ -396,6 +401,20 @@ export function createApiClient(options: ApiClientOptions) {
     /** POST /anomalies/{id}/ack — 이상 확인(계약 1.6.0 · 처음 확인만 남음) */
     ackAnomaly: (id: string, key: string) =>
       send<OkBody<"ackAnomaly">>("POST", `/anomalies/${seg(id)}/ack`, key),
+    /** POST /rules — 자동화 규칙 만들기(계약 1.9.0) */
+    createRule: (input: RuleInput, key: string) =>
+      send<OkBody<"createRule", 201>>("POST", "/rules", key, input),
+    /** PUT /rules/{id} — 고치기(수정 순번이 다르면 409 RULE_CHANGED) */
+    updateRule: (id: string, input: RuleUpdate, key: string) =>
+      send<OkBody<"updateRule">>("PUT", `/rules/${seg(id)}`, key, input),
+    /** PUT /rules/{id}/enabled — 켜고 끄기(수정 순번이 다르면 409 RULE_CHANGED) */
+    setRuleEnabled: (id: string, input: RuleEnabledInput, key: string) =>
+      send<OkBody<"setRuleEnabled">>(
+        "PUT",
+        `/rules/${seg(id)}/enabled`,
+        key,
+        input
+      ),
     /** POST /faults */
     injectFault: (input: FaultInput, key: string) =>
       send<OkBody<"injectFault">>("POST", "/faults", key, input),

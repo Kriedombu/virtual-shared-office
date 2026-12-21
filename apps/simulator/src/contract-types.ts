@@ -10,6 +10,7 @@ import type {
   OccupancyView,
   Principal,
   ReservationStatus,
+  RuleDeviceKind,
 } from "@vso/core"
 import type { IntakeRejectReason } from "@vso/core/sim"
 
@@ -36,6 +37,7 @@ export const BAD_REQUEST_CODES = [
   "BAD_ROLE",
   "BAD_ZONE",
   "BAD_SCENARIO",
+  "BAD_RULE",
 ] as const
 
 /** REST 409 — 예약(취소됨 · 풀림 · 끝남 · 시작 전 · 키오스크 연장 한도 · 겹침) */
@@ -86,6 +88,11 @@ export const ANOMALY_SIDES = ["high", "low"] as const
 /** 단말 꼴(계약 1.8.0 · core `KIOSK_KINDS` 차례) */
 export const TERMINAL_KINDS = ["door", "floor"] as const
 
+/** REST 409 — 자동화 규칙(수정 순번이 서버 값과 다름 — 계약 1.9.0) */
+export const RULE_REJECTION_CODES = ["RULE_CHANGED"] as const
+/** 규칙이 켜고 끄는 기기 종류(계약 1.9.0 · core `RULE_DEVICE_KINDS` 차례) */
+export const RULE_DEVICE_KIND_VALUES = ["light", "hvac", "outlet"] as const
+
 /** 계약 enum 이름 → 위 목록(시험이 계약과 맞춘다) */
 export const CONTRACT_ENUMS = {
   CommandRejectionCode: COMMAND_REJECTION_CODES,
@@ -99,6 +106,8 @@ export const CONTRACT_ENUMS = {
   AnomalyMetric: ANOMALY_METRICS,
   AnomalySide: ANOMALY_SIDES,
   TerminalKind: TERMINAL_KINDS,
+  RuleRejectionCode: RULE_REJECTION_CODES,
+  RuleDeviceKind: RULE_DEVICE_KIND_VALUES,
 } as const
 
 export type CommandRejectionCode = (typeof COMMAND_REJECTION_CODES)[number]
@@ -106,6 +115,7 @@ export type BadRequestCode = (typeof BAD_REQUEST_CODES)[number]
 export type ReservationRejectionCode =
   (typeof RESERVATION_REJECTION_CODES)[number]
 export type TerminalRejectionCode = (typeof TERMINAL_REJECTION_CODES)[number]
+export type RuleRejectionCode = (typeof RULE_REJECTION_CODES)[number]
 export type Role = (typeof ROLES)[number]
 
 /** 접수 응답의 거절 이유 — 규칙 판정(위 순서) 또는 처리 도중 실패(INTERNAL — 순서 밖 · REST 500 INTERNAL과 같은 자리) */
@@ -129,7 +139,12 @@ const ruleCodes: Same<
 const sameMetric: Same<(typeof ANOMALY_METRICS)[number], Metric> = true
 const sameSide: Same<(typeof ANOMALY_SIDES)[number], Exceed["side"]> = true
 const sameTerminalKind: Same<(typeof TERMINAL_KINDS)[number], KioskKind> = true
+const sameRuleKind: Same<
+  (typeof RULE_DEVICE_KIND_VALUES)[number],
+  RuleDeviceKind
+> = true
 void [
+  sameRuleKind,
   sameTerminalKind,
   sameIntake,
   sameKind,

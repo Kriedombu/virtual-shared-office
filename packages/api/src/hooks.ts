@@ -24,6 +24,9 @@ import type {
   KioskReservationInput,
   ReservationInput,
   ReservationTimes,
+  RuleEnabledInput,
+  RuleInput,
+  RuleUpdate,
   TerminalInput,
 } from "./types.ts"
 
@@ -87,6 +90,13 @@ export const useAnomalies = (api: ApiClient) =>
   useQuery({
     queryKey: queryKeys.anomalies(api.scope()),
     queryFn: ({ signal }) => api.listAnomalies({ signal }),
+  })
+
+/** 자동화 규칙(계약 1.9.0) — 다시 받는 간격은 앱이 정한다(MQTT 토픽 없음 · 판정 표 18 AR-26) */
+export const useRules = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.rules(api.scope()),
+    queryFn: ({ signal }) => api.listRules({ signal }),
   })
 
 // ── 명령 ──────────────────────────────────────────────────────────
@@ -249,6 +259,32 @@ export const useAckAnomaly = (api: ApiClient) =>
     api,
     (input: { readonly id: string }, key) => api.ackAnomaly(input.id, key),
     (scope) => [queryKeys.anomalies(scope)]
+  )
+
+/** 자동화 규칙 만들기 · 고치기 · 켜고 끔 — 끝나면(성공 · 실패 모두) 규칙 키 무효(409면 서버 값으로 다시 받음 — AR-10) */
+const ruleKeys = (scope: string) => [queryKeys.rules(scope)]
+
+export const useCreateRule = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: RuleInput, key) => api.createRule(input, key),
+    ruleKeys
+  )
+
+export const useUpdateRule = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string; readonly rule: RuleUpdate }, key) =>
+      api.updateRule(input.id, input.rule, key),
+    ruleKeys
+  )
+
+export const useSetRuleEnabled = (api: ApiClient) =>
+  useCommand(
+    api,
+    (input: { readonly id: string; readonly body: RuleEnabledInput }, key) =>
+      api.setRuleEnabled(input.id, input.body, key),
+    ruleKeys
   )
 
 const faultKeys = (scope: string) => [

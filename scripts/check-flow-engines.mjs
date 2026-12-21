@@ -627,7 +627,11 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
   // 데모 모드(시험 약속 없음)는 다시 띄워 처음 상태로 — 앞 모듈 · 앞 회차가 바꾼 것이 남지 않게
   const demoMode = pair.env.DEMO_MODE === "1"
   if (demoMode) await pair.restartSim()
-  const r0 = demoMode ? { movedPastDailyReset: false } : await api.reset()
+  if (demoMode && mod.openingRule !== true) await api.openingRuleOff()
+  // 시드 영업 시작 규칙은 리셋에서 끈다 — 규칙을 보는 모듈만 `export const openingRule = true`(flow-helpers reset · D-059)
+  const r0 = demoMode
+    ? { movedPastDailyReset: false }
+    : await api.reset({ openingRule: mod.openingRule === true })
   if (r0.movedPastDailyReset)
     notes.push(
       `${where} — 실제 시각이 ${r0.why}이라 시험 시계를 다음 04:00:30(한국 시간)으로 옮기고 시작`

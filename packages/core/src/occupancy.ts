@@ -113,12 +113,28 @@ export function occupancyView(
   return state.count > 0 ? "present" : "absent"
 }
 
-/** 「재실 0명이라서 끈다」를 해도 되는지 — 「알 수 없음」인 동안은 하지 않는다 */
+/** 0명 셈의 시작 — 「0명」이 이어지기 시작한 때와 `countFrom`(자동화가 켠 때 · 규칙을 켠 때) 가운데 늦은 쪽 */
+export function emptyCountStart(
+  state: OccupancyState | undefined,
+  countFrom = Number.NEGATIVE_INFINITY
+): number | undefined {
+  if (state?.emptySince === undefined) return undefined
+  return Math.max(state.emptySince, countFrom)
+}
+
+/**
+ * 「재실 0명이라서 끈다」를 해도 되는지 — 「알 수 없음」인 동안은 하지 않는다.
+ * `afterMs`는 재실 0명 규칙의 지속 분(시드 10분 — D-010 4번 ③ · 판정 표 18 AR-19) ·
+ * `countFrom`보다 앞선 0명은 세지 않는다(자동화가 켠 빈 방 · 다시 켠 규칙 — 판정 표 18 사람이 정할 것 8번 · AR-21)
+ */
 export function shouldTurnOffForEmpty(
   state: OccupancyState | undefined,
-  now: number
+  now: number,
+  afterMs = EMPTY_OFF_AFTER_MS,
+  countFrom = Number.NEGATIVE_INFINITY
 ): boolean {
   if (occupancyView(state, now) !== "absent") return false
-  if (state?.emptySince === undefined) return false
-  return now - state.emptySince >= EMPTY_OFF_AFTER_MS
+  const start = emptyCountStart(state, countFrom)
+  if (start === undefined) return false
+  return now - start >= afterMs
 }
