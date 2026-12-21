@@ -3,7 +3,7 @@
 // AD-4 A-1로 옮겨 감 · 계정 메뉴에 역할 이름 / 앞서 본 세대와 다르면 「서버가 방금 재시작되어 데모가 처음 상태입니다」
 // AD-5 새로고침에 토큰 유지 · 단추 두 번에 로그인 요청 하나 · 키보드만으로 단추 둘 · 15분 토큰 → 새 토큰으로 다시 붙음 ·
 //   로그아웃 뒤 뒤로 가기로 A-1이 보이지 않음 · 다른 탭 로그아웃(BroadcastChannel)
-// AD-6 사이드(이름 · 메뉴 셋 · 사람 행) → 상단 바(지금 위치 · 모드 메뉴 — 라이트 기본) → 본문 · 시드 청록 테마 · compact · 메뉴는 셋뿐(A-4 - A-6 없음 — 사람이 정할 것 5)
+// AD-6 사이드(이름 · 메뉴 · 사람 행) → 상단 바(지금 위치 · 모드 메뉴 — 라이트 기본) → 본문 · 시드 청록 테마 · compact · 메뉴는 ADMIN_NAV 그대로(A-4는 순서 18 · A-6은 순서 19에서 더함 — 사람이 정할 것 5)
 // AD-7 화면 셋 notice 자리에 「지원자 개인 데모 · 함께 쓰는 데모」 Alert(info) · 04:00 · 「처음 상태로」 안내 · 좁은 폭(360)은 짧은 글만 · 1280은 긴 글
 // AD-8 모드 메뉴로 다크 → S-1 · A-1 · A-2 · A-3 axe 위반 0(크롬)
 import { readFileSync } from "node:fs"
@@ -187,9 +187,10 @@ export async function run(ctx) {
     `AD-6 강조색 ${shell.accent} · 기대 ${LIGHT_ACCENT}(theme.css 라이트)`
   )
   ctx.check(shell.brand, "AD-6 사이드에 이름 없음")
+  // 기대 메뉴는 ADMIN_NAV 한 곳(scripts/lib/flow-admin.mjs) — 화면이 늘면 거기만 고친다(순서 18 A-4가 메뉴를 더했는데 여기 박힌 글이 남아 CI 빨강)
   ctx.check(
-    shell.links.join(" · ") === "서버 상태 · 사용자 · 권한 · 단말",
-    `AD-6 메뉴 셋이 아님(A-4 - A-6 없음) — ${shell.links.join(" · ")}`
+    shell.links.join(" · ") === Object.values(ctx.ADMIN_NAV).join(" · "),
+    `AD-6 사이드 메뉴가 ADMIN_NAV와 다름 — ${shell.links.join(" · ")}`
   )
   ctx.check(
     shell.sideRight !== null &&
@@ -224,7 +225,7 @@ export async function run(ctx) {
     await sharedNotice(ctx, page, path)
   }
   await ctx.goAdmin(page, "/status")
-  // 좁으면 사이드가 드로어 — 메뉴 열기 단추로 메뉴 셋
+  // 좁으면 사이드가 드로어 — 메뉴 열기 단추로 ADMIN_NAV 메뉴
   {
     const { height } = page.viewportSize()
     await page.setViewportSize({ width: 360, height })
