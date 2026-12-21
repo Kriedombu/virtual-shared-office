@@ -55,6 +55,10 @@ overrides:
   # 받는 쪽 범위(^10) 밖이다. @expo/fingerprint는 Minimatch 생성 · pattern · match() · negate만 쓰고, 11.0에서 없어진 makeRe · matchOne · AST는 쓰지 않는다(build/utils/Path.js · minimatch changelog 11.0)
   # @expo/fingerprint가 고친 판을 받게 되면 이 줄을 지운다
   "@expo/fingerprint>minimatch": 11.0.10
+  # expo 58.1.4 → @expo/config-plugins → xcode 4.0.0 → simple-plist 1.3.1 → plist ^3.0.5: pnpm audit --prod 빨강 GHSA-rwwr-mcmf-whxp(high · 고친 판 5.0.1 — 2026-12-21 감사 목록에 올라 b38f454부터 CI 빨강) — 3.x에 고친 판 없음
+  # 받는 쪽 범위(^3) 밖이다. simple-plist는 plist의 parse · build 둘만 부른다(dist/parse.js · stringify.js). 5.x는 ESM 전용이지만 Node 20.19+ · 26의 require(esm)로 같은 두 함수를 준다(D-067 · 왕복 시험)
+  # 공개 뒤 일주일 넘은 판(5.1.3 — 2026-12-08). desktop 묶기(@electron/packager · osx-sign · universal — 개발 의존 · 감사 --prod 밖)는 3.x 그대로. simple-plist가 고친 판을 받게 되면 이 줄을 지운다
+  "simple-plist>plist": 5.1.3
 
 # 감사에서 무시하는 것 — 받는 쪽이 고친 판을 받을 수 없고 번들에 닿지 않는 것만(D-051 · 협업 요청 C-40)
 # css-what 6.2.2 셋(선택자 글을 읽고 쓰는 길 — 넣은 CSS 글이 있어야 닿음): react-native-svg 15.16.0(Expo SDK 58이 고른 판 · 최신 15.16.2도 css-select ^5)의 SVG CSS 읽기(react-native-svg/css)만 쓴다.

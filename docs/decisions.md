@@ -730,3 +730,12 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 ## D-066 GIF · 동영상 촬영 보류 · 다시 찍을 때는 시나리오별 짧은 GIF (2026-12-22 · 사용자 「내가 요청하기 전까지 gif던 동영상이던 촬영하지마」)
 
 - 사용자가 요청하기 전까지 세션은 GIF · 동영상을 찍지 않는다(`pnpm record:demo` 포함). README 대표 그림 다시 찍기(`pnpm capture:screens`)도 같은 지시로 보류한다. 다시 찍을 때는 시나리오별 짧은 GIF로 한다(D-064의 2-3분 mp4 하나 대신). 협업 요청 C-36을 「보류」로 바꿈
+
+## D-067 plist 감사 빨강 — simple-plist 경로만 고친 판 5.1.3으로 묶음 (2026-12-22)
+
+- 출처: CI gate b38f454 · c56bf38 `gate:checks`의 `pnpm audit --prod` 1 — GHSA-rwwr-mcmf-whxp(plist 5.0.1 미만 · 이진 plist 읽기의 끝없는 되부름 · high · 2026-11-06 공개 · 2026-12-21 갱신 뒤 감사 목록에 올라옴). 들어오는 길: apps/mobile → expo 58.1.4 → @expo/config-plugins → xcode 4.0.0 → simple-plist 1.3.1 → plist ^3.0.5. 이 레포 코드 탓이 아님
+- 고친 것: `pnpm-workspace.yaml` overrides `"simple-plist>plist": 5.1.3`(공개 2026-12-08 · 일주일 넘은 판 · 받는 쪽 범위 ^3 밖). 선례 D-051 · minimatch 줄과 같은 꼴 — 받는 쪽이 쓰는 API만 보고 묶음
+- 근거: simple-plist는 plist의 `parse` · `build` 둘만 부른다(dist/parse.js · stringify.js · `__importDefault(require("plist"))`). plist 5는 ESM 전용이나 Node 26.13.1(CI · EAS 빌드 모두 이 판 — gate.yml · eas.json)의 require(esm)로 같은 두 함수를 준다. 확인: Expo가 부르는 길(expo → @expo/config-plugins → xcode → simple-plist)로 Info.plist 꼴 값 왕복이 같음 · `export:mobile` 0 · `gate:fast` 0 · `check:audit` 0
+- 바꾸지 않은 것: desktop 묶기의 plist 3.x(@electron/packager · osx-sign · universal — 개발 의존이라 `audit --prod` 밖 · 이 앱이 만든 Info.plist만 읽음). 전체 `plist` 묶음은 그 셋의 CJS 호출을 시험하지 않은 채 바꾸게 되어 하지 않음
+- 막는 검사: `check:audit`(gate:checks) 그대로. 위반 주입: 묶음 줄을 지우고 설치 → 감사 1 → 되돌림 → cmp 같음 → 0
+- 지울 때: simple-plist가 plist 5 이상을 받는 판이 나오면 이 줄을 지운다
