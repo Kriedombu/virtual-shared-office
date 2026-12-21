@@ -384,20 +384,21 @@ apps/desktop   ──> (패키지 없음 — kiosk 주소를 띄우는 껍데기
 
 ### 길 3 — Android 설치 파일
 
-- 설치 파일: https://expo.dev/artifacts/eas/Wt1_Pxh2h5rUfSDcgqpGxRrH67d2COaK8PVO0byd1CE.apk (EAS 빌드 산출물 — 기한이 있습니다 · 2026-12-22 빌드 — 이상 알림(M-4)의 알림 패키지가 든 판. 그 앞 판에 업데이트를 받으면 알림 패키지가 없어 멈출 수 있어 다시 빌드함)
+- 설치 파일: https://expo.dev/artifacts/eas/1NG4eipHksMhJZrqlxEBtq1LY66Rm0jrsKTcn9tOD30.apk (EAS 빌드 산출물 — 기한이 있습니다 · 2026-12-22 빌드 — 이상 알림(M-4)의 알림 패키지가 들고 홈 화면 이름이 「가상 공유오피스」인 판)
 - 스토어 앱이 아니므로 「알 수 없는 출처의 앱 설치」를 허용해야 합니다. 서명 키는 EAS가 만들어 보관합니다
 - 설치 뒤 한 번 열고 닫았다가 다시 열어야 최신 업데이트가 보입니다 — 앱은 실행할 때 채널 `preview`의 새 업데이트를 받아 다음 실행에 씁니다(받는 동안 기다리지 않음)〔돌려 봄 — 에뮬레이터〕
 
 ### 길 4 — iOS 시뮬레이터 빌드
 
 - 맥에서 `pnpm eas:build ios-simulator`로 만든 빌드를 내려받아 시뮬레이터에 설치합니다(서명 없음 — 실기기에는 깔리지 않습니다)
+- 지금 빌드: https://expo.dev/artifacts/eas/IcW-3UpmjFDFgWbPny4jm1VonaQTfg788Oh7KdAGUq8.tar.gz (2026-12-22 · 기한이 있습니다)
 - 화면 녹화 (채울 자리 — 첫 배포 · 녹화 뒤)
 
 ### 판 기록 — 문서의 판과 실제로 깔린 판
 
 - 공식 문서: https://docs.expo.dev/versions/latest/ (2026-12-21 읽음) — 판 고르기 목록의 가장 높은 번호 v59.0.0 · 이 앱은 SDK 58(Expo 58.1.4 · React Native 0.88.2)
 - 실제로 깔린 Expo Go: iOS 17.5 시뮬레이터(iPhone 15 Pro Max) Expo Go 58.0.9. 앞서 Android 17 휴대폰 · iPadOS 27 아이패드로 본 때의 Expo Go 판은 기록이 없어 실기기 점검 때 다시 적습니다
-- 빌드 횟수: EAS 빌드 목록에 넷(Android 2 · iOS 2 — 2026-12-22 알림 패키지를 넣어 다시 빌드). 앱 설정이 모자라 올리기 전에 멈춘 첫 시도는 빌드가 만들어지지 않아 목록에 없습니다. 대시보드의 요금 사용량 화면은 확인하지 못했습니다
+- 빌드 횟수: EAS 빌드 목록에 여섯(Android 3 · iOS 3 — 2026-12-22 알림 패키지를 넣어 다시 빌드 · 같은 날 앱 이름을 바꿔 다시 빌드 D-065). 앱 설정이 모자라 올리기 전에 멈춘 첫 시도는 빌드가 만들어지지 않아 목록에 없습니다. 대시보드의 요금 사용량 화면은 확인하지 못했습니다
 
 ## 데스크톱 키오스크 앱(apps/desktop)
 
