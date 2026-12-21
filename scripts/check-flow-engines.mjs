@@ -242,6 +242,44 @@ if (bypassKeys.length) {
   process.exit(2)
 }
 
+// 목록 · 표 안에서 옮기는 키(화살표 · Home · End · PageUp · PageDown)는 실제 초점을 보고 누르고, 누른 뒤 옮겨 간 것을 기다린 다음 다음 키를 누른다.
+// React Aria는 고른 칸 표시(data-focused)를 먼저 그리고 실제 초점은 뒤 효과에서 옮긴다 — 목록이 뜬 직후에는 초점이 팝오버(role=dialog) 자체에
+// 있어, data-focused만 보고 누른 화살표가 버려졌다(CI 웹킷 c484b1d 48 「시각 고르기 「18:00」 화살표 뒤 초점 옮김(57)」 · 검증기록 09 §7-5).
+// ① data-focused를 읽는 곳은 도우미 listCursor 하나(실제 초점과 함께 봄) ② 옮기는 키 뒤에는 다음 키 전에 기다림(waitFor · waitCursor)
+// — 옮겨 가지 않아야 하는 키(막힌 칸 등)는 그 줄 끝에 「// 옮김 기다림 아님: 까닭」
+const NAV_KEY =
+  /keyboard\.press\([^)]*\b(Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown)\b/g
+const FOCUS_MARK = /["'`[]data-focused/g
+const keyWalks = flowSources.flatMap(([f, path]) => {
+  const src = readFileSync(path, "utf8")
+  const out = []
+  const marks = (src.match(FOCUS_MARK) ?? []).length
+  if (marks !== (path === HELPERS ? 1 : 0))
+    out.push(
+      `${f}(data-focused 읽기 ${marks}곳 — 도우미 listCursor 하나여야 함)`
+    )
+  for (const m of src.matchAll(NAV_KEY)) {
+    const rest = src.slice(m.index + m[0].length)
+    if (/^[^\n]*\/\/ 옮김 기다림 아님: \S/.test(rest)) continue
+    // 다음 키 · 맨 바깥 함수의 끝 가운데 먼저 오는 곳까지(뒤 함수의 기다림을 세지 않게)
+    const ends = [rest.search(/keyboard\./), rest.search(/\n\}\n/)].filter(
+      (i) => i >= 0
+    )
+    const span = ends.length ? rest.slice(0, Math.min(...ends)) : rest
+    if (!/waitFor\(|waitCursor\(/.test(span))
+      out.push(
+        `${f}:${src.slice(0, m.index).split("\n").length}(${m[1]} 뒤 기다림 없이 다음 키)`
+      )
+  }
+  return out
+})
+if (keyWalks.length) {
+  console.error(
+    `목록 · 표 키 이동 — 실제 초점을 보고 한 칸씩(고르기는 ctx.chooseOption · ctx.chooseTime · 다른 곳은 누른 뒤 ctx.waitFor로 옮겨 간 것을 봄): ${keyWalks.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 단계 길이는 ctx.stateSpan(앞 줄, 뒤 줄)로만 — 그림 시각(at)끼리 빼면 앞 상태를 그린 때가 늦을수록 짧게 잡혀 타이머 판정이 갈린다
 // (CI 웹킷 26 W2-16 「5초 타이머 4718ms」 — 검증기록 13 §11-7). 그림 기록이 아닌 시각(브로커 발행 시각 등)이나 그림 순서만 적는 줄은
 // 끝에 「// 단계 길이 아님: 까닭」을 단다

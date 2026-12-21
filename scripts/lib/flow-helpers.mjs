@@ -1271,30 +1271,83 @@ export async function closeCard(page) {
 }
 
 /**
- * 고르기(React Aria Select)에서 이름이 label인 선택지를 키보드로 고름 — 트리거에 초점 → Enter로 목록 → 아래 화살표로 그 선택지까지 → Enter.
+ * 고르기(React Aria Select)에서 이름이 label인 선택지를 키보드로 고름 — 트리거에 초점 → Enter로 목록 → 화살표로 그 선택지까지 → Enter(walkList).
  * 팝오버 · 대화상자 안의 고르기는 마우스로 누르지 않는다: 고르기는 누름이 시작될 때(pointerdown) 모달 목록을 열고, 바로 앞의 펼침 ·
  * 팝오버 자리 옮김이 아직 움직이는 동안 Playwright의 실제 포인터 누름이 부하 아래에서 끝나지 않고 멈췄다(동시 3 · 28 W2-10 — 트리거가
  * 눌린 채(data-pressed) 목록만 열려 30초 시간 초과). 키보드 입력은 화면 움직임 · 맞춤 확인을 거치지 않는다
  */
 export async function chooseOption(page, trigger, label) {
+  const { list, options } = await openList(page, trigger)
+  const target = options.findIndex((o) => o.label === label)
+  if (target < 0 || options[target].disabled)
+    throw new Error(
+      `고르기에 「${label}」 선택지가 없음(${target < 0 ? "목록에 없음" : "막힘"})`
+    )
+  await walkList(page, list, target, `고르기 「${label}」`)
+}
+
+/**
+ * 펼친 목록(listbox)의 키 자리 — 고른 칸 표시(data-focused)가 붙은 선택지에 실제 초점(document.activeElement)도 와 있으면
+ * 그 번호, 아니면 -1. 목록 안 키(화살표 · Enter · Esc)는 이것이 0 이상일 때만 누른다(walkList · openList).
+ * 까닭: React Aria는 목록이 뜨면 팝오버(role=dialog · tabIndex -1) 자체에 먼저 초점을 주고(react-aria-components Popover 효과),
+ * 고른 칸 표시를 그린 다음 실제 초점은 그 칸의 뒤 효과(useSelectableItem useEffect → focusSafely)에서 옮긴다. 그 효과가 부하로
+ * 늦으면 data-focused만 보고 누른 화살표는 팝오버가 받아 버려진다 — 목록의 키 처리(useSelectableCollection)는 listbox에 걸려 있다
+ * (CI 웹킷 c484b1d 48 「시각 고르기 「18:00」 화살표 뒤 초점 옮김(57)」 — 그때 초점 칸 · 활성 칸 모두 57 · 검증기록 09 §7-5).
+ * data-focused를 읽는 곳은 여기 하나 — 실행기가 다른 곳을 막는다
+ */
+async function listCursor(list) {
+  return list.evaluate((l) => {
+    const opts = [...l.querySelectorAll('[role="option"]')]
+    const i = opts.findIndex((o) => o.getAttribute("data-focused") === "true")
+    return i >= 0 && opts[i] === document.activeElement ? i : -1
+  })
+}
+
+/** 키 자리(listCursor)가 설 때까지 — from을 주면 그 번호와 다른 자리가 설 때까지 · 돌려준 값은 번호 */
+async function waitCursor(list, what, from = -1) {
+  const r = await waitFor(
+    what,
+    async () => {
+      const at = await listCursor(list)
+      return at >= 0 && at !== from ? { at } : false
+    },
+    { timeout: 5_000 }
+  )
+  return r.at
+}
+
+/** 트리거에 초점 → Enter로 목록을 열고 실제 초점이 선택지에 올 때까지 — { list, options: [{ label, disabled }] } */
+async function openList(page, trigger) {
   await trigger.focus()
   await page.keyboard.press("Enter")
   const list = page.getByRole("listbox")
   await list.waitFor()
-  const count = await list.getByRole("option").count()
-  for (let i = 0; i <= count; i++) {
-    const focused = list.locator('[role="option"][data-focused="true"]')
-    if (
-      (await focused.count()) === 1 &&
-      (await focused.innerText()).trim() === label
-    ) {
+  await waitCursor(list, "목록이 뜬 뒤 초점이 선택지에")
+  const options = await list.evaluate((l) =>
+    [...l.querySelectorAll('[role="option"]')].map((o) => ({
+      label: o.textContent?.trim() ?? "",
+      disabled: o.getAttribute("aria-disabled") === "true",
+    }))
+  )
+  return { list, options }
+}
+
+/**
+ * 펼친 목록에서 target번 선택지까지 화살표로 한 칸씩 옮긴 뒤 Enter로 고르고 목록이 닫힐 때까지.
+ * 키마다 앞에서 실제 초점이 고른 칸에 온 것(listCursor)을 보고, 누른 뒤 그 자리가 옮겨 간 것을 본다 — 늦어도 결과가 같다
+ */
+async function walkList(page, list, target, what) {
+  let at = await waitCursor(list, `${what} 목록 초점`)
+  for (let step = 0; step <= 200; step++) {
+    if (at === target) {
       await page.keyboard.press("Enter")
       await list.waitFor({ state: "detached" })
       return
     }
-    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press(at < target ? "ArrowDown" : "ArrowUp")
+    at = await waitCursor(list, `${what} 화살표 뒤 초점 옮김(${at})`, at)
   }
-  throw new Error(`고르기에 「${label}」 선택지가 없음`)
+  throw new Error(`${what}에서 ${target}번 칸까지 옮기지 못함`)
 }
 
 /**
@@ -1926,65 +1979,27 @@ export async function typeSegments(scope, label, digits) {
 
 /**
  * 시각 고르기(15분 칸 Select — W3-78)에서 「14:00」을 키보드로 고름 — 목록을 열고 화살표로 그 선택지까지 한 칸씩 옮긴 뒤 Enter
- * (chooseOption과 같은 키보드 길 — 마우스로 선택지를 누르지 않음).
+ * (chooseOption과 같은 키보드 길 walkList — 마우스로 선택지를 누르지 않음).
  * 글자를 쳐서 옮기는 타입어헤드는 쓰지 않는다 — React Aria는 마지막 키 1초 뒤 검색어를 비워(TYPEAHEAD_DEBOUNCE_WAIT_MS),
  * 부하로 키 사이가 1초를 넘으면 「18:00」이 「0」 검색이 되어 다른 칸으로 갔다(48 firefox · 동시 3).
- * 화살표 한 번마다 초점이 옮겨 간 것을 보고 다음 키를 누르므로 늦어도 결과가 같다
+ * 화살표 한 번마다 실제 초점이 옮겨 간 것을 보고 다음 키를 누르므로 늦어도 결과가 같다
  */
 export async function chooseTime(page, trigger, label) {
-  await trigger.focus()
-  await page.keyboard.press("Enter")
-  const list = page.getByRole("listbox")
-  await list.waitFor()
-  const options = await list.evaluate((l) =>
-    [...l.querySelectorAll('[role="option"]')].map((o) => ({
-      label: o.textContent?.trim() ?? "",
-      disabled: o.getAttribute("aria-disabled") === "true",
-    }))
-  )
+  const { list, options } = await openList(page, trigger)
   const target = options.findIndex((o) => o.label === label)
   if (target < 0 || options[target].disabled)
     throw new Error(
       `시각 고르기에 「${label}」 선택지가 없음(고를 수 없는 값 — ${target < 0 ? "목록에 없음" : "막힘"})`
     )
-  const focusedIndex = () =>
-    list.evaluate((l) =>
-      [...l.querySelectorAll('[role="option"]')].findIndex(
-        (o) => o.getAttribute("data-focused") === "true"
-      )
-    )
-  for (let step = 0; step <= options.length; step++) {
-    const at = await focusedIndex()
-    if (at === target) {
-      await page.keyboard.press("Enter")
-      await list.waitFor({ state: "detached" })
-      return
-    }
-    await page.keyboard.press(at < target ? "ArrowDown" : "ArrowUp")
-    await waitFor(
-      `시각 고르기 「${label}」 화살표 뒤 초점 옮김(${at})`,
-      async () => (await focusedIndex()) !== at,
-      { timeout: 5_000 }
-    )
-  }
-  throw new Error(`시각 고르기에서 「${label}」까지 옮기지 못함`)
+  await walkList(page, list, target, `시각 고르기 「${label}」`)
 }
 
 /** 고르기 목록을 열어 선택지를 읽고 Esc로 닫음 — [{ label, disabled }](W3-78 「고를 수 있는 값만」) */
 export async function optionsOf(page, trigger) {
-  await trigger.focus()
-  await page.keyboard.press("Enter")
-  const list = page.getByRole("listbox")
-  await list.waitFor()
-  const out = await list.evaluate((l) =>
-    [...l.querySelectorAll('[role="option"]')].map((o) => ({
-      label: o.textContent?.trim() ?? "",
-      disabled: o.getAttribute("aria-disabled") === "true",
-    }))
-  )
+  const { list, options } = await openList(page, trigger)
   await page.keyboard.press("Escape")
   await list.waitFor({ state: "detached" })
-  return out
+  return options
 }
 
 /** 예약 대화상자 시각 넷 —{ startDate: "2026-12-18", startTime: "14:00", endDate, endTime } · 시각은 고르기 */

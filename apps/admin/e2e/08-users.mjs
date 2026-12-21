@@ -306,8 +306,20 @@ export async function run(ctx) {
             ?.closest("[data-row-id]")
             ?.getAttribute("data-row-id") ?? null
       )
-    for (let i = 0; i < 6 && (await rowNow()) !== "demo-user"; i++)
+    // 화살표마다 초점이 다음 줄로 옮겨 간 것을 본 뒤 다음 키 — 옮기기 전에 다시 읽으면 같은 줄을 보고 한 번 더 눌러 지나친다
+    // (React Aria 표는 줄 초점을 뒤 효과에서 옮김 · 검증기록 09 §7-5)
+    for (let i = 0; i < 6 && (await rowNow()) !== "demo-user"; i++) {
+      const from = await rowNow()
       await page.keyboard.press("ArrowDown")
+      await ctx.waitFor(
+        `AD-41 7 화살표 뒤 줄 초점 옮김(${from})`,
+        async () => {
+          const now = await rowNow()
+          return now !== null && now !== from
+        },
+        { timeout: 5_000 }
+      )
+    }
     ctx.check(
       (await rowNow()) === "demo-user",
       `AD-41 7 화살표로 일반 사용자 줄에 닿지 않음 — ${await rowNow()}`

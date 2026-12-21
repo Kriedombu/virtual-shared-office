@@ -506,7 +506,7 @@ export async function run(ctx) {
     await c.click({ force: true })
     await c.focus()
     await page.keyboard.press("Enter")
-    await page.keyboard.press("Shift+ArrowRight")
+    await page.keyboard.press("Shift+ArrowRight") // 옮김 기다림 아님: 막힌 칸이라 고름이 생기지 않아야 함
     // 열리는 데 한 프레임 — 두 프레임 뒤에도 없어야 함
     await page.evaluate(
       () =>
