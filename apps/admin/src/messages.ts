@@ -35,6 +35,7 @@ export const messages = {
       users: "사용자 · 권한",
       terminals: "단말",
       rules: "자동화 규칙",
+      suggestions: "제안",
     },
     ruleNew: "규칙 만들기",
     ruleEdit: "규칙 고치기",
@@ -171,6 +172,7 @@ export const messages = {
       terminals: "단말 등록",
       reservations: "예약",
       rules: "자동화 규칙",
+      suggestions: "승인형 제안",
       commands: "명령 기록",
       automation: "자동화 기록",
       tokens: "사용자 토큰",
@@ -416,6 +418,125 @@ export const messages = {
   },
 
   // ── 화면 A-3 단말 등록 · 상태(판정 표 10 AD-42-AD-53) ──
+  // ── 화면 A-6 승인형 제안(판정 표 19 · 화면 정리 A-6 · 와이어프레임 고를 것 7A 오른쪽 서랍 · 8A 상태 탭) ──
+  // 「AI」라고 쓰지 않는다 — 데모에는 분석이 없고 시드에 고정한 모의 분석 결과다(SG-2 · 사람이 정할 것 2번)
+  suggestions: {
+    title: "제안",
+    description:
+      "모의 분석 결과가 자동화 규칙을 바꾸자고 제안합니다. 관리자가 승인하면 규칙에 적용합니다",
+    listLabel: "제안 목록",
+    tabsLabel: "제안 상태",
+    tabNew: "새 제안",
+    tabDone: "처리됨",
+    loading: "제안을 불러오는 중입니다",
+    empty: "새 제안이 없습니다",
+    emptyHint: "모의 분석 결과가 새로 생기면 여기에 보입니다",
+    emptyDone: "처리한 제안이 없습니다",
+    emptyDoneHint: "승인하거나 거절한 제안이 여기에 보입니다",
+    loadFailedTitle: "제안을 받지 못했습니다",
+    loadFailed:
+      "서버가 제안 목록을 보내지 못했습니다. 다시 시도를 누르면 다시 받습니다",
+    retry: "다시 시도",
+    forbiddenTitle: "제안은 관리자와 운영자만 볼 수 있습니다",
+    forbidden:
+      "이 계정은 제안을 볼 수 없습니다. 관리자나 운영자 데모 계정으로 들어가 주십시오",
+    // 「모의」임을 밝힘(SG-2) · 함께 쓰는 상태(SG-19) · 다시 뜨면(SG-18)
+    mock: "모의 분석 결과",
+    noticeTitle: "모의 분석 결과입니다",
+    mockNote:
+      "근거 수치는 가상 운영 데이터입니다. 실제 운영 데이터를 분석하지 않았습니다",
+    shared: "여기서 승인한 제안은 다른 방문자에게도 걸립니다",
+    reverts:
+      "서버가 다시 뜨면 제안이 시드 셋으로 돌아가고 승인 · 거절 이력은 사라집니다",
+    // 셸 공통 안내 「데모가 처음 상태로 돌아갔습니다」와 겹치지 않게 — 이 화면에서 바뀐 것만(A-4 규칙 화면과 같은 꼴)
+    revertedTitle: "서버가 다시 떠 제안이 시드로 돌아갔습니다",
+    reverted: "규칙도 시드로 돌아갔고 승인 · 거절 이력은 사라졌습니다",
+    adminOnly: "제안은 관리자만 승인할 수 있습니다",
+    adminOnlyHint: "운영자는 제안을 볼 수만 있습니다",
+    lockedLocal: "로컬 시뮬레이션 중에는 승인할 수 없습니다",
+    lockedSync: "동기화하는 동안 · 연결이 끊긴 동안은 승인할 수 없습니다",
+    listPaused: "연결이 끊겨 제안 목록이 멈췄습니다",
+    cols: {
+      title: "제안",
+      period: "근거 기간",
+      rule: "바꿀 규칙",
+      status: "상태",
+      result: "결과",
+      who: "처리한 사람",
+      when: "처리한 때",
+    },
+    period: (days: string) => `지난 ${days}일(가상)`,
+    status: {
+      proposed: "제안됨",
+      applied: "적용됨",
+      rejected: "거절됨",
+    },
+    stale: "규칙이 바뀜",
+    // 상세 서랍(A-6.2)
+    detailTitle: "제안 상세",
+    close: "닫기",
+    evidenceLabel: "근거 수치",
+    evidenceNote: "가상 운영 데이터",
+    evidenceValue: (value: string, unit: string) => `${value}${unit}`,
+    compareLabel: "바뀔 규칙",
+    compareNow: "지금",
+    compareProposed: "제안",
+    compareBefore: "적용 전",
+    compareAfter: "적용 뒤",
+    // 거절한 제안 — 적용한 적이 없으므로 「적용 전 · 뒤」가 아니라 제안할 때의 값과 제안 값
+    compareAtProposal: "제안 때",
+    ruleName: "규칙",
+    unknownRule: "없어진 규칙",
+    fields: {
+      "condition.minutes": "재실 0명 시간",
+      "condition.time": "영업 시작 시각",
+      roomIds: "대상 방",
+      kinds: "켜고 끌 기기",
+    },
+    minutes: (n: string) => `${n}분`,
+    staleTitle: "규칙이 이 제안 뒤에 바뀌었습니다",
+    staleHint: "승인할 수 없습니다. 거절할 수 있습니다",
+    doneBy: (result: string, who: string, when: string) =>
+      `${result} · ${who} · ${when}`,
+    ranApplied: (when: string) => `적용한 규칙으로 돌았습니다 · ${when}`,
+    notRanYet: "적용한 규칙은 아직 돌지 않았습니다",
+    ranLabel: "적용 뒤 실행",
+    // 승인 · 거절(A-6.3)
+    approve: "승인",
+    reject: "거절",
+    approveAsk: "이 제안을 승인하고 규칙에 적용할까요?",
+    approveNotes: [
+      "승인하면 곧바로 규칙에 적용합니다. 규칙의 수정 순번이 하나 오릅니다",
+      "여기서 승인한 제안은 다른 방문자에게도 걸립니다",
+    ],
+    approveAction: "승인하고 적용",
+    approvePending: "적용하는 중입니다",
+    rejectAsk: "이 제안을 거절할까요?",
+    rejectNotes: [
+      "거절해도 규칙은 그대로입니다. 거절한 제안은 되살리지 않습니다",
+    ],
+    rejectAction: "거절하기",
+    rejectPending: "거절하는 중입니다",
+    cancel: "취소",
+    applied: "승인했습니다. 규칙에 적용했습니다",
+    appliedOverlap: (rooms: string) =>
+      `적용했습니다. ${rooms}의 다른 규칙과 시간이 겹칩니다`,
+    appliedOverlapHint:
+      "같은 방에 같은 동작을 하는 다른 켜진 규칙이 있습니다. 자동화 규칙에서 확인해 주십시오",
+    rejected: "제안을 거절했습니다. 규칙은 그대로입니다",
+    applyFailed: "규칙을 적용하지 못했습니다",
+    applyFailedDetail:
+      "서버가 적용을 마치지 못했습니다. 규칙과 제안은 그대로입니다. 다시 눌러 주십시오",
+    rejectFailed: "제안을 거절하지 못했습니다",
+    rejectFailedDetail:
+      "서버가 거절을 마치지 못했습니다. 제안은 그대로입니다. 다시 눌러 주십시오",
+    finishedTitle: "다른 관리자가 이미 처리했습니다",
+    finished: "서버의 지금 상태로 다시 그렸습니다",
+    changedTitle: "규칙이 이 제안 뒤에 바뀌었습니다",
+    changed:
+      "다른 사람이 먼저 규칙을 고쳐 이 제안을 적용하지 않았습니다. 지금 규칙을 확인하고 이 제안은 거절할 수 있습니다",
+  },
+
   terminals: {
     title: "단말",
     description:

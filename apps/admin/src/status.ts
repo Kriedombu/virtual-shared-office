@@ -12,3 +12,13 @@ export const terminalTone = toneMap<TerminalState>({
 export const terminalState = (t: {
   readonly revoked: boolean
 }): TerminalState => (t.revoked ? "revoked" : "registered")
+
+/** 제안 상태(계약 SuggestionStatus) + 낡은 제안(규칙이 바뀜) — 판정 표 19 */
+export type SuggestionTone = "proposed" | "stale" | "applied" | "rejected"
+
+export const suggestionTone = toneMap<SuggestionTone>({
+  proposed: "info",
+  stale: "warning",
+  applied: "success",
+  rejected: "neutral",
+})

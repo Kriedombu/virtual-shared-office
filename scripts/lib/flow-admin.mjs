@@ -14,12 +14,13 @@ export const ADMIN_KEYS = {
   session: "vso-admin-session",
   theme: "vso-admin-theme",
 }
-/** 메뉴 넷 — 주소 · 이름(apps/admin/src/messages.ts shell.nav · 자동화 규칙은 판정 표 18 AR-1) */
+/** 메뉴 다섯 — 주소 · 이름(apps/admin/src/messages.ts shell.nav · 자동화 규칙은 판정 표 18 AR-1 · 제안은 19 SG-1) */
 export const ADMIN_NAV = {
   "/status": "서버 상태",
   "/users": "사용자 · 권한",
   "/terminals": "단말",
   "/rules": "자동화 규칙",
+  "/suggestions": "제안",
 }
 /** 문구 둘 — 플랜 452행 그대로(판정 표 10 AD-13) */
 export const CHANGES_NOTE = [
@@ -63,6 +64,13 @@ export async function waitAdmin(page, timeout = 20_000) {
             q('[data-part="rules-loading"]') === null &&
             q(
               '[data-part="rules-table"], [data-part="rules-empty"], [data-part="rules-failed"], [data-part="rules-forbidden"]'
+            ) !== null
+          )
+        if (p === "/suggestions")
+          return (
+            q('[data-part="suggestions-loading"]') === null &&
+            q(
+              '[data-part="suggestions-table"], [data-part="suggestions-empty"], [data-part="suggestions-failed"], [data-part="suggestions-forbidden"]'
             ) !== null
           )
         // 규칙 폼은 이름 칸이 실시간 전체 상태보다 먼저 그려진다 — 방 칸(전체 상태의 방 목록)까지 와야 맞춤이 끝난 것

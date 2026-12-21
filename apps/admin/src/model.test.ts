@@ -17,10 +17,14 @@ import {
   ruleTargetText,
   seoulHms,
   serverNow,
+  suggestionCompare,
+  suggestionDone,
+  suggestionRan,
+  suggestionValueText,
   zoneSummary,
   zonesOf,
 } from "./model.ts"
-import type { FaultBoard } from "./types.ts"
+import type { AutomationRule, FaultBoard, Suggestion } from "./types.ts"
 
 const device = (
   id: string,
@@ -317,4 +321,136 @@ test("AR-35 화면 검사는 core 한 곳 — 0분 · 빈 이름 · 대상 방 �
   expect(errors.name).toContain("규칙 이름이 비었습니다")
   expect(errors.roomIds).toContain("대상 방이 없습니다")
   expect(errors.kinds).toBeUndefined()
+})
+
+// ── 승인형 제안(판정 표 19 SG-17 · SG-20) ──
+
+const EMPTY_RULE: AutomationRule = {
+  id: "rule-empty",
+  name: "재실 0명 10분 — 전원 차단",
+  condition: { kind: "emptyFor", minutes: 10 },
+  power: "off",
+  roomIds: ["room-a", "room-b", "room-c", "room-d"],
+  kinds: ["light", "hvac"],
+  enabled: true,
+  revision: 1,
+  lastRun: null,
+}
+const PROPOSED: Suggestion = {
+  id: "sg-empty-minutes",
+  title: "빈 방 제안",
+  periodDays: 7,
+  evidence: [{ label: "켜진 시간", value: 46, unit: "분" }],
+  ruleId: "rule-empty",
+  ruleRevision: 1,
+  change: { field: "condition.minutes", before: 10, after: 5 },
+  status: "proposed",
+  stale: false,
+  history: [{ kind: "proposed", at: "2026-12-22T08:20:00+09:00", by: null }],
+}
+const ADMIN = { userId: "demo-admin", name: "관리자" }
+const APPLIED: Suggestion = {
+  ...PROPOSED,
+  status: "applied",
+  history: [
+    ...PROPOSED.history,
+    { kind: "approved", at: "2026-12-22T08:21:00+09:00", by: ADMIN },
+    { kind: "applied", at: "2026-12-22T08:21:00+09:00", by: ADMIN },
+  ],
+}
+
+test("SG-20 칸 값의 글 — 분 · 시각 · 기기 종류(정한 차례) · 방(서버 방 차례)", () => {
+  expect(suggestionValueText("condition.minutes", 5, roomsOffice)).toBe("5분")
+  expect(suggestionValueText("condition.time", "08:30", roomsOffice)).toBe(
+    "08:30"
+  )
+  expect(
+    suggestionValueText("kinds", ["outlet", "light", "hvac"], roomsOffice)
+  ).toBe("조명 · 냉난방 · 콘센트")
+  expect(
+    suggestionValueText("roomIds", ["room-c", "room-a"], roomsOffice)
+  ).toBe("회의실 A · 회의실 C")
+})
+
+test("SG-20 전후 비교 — 제안됨은 「지금」(규칙 목록 응답의 지금 값) ↔ 「제안」 · 적용됨은 「적용 전」 ↔ 「적용 뒤」 · 거절됨은 「제안 때」 ↔ 「제안」", () => {
+  const now = suggestionCompare(PROPOSED, EMPTY_RULE, roomsOffice)
+  expect([now.leftLabel, now.rightLabel]).toEqual(["지금", "제안"])
+  expect(now.items[1]).toMatchObject({
+    label: "재실 0명 시간",
+    left: "10분",
+    right: "5분",
+    state: "different",
+  })
+  // 사람이 규칙을 15분으로 고친 뒤(낡은 제안) — 「지금」은 제안의 「전」이 아니라 규칙의 지금 값
+  const fixed = suggestionCompare(
+    { ...PROPOSED, stale: true },
+    {
+      ...EMPTY_RULE,
+      condition: { kind: "emptyFor", minutes: 15 },
+      revision: 2,
+    },
+    roomsOffice
+  )
+  expect(fixed.items[1]).toMatchObject({ left: "15분", right: "5분" })
+  const after = suggestionCompare(
+    APPLIED,
+    { ...EMPTY_RULE, condition: { kind: "emptyFor", minutes: 5 }, revision: 2 },
+    roomsOffice
+  )
+  expect([after.leftLabel, after.rightLabel]).toEqual(["적용 전", "적용 뒤"])
+  expect(after.items[1]).toMatchObject({ left: "10분", right: "5분" })
+  // 거절한 제안은 적용한 적이 없다 — 「적용 전 · 뒤」가 아니라 제안할 때의 값과 제안 값
+  const rejected = suggestionCompare(
+    {
+      ...PROPOSED,
+      status: "rejected",
+      history: [
+        ...PROPOSED.history,
+        { kind: "rejected", at: "2026-12-22T08:21:00+09:00", by: ADMIN },
+      ],
+    },
+    EMPTY_RULE,
+    roomsOffice
+  )
+  expect([rejected.leftLabel, rejected.rightLabel]).toEqual(["제안 때", "제안"])
+  expect(rejected.items[1]).toMatchObject({ left: "10분", right: "5분" })
+  // 규칙을 모르면(없어짐) 이름은 앱 문구 · 지금 값 없음
+  expect(
+    suggestionCompare(PROPOSED, undefined, roomsOffice).items
+  ).toMatchObject([
+    { left: "없어진 규칙" },
+    { left: undefined, state: "onlyRight" },
+  ])
+})
+
+test("SG-10 처리됨 줄 — 마지막 때의 결과 · 누가 · 한국 시간 / 제안됨은 없음", () => {
+  expect(suggestionDone(PROPOSED)).toBeUndefined()
+  expect(suggestionDone(APPLIED)).toMatchObject({
+    result: "적용됨",
+    who: "관리자",
+    at: "2026-12-22T08:21:00+09:00",
+  })
+  expect(suggestionDone(APPLIED)?.when).toMatch(/12월 22일 오전 8:21/)
+})
+
+test("SG-17 「적용한 규칙으로 돌았습니다」는 서버 실행 기록의 수정 순번이 적용 뒤 값이고 적용 뒤에 돌았을 때만", () => {
+  const rule = (ruleRevision: number, at: string): AutomationRule => ({
+    ...EMPTY_RULE,
+    revision: 2,
+    lastRun: { at, ruleRevision, rooms: [] },
+  })
+  expect(
+    suggestionRan(PROPOSED, rule(2, "2026-12-22T08:30:00+09:00"))
+  ).toBeUndefined()
+  expect(suggestionRan(APPLIED, { ...EMPTY_RULE, revision: 2 })).toBeUndefined()
+  // 옛 수정 순번으로 돈 기록 · 적용 앞의 기록은 「돌았음」이 아님
+  expect(
+    suggestionRan(APPLIED, rule(1, "2026-12-22T08:30:00+09:00"))
+  ).toBeUndefined()
+  expect(
+    suggestionRan(APPLIED, rule(2, "2026-12-22T08:00:00+09:00"))
+  ).toBeUndefined()
+  expect(suggestionRan(APPLIED, rule(2, "2026-12-22T08:30:00+09:00"))).toMatch(
+    /12월 22일 오전 8:30/
+  )
 })

@@ -21,12 +21,15 @@ import type {
   FaultBoard,
   OfficeData,
   RuleRun,
+  Suggestion,
+  SuggestionChange,
 } from "./types.ts"
 
 const s = messages.status
 const u = messages.users
 const tm = messages.terminals
 const ru = messages.rules
+const sg = messages.suggestions
 
 /** 「HH:MM:SS」(Asia/Seoul) — 읽지 못하는 글이면 undefined */
 export function seoulHms(iso: string | null | undefined): string | undefined {
@@ -237,6 +240,8 @@ export const REVERTS: readonly RevertRow[] = [
   { id: "reservations", kind: "seed" },
   // 자동화 규칙(D-059 10번 — 플랜 표에 더한 줄 · README 「다시 뜬 뒤」 표와 같음)
   { id: "rules", kind: "seed" },
+  // 승인형 제안(판정 표 19 SG-18 — 시드 제안 셋 · 이력 사라짐)
+  { id: "suggestions", kind: "seed" },
   { id: "commands", kind: "gone" },
   { id: "automation", kind: "gone" },
   { id: "tokens", kind: "gone" },
@@ -371,3 +376,151 @@ export function ruleFieldMessages(
   }
   return out
 }
+
+// ── 승인형 제안(A-6 — 판정 표 19) ─────────────────────────────
+
+/** 제안 칸 값의 글 — 규칙 칸 글과 같은 낱말(「재실 0명 10분」이 아니라 칸 이름 옆이라 값만 — 「10분」 · 「09:00」 · 방 이름 · 기기 종류) */
+export function suggestionValueText(
+  field: SuggestionChange["field"],
+  value: SuggestionChange["before"],
+  data: OfficeData | undefined
+): string {
+  if (typeof value === "number") return sg.minutes(String(value))
+  if (typeof value === "string") return value
+  if (field === "kinds")
+    return RULE_DEVICE_KINDS.filter((k) => value.includes(k))
+      .map((k) => ru.kinds[k])
+      .join(" · ")
+  return ruleTargetText({ roomIds: value }, data)
+}
+
+/** 규칙의 지금 값에서 제안 칸 — 조건 꼴이 달라졌으면 없음 */
+function currentValue(
+  rule: AutomationRule,
+  field: SuggestionChange["field"]
+): SuggestionChange["before"] | undefined {
+  switch (field) {
+    case "condition.minutes":
+      return rule.condition.kind === "emptyFor"
+        ? rule.condition.minutes
+        : undefined
+    case "condition.time":
+      return rule.condition.kind === "openingTime"
+        ? rule.condition.time
+        : undefined
+    case "roomIds":
+      return rule.roomIds
+    case "kinds":
+      return rule.kinds
+  }
+}
+
+const sameValue = (
+  a: SuggestionChange["before"] | undefined,
+  b: SuggestionChange["before"] | undefined
+) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * 전후 비교 줄(SG-20) — 제안됨: 왼쪽 「지금」 = 규칙 목록 응답의 지금 값 · 오른쪽 「제안」 = 후 값.
+ * 끝난 제안: 왼쪽 「적용 전」 = 전 값 · 오른쪽 「적용 뒤」 = 후 값(지금 규칙은 그 뒤에 또 바뀌었을 수 있음)
+ */
+export function suggestionCompare(
+  s: Suggestion,
+  rule: AutomationRule | undefined,
+  data: OfficeData | undefined
+): {
+  readonly leftLabel: string
+  readonly rightLabel: string
+  readonly items: readonly {
+    readonly id: string
+    readonly label: string
+    readonly left: string | undefined
+    readonly right: string
+    readonly state: "different" | "same" | "onlyRight"
+  }[]
+} {
+  const open = s.status === "proposed"
+  const left = open
+    ? rule === undefined
+      ? undefined
+      : currentValue(rule, s.change.field)
+    : s.change.before
+  const after = s.change.after
+  const name = rule?.name ?? sg.unknownRule
+  return {
+    leftLabel: open
+      ? sg.compareNow
+      : s.status === "applied"
+        ? sg.compareBefore
+        : sg.compareAtProposal,
+    rightLabel: s.status === "applied" ? sg.compareAfter : sg.compareProposed,
+    items: [
+      {
+        id: "rule",
+        label: sg.ruleName,
+        left: name,
+        right: name,
+        state: "same",
+      },
+      {
+        id: s.change.field,
+        label: sg.fields[s.change.field],
+        left:
+          left === undefined
+            ? undefined
+            : suggestionValueText(s.change.field, left, data),
+        right: suggestionValueText(s.change.field, after, data),
+        state:
+          left === undefined
+            ? "onlyRight"
+            : sameValue(left, after)
+              ? "same"
+              : "different",
+      },
+    ],
+  }
+}
+
+/** 끝난 제안의 처리 — 마지막 때(적용 · 거절) · 누가 · 한국 시간(SG-10 · 8A 처리됨 줄) */
+export function suggestionDone(s: Suggestion):
+  | {
+      readonly result: string
+      readonly who: string
+      readonly when: string
+      readonly at: string
+    }
+  | undefined {
+  if (s.status === "proposed") return undefined
+  const last = s.history.at(-1)
+  if (last === undefined) return undefined
+  return {
+    result: sg.status[s.status],
+    who: last.by?.name ?? "",
+    when: dateTimeText(last.at, { style: "monthDay" }) || last.at,
+    at: last.at,
+  }
+}
+
+/**
+ * 적용한 규칙으로 실제로 돌았는가(SG-17) — 서버 실행 기록의 수정 순번이 적용한 순번 이상이고 적용한 때 뒤에 돌았을 때만.
+ * 시각으로 미루어 말하지 않는다(AR-28 꼴)
+ */
+export function suggestionRan(
+  s: Suggestion,
+  rule: AutomationRule | undefined
+): string | undefined {
+  if (s.status !== "applied" || rule === undefined || rule.lastRun === null)
+    return undefined
+  const applied = s.history.find((e) => e.kind === "applied")
+  if (applied === undefined) return undefined
+  const run = rule.lastRun
+  if (run.ruleRevision < s.ruleRevision + 1) return undefined
+  if (Date.parse(run.at) < Date.parse(applied.at)) return undefined
+  return dateTimeText(run.at, { style: "monthDay" }) || run.at
+}
+
+/** 겹침 경고의 방 이름(SG-23) — 서버 방 차례 */
+export const overlapRooms = (
+  roomIds: readonly string[],
+  data: OfficeData | undefined
+): string => ruleTargetText({ roomIds: [...roomIds] }, data)

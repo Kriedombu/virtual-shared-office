@@ -12,6 +12,10 @@ export type {
   AutomationRule,
   FaultBoard,
   RuleRun,
+  Suggestion,
+  SuggestionApplied,
+  SuggestionChange,
+  SuggestionList,
   Terminal,
   TerminalAbilities,
 } from "@vso/api"
