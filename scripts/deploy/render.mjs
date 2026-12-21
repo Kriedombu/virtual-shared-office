@@ -141,4 +141,5 @@ async function main() {
   finish(0)
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main()
+// 직접 부를 때만 — import.meta.url은 한글 경로를 퍼센트 인코딩해 argv 경로와 견주면 늘 거짓(2026-12-22 본문이 돌지 않고 0으로 끝난 사고)
+if (import.meta.main) await main()
