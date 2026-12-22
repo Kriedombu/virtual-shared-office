@@ -4,9 +4,9 @@
 // 3. 로컬 흉내(static-vercel)가 같은 규칙으로 답함 — 머리글이 없으면 웹 앱(index.html)
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { test } from "node:test"
 
 import {
@@ -17,9 +17,11 @@ import {
   expoGoRules,
   manifestFor,
 } from "./expo-go.mjs"
-import { MOBILE } from "./targets.mjs"
+import { MOBILE, SERVER_URL } from "./targets.mjs"
 import { readConfig } from "./vercel-config.mjs"
 import { startStatic } from "../lib/static-vercel.mjs"
+
+const ROOT = resolve(import.meta.dirname, "../..")
 
 const config = {
   name: "앱",
@@ -53,9 +55,21 @@ const make = (over = {}) =>
     createdAt: "2026-12-23T00:00:00.000Z",
   })
 
-test("주소: 모바일 공개 주소의 /go · 여는 주소는 exps://", () => {
+test("주소: 매니페스트는 모바일 공개 주소의 /go · 여는 주소는 공개 서버 exps://…/go/<모바일 호스트>(D-075)", () => {
   assert.equal(EXPO_GO_BASE, `${MOBILE.url}/go`)
-  assert.equal(EXPO_GO_LINK, `exps://${new URL(MOBILE.url).host}/go`)
+  assert.equal(
+    EXPO_GO_LINK,
+    `exps://${new URL(SERVER_URL).host}/go/${new URL(MOBILE.url).host}`
+  )
+  // 공개 서버는 허용 출처의 호스트로만 돌려보낸다 — 모바일 주소가 render.yaml ALLOWED_ORIGINS에 있어야 한다
+  const yaml = readFileSync(join(ROOT, "render.yaml"), "utf8")
+  const lines = yaml.split("\n")
+  const line = lines.findIndex((l) => l.includes("key: ALLOWED_ORIGINS"))
+  assert.ok(line >= 0)
+  const origins = (lines[line + 1] ?? "")
+    .replace(/^\s*value:\s*/, "")
+    .split(",")
+  assert.ok(origins.includes(MOBILE.url), origins.join(" "))
 })
 
 test("매니페스트: 절대 주소 · 해시 · 런타임 · 자산 중복 뺌", () => {

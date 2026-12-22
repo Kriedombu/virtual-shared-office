@@ -857,3 +857,13 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 막는 검사: `expo-go.test.mjs` 6건(매니페스트 꼴 · id · vercel 규칙 순서 · 다른 앱에 없음 · 로컬 흉내 응답) · `vercel.test.mjs` 새 1건. 위반 주입(모바일 vercel.json에서 `/go` 규칙을 뺌) → 3건 빨강 → 되돌린 뒤 초록
 - 여는 주소: `exps://virtual-shared-office-mobile.vercel.app/go` · README QR 그림을 이 주소로 바꿈. `pnpm eas:qr`는 채널 QR을 터미널에만(소유자 · 구성원 확인용). EAS Update 채널(길 3 Android 설치 파일이 받는 곳)은 그대로
 - 한계: 자체 호스팅도 SDK 58 런타임이라 스토어 Expo Go가 SDK 59로 넘어가면(2027년 1월 초) 열리지 않는 것은 같다(D-009). 업데이트 서명 · 롤백은 없음(정적 파일 — 다시 배포가 새 판). iOS도 같은 날 로그아웃한 아이패드 Expo Go 58.0.9로 관리자 기기 제어까지 확인(검증기록 16 §9 · C-79 닫음)
+
+## D-075 Expo Go 여는 링크를 공개 서버로 — iOS Expo Go의 개발 연결 되풀이가 Vercel DDoS 검문을 부름 (2026-12-23 · 두 기기 실기기 시험 중 찾은 중대 결함)
+
+- 찾은 것: 갤럭시 · 아이패드를 함께 시험하던 중 공개 `/go`와 모바일 웹 루트가 403 「Vercel Security Checkpoint」(`x-vercel-mitigated: challenge` · `retry-after: 30`). Vercel 방화벽 개요: 2026-12-22 20:00 UTC 시간대 Challenge 약 3,600(규칙 `sys_dos_mitigation` — 시스템 DDoS 방어) · Allow 115. 프로젝트 설정은 Attack Mode 꺼짐 · Bot Protection 꺼짐 · 사용자 규칙 0. 기기를 멈추자 1분 안에 풀림
+- 원인(검증기록 16 §10): iOS Expo Go는 개발용 React Native 빌드라 업데이트로 연 앱도 **여는 링크의 호스트**로 개발 연결 `wss://<호스트>/message`를 열고, 실패하면 2초마다 다시 붙는다(React Native `RCTPackagerConnection` · `RCTReconnectingWebSocket` — 소켓 여럿). 맥 LAN 재현: 아이패드가 열 때 33 + 관리자 화면 60초 97요청 · 갤럭시(Android Expo Go) 0. 번들 주소만 다른 서버로 두면 그대로(호스트는 번들이 아니라 링크를 따름) · 링크를 다른 서버로 두고 거기서 `/message`를 받아 두면 관리자 화면 60초 0
+- 피해: 같은 공인 IP(사무실 · 면접장 NAT) 뒤의 다른 사람이 QR을 처음 열 때 업데이트 받기가 실패하고, 모바일 웹(길 1)도 검문 화면을 본다
+- 고침: 여는 링크를 `exps://virtual-shared-office-simulator.onrender.com/go/virtual-shared-office-mobile.vercel.app`로. 공개 서버(`apps/simulator/src/expo-go.ts`)가 ① `GET|HEAD /go/<호스트>[/…]` → 그 호스트의 https 출처가 허용 출처(`ALLOWED_ORIGINS`)에 있을 때만 302 `https://<호스트>/go[/…]`(쿼리 그대로 · 그 밖은 404 — 아무 곳으로나 돌려보내지 않음) ② `/message` WebSocket을 받아 붙잡아 둔다(쿼리 허용 · 받은 글 버림 · 200연결을 넘으면 503 · 30초 ping · 서버가 닫힐 때 끊음). 매니페스트 · 번들 · 자산은 Vercel 절대 주소 그대로. 환경 변수는 늘리지 않음(돌려보낼 곳을 링크에 넣고 이미 있는 허용 출처로 거름)
+- 막는 검사: simulator `test/expo-go.test.ts` 6건(302 · 허용 밖 404 · 우회 꼴 · `/message` 받아 둠 · 한도 503 · `/mqtt` 그대로 · 서버 닫힘) · `scripts/deploy/expo-go.test.mjs` 주소 줄(링크 꼴 · 모바일 주소가 `render.yaml` 허용 출처에 있음). 위반 주입 셋(허용 출처 확인 뺌 · `/message` 경로 뺌 · 받자마자 닫음) → 각 2건 빨강 → 되돌린 뒤 초록
+- 버린 안: 거절(404 · 닫기)은 다시 붙기를 부른다(지금 Vercel이 그 꼴) · Vercel 방화벽 규칙으로 `/message`를 막아도 검문이 거절로 바뀔 뿐 요청 수는 그대로 · Vercel은 WebSocket 연결을 받지 않는다(Vercel 지식 베이스)
+- 대가 · 한계: 링크가 Render 서버를 거치므로 서버가 잠들어 있으면 처음 열기가 늦다(D-073 헬스체크가 막음). 받아 둔 개발 연결에는 아무것도 보내지 않아 Expo Go 개발 도구(다시 불러오기 등)는 이 연결로 움직이지 않는다

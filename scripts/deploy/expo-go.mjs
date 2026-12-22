@@ -3,21 +3,24 @@
 //   expo-go-loading-changes-may-2026). 자체 호스팅 업데이트(Expo Updates 프로토콜 expo-updates-1 · Hermes 바이트코드가 아닌
 //   일반 JS 번들)는 계속 연다 → 모바일 웹과 같은 Vercel 프로젝트의 `/go` 아래에 매니페스트 · 번들 · 자산을 올린다
 //   (꼴의 출처: 공개 사례 fuel-factor PR #11 — 루트 대신 `/go`로 옮겨 웹 내보내기와 겹치지 않게 함)
-// 여는 주소: exps://<모바일 주소 호스트>/go — Expo Go가 https로 `/go`를 `expo-platform` 머리글과 함께 부르면
+// 매니페스트 주소: <모바일 주소>/go — Expo Go가 https로 `/go`를 `expo-platform` 머리글과 함께 부르면
 //   vercel.json rewrites가 `/go/<플랫폼>.json`으로 돌리고 headers가 프로토콜 머리글을 붙인다
+// 여는 주소(QR): exps://<공개 서버 호스트>/go/<모바일 주소 호스트>(D-075) — 공개 서버가 모바일 `/go`로 302하고,
+//   iOS Expo Go가 여는 주소의 호스트로 여는 개발 연결 `wss://…/message`를 받아 둔다(apps/simulator/src/expo-go.ts).
+//   여는 주소가 Vercel이면 그 연결이 2초마다 되풀이되어 Vercel DDoS 방어가 같은 IP를 검문했다(검증기록 16 §10)
 // 실행: `pnpm expo-go:qr`(README QR 그림 · 터미널 QR) — 올리기는 `pnpm deploy:mobile`이 웹 내보내기와 함께 한다(scripts/deploy/vercel.mjs)
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 
-import { MOBILE } from "./targets.mjs"
+import { MOBILE, SERVER_URL } from "./targets.mjs"
 
 export const EXPO_GO_PATH = "/go"
 /** 매니페스트 · 번들 · 자산의 절대 주소 머리(Expo Go는 상대 주소를 풀지 않는다) */
 export const EXPO_GO_BASE = `${MOBILE.url}${EXPO_GO_PATH}`
-/** 누구나 여는 주소(QR에 넣는 값) */
-export const EXPO_GO_LINK = EXPO_GO_BASE.replace(/^https:/, "exps:")
+/** 누구나 여는 주소(QR에 넣는 값) — 공개 서버를 거쳐 모바일 `/go`로(D-075) */
+export const EXPO_GO_LINK = `${SERVER_URL.replace(/^https:/, "exps:")}${EXPO_GO_PATH}/${new URL(MOBILE.url).host}`
 export const PLATFORMS = /** @type {const} */ (["ios", "android"])
 const QR_FILE = "docs/screenshots/mobile-expo-go-qr.png"
 

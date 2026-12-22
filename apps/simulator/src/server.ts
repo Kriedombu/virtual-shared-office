@@ -18,6 +18,7 @@ import {
 } from "@vso/core"
 import type { IntakeFault } from "@vso/core/sim"
 import { attachWebSocket, createBroker, REASON } from "./broker.ts"
+import { createPackagerHold, expoGoRedirect, PACKAGER_PATH } from "./expo-go.ts"
 import { Bus } from "./bus.ts"
 import { realClock, ReviewClock, TimerGroup, type Clock } from "./clock.ts"
 import { loadConfig } from "./config.ts"
@@ -130,6 +131,8 @@ export type SimulatorServer = {
   setPeople: (roomId: string, count: number | undefined) => void
   /** 실시간 연결들이 아직 내보내지 못한 바이트(성능 기록 — 판정 표 17 PF-11 ①) */
   buffered: () => BufferedBytes
+  /** 받아 둔 Expo Go 개발 연결(`/message`) 수 — D-075 */
+  packagerHeld: () => number
   close: () => Promise<void>
 }
 
@@ -447,7 +450,15 @@ export async function startServer(
 
   // ── HTTP + WebSocket(같은 포트) ──────────────────────────────────
 
+  const packagerHold = createPackagerHold()
   const httpServer = http.createServer((req, res) => {
+    // Expo Go 여는 링크 → 모바일 웹 `/go`로 돌려보냄(D-075 · 허용 출처 안의 호스트만)
+    const goTo = expoGoRedirect(req.method, req.url, allowedOrigins)
+    if (goTo !== undefined) {
+      res.writeHead(302, { location: goTo, "cache-control": "no-store" })
+      res.end()
+      return
+    }
     handleRest(req, res, {
       world: current,
       connections,
@@ -481,6 +492,7 @@ export async function startServer(
     maxPayload: WS_MAX_PAYLOAD,
     streamFix: options.streamFix ?? true,
     writeTogether: options.writeTogether ?? true,
+    others: { [PACKAGER_PATH]: packagerHold.accept },
   })
 
   function setPeople(roomId: string, count: number | undefined): void {
@@ -518,6 +530,7 @@ export async function startServer(
     review,
     setPeople,
     buffered: ws.buffered,
+    packagerHeld: packagerHold.held,
     close: async () => {
       if (closed) return
       closed = true
@@ -526,6 +539,7 @@ export async function startServer(
       for (const id of slowTimers) baseClock.clearTimeout(id)
       slowTimers.clear()
       await ws.close()
+      await packagerHold.close()
       await new Promise<void>((resolve) => broker.close(() => resolve()))
       httpServer.closeAllConnections()
       await new Promise<void>((resolve) => httpServer.close(() => resolve()))

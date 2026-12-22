@@ -168,6 +168,10 @@ export type WsOptions = {
   readonly streamFix: boolean
   /** 패킷 하나 = 프레임 하나(`writeTogether`) — 시험의 위반 주입(S-66)에서만 끈다 */
   readonly writeTogether: boolean
+  /** `/mqtt` 밖에서 받을 업그레이드 경로 — 경로 → 받는 함수(쿼리는 받는 쪽이 판단 · Expo Go 개발 연결 `/message` — D-075) */
+  readonly others?: Readonly<
+    Record<string, (req: IncomingMessage, socket: Duplex, head: Buffer) => void>
+  >
 }
 
 /** 연결들이 아직 내보내지 못한 바이트 — 연결 수 · 합 · 가장 많은 연결 */
@@ -192,6 +196,11 @@ export function attachWebSocket(
   const streams = new Map<WebSocket, Duplex>()
   httpServer.on("upgrade", (req: IncomingMessage, socket: Duplex, head) => {
     const url = new URL(req.url ?? "/", "http://localhost")
+    const other = opts.others?.[url.pathname]
+    if (other !== undefined) {
+      other(req, socket, head)
+      return
+    }
     if (url.pathname !== "/mqtt") {
       socket.end("HTTP/1.1 404 Not Found\r\n\r\n")
       return
