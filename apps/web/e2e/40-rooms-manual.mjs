@@ -26,7 +26,7 @@ async function seqs(ctx, list) {
 /** 운영자가 W-2에서 조명 1을 끔(손 조작) → W-3 그 예약 날로 돌아옴 */
 async function turnOffByHand(ctx, page, r) {
   await ctx.openControl(page, ctx.base, LIGHT)
-  await ctx.pressFor(page, "turn-off")
+  await ctx.powerFor(page, "off")
   await ctx.waitPower(ctx.api, LIGHT, "off")
   await ctx.showDayOf(page, ctx.base, r)
 }

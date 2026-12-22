@@ -163,7 +163,7 @@ export async function run(ctx) {
   await ctx.shiftTo(ctx.api, e1 + 12 * MIN)
   await ctx.settleRoom(ctx.api, ROOM)
   await ctx.openControl(page, ctx.base, "room-a-light-1")
-  await ctx.pressFor(page, "turn-on")
+  await ctx.powerFor(page, "on")
   await ctx.waitPower(ctx.api, "room-a-light-1", "on")
   const seqKept = (await ctx.deviceNow(ctx.api, "room-a-light-1")).state
     .appliedSeq

@@ -87,6 +87,9 @@ export const messages = {
     empty: "데모 계정이 없습니다",
     emptyHint: "잠시 뒤 다시 시도해 주십시오",
     error: "서버가 응답하지 않습니다",
+    // 깨어나는 동안 다시 묻는 중 — 웹 · 키오스크와 같은 글(D-068)
+    waking:
+      "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다",
     retry: "다시 시도",
     failed: "들어가지 못했습니다. 다시 시도해 주십시오",
     expired: "로그인 시간이 끝났습니다. 데모 계정으로 다시 들어갈 수 있습니다",
@@ -127,8 +130,6 @@ export const messages = {
     empty: "제어할 수 있는 기기가 없습니다",
     emptyHint: "회의실을 예약하면 그 방의 기기를 제어할 수 있습니다",
     roomEmpty: "이 방에 제어할 수 있는 기기가 없습니다",
-    on: "켜기",
-    off: "끄기",
     reported: { on: "켜짐", off: "꺼짐", none: "보고 없음" },
     lastReport: (t: string) => `마지막 보고 ${t}`,
     noReport: "보고 없음",
@@ -242,6 +243,9 @@ export const messages = {
     openSettings: "설정 열기",
     web: "웹에서는 알림을 보내지 않습니다",
     webNote: "휴대폰 앱에서는 이상이 생기면 알림이 뜹니다",
+    unavailable: "이 실행 환경에서는 휴대폰 알림을 보낼 수 없습니다",
+    unavailableNote:
+      "Android Expo Go가 알림 채널을 만들지 못합니다. 이상은 아래 목록에서 봅니다",
     missed: (n: number) => `앱이 백그라운드에 있는 동안 생긴 이상 ${n}건`,
     missedNote: "그때는 알림을 보내지 못했습니다. 아래 목록에서 봅니다",
     ack: "확인",

@@ -7,10 +7,14 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { SERVER_URL } from "./deploy/targets.mjs"
+import { MOBILE, SERVER_URL } from "./deploy/targets.mjs"
 
 console.log(
   `모바일 앱 — 서버 ${SERVER_URL} · 휴대폰 Expo Go로 아래 QR을 찍습니다`
+)
+// 터미널의 w(localhost 웹)는 서버가 허용한 출처가 아니라 받지 못한다(D-068)
+console.log(
+  `웹으로 볼 때는 터미널의 w(localhost)가 아니라 공개 주소 ${MOBILE.url} — 서버가 허용한 출처만 받음`
 )
 const run = spawnSync(
   "pnpm",

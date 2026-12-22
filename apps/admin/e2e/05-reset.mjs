@@ -70,7 +70,7 @@ export async function run(ctx) {
   await ctx.signIn(w2, ctx.bases.web, "admin")
   await ctx.openControl(w2, ctx.bases.web, LIGHT)
   await ctx.injectFault(ctx.api, LIGHT, "slow-response")
-  const pending = await ctx.pressFor(w2, "turn-on", "accepted")
+  const pending = await ctx.powerFor(w2, "on", "accepted")
 
   // ── AD-15 · AD-25 ──
   const admin = await ctx.tokenOf(ctx.api, "admin")

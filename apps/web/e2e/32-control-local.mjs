@@ -42,7 +42,7 @@ export async function run(ctx) {
 
   // 넘어가기 전 서버 명령
   await ctx.injectFault(ctx.api, LIGHT, "very-slow-response")
-  const server = await ctx.pressFor(page, "turn-on", "accepted")
+  const server = await ctx.powerFor(page, "on", "accepted")
 
   // ── (가) REST · WebSocket 막기 ──
   const blockRest = (route) => route.abort("connectionrefused")
@@ -76,7 +76,7 @@ export async function run(ctx) {
     "W2-35 · W2-52 기기 카드 안에 로컬 알림 없음"
   )
   const before = await ctx.deviceNow(ctx.api, OTHER)
-  const local = await ctx.pressFor(page, "turn-on", "applied")
+  const local = await ctx.powerFor(page, "on", "applied")
   ctx.check(
     local.note === "local" &&
       local.noteText.includes(

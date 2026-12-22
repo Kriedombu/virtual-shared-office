@@ -16,15 +16,16 @@ export async function run(ctx) {
   const gate = await ctx.mqttGate(context)
   await ctx.signIn(page, ctx.base, "admin")
   await ctx.openControl(page, ctx.base, LIGHT)
-  // 잠김은 「끄기」로 본다 — 「켜기」는 끝나지 않은 켜기 명령 때문에도 처리 중(누를 수 없음)일 수 있다
+  // 잠김은 전원 Switch의 끔(disabled)으로 본다 — 진행 중(isPending · 읽기 전용)과 다르다(D-068)
   const locked = async () =>
     page.evaluate(() => {
-      const b = document.querySelector('[data-part="turn-off"]')
+      const b = document.querySelector(
+        '[data-part="device-detail"] [data-part="power-switch"]'
+      )
       return {
         on:
-          b?.hasAttribute("disabled") ||
-          b?.getAttribute("aria-disabled") === "true" ||
-          b?.hasAttribute("data-disabled"),
+          b?.querySelector("input")?.disabled === true ||
+          b?.getAttribute("data-disabled") === "true",
         // 잠금 알림은 기기 카드 안 — 바깥을 막는 팝오버면 페이지 공통 줄이 낭독 범위 밖이 됨(W2-52)
         text:
           document
@@ -38,7 +39,7 @@ export async function run(ctx) {
 
   // ── W2-33 끊김 — 끝나지 않은 명령(접수됨)이 있을 때 ──
   await ctx.injectFault(ctx.api, LIGHT, "very-slow-response")
-  const pending = await ctx.pressFor(page, "turn-on", "accepted")
+  const pending = await ctx.powerFor(page, "on", "accepted")
   gate.blocked = true
   await gate.cut()
   await ctx.waitFor(
@@ -103,7 +104,7 @@ export async function run(ctx) {
   )
   const pubs = gate.published.length
   const rows = (await ctx.historyRows(page)).length
-  await page.locator('[data-part="turn-off"]').click({ force: true })
+  await ctx.powerSwitch(page).click({ force: true })
   ctx.check(await syncing(), "W2-34 누르는 동안 맞춤이 끝남")
   ctx.check(
     gate.published.length === pubs &&
@@ -122,7 +123,7 @@ export async function run(ctx) {
   const s0 = (await ctx.deviceNow(ctx.api, "room-b-light-1")).state
   const pubs13 = gate.published.length
   gate.cutAfterCommand = true
-  await page.locator('[data-part="turn-on"]').click()
+  await ctx.flipPower(page, "on")
   const r13 = await ctx.waitFor(
     "W2-13(나) 다시 보냄 · 끝남",
     async () => {
@@ -153,7 +154,9 @@ export async function run(ctx) {
   await ctx.openControl(page, ctx.base, LIGHT)
   const reset = async (how) => {
     await ctx.injectFault(ctx.api, LIGHT, "slow-response")
-    const c = await ctx.pressFor(page, "turn-on", "accepted")
+    // 앞 W2-33 명령이 늦게 반영돼 켜져 있을 수 있음 — Switch는 보고의 반대만 냄(D-068)
+    const target = await ctx.oppositePower(page)
+    const c = await ctx.powerFor(page, target, "accepted")
     await how()
     const u = await ctx.waitFor(
       "W2-20 알 수 없음",
@@ -166,7 +169,8 @@ export async function run(ctx) {
       { timeout: 30_000 }
     )
     ctx.check(
-      u.text === "켜기 — 알 수 없음(서버가 재시작되었습니다)",
+      u.text ===
+        `${ctx.powerWord(target)} — 알 수 없음(서버가 재시작되었습니다)`,
       `W2-20 글 — ${u.text}`
     )
     await ctx.waitControl(page, 30_000)

@@ -1,4 +1,4 @@
-// M-1 기기 제어 — 위 줄 → 방 고르기 칩 → 기기 타일 두 열(이름 · 보고한 상태 · 값 · 「켜기」 「끄기」) → 고른 기기 아래 시트(판정 표 15 MB-22-MB-29)
+// M-1 기기 제어 — 위 줄 → 방 고르기 칩 → 기기 타일 두 열(이름 · 보고한 상태 · 값 · 전원 Switch) → 고른 기기 아래 시트(판정 표 15 MB-22-MB-29)
 // 명령 진행은 보고 상태와 다른 자리(MB-23) · 반영 확인은 기기 보고로만 · 누른 쪽 화면이 먼저 바꾸지 않는다
 // 접근성 알림은 명령 결과 한 줄만(MB-29 — 값 자리에 라이브 영역을 두지 않음)
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs"
@@ -7,9 +7,11 @@ import type { SendResult } from "@vso/realtime"
 import { useEffect, useRef, useState } from "react"
 import {
   AccessibilityInfo,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   View,
 } from "react-native"
 import { useApp, useLive, useNow } from "../context.tsx"
@@ -27,7 +29,7 @@ import {
   type Tile,
 } from "../model/control.ts"
 import type { TabParams } from "../nav.ts"
-import { ink, size } from "../theme.ts"
+import { gap, ink, size } from "../theme.ts"
 import {
   Badge,
   Btn,
@@ -121,9 +123,10 @@ export function ControlScreen({
     }
   })
 
-  const send = (deviceId: string, target: Target) => {
+  const send = (deviceId: string, target: Target): boolean => {
     const r = live.sendCommand(deviceId, target)
     setNotSent(r.ok ? undefined : { deviceId, reason: r.reason })
+    return r.ok
   }
 
   const openTile = tiles.find((x) => x.id === open)
@@ -228,38 +231,52 @@ function pairs<T>(xs: readonly T[]): [T, ...T[]][] {
   return out
 }
 
-function PowerButtons({
+/**
+ * 전원 Switch(D-068 · 웹 W-2 기기 카드와 같은 개념) — 켜짐 · 꺼짐은 기기가 보고한 상태만(MB-23).
+ * 누르면 목표 상태 명령(켜기 · 끄기 — 뒤집는 명령 없음)을 보내고, 그 기기의 마지막 명령이 끝날 때까지(보냄 · 접수됨 · 응답 받음) 다시 보내지 않는다.
+ * 보고 없음 · 잠김(끊김 · 동기화하는 중 · 오프라인 모드)이면 끔. 읽는 이름은 기기 이름 · 상태는 Switch가 켜짐/꺼짐으로 읽힘
+ */
+const WEB_THUMB: object =
+  Platform.OS === "web" ? { activeThumbColor: ink["accent-foreground"] } : {}
+
+function PowerSwitch({
   tile,
   locked,
+  pending,
   onSend,
 }: {
   readonly tile: Tile
   readonly locked: boolean
-  readonly onSend: (target: Target) => void
+  readonly pending: boolean
+  readonly onSend: (target: Target) => boolean
 }) {
+  // 다시 그리기 전의 빠른 두 번 누름도 명령 하나(MB-44 꼴) — 진행이 그려지면 풀림
+  const sent = useRef(false)
+  useEffect(() => {
+    if (pending) sent.current = false
+  }, [pending])
+  const power = tile.reported.power
   return (
-    <View style={s.buttons}>
-      <View style={s.cell}>
-        <Btn
-          label={t.on}
-          accessibilityLabel={`${tile.name} ${t.on}`}
-          disabled={locked}
-          onPress={() => onSend({ power: "on" })}
-          testID={`on-${tile.id}`}
-          wide
-        />
-      </View>
-      <View style={s.cell}>
-        <Btn
-          label={t.off}
-          accessibilityLabel={`${tile.name} ${t.off}`}
-          variant="outline"
-          disabled={locked}
-          onPress={() => onSend({ power: "off" })}
-          testID={`off-${tile.id}`}
-          wide
-        />
-      </View>
+    <View style={s.switchRow}>
+      <Switch
+        value={power === "on"}
+        disabled={locked || power === "none"}
+        onValueChange={(on) => {
+          if (pending || sent.current) return
+          sent.current = true
+          if (!onSend({ power: on ? "on" : "off" })) sent.current = false
+        }}
+        accessibilityLabel={tile.name}
+        aria-busy={pending}
+        trackColor={{ false: ink["field-border"], true: ink.accent }}
+        thumbColor={ink["accent-foreground"]}
+        // react-native-web은 켜진 손잡이 색을 따로 받는다(형 정의에 없는 웹 전용 속성)
+        {...WEB_THUMB}
+        ios_backgroundColor={ink["field-border"]}
+        // 웹 내보내기의 Switch 높이(기본 20px) — 누르는 대상 24px 이상(MB-17). ios · android는 운영체제 크기
+        style={Platform.OS === "web" ? s.switch : undefined}
+        testID={`power-${tile.id}`}
+      />
     </View>
   )
 }
@@ -277,7 +294,7 @@ function DeviceTile({
   readonly locked: boolean
   readonly notSent: NotSent["reason"] | undefined
   readonly onOpen: () => void
-  readonly onSend: (target: Target) => void
+  readonly onSend: (target: Target) => boolean
 }) {
   return (
     <Card style={s.cell} testID={`tile-${tile.id}`}>
@@ -301,7 +318,12 @@ function DeviceTile({
       {tile.fault && (
         <Badge tone="warning" text={t.fault} testID="fault-badge" />
       )}
-      <PowerButtons tile={tile} locked={locked} onSend={onSend} />
+      <PowerSwitch
+        tile={tile}
+        locked={locked}
+        pending={view?.busy === true}
+        onSend={onSend}
+      />
       {notSent !== undefined ? (
         <Notice tone="danger" text={t.notSent[notSent]} />
       ) : view !== undefined ? (
@@ -337,7 +359,7 @@ function DeviceDetail({
   readonly view: CommandView | undefined
   readonly locked: boolean
   readonly notSent: NotSent["reason"] | undefined
-  readonly onSend: (target: Target) => void
+  readonly onSend: (target: Target) => boolean
   readonly onRetry: (commandId: string) => void
 }) {
   const r = tile.reported
@@ -354,7 +376,12 @@ function DeviceDetail({
       {tile.fault && (
         <Badge tone="warning" text={t.fault} testID="fault-badge" />
       )}
-      <PowerButtons tile={tile} locked={locked} onSend={onSend} />
+      <PowerSwitch
+        tile={tile}
+        locked={locked}
+        pending={view?.busy === true}
+        onSend={onSend}
+      />
 
       {tile.kind === "hvac" && (
         <View style={s.detail}>
@@ -434,4 +461,6 @@ const s = StyleSheet.create({
   tileHead: { gap: size["ch-py"] },
   buttons: { flexDirection: "row", gap: size["c-g"] },
   detail: { gap: size["c-g"] },
+  switchRow: { flexDirection: "row" },
+  switch: { height: gap["space-5"] },
 })

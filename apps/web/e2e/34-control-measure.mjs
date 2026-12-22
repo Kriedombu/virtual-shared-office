@@ -152,9 +152,7 @@ export async function run(ctx) {
         const seq = base + i
         const t0 = Date.now()
         const before = await sender.page.evaluate(() => window.__pub.length)
-        await sender.page
-          .locator(`[data-part="${target === "on" ? "turn-on" : "turn-off"}"]`)
-          .click()
+        await ctx.flipPower(sender.page, target)
         const pub = await ctx.waitFor(
           `W2-41 ${round}회 ${i}번 발행`,
           () => sender.page.evaluate((n) => window.__pub[n] ?? null, before),

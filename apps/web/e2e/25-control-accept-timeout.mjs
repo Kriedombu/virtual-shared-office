@@ -11,7 +11,7 @@ export async function run(ctx) {
   await ctx.signIn(page, ctx.base, "admin")
   await ctx.openControl(page, ctx.base, LIGHT)
   await ctx.watchControl(page, LIGHT)
-  const c = await ctx.pressFor(page, "turn-on", "timedOut", 10_000)
+  const c = await ctx.powerFor(page, "on", "timedOut", 10_000)
   const log = await ctx.watched(page)
   const mine = log.filter((s) => s.command === c.commandId)
   const sent = mine.find((s) => s.status === "sent")

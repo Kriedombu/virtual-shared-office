@@ -697,7 +697,7 @@ async function main() {
     await step(
       40,
       "web",
-      "0:40 사용자 웹 — 도면 제어 → 회의실 A 조명 1 → 켜기",
+      "0:40 사용자 웹 — 도면 제어 → 회의실 A 조명 1 → 전원 Switch 켜기",
       "사용자 웹 — 도면 제어에서 회의실 A 조명 1을 켭니다",
       async (win) => {
         await win.press(
@@ -751,7 +751,10 @@ async function main() {
           }
           requestAnimationFrame(tick)
         }, LIGHT)
-        await win.press(card.locator('[data-part="turn-on"]'), "켜기")
+        await win.press(
+          card.locator('[data-part="power-switch"]'),
+          "전원 Switch 켜기"
+        )
         await until(
           webPage,
           "명령 진행 「반영 확인」",

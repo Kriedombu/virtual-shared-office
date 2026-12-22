@@ -4,10 +4,12 @@ import type { Note } from "./model/notify.ts"
 /**
  * 알림 권한 — unsupported: 웹(Expo 알림은 웹을 지원하지 않음 — NT-17)
  * undetermined: 아직 묻지 않음(M-2 「알림 켜기」) · denied: 거절(M-2 「설정 열기」 — NT-15) · granted: 켜짐
+ * unavailable: 앱(ios · android)인데 알림을 낼 수 없음 — Expo Go Android의 알림 채널 실패 등(D-068 · 설정을 바꿔도 풀리지 않음)
  */
 export type NotifyPermission =
-  "unsupported" | "undetermined" | "denied" | "granted"
+  "unsupported" | "unavailable" | "undetermined" | "denied" | "granted"
 
+/** 어느 함수도 거절 · 던짐을 내지 않는다 — 실패는 unavailable · null · 아무 일 없음으로(D-068) */
 export type NotifyOs = {
   readonly supported: boolean
   permission(): Promise<NotifyPermission>

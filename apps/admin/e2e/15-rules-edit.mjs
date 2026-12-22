@@ -70,9 +70,9 @@ export async function run(ctx) {
   )
   ctx.check(
     (await page.locator('[data-part="rule-action"]').innerText()).includes(
-      "전원 차단"
+      "끄기 — 재실 0명은 끄는 조건입니다"
     ),
-    "AR-34 재실 0명 → 동작 「전원 차단」"
+    "AR-34 재실 0명 → 동작 「끄기」(D-068)"
   )
   await ctx.wide(ctx, page, "AR-34 A-5 고치기")
   await ctx.layout3(page, "AR-40 12 A-5", [320, 640])

@@ -17,7 +17,7 @@ export async function run(ctx) {
   ctx.check(s0.state.values.power === "off", "시작 — 조명이 꺼져 있지 않음")
 
   // ── W2-24 ──
-  const f = await ctx.pressFor(page, "turn-on", "failed")
+  const f = await ctx.powerFor(page, "on", "failed")
   ctx.check(
     f.note === "denied" &&
       f.noteText.includes("이 기기를 제어할 권한이 없습니다"),
@@ -37,7 +37,7 @@ export async function run(ctx) {
   const op = (await ctx.open()).page
   await ctx.signIn(op, ctx.base, "operator")
   await ctx.openControl(op, ctx.base, LIGHT)
-  await ctx.pressFor(op, "turn-on")
+  await ctx.powerFor(op, "on")
   await ctx.waitFor(
     "W2-17 일반 사용자 화면 기기 표시 켜짐",
     async () => (await ctx.shownPower(page, LIGHT)).detail === "on"
@@ -84,7 +84,12 @@ export async function run(ctx) {
     })
   )
   await ctx.openControl(admin, ctx.base, FAKE)
-  const fake = await ctx.pressFor(admin, "turn-on", "failed")
+  // FAKE는 LIGHT의 상태를 베낌 — 앞 W2-17에서 켜졌으면 Switch는 「끄기」만 냄(D-068)
+  const fake = await ctx.powerFor(
+    admin,
+    await ctx.oppositePower(admin),
+    "failed"
+  )
   ctx.check((await ctx.modeOf(admin)) === "server", "W2-25 로컬로 넘어감")
   const server = await ctx.api.state(await ctx.tokenOf(ctx.api, "admin"))
   ctx.check(
@@ -92,6 +97,6 @@ export async function run(ctx) {
     "W2-25 서버에 없는 기기가 생김"
   )
   ctx.note(
-    `W2-25 없는 기기 ${FAKE} 「켜기」 → ${fake.text} · ${fake.noteText}(브로커 발행 거절 — 없는 기기 · 권한 없음이 같은 PUBACK 135)`
+    `W2-25 없는 기기 ${FAKE} 전원 Switch → ${fake.text} · ${fake.noteText}(브로커 발행 거절 — 없는 기기 · 권한 없음이 같은 PUBACK 135)`
   )
 }

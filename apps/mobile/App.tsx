@@ -1,6 +1,10 @@
 // 모바일 앱 뿌리 — 글꼴(Pretendard · 못 불러도 시스템 글꼴로 — MB-14) · 서버 상태(TanStack Query) · 세션(메모리 — MB-20) → 로그인 또는 아래 탭 셋(MB-9)
 // 세션 하나에 REST 클라이언트 하나 · 실시간 연결 하나. 로그아웃 · 만료 · 세대 바뀜이면 연결을 닫고 캐시를 비운 뒤 로그인 화면으로(MB-21)
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs"
+import {
+  createBottomTabNavigator,
+  type BottomTabBarButtonProps,
+} from "@react-navigation/bottom-tabs"
+import { PlatformPressable } from "@react-navigation/elements"
 import {
   createNavigationContainerRef,
   DefaultTheme,
@@ -17,7 +21,10 @@ import pretendardSemiBold from "pretendard/dist/public/static/Pretendard-SemiBol
 import { StatusBar } from "expo-status-bar"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { StyleSheet, View } from "react-native"
-import { SafeAreaProvider } from "react-native-safe-area-context"
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context"
 import { httpUrl, wsUrl } from "./src/config.ts"
 import { AppContext, type AppCtx } from "./src/context.tsx"
 import { Live } from "./src/live.ts"
@@ -34,7 +41,7 @@ import {
   type Session,
   type SessionStore,
 } from "./src/session.ts"
-import { FONT, ink, size } from "./src/theme.ts"
+import { FONT, gap, ink, size } from "./src/theme.ts"
 import { TabIcon, type IconName } from "./src/ui/icons.tsx"
 import { FontsReady } from "./src/ui/parts.tsx"
 
@@ -53,25 +60,56 @@ const navTheme: Theme = {
   },
 }
 
+// 고른 탭 표시 — 칸 전체 바탕이 아니라 아이콘 뒤 알약(Material 3 내비게이션 막대 꼴 · D-068). 칸 바탕은 홈 표시줄 안전 영역 위에서 끊겨
+// 아이패드에서 고른 칸 아래 흰 띠가 보였다(사용자 「하단에 버튼 반절만한 흰색 줄」)
+const PILL = { width: size["c-h"] * 2, height: size["c-h"] } as const
+
 const icon =
   (name: IconName) =>
-  ({ color }: { readonly color: string }) => (
-    <TabIcon name={name} color={color} size={size["s-lh"]} />
+  ({
+    color,
+    focused,
+  }: {
+    readonly color: string
+    readonly focused: boolean
+  }) => (
+    <View
+      style={[s.pill, focused && s.pillOn]}
+      testID={focused ? `tab-pill-${name}` : undefined}
+    >
+      <TabIcon name={name} color={color} size={size["s-lh"]} />
+    </View>
   )
 
+/**
+ * 탭 단추 — 기본(PlatformPressable)에 Android 물결을 탭 칸 안에 가둠(D-068 — 라이브러리 기본 `android_ripple: { borderless: true }`가
+ * 칸 밖으로 크게 퍼졌다 · 사용자 「하단 탭 클릭 시 생기는 동심원이 무식하게 커」). 문서: tabBarButton은 기본 PlatformPressable을 바꾸는 자리
+ */
+const tabButton = (props: BottomTabBarButtonProps) => (
+  <PlatformPressable
+    {...props}
+    pressColor={ink.press}
+    android_ripple={{ ...props.android_ripple, borderless: false }}
+  />
+)
+
 function Tabs({ fonts }: { readonly fonts: boolean }) {
+  // 막대 높이를 정하면 라이브러리가 안전 영역을 더하지 않는다 — 알약 + 글 줄 + 여백 위에 홈 표시줄 몫을 더한다
+  const insets = useSafeAreaInsets()
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        // kriedombu-ui 내비게이션과 같게 — 고른 칸은 nav-active 바탕 · nav-foreground 글(MB-57 axe color-contrast)
+        // kriedombu-ui 내비게이션과 같게 — 고른 탭은 nav-active 알약 · nav-foreground 글(MB-57 axe color-contrast)
         tabBarActiveTintColor: ink["nav-foreground"],
-        tabBarActiveBackgroundColor: ink["nav-active"],
         // 글자에는 muted(nav-icon은 아이콘 대비 몫 — MB-57 axe color-contrast)
         tabBarInactiveTintColor: ink.muted,
+        tabBarButton: tabButton,
+        tabBarIconStyle: PILL,
         tabBarStyle: {
           backgroundColor: ink.surface,
           borderTopColor: ink.border,
+          height: PILL.height + size["x-lh"] + gap["space-4"] + insets.bottom,
         },
         tabBarLabelStyle: {
           fontSize: size.x,
@@ -183,7 +221,10 @@ export default function App() {
   })
   const fonts = fontsLoaded && fontError === null
   const [queryClient] = useState(createQueryClient)
-  const [sessions] = useState(createSessionStore)
+  // 로그아웃 · 만료 · 세대 바뀜 — 앞 계정의 조회 캐시를 그 길에서 동기로 비운다(로그인 화면이 붙기 전 · D-068)
+  const [sessions] = useState(() =>
+    createSessionStore({ beforeSignOut: () => queryClient.clear() })
+  )
   const state = useSyncExternalStore(
     sessions.subscribe,
     sessions.get,
@@ -193,11 +234,6 @@ export default function App() {
     () => (httpUrl === null ? null : anonymousApi(httpUrl)),
     []
   )
-
-  // 로그아웃 · 만료 · 세대 바뀜 — 앞 계정의 조회 캐시를 남기지 않는다
-  useEffect(() => {
-    if (state.kind === "out") queryClient.clear()
-  }, [state, queryClient])
 
   // 글꼴을 기다리는 동안 — 오류면 시스템 글꼴로 바로 그린다
   if (!fontsLoaded && fontError === null) return null
@@ -229,4 +265,13 @@ export default function App() {
   )
 }
 
-const s = StyleSheet.create({ root: { flex: 1 } })
+const s = StyleSheet.create({
+  root: { flex: 1 },
+  pill: {
+    ...PILL,
+    borderRadius: PILL.height / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pillOn: { backgroundColor: ink["nav-active"] },
+})

@@ -1,7 +1,7 @@
 // 모바일 웹 내보내기 시험(판정 표 15 MB-57 · MB-17 · MB-22 · MB-39 · 정할 것 16 — chromium · 폭 360 · axe 위반 0 · 가로 스크롤 0)
 // - 서버 없음: `pnpm export:mobile`이 만든 dist-web(EXPO_PUBLIC_SERVER_URL 없음)을 낸다 → 「서버 주소가 없습니다」(조용히 로컬로 가지 않음)
 // - 서버 있음: simulator(검토 모드 · 빈 포트)를 띄우고 그 주소를 넣어 웹만 다시 내보낸다(apps/mobile/dist-web-check — git이 무시) →
-//   M-0 로그인 · M-1 기기(타일 · 시트 · 「켜기」 → 반영 확인) · M-2 알림(빈 · 온도 기준 넘음 목록) · M-3 예약(시트 → 예약 → 입장권 QR)
+//   M-0 로그인(로그인 → 로그아웃 세 번 뒤에도 역할 단추 — D-068 · 서버가 깨어나는 동안 안내 — D-068) · M-1 기기(타일 · 시트 · 전원 Switch → 반영 확인) · M-2 알림(빈 · 온도 기준 넘음 목록) · M-3 예약(시트 → 예약 → 입장권 QR)
 // 상태 화면(MB-57 — 가짜 서버 응답 · 시험 약속): 로그인 오류 · 빈 · M-1 빈 · 끊김 · 로컬 시뮬레이션(M-1 · M-3 잠금) · M-2 거르기 빈 ·
 //   M-3 거절(겹침) · 서버가 처음 상태로(세대 바뀜 → 로그인 화면 · 까닭) · 긴 방 이름 + 알림 여러 건(MB-37)
 // 단언: 아래 탭 선택됨(MB-9) · 알림을 누르면 그 기기의 M-1 시트(MB-32) · 미세먼지 기준 도움말(MB-34) · 「뒤에 있는 동안」 한 줄(MB-35) ·
@@ -58,8 +58,9 @@ const CAPTURE_DIR = process.env.CAPTURE_DIR
 const shots = []
 /** 부품 치수 — 높이 · 안쪽 여백 · 글자 크기 · 모서리(웹 내보내기의 계산된 스타일) */
 const PARTS = {
-  Btn: '[data-testid^="on-"]',
-  "Btn outline": '[data-testid^="off-"]',
+  Btn: '[data-testid="login-admin"]',
+  "Btn outline": '[data-testid="sign-out"]',
+  Switch: '[data-testid^="power-"]',
   Chip: '[data-testid^="room-"]',
   Card: '[data-testid^="tile-"]',
   Notice: '[data-testid^="connection-"]',
@@ -128,7 +129,7 @@ async function measure(page, AxeBuilder, where, failures) {
       }
       const small = []
       for (const el of document.querySelectorAll(
-        '[role="button"],button,[role="tab"],[role="radio"],a[href]'
+        '[role="button"],button,[role="tab"],[role="radio"],[role="switch"],a[href]'
       )) {
         const r = el.getBoundingClientRect()
         if (r.width === 0 && r.height === 0) continue
@@ -285,6 +286,58 @@ async function main() {
       await c.close()
     }
 
+    // M-0 서버가 깨어나는 동안(D-068) — 첫 요청 둘이 끊기면 웹과 같은 안내 글 + 불러오는 중 → 그 뒤 성공하면 역할 단추
+    {
+      const c = await page()
+      let calls = 0
+      await c.p.route("**/api/demo-accounts", (r) =>
+        ++calls <= 2 ? r.abort("connectionrefused") : r.continue()
+      )
+      await c.p.goto(site.url, { waitUntil: "domcontentloaded" })
+      await c.p
+        .getByTestId("accounts-waking")
+        .getByText("무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다")
+        .waitFor({ timeout: STEP_MS })
+      await measure(c.p, AxeBuilder, "M-0 깨어나는 중", failures)
+      // 다시 묻는 사이(10초씩) 끝에 성공 — 둘째 다시 묻기까지 약 20초
+      await c.p.getByTestId("login-user").waitFor({ timeout: 45_000 })
+      if (calls !== 3)
+        failures.push(`M-0 깨어나는 중: 데모 계정 요청 ${calls}번(3이어야 함)`)
+      if (c.errors.length > 0)
+        failures.push(`M-0 깨어나는 중: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
+    // M-0 로그아웃을 되풀이해도 역할 단추(D-068 — 로그아웃 뒤 캐시 비움이 막 시작한 데모 계정 질의를 지워 Skeleton에서 멈추던 결함)
+    {
+      const c = await page()
+      await c.p.goto(site.url, { waitUntil: "domcontentloaded" })
+      for (let round = 1; round <= 3; round++) {
+        await c.p.getByTestId("login-admin").click({ timeout: STEP_MS })
+        await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+        await c.p.getByTestId("sign-out").click()
+        for (const role of ["admin", "operator", "user"])
+          await c.p
+            .getByTestId(`login-${role}`)
+            .waitFor({ timeout: STEP_MS })
+            .catch(async () => {
+              const box = await c.p
+                .locator('[role="main"]')
+                .innerText()
+                .catch(() => "")
+              throw new Error(
+                `M-0 로그아웃 ${round}번째 뒤 「${role}」 단추 없음(D-068) — 화면 「${box.replace(/\s+/g, " ").slice(0, 200)}」`
+              )
+            })
+      }
+      // 마지막에 실제로 눌러 들어가진다
+      await c.p.getByTestId("login-user").click()
+      await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+      if (c.errors.length > 0)
+        failures.push(`M-0 로그아웃 세 번: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
     const { p, errors, posts, close } = await page()
     await p.goto(site.url, { waitUntil: "domcontentloaded" })
     await p.getByTestId("login-user").waitFor({ timeout: STEP_MS })
@@ -300,20 +353,43 @@ async function main() {
     await measure(p, AxeBuilder, "M-1 기기", failures)
     await tabSelected(p, "control", "M-1 기기", failures)
 
+    // 전원 Switch(D-068) — 읽는 이름은 기기 이름 · 상태는 Switch가 켜짐/꺼짐으로(웹 role="switch" · checked)
+    const first = p.locator('[data-testid^="power-"]').first()
+    const id = (await first.getAttribute("data-testid")).slice("power-".length)
+    const sw = await first.evaluate((el) => {
+      const input = el.querySelector('input[role="switch"]')
+      return {
+        name: input?.getAttribute("aria-label") ?? null,
+        checked: input?.checked ?? null,
+      }
+    })
+    const tileName = (await p.getByTestId(`open-${id}`).innerText()).split(
+      "\n"
+    )[0]
+    if (sw.name !== tileName.trim() || sw.checked !== false)
+      failures.push(
+        `M-1 전원 Switch: 이름 「${sw.name}」(기기 이름 「${tileName.trim()}」이어야 함) · 켜짐 ${sw.checked}(보고 꺼짐이면 false)`
+      )
     // 일반 사용자 — 예약 없는 방의 기기는 서버가 거절(MB-26 · 로컬로 넘어가지 않음) · 까닭이 타일에 보임
-    const first = p.locator('[data-testid^="on-"]').first()
-    const id = (await first.getAttribute("data-testid")).slice("on-".length)
     await first.click()
     await p
       .getByTestId(`tile-${id}`)
       .filter({ hasText: "이 기기를 제어할 권한이 없습니다" })
       .waitFor({ timeout: STEP_MS })
 
-    // 관리자로 바꿔 「켜기」 → 진행 줄이 반영 확인까지 · 보고 상태 「켜짐」(보고 상태와 다른 자리 — MB-23)
+    // 거절 뒤 Switch는 보고한 꺼짐 그대로(명령 결과로 덮지 않음 — MB-23)
+    if (
+      await p
+        .getByTestId(`power-${id}`)
+        .locator("input")
+        .evaluate((i) => i.checked)
+    )
+      failures.push("M-1 전원 Switch: 거절된 명령 뒤 켜짐으로 바뀜(MB-23)")
+    // 관리자로 바꿔 전원 Switch → 진행 줄이 반영 확인까지 · 보고 상태 「켜짐」(보고 상태와 다른 자리 — MB-23)
     await p.getByTestId("sign-out").click()
     await p.getByTestId("login-admin").click()
     await p.getByTestId("connection-server").waitFor({ timeout: STEP_MS })
-    await p.getByTestId(`on-${id}`).click()
+    await p.getByTestId(`power-${id}`).click()
     await p
       .getByTestId(`progress-${id}`)
       .filter({ hasText: "반영 확인" })
@@ -321,13 +397,20 @@ async function main() {
       .catch(async (e) => {
         const tile = await p.getByTestId(`tile-${id}`).innerText()
         throw new Error(
-          `M-1 「켜기」 반영 확인 없음 — 타일 「${tile.replace(/\s+/g, " ")}」 · ${e.message.split("\n")[0]}`
+          `M-1 전원 Switch 반영 확인 없음 — 타일 「${tile.replace(/\s+/g, " ")}」 · ${e.message.split("\n")[0]}`
         )
       })
     await p
       .getByTestId(`reported-${id}`)
       .filter({ hasText: "켜짐" })
       .waitFor({ timeout: STEP_MS })
+    await p
+      .getByTestId(`power-${id}`)
+      .locator("input:checked")
+      .waitFor({ timeout: STEP_MS })
+      .catch(() =>
+        failures.push("M-1 전원 Switch: 보고 켜짐 뒤에도 꺼짐으로 보임(D-068)")
+      )
 
     await p.getByTestId(`open-${id}`).click()
     await p

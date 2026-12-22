@@ -1,5 +1,6 @@
 // 판정 표 08 W2-15 · W2-21 · W2-22 — 응답 · 보고의 순서가 뒤바뀜(엔진 셋 +3폭)
 // W2-15 · W2-21 reorder(다음 명령 둘의 순서 바꿈): 「켜기」 → 곧 「끄기」 → 기기는 끄기를 먼저 적용 · 보고(순번 n+1) → 앞 명령(켜기 · n)은 그 보고로 반영 확인
+//   D-068 — 기기 카드의 전원 Switch는 명령이 끝날 때까지 진행 중이라 같은 카드에서 곧 「끄기」를 낼 수 없다 → 「끄기」는 다른 관리자 창의 방 카드 「모두 끄기」로
 //   (승인 방식 — appliedSeq ≥ 내 순번) + 성공 + 경고 「뒤 명령이 결과를 덮었습니다」 · 기기가 늦게 낸 앞 명령 응답(superseded)은 끝난 명령이라 기록만 ·
 //   명령마다 자기 응답으로만 바뀜(뒤 명령의 진행 표시를 앞 응답이 바꾸지 않음) · 끝 표시 꺼짐
 // W2-22 late-old-report: 「켜기」 반영 뒤 옛 「켜짐」 보고를 5초 뒤 다시 보냄 → 「끄기」 반영 → 시험 시계를 5.5초 옮겨 옛 보고가 나가게 함 →
@@ -16,14 +17,42 @@ export async function run(ctx) {
 
   // ── W2-15 · W2-21 ──
   await ctx.injectFault(ctx.api, LIGHT, "reorder")
+  const other = (await ctx.open()).page
+  await ctx.signIn(other, ctx.base, "admin")
+  await ctx.openControl(other, ctx.base)
+  await ctx.openRoomCard(other, "room-a")
   await ctx.watchControl(page, LIGHT)
-  await page.locator('[data-part="turn-on"]').click()
+  await ctx.flipPower(page, "on")
   const first = await ctx.waitFor("W2-15 켜기 명령", async () => {
     const c = await ctx.latestCommand(page)
     return c?.text.startsWith("켜기") ? c : false
   })
-  await page.locator('[data-part="turn-off"]').click()
-  const second = await ctx.newCommand(page, first.commandId, "applied")
+  await other.locator('[data-part="room-off"]').click()
+  // 뒤 명령(다른 창 · 이 기기 줄)의 진행 — 앞으로만(보냄 … 반영 확인) · 앞 명령 응답으로 실패 · 다른 상태가 끼지 않음
+  const order = ["sent", "accepted", "responded", "applied"]
+  const seq2 = []
+  const second = await ctx.waitFor(
+    "W2-15 뒤 명령(모두 끄기) 반영 확인",
+    async () => {
+      const row = await other.evaluate((id) => {
+        const el = document.querySelector(
+          `[data-part="room-row"][data-device="${id}"]`
+        )
+        return el === null
+          ? null
+          : {
+              status: el.getAttribute("data-status"),
+              commandId: el.getAttribute("data-command"),
+              text:
+                el
+                  .querySelector('[data-part="room-row-progress"]')
+                  ?.textContent?.trim() ?? "",
+            }
+      }, LIGHT)
+      if (row?.status && seq2.at(-1) !== row.status) seq2.push(row.status)
+      return row?.status === "applied" ? row : false
+    }
+  )
   ctx.check(second.text.startsWith("끄기"), `W2-15 뒤 명령 글 — ${second.text}`)
   await ctx.waitFor("W2-21 앞 명령도 반영 확인(덮음)", async () => {
     const rows = await ctx.historyRows(page)
@@ -32,16 +61,12 @@ export async function run(ctx) {
       ? rows
       : false
   })
-  const log = await ctx.watched(page)
-  // 뒤 명령의 진행 표시는 앞으로만(보냄 … 반영 확인) — 앞 명령 응답으로 실패 · 다른 상태가 끼지 않음
-  const order = ["sent", "accepted", "responded", "applied"]
-  const seq2 = log
-    .filter((s) => s.command === second.commandId && s.status)
-    .map((s) => order.indexOf(s.status))
+  const idx2 = seq2.map((st) => order.indexOf(st))
   ctx.check(
-    seq2.every((v, i) => v >= 0 && (i === 0 || v >= seq2[i - 1])),
+    idx2.every((v, i) => v >= 0 && (i === 0 || v >= idx2[i - 1])),
     `W2-15 뒤 명령 진행이 앞뒤로 흔들림 — ${seq2.join(",")}`
   )
+  await other.context().close()
   const server = await ctx.deviceNow(ctx.api, LIGHT)
   ctx.check(
     server.state.values.power === "off" &&
@@ -65,14 +90,14 @@ export async function run(ctx) {
   await ctx.wide(ctx, page, "W2-21 뒤 명령이 결과를 덮음")
 
   // ── W2-22 늦은 옛 보고 ──
-  await ctx.pressFor(page, "turn-on")
+  await ctx.powerFor(page, "on")
   await ctx.waitFor(
     "W2-22 켜짐 보고가 서버에 있음",
     async () =>
       (await ctx.deviceNow(ctx.api, LIGHT)).state.values.power === "on"
   )
   await ctx.injectFault(ctx.api, LIGHT, "late-old-report")
-  await ctx.pressFor(page, "turn-off")
+  await ctx.powerFor(page, "off")
   const offState = await ctx.deviceNow(ctx.api, LIGHT)
   await ctx.watchControl(page, LIGHT)
   await ctx.api.shift(5_500)

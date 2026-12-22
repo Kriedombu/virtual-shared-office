@@ -54,18 +54,38 @@ export async function run(ctx) {
   const before = await ctx.deviceNow(ctx.api, LIGHT)
   ctx.check(before.state.values.power === "off", "시작 — 조명이 꺼져 있지 않음")
 
-  // ── W2-5 단추는 목표 상태 둘 — 뒤집는 단추 없음 ──
-  const buttons = await page
-    .locator('[data-part="controls"] button')
-    .allInnerTexts()
+  // ── W2-5 전원은 Switch 하나(D-068) — 이름은 기기 이름 · 켜짐/꺼짐은 보고한 상태 · 켜기 · 끄기 단추는 없음 ──
+  const sw = await page.evaluate(() => {
+    const el = document.querySelector(
+      '[data-part="controls"] [data-part="power-switch"]'
+    )
+    const input = el?.querySelector("input")
+    return {
+      count: document.querySelectorAll(
+        '[data-part="controls"] [data-part="power-switch"]'
+      ).length,
+      role: input?.getAttribute("role") ?? null,
+      checked: input?.checked ?? null,
+      label: el?.textContent?.trim() ?? null,
+      buttons: [
+        ...document.querySelectorAll('[data-part="controls"] button'),
+      ].map((b) => b.textContent.trim()),
+    }
+  })
   ctx.check(
-    buttons.map((b) => b.trim()).join(",") === "켜기,끄기",
-    `W2-5 제어 단추 — ${buttons.join(",")}`
+    sw.count === 1 &&
+      sw.role === "switch" &&
+      sw.checked === false &&
+      sw.label === "회의실 A 조명 1" &&
+      sw.buttons.length === 0,
+    `W2-5 전원 Switch — ${JSON.stringify(sw)}`
   )
 
   // ── W2-3 누른 뒤 다음 그림 안에 「보냄」 ──
   await page.evaluate(() => {
-    const btn = document.querySelector('[data-part="turn-on"]')
+    const btn = document.querySelector(
+      '[data-part="device-detail"] [data-part="power-switch"]'
+    )
     btn.addEventListener(
       "click",
       () => {
@@ -84,7 +104,7 @@ export async function run(ctx) {
     )
   })
   await ctx.watchControl(page, LIGHT)
-  await page.locator('[data-part="turn-on"]').click()
+  await ctx.flipPower(page, "on")
   const afterClick = await ctx.waitFor("W2-3 다음 그림 글", () =>
     page.evaluate(() => window.__afterClick ?? false)
   )
@@ -160,10 +180,12 @@ export async function run(ctx) {
     .click()
   await w2.locator('[data-part="control-table"]').waitFor()
   const b1 = await latestId(ctx, page)
-  await page.locator('[data-part="turn-off"]').click()
+  await ctx.flipPower(page, "off")
   const accepted = await waitStatus(ctx, page, "accepted", "W2-11 접수됨", b1)
   // 접수됨 동안 표(다른 화면)도 켜짐 그대로
   const tableDuring = await ctx.shownPower(w2, LIGHT)
+  // 전원 Switch도 보고한 켜짐 그대로 · 명령이 끝날 때까지 진행 중(D-068 — 누른 목표를 먼저 보이지 않음)
+  const switchDuring = await ctx.powerState(page)
   const off = await waitStatus(ctx, page, "applied", "W2-11 반영 확인", b1)
   const log2 = await ctx.watched(page)
   const mine = log2.filter((s) => s.command === off.commandId)
@@ -192,6 +214,10 @@ export async function run(ctx) {
     `W2-1 명령 진행 동안 방 칠이 바뀜 — ${paints.join(" → ")}`
   )
   ctx.check(
+    switchDuring?.checked === true && switchDuring.pending === true,
+    `W2-1 접수됨 동안 전원 Switch — ${JSON.stringify(switchDuring)}`
+  )
+  ctx.check(
     tableDuring.table === "on",
     `W2-1 접수됨 동안 표 기기 표시 — ${tableDuring.table}`
   )
@@ -200,9 +226,10 @@ export async function run(ctx) {
     async () => (await ctx.shownPower(w2, LIGHT)).table === "off"
   )
 
-  // ── W2-5 다른 창에서 이미 켠 기기에 「켜기」 → 켜짐 그대로 ──
+  // ── W2-5 다른 창에서 켠 기기 — Switch는 보고한 켜짐으로 보이고, 누르면 목표 상태 「끄기」(뒤집는 명령 없음 · D-068) ──
+  // 같은 목표를 다시 내는 길(점검 8)은 방 카드 「모두 켜기」(W2-54 — 이미 그 상태인 기기에도 같은 목표)
   const b2 = await latestId(ctx, page)
-  await page.locator('[data-part="turn-on"]').click()
+  await ctx.flipPower(page, "on")
   await waitStatus(ctx, page, "applied", "W2-5 관리자 켜기", b2)
   const seqOn = (await ctx.deviceNow(ctx.api, LIGHT)).state.appliedSeq
   await w2
@@ -210,24 +237,34 @@ export async function run(ctx) {
     .filter({ hasText: /^도면$/ })
     .click()
   await ctx.openDevice(w2, LIGHT)
+  await ctx.waitFor(
+    "W2-5 운영자 Switch가 보고한 켜짐",
+    async () => (await ctx.powerState(w2))?.checked === true
+  )
   const b3 = await latestId(ctx, w2)
-  await w2.locator(`[data-part="turn-on"]`).click()
-  await waitStatus(ctx, w2, "applied", "W2-5 운영자 켜기(같은 목표)", b3)
+  await ctx.flipPower(w2, "off")
+  const c5 = await waitStatus(ctx, w2, "applied", "W2-5 운영자 끄기", b3)
   const after5 = await ctx.deviceNow(ctx.api, LIGHT)
   ctx.check(
-    after5.state.values.power === "on" && after5.state.appliedSeq === seqOn + 1,
-    `W2-5 끝 상태 — ${after5.state.values.power} · 순번 ${seqOn} → ${after5.state.appliedSeq}`
+    c5.text.startsWith("끄기 — 반영 확인") &&
+      after5.state.values.power === "off" &&
+      after5.state.appliedSeq === seqOn + 1,
+    `W2-5 끝 상태 — ${c5.text} · ${after5.state.values.power} · 순번 ${seqOn} → ${after5.state.appliedSeq}`
   )
-  ctx.check(
-    (await ctx.shownPower(page, LIGHT)).detail === "on",
-    "W2-5 관리자 화면 켜짐 그대로"
+  await ctx.waitFor(
+    "W2-5 관리자 Switch도 보고한 꺼짐",
+    async () => (await ctx.powerState(page))?.checked === false
   )
 
-  // ── W2-13(가) 「켜기」를 빠르게 두 번 → 명령 하나 · 순번 한 번 ──
+  // ── W2-13(가) 전원 Switch를 빠르게 두 번 → 명령 하나 · 순번 한 번 ──
   await ctx.openControl(page, ctx.base, OUTLET)
   const o0 = (await ctx.deviceNow(ctx.api, OUTLET)).state.appliedSeq
   const b4 = await latestId(ctx, page)
-  await page.locator('[data-part="turn-on"]').dblclick()
+  await ctx.waitFor(
+    "W2-13 Switch 꺼짐 · 누를 수 있음",
+    async () => (await ctx.powerState(page))?.disabled === false
+  )
+  await ctx.powerSwitch(page).dblclick()
   await waitStatus(ctx, page, "applied", "W2-13 두 번 누름 반영", b4)
   const o1 = await ctx.deviceNow(ctx.api, OUTLET)
   const rows13 = await ctx.historyRows(page)
@@ -240,7 +277,7 @@ export async function run(ctx) {
   await ctx.injectFault(ctx.api, OUTLET, "double-response")
   await ctx.watchControl(page, OUTLET)
   const b5 = await latestId(ctx, page)
-  await page.locator('[data-part="turn-off"]').click()
+  await ctx.flipPower(page, "off")
   const c26 = await waitStatus(ctx, page, "applied", "W2-26 반영 확인", b5)
   const seq26 = statuses(await ctx.watched(page), c26.commandId)
   const o2 = await ctx.deviceNow(ctx.api, OUTLET)
@@ -271,9 +308,7 @@ export async function run(ctx) {
   await ctx.openControl(page, ctx.base, "room-b-light-1")
   const ids = []
   for (let i = 0; i < 6; i++) {
-    await page
-      .locator(`[data-part="${i % 2 === 0 ? "turn-on" : "turn-off"}"]`)
-      .click()
+    await ctx.flipPower(page, i % 2 === 0 ? "on" : "off")
     const c = await ctx.waitFor(`W2-38 ${i + 1}번째 반영`, async () => {
       const l = await ctx.latestCommand(page)
       return l?.status === "applied" && !ids.includes(l.commandId) ? l : false

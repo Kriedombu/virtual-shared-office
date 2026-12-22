@@ -411,10 +411,8 @@ export const messages = {
       fault: "장애 주입",
       none: "—",
     },
-    // 제어 — 단추는 목표 상태를 말한다(뒤집는 단추 없음 · 플랜 3장 8번)
+    // 제어 — 전원은 Switch(기기 이름 · 보고한 상태 — D-068) · 보내는 명령은 목표 상태(뒤집는 명령 없음 · 플랜 3장 8번)
     controlsLabel: "제어",
-    turnOn: "켜기",
-    turnOff: "끄기",
     setpointLabel: "설정 온도(℃)",
     setpointHelp: "16-30도 정수로 넣습니다",
     setpointInvalid: "설정 온도는 16-30도 정수로 넣습니다",

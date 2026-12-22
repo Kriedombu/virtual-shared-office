@@ -485,6 +485,7 @@ export function Control({
         live={live}
         state={state}
         device={device}
+        name={name ?? device.id}
         offline={offline}
         fault={faults.map.get(device.id)}
         faults={faults}
@@ -1104,6 +1105,7 @@ function DeviceDetail({
   live,
   state,
   device,
+  name,
   offline,
   fault,
   faults,
@@ -1113,6 +1115,8 @@ function DeviceDetail({
   readonly live: Live
   readonly state: LiveState
   readonly device: DeviceEntry
+  /** 기기 이름 — 전원 Switch의 이름(D-068) */
+  readonly name: string
   readonly offline: boolean
   readonly fault: FaultInfo | undefined
   readonly faults: FaultBoardView
@@ -1194,7 +1198,12 @@ function DeviceDetail({
       {controls && (
         <Stack gap="item" data-part="controls">
           <ControlLock locked={snap.controlsLocked}>
-            <PowerButtons send={send} inFlight={inFlight} />
+            <PowerSwitch
+              name={name}
+              power={reported.power}
+              send={send}
+              inFlight={inFlight}
+            />
             {hvac !== undefined && (
               <SetpointForm
                 initial={String(hvac.setpoint)}
@@ -1299,35 +1308,37 @@ function DeviceDetail({
   )
 }
 
-function PowerButtons({
+/**
+ * 전원 Switch(D-068 — 사용자 「켜던 끄던 텍스트만 나오지 버튼이 바뀌지 않아서 직관적이지 않아」) — 켜짐 · 꺼짐은 기기가 보고한 상태만(W2-1).
+ * 누르면 목표 상태 명령(켜기 · 끄기 — 뒤집는 명령 없음 W2-5)을 보내고, 그 명령이 끝날 때까지(보냄 · 접수됨 · 응답 받음) isPending.
+ * 보고 없음 · 잠김(끊김 · 동기화하는 중 · 오프라인 모드 — ControlLock)이면 끔. 진행 줄은 따로(W2-2)
+ */
+function PowerSwitch({
+  name,
+  power,
   send,
   inFlight,
 }: {
+  readonly name: string
+  readonly power: "on" | "off" | "none"
   readonly send: (t: Target) => void
   readonly inFlight: (t: Target) => boolean
 }) {
   const locked = useControlLock()
+  const pending = inFlight({ power: "on" }) || inFlight({ power: "off" })
   return (
-    <ButtonGroup align="start">
-      <Button
-        variant="outline"
-        isDisabled={locked}
-        isPending={inFlight({ power: "on" })}
-        onPress={() => send({ power: "on" })}
-        data-part="turn-on"
-      >
-        {t.turnOn}
-      </Button>
-      <Button
-        variant="outline"
-        isDisabled={locked}
-        isPending={inFlight({ power: "off" })}
-        onPress={() => send({ power: "off" })}
-        data-part="turn-off"
-      >
-        {t.turnOff}
-      </Button>
-    </ButtonGroup>
+    <Switch
+      isSelected={power === "on"}
+      isDisabled={locked || power === "none"}
+      isPending={pending}
+      onChange={(on) => {
+        if (!pending) send({ power: on ? "on" : "off" })
+      }}
+      data-part="power-switch"
+      data-power={power}
+    >
+      {name}
+    </Switch>
   )
 }
 

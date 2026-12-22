@@ -10,10 +10,22 @@
 //   5. vercel.json을 그 폴더에 복사(Vercel은 올리는 폴더 뿌리의 vercel.json을 읽는다 — 공식 문서 vercel.json)
 //   6. 프로젝트가 있는지(`vercel project inspect`) — 없으면 `--create`일 때만 `vercel project create`
 //   7. `vercel deploy <폴더> --prod --yes --project <프로젝트>`(공식 문서 https://vercel.com/docs/cli/deploy — stdout이 배포 주소)
+// 🔴 Vercel CLI는 기본 무시 목록(node_modules · .pnp* 등)에 걸린 파일을 올리지 않는다 → 모바일 웹 내보내기의 `assets/__node_modules/.pnpm/…`
+//   (Pretendard 글꼴 · 내비게이션 그림)은 올라가지 않고 SPA 되돌림 HTML이 왔다(D-068). 내보낸 뒤 그 자산을 무시되지 않는 이름으로 옮기고
+//   번들의 주소를 같이 바꾼다(moveIgnoredAssets) · checkBuild가 「올리지 않을 파일 0」 · 「번들이 부르는 /assets/ 파일이 모두 있음」을 본다
 // 배포 뒤 검사: `pnpm public:headers` · `pnpm smoke:public`(사람이 부르는 명령 — 게이트 · CI에 넣지 않음 · 사람이 정할 것 8번)
 import { spawnSync } from "node:child_process"
-import { copyFileSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { join } from "node:path"
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
+import { dirname, join, relative, sep } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 
 import { DEPLOY, SERVER_URL, VERCEL_ACCOUNT, crossLinks } from "./targets.mjs"
@@ -21,6 +33,102 @@ import { ROOT, expectedConfig, readConfig } from "./vercel-config.mjs"
 
 const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi
 const LOCAL_ADDRESS = /127\.0\.0\.1|localhost:8787/
+
+// Vercel CLI 기본 무시 목록(공식 문서 https://vercel.com/docs/deployments/build-features#ignored-files-and-folders ·
+// CLI getVercelIgnore의 ignores 배열과 같음 — 판이 바뀌면 이 목록도 견준다). 슬래시 없는 꼴은 어느 마디에도 걸린다(gitignore 규칙)
+const VERCEL_IGNORED = [
+  ".hg",
+  ".git",
+  ".gitmodules",
+  ".svn",
+  ".cache",
+  ".next",
+  ".now",
+  ".vercel",
+  ".npmignore",
+  ".dockerignore",
+  ".gitignore",
+  ".*.swp",
+  ".DS_Store",
+  ".wafpicke-*",
+  ".lock-wscript",
+  ".env.local",
+  ".env.*.local",
+  ".venv",
+  ".pnp*",
+  "npm-debug.log",
+  "config.gypi",
+  "node_modules",
+  "__pycache__",
+  "venv",
+  "CVS",
+]
+const IGNORED_SEGMENT = new RegExp(
+  `^(?:${VERCEL_IGNORED.map((g) =>
+    g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")
+  ).join("|")})$`
+)
+
+/** 올리는 폴더 기준 상대 경로(`/` 구분)가 Vercel 기본 무시 목록에 걸리는지 */
+export function vercelIgnored(rel) {
+  const parts = rel.split("/")
+  return (
+    parts.some((p) => IGNORED_SEGMENT.test(p)) ||
+    parts.some((p, i) => p === ".yarn" && parts[i + 1] === "cache")
+  )
+}
+
+/** 무시되는 마디를 무시되지 않는 이름으로(node_modules → nm · 앞 점 → dot-) */
+function unignoredSegment(p) {
+  if (!IGNORED_SEGMENT.test(p) && p !== ".yarn") return p
+  if (p === "node_modules") return "nm"
+  if (p.startsWith(".")) return `dot-${p.slice(1)}`
+  return `${p}-`
+}
+
+/**
+ * Vercel이 올리지 않을 자산을 옮기고 글 파일(.js · .html · .css · .json)의 주소를 바꾼다 — 돌려주는 값: 옮긴 수.
+ * 번들에 옛 주소가 남으면 멈춘다(바꾸기가 덜 됨)
+ */
+export function moveIgnoredAssets(dir) {
+  const rels = files(dir).map((f) => relative(dir, f).split(sep).join("/"))
+  const moves = rels
+    .filter(vercelIgnored)
+    .map((from) => [from, from.split("/").map(unignoredSegment).join("/")])
+  for (const [from, to] of moves) {
+    mkdirSync(dirname(join(dir, to)), { recursive: true })
+    renameSync(join(dir, from), join(dir, to))
+  }
+  // 비운 폴더를 치운다(빈 폴더만 지움 — rmdir는 내용이 있으면 실패)
+  const dirs = new Set(
+    moves.flatMap(([from]) =>
+      from
+        .split("/")
+        .slice(0, -1)
+        .map((_, i, a) => a.slice(0, i + 1).join("/"))
+    )
+  )
+  for (const d of [...dirs].sort((a, b) => b.length - a.length))
+    try {
+      rmdirSync(join(dir, d))
+    } catch {
+      // 다른 파일이 남은 폴더 — 그대로 둔다
+    }
+  const texts = files(dir).filter((f) => /\.(?:js|html|css|json)$/.test(f))
+  for (const f of texts) {
+    const before = readFileSync(f, "utf8")
+    let after = before
+    for (const [from, to] of moves)
+      after = after.replaceAll(`/${from}`, `/${to}`)
+    if (after !== before) writeFileSync(f, after)
+  }
+  const left = texts.filter((f) =>
+    moves.some(([from]) => readFileSync(f, "utf8").includes(`/${from}`))
+  )
+  if (left.length > 0)
+    stop(`옮긴 자산의 옛 주소가 남았습니다: ${left.join(", ")}`)
+  return moves.length
+}
 
 /** 빌드 결과 폴더의 파일(하위 폴더까지) */
 function files(dir) {
@@ -48,6 +156,26 @@ export function checkBuild(dir) {
   if (local.length > 0)
     problems.push(
       `번들에 이 기계 주소가 있습니다: ${local.map((f) => f.slice(dir.length + 1)).join(", ")}`
+    )
+  // Vercel이 올리지 않을 파일(D-068 — 공개 모바일 웹에서 글꼴 대신 HTML이 옴)
+  const rels = files(dir).map((f) => relative(dir, f).split(sep).join("/"))
+  const dropped = rels.filter(vercelIgnored)
+  if (dropped.length > 0)
+    problems.push(
+      `Vercel이 올리지 않을 파일 ${dropped.length}개(기본 무시 목록 — node_modules · .pnp* 등): ${dropped[0]}`
+    )
+  // 번들이 부르는 /assets/ 파일이 올릴 목록에 있는지
+  const have = new Set(rels.filter((r) => !vercelIgnored(r)))
+  const missing = [
+    ...new Set(
+      bodies.flatMap((b) =>
+        [...b.matchAll(/["'`]\/(assets\/[^"'`?#\s]+)["'`]/g)].map((m) => m[1])
+      )
+    ),
+  ].filter((r) => !have.has(r))
+  if (missing.length > 0)
+    problems.push(
+      `번들이 부르는 자산 ${missing.length}개가 올릴 목록에 없습니다: ${missing[0]}`
     )
   return problems
 }
@@ -86,7 +214,11 @@ export function buildForDeploy(app) {
       }
     )
     if (r.status !== 0) stop(`expo export web 실패(종료 ${r.status})`)
-    return join(ROOT, a.dir, outDir)
+    const dir = join(ROOT, a.dir, outDir)
+    console.log(
+      `Vercel 기본 무시 목록에 걸린 자산 ${moveIgnoredAssets(dir)}개를 옮김(D-068)`
+    )
+    return dir
   }
   const args = [
     "--filter",

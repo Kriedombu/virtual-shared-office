@@ -8,7 +8,12 @@ import { ScrollView, StyleSheet, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { messages } from "../messages.ts"
 import type { Account, SessionStore, SignOutReason } from "../session.ts"
-import { loginView, orderAccounts, ROLE_COUNT } from "../model/login.ts"
+import {
+  loginView,
+  orderAccounts,
+  ROLE_COUNT,
+  wakingNow,
+} from "../model/login.ts"
 import { once } from "../model/once.ts"
 import { useDemoAccounts } from "../query.ts"
 import { ink, size } from "../theme.ts"
@@ -46,9 +51,14 @@ export function LoginScreen({
   const pendingId = login.isPending ? login.variables : undefined
   const view = loginView({
     hasServer: api !== null,
-    isPending: accounts.isPending,
+    // 「다시 시도」로 다시 받는 동안(앞 오류 · 받은 목록 없음)도 불러오는 중으로
+    isPending:
+      accounts.isPending ||
+      (accounts.isFetching && accounts.data === undefined),
     isError: accounts.isError,
     count: list.length,
+    // 연결 실패 뒤 다시 묻는 중 — 무료 서버가 깨어나는 동안(D-068)
+    waking: wakingNow(accounts),
   })
   // 다시 그리기 전 빠른 두 번 누름도 요청 하나(MB-19) — 실패는 login.isError가 보임
   const busy = useRef(false)
@@ -96,6 +106,11 @@ export function LoginScreen({
             <StateBox title={t.noServer} testID="no-server" />
           ) : view === "loading" ? (
             <Skeleton rows={ROLE_COUNT} label={t.loading} />
+          ) : view === "waking" ? (
+            <View style={s.stack} testID="accounts-waking">
+              <Notice tone="info" text={t.waking} live />
+              <Skeleton rows={ROLE_COUNT} label={t.loading} />
+            </View>
           ) : view === "error" ? (
             <StateBox
               title={t.error}

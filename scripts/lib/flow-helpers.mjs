@@ -1571,18 +1571,76 @@ export async function injectFault(api, deviceId, scenario) {
   return api.fault(await tokenOf(api, "admin"), deviceId, scenario)
 }
 
+/** 기기 카드의 전원 Switch(D-068) — 켜짐 · 꺼짐은 기기가 보고한 상태 · 누르면 목표 상태 명령 · 그 명령이 끝날 때까지 isPending */
+export const powerSwitch = (page) =>
+  page.locator('[data-part="device-detail"] [data-part="power-switch"]')
+
+/** 전원 Switch의 지금 — 보고 상태(data-power) · 켜짐 표시 · 진행 중(data-pending-field) · 잠김 */
+export async function powerState(page) {
+  return page.evaluate(() => {
+    const el = document.querySelector(
+      '[data-part="device-detail"] [data-part="power-switch"]'
+    )
+    if (!el) return null
+    const input = el.querySelector("input")
+    return {
+      power: el.getAttribute("data-power"),
+      checked: input?.checked ?? null,
+      pending: el.hasAttribute("data-pending-field"),
+      disabled:
+        input?.disabled === true || el.getAttribute("data-disabled") === "true",
+    }
+  })
+}
+
 /**
- * 단추를 누르고 새 명령(앞 가장 새 명령과 다른 ID)이 그 상태가 될 때까지 — 누른 직후 스냅숏이 다음 그림에 오기 전,
+ * 전원 Switch를 target 쪽으로 누른다(명령을 기다리지 않음) — 보고 상태가 반대이고 진행 중 · 잠김이 아닐 때까지 기다린 뒤.
+ * 이미 target이면 Switch로는 같은 목표를 낼 수 없다(뒤집는 Switch — 같은 목표를 다시 내는 시험은 방 카드 「모두 켜기」로 · D-068)
+ */
+export async function flipPower(page, target) {
+  const want = target === "on" ? "off" : "on"
+  await waitFor(
+    `전원 Switch ${want === "on" ? "켜짐" : "꺼짐"} · 누를 수 있음`,
+    async () => {
+      const s = await powerState(page)
+      return s !== null && s.power === want && !s.pending && !s.disabled
+    }
+  )
+  await powerSwitch(page).click()
+}
+
+/**
+ * 지금 보고의 반대 목표 — Switch를 누르면 낼 명령(보고가 켜짐이면 "off"). 앞 흐름에 따라 켜져 있을 수도 있는 기기에 쓴다
+ * (옛 「켜기」 단추는 이미 켜진 기기에도 눌렸다 — Switch는 같은 목표를 낼 수 없음 · D-068)
+ */
+export async function oppositePower(page) {
+  const s = await waitFor("전원 Switch 보고 · 누를 수 있음", async () => {
+    const now = await powerState(page)
+    return now !== null &&
+      (now.power === "on" || now.power === "off") &&
+      !now.pending &&
+      !now.disabled
+      ? now
+      : false
+  })
+  return s.power === "on" ? "off" : "on"
+}
+
+/** 목표 → 명령 진행 글의 앞(「켜기」 · 「끄기」) */
+export const powerWord = (target) => (target === "on" ? "켜기" : "끄기")
+
+/**
+ * 전원 Switch를 누르고 새 명령(앞 가장 새 명령과 다른 ID)이 그 상태가 될 때까지 — 누른 직후 스냅숏이 다음 그림에 오기 전,
  * 앞 명령의 「반영 확인」을 새 명령의 것으로 읽지 않게(검증기록 — 23 W2-5 첫 실행)
  */
-export async function pressFor(
+export async function powerFor(
   page,
-  part,
+  target,
   status = "applied",
   timeout = 15_000
 ) {
   const before = (await latestCommand(page))?.commandId ?? null
-  await page.locator(`[data-part="${part}"]`).click()
+  await flipPower(page, target)
   return newCommand(page, before, status, timeout)
 }
 

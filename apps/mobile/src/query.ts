@@ -3,6 +3,7 @@
 // 다시 받는 주기를 두지 않는다(DR-7 — 서버를 주기로 깨우지 않음 · refetchInterval 없음)
 import {
   QueryClient,
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -18,6 +19,7 @@ import {
   type ReservationInput,
 } from "@vso/api"
 import { useCallback, useRef } from "react"
+import { wakeDelay, wakeRetry } from "./model/login.ts"
 import { once } from "./model/once.ts"
 import type { Session, SessionStore } from "./session.ts"
 
@@ -64,15 +66,21 @@ export function sessionApi(
   })
 }
 
-export const useDemoAccounts = (api: ApiClient | null) =>
-  useQuery({
+/** 데모 계정 질의 — 무료 서버가 깨어나는 동안 약 1분 남짓 다시 묻는다(D-068 · model/login.ts `wakeRetry`) */
+export const demoAccountsQuery = (api: ApiClient | null) =>
+  queryOptions({
     queryKey: queryKeys.demoAccounts(),
     queryFn: ({ signal }) => {
       if (api === null) throw new Error("no server")
       return api.listDemoAccounts({ signal })
     },
     enabled: api !== null,
+    retry: wakeRetry,
+    retryDelay: wakeDelay,
   })
+
+export const useDemoAccounts = (api: ApiClient | null) =>
+  useQuery(demoAccountsQuery(api))
 
 export const useReservations = (api: ApiClient) =>
   useQuery({

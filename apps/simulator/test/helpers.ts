@@ -52,9 +52,20 @@ export class FakeClock implements Clock {
           next = entry
       }
       if (next === undefined) break
-      this.timers.delete(next[0])
+      // 같은 시각에 걸린 타이머는 Node 이벤트 루프처럼 한 번(timers 단계)에 차례대로 돌리고 서버를 한 번 기다린다 —
+      // 타이머마다 기다리면 하루를 감을 때 기다림이 15만 번이라 부하에 약했다(rules AR-16 시간 초과 · D-068)
       this.t = next[1].at
-      next[1].fn()
+      for (;;) {
+        let due:
+          [TimerId, { at: number; fn: () => void; order: number }] | undefined
+        for (const entry of this.timers) {
+          if (entry[1].at !== this.t) continue
+          if (due === undefined || entry[1].order < due[1].order) due = entry
+        }
+        if (due === undefined) break
+        this.timers.delete(due[0])
+        due[1].fn()
+      }
       if (this.server) await this.server.idle()
     }
     this.t = target

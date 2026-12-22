@@ -19,7 +19,7 @@ export async function run(ctx) {
   // ── W2-12(나) 기기 응답 시간 초과 ──
   await ctx.injectFault(ctx.api, LIGHT, "very-slow-response")
   await ctx.watchControl(page, LIGHT)
-  const c = await ctx.pressFor(page, "turn-on", "timedOut", 12_000)
+  const c = await ctx.powerFor(page, "on", "timedOut", 12_000)
   const log = await ctx.watched(page)
   const mine = log.filter((s) => s.command === c.commandId)
   const acc = mine.find((s) => s.status === "accepted")
@@ -101,11 +101,7 @@ export async function run(ctx) {
     }
     await ctx.injectFault(ctx.api, OUTLET, "ack-no-apply")
     await ctx.watchControl(page, OUTLET)
-    responded = await ctx.pressFor(
-      page,
-      target === "on" ? "turn-on" : "turn-off",
-      "responded"
-    )
+    responded = await ctx.powerFor(page, target, "responded")
   }
   await enter()
   const respondedNote = await ctx.latestCommand(page)

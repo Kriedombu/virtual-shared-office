@@ -8,6 +8,10 @@ describe("M-0 상태", () => {
     const base = { hasServer: true, isPending: false, isError: false }
     expect(loginView({ ...base, hasServer: false, count: 3 })).toBe("noServer")
     expect(loginView({ ...base, isPending: true, count: 0 })).toBe("loading")
+    // D-068 연결 실패 뒤 다시 묻는 중 — 깨어나는 중 안내
+    expect(
+      loginView({ ...base, isPending: true, waking: true, count: 0 })
+    ).toBe("waking")
     expect(loginView({ ...base, isError: true, count: 0 })).toBe("error")
     expect(loginView({ ...base, count: 0 })).toBe("empty")
     expect(loginView({ ...base, count: 3 })).toBe("list")

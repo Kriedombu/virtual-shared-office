@@ -65,9 +65,7 @@ export async function run(ctx) {
   await closedBy("Esc", async () => {
     // 기기 표시를 누른 포인터가 남아 툴팁이 열려 있으면 Esc는 툴팁만 닫는다 — 치운 뒤(ctx.restPointer)
     await ctx.restPointer(page, "W2-37 Esc")
-    await page
-      .locator('[data-part="device-detail"] [data-part="turn-on"]')
-      .focus()
+    await ctx.powerSwitch(page).locator("input").focus()
     await page.keyboard.press("Escape")
   })
   await ctx.openDevice(page, LIGHT)
@@ -87,7 +85,7 @@ export async function run(ctx) {
     { timeout: 20_000 }
   )
   await ctx.waitControl(page, 45_000)
-  const c9 = await ctx.pressFor(page, "turn-on")
+  const c9 = await ctx.powerFor(page, "on")
   ctx.check(c9.status === "applied", "W2-37 9 다시 맞춘 뒤 명령")
 
   // ── 11 진짜 오프라인 ──

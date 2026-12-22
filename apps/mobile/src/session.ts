@@ -29,7 +29,13 @@ export type SessionStore = {
   signOut(reason: SignOutReason): void
 }
 
-export function createSessionStore(): SessionStore {
+/**
+ * 세션 저장소. `beforeSignOut`은 로그아웃 · 만료 · 세대 바뀜이 일어나는 그 길에서 동기로 — 듣는 쪽(React)이 로그인 화면을 그리기 전에 돈다.
+ * 앞 계정의 조회 캐시는 여기서 비운다(D-068 — 로그인 화면이 붙은 뒤 effect에서 비우면 막 시작한 데모 계정 질의까지 지워 Skeleton에서 멈춤)
+ */
+export function createSessionStore(
+  options: { readonly beforeSignOut?: () => void } = {}
+): SessionStore {
   let state: SessionState = { kind: "out", reason: null }
   const listeners = new Set<() => void>()
   const set = (s: SessionState) => {
@@ -44,7 +50,9 @@ export function createSessionStore(): SessionStore {
     },
     signIn: (session) => set({ kind: "in", session }),
     signOut(reason) {
-      if (state.kind === "in") set({ kind: "out", reason })
+      if (state.kind !== "in") return
+      options.beforeSignOut?.()
+      set({ kind: "out", reason })
     },
   }
 }

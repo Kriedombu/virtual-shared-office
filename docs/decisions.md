@@ -739,3 +739,43 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 바꾸지 않은 것: desktop 묶기의 plist 3.x(@electron/packager · osx-sign · universal — 개발 의존이라 `audit --prod` 밖 · 이 앱이 만든 Info.plist만 읽음). 전체 `plist` 묶음은 그 셋의 CJS 호출을 시험하지 않은 채 바꾸게 되어 하지 않음
 - 막는 검사: `check:audit`(gate:checks) 그대로. 위반 주입: 묶음 줄을 지우고 설치 → 감사 1 → 되돌림 → cmp 같음 → 0
 - 지울 때: simple-plist가 plist 5 이상을 받는 판이 나오면 이 줄을 지운다
+
+## D-068 휴대폰 · 아이패드로 본 결함과 개선 — 로그아웃 뒤 Skeleton · 깨어나는 서버 · 아래 탭 · 전원 Switch · 알림 채널 · 공개 모바일 웹 글꼴 (2026-12-22)
+
+- 사용자 원문: 「하단 탭 클릭 시 생기는 동심원이 무식하게 커」 · 「냉난방 켜고 끄기는 스위치 방식이 좋지 않을까?」 · 「아이패드에서 켜니까 하단에 버튼 반절만한 흰색 줄이 있어」 · 「로그아웃하고 관리자, 운영자, 사용자로 들어가기가 안보이고 회색으로만 뜨는」 · 협업 요청 C-72에 「판정은 뭐 판정하라는건지 모르겠고」 → 권고대로
+- A 로그아웃 뒤 역할 단추 대신 Skeleton에 멈춤
+  - 원인(확인): `apps/mobile/App.tsx`가 그린 뒤 effect에서 `state.kind === "out"`이면 `queryClient.clear()` — 로그인 화면이 먼저 그려지며 시작한 데모 계정 질의까지 지워 결과가 오지 않음(로그아웃 두 번째에 재현)
+  - 고친 것: 세션 저장소 `createSessionStore({ beforeSignOut })` — 로그아웃 · 만료 · 세대 바뀜 길에서 듣는 쪽에 알리기 전에 동기로 비움(`session.ts` · `App.tsx`). web · admin은 로그아웃에 캐시를 비우지 않고 kiosk는 QueryClient가 없어 같은 꼴 없음
+  - 막는 검사: `check:mobile-web` 「M-0 로그아웃 세 번」(로그인 → 서버 연결 → 로그아웃 세 번 · 역할 단추 셋 · 마지막에 사용자로 들어감) · 단위 `query.test.ts`(beforeSignOut이 듣는 쪽보다 먼저 · 세 번 동안 질의 success). 위반 주입: 옛 effect를 되살림 → `check:mobile-web` 1(「M-0 로그아웃 2번째 뒤 「admin」 단추 없음」) → 되돌림 cmp 같음 → 0
+- B 무료 서버가 깨어나기 전에 모바일 로그인이 포기함(10초 × 2)
+  - 웹: QueryClient `retry: false` — 한 번(10초) 묻고 오류 Alert 「서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다」 + 「다시 시도」(저절로 다시 묻지 않음)
+  - 고친 것(모바일 데모 계정 질의만): 실패 꼴이 network · timeout이면 6번 더(시간 초과 뒤 2초 · 곧바로 끊김 뒤 10초 — 약 1분 남짓) · 그동안 웹 글 그대로 안내 + Skeleton(`accounts-waking`) · 500 등은 한 번 · 401 · 403은 다시 묻지 않음 · 그래도 안 되면 지금의 오류 + 「다시 시도」(`model/login.ts` `wakeRetry` · `wakeDelay` · `wakingNow` · `query.ts` · `Login.tsx`)
+  - 막는 검사: 단위(가짜 fetch · 가짜 시계 — 늦음 · 끊김이 섞인 뒤 성공 · 계속 늦음 7번 60-90초 · 계속 끊김 7번 · 500은 2번 · 깨어나는 중 아님) · `check:mobile-web` 「M-0 깨어나는 중」(앞 두 요청을 끊음 → 안내 → 45초 안에 역할 단추 · 요청 3번 · axe). 위반 주입: 다시 묻기를 한 번으로 → 단위 3 실패 → 되돌림 cmp 같음 → 0
+- C 아래 탭
+  - 원인(확인): ① bottom-tabs 7.23.0 기본 단추 `PlatformPressable`이 Android에서 `android_ripple: { borderless: true }` — 물결이 탭 칸 밖으로 퍼짐(에뮬레이터 주입 그림) ② `tabBarActiveBackgroundColor`가 고른 칸 전체를 칠하는데 홈 표시줄 위에서 끊겨 아래 안전 영역이 흰 띠로 남음(iPad 시뮬레이터 그림)
+  - 고친 것: 고른 탭은 아이콘 뒤 알약(nav-active · 높이 = 단추 높이 c-h · 폭 두 배 — Material 3 내비게이션 막대 꼴) · 칸 바탕은 칠하지 않음 · 탭 단추를 `PlatformPressable`로 넘기며 `borderless: false`(물결이 탭 칸 안) · 누름 색 press · 막대 높이 = 알약 + 이름 줄 + 여백 + 안전 영역. 의존 `@react-navigation/elements`(bottom-tabs가 쓰는 같은 한 벌 · JS만 — 네이티브 다시 빌드 필요 없음)
+  - 확인: iPad Air 11(M2) 시뮬레이터 전 · 뒤 · Android 에뮬레이터(API 36 · Expo Go 58.0.7) 물결 전(옛 borderless 주입) · 뒤 · `check:mobile-web` axe 0 · 누르는 대상 24px 이상. 실기기는 협업 요청 C-74
+- D 전원은 Switch 하나(사용자 결정)
+  - 웹 기기 카드: 「켜기」 · 「끄기」 단추 둘 → kriedombu-ui `Switch`(이름 = 기기 이름 · `isSelected` = 기기가 보고한 켜짐 · 명령이 끝날 때까지 `isPending` · 보고 없음 · 잠김이면 `isDisabled`) · 모바일 타일: RN `Switch`(`value` = 보고 · 접근 이름 = 기기 이름 · `aria-busy` · 진행 중 · 보낸 직후 누름은 받지 않음)
+  - 바꾸지 않은 것: 명령은 여전히 목표 상태(누르면 보고의 반대 목표 「켜기」 또는 「끄기」 — 뒤집는 명령 없음) · 진행 줄(「켜기 — 반영 확인 …」) · 방 카드 「모두 켜기」 · 「모두 끄기」(같은 목표를 다시 내는 길 — 점검 8은 여기로)
+  - 뒤집은 앞 결정: 판정 표 08 W2-5(「뒤집는 단추 없음」) · 사람이 정할 것 16번(D-035 — 두 단추 같은 강조) · 15 MB-22(「뒤집는 스위치 하나로 두지 않음」). 고친 판정 표 줄: 08 W2-1 · 3 · 5 · 9 · 13 · 15 · 17 · 22-25 · 27 · 33-35 · 50 · 정할 것 2 · 16번 · 15 MB-22 · 50 · 61 · 점검표 P-7 · P-13 · 16 MS-10 — 머리에 「바뀜(D-068)」. 검증기록은 그때의 기록이라 고치지 않음
+  - 시험: `scripts/lib/flow-helpers.mjs` `powerSwitch` · `powerState` · `flipPower` · `powerFor`(옛 `pressFor` · `turn-on` · `turn-off`는 레포에 0) · web e2e 22-34 · 38 · 40 · admin 05 · W2-15는 둘째 명령을 다른 관리자 창의 방 카드 「모두 끄기」로(Switch는 진행 중이면 같은 카드에서 반대 명령을 받지 않음) · `check:mobile-web` M-1(첫 Switch 이름 · 꺼짐 · 일반 사용자 누름 → 권한 거절 · Switch 그대로 · 관리자 → 반영 확인 → 켜짐) · `scripts/record-demo.mjs` · `docs/녹화-차례.md` 0:40 · `scripts/demo.mjs` 안내(녹화는 돌리지 않음 — D-066)
+  - 위반 주입: 웹 Switch가 보고 대신 진행 중 명령의 목표를 보임 → `e2e/23` 1(「W2-1 접수됨 동안 전원 Switch — checked false · pending true」 — 보고는 켜짐) → 되돌림 cmp 같음 → 0. 흐름을 새 꼴로 바꾸며 난 실패 둘(29 W2-25 · 31 W2-20 — 앞 흐름으로 이미 켜진 기기에 「켜기」를 누르던 가정)은 같은 원인 꼴이라 도우미 `oppositePower` · `powerWord` 한 벌로 고침(Switch는 보고의 반대 목표만 냄)
+- E 작은 것
+  - ① `pnpm mobile:phone` 둘째 줄에 공개 모바일 웹 주소(`targets.mjs` `MOBILE.url` — 서버가 허용한 출처만 받음)
+  - ② 공개 모바일 웹에서 Pretendard 글꼴 자리로 HTML이 옴 — 원인(확인): `expo export -p web`이 패키지 자산을 `assets/__node_modules/.pnpm/…/node_modules/…`에 두는데 Vercel CLI(62.2.0 — 기본 무시 목록 `node_modules` · `.pnp*` …)가 그 파일을 올리지 않아 SPA 되돌림이 `index.html`을 줌(공식 문서 build-features 「ignored files and folders」 · 커뮤니티 「node_modules는 덮어 쓸 수 없음」 — `.vercelignore` 부정은 쓰지 않음). 고친 것: `scripts/deploy/vercel.mjs` `moveIgnoredAssets` — 내보낸 뒤 무시 목록에 걸리는 자산(이번 15개 — 글꼴 넷 · 내비게이션 그림)을 걸리지 않는 이름(`node_modules` → `nm` · 앞 점 → `dot-`)으로 옮기고 번들 주소를 바꿈 · `checkBuild`가 「Vercel이 올리지 않을 파일 0」 · 「번들이 부르는 /assets/ 파일이 모두 올릴 목록에 있음」을 봄(앱 넷). 확인: `deploy:mobile --dry` 0 · CLI 무시 규칙 + ignore 라이브러리로 만든 올릴 목록에 .otf 넷 · 번들이 부르는 자산 9 모두 · 내보낸 폴더를 Vercel처럼 띄워 글꼴 응답 200 font/otf · web · admin · kiosk `--dry` 0 · 단위 `vercel.test.mjs`. 위반 주입: 옮기기를 뺌 → `--dry` 1(「Vercel이 올리지 않을 파일 15개」 · 「번들이 부르는 자산 9개가 올릴 목록에 없습니다」) → 되돌림 cmp 같음 → 0. 배포는 하지 않음
+  - ③ 점검표 P-9 · P-10 「로컬 시뮬레이션」 → 「오프라인 모드」(화면 글은 D-065)
+  - ④ 관리자 규칙 양식 동작 칸 글 「전원 차단 — 재실 0명은 끄는 조건입니다」 → 「끄기 — 재실 0명은 끄는 조건입니다」(C-72 E 권고 · 판정 표 18 AR-34 · 사람이 정할 것 2번 · admin e2e 15). 시드 규칙 이름 「재실 0명 10분 — 전원 차단」은 데이터라 그대로
+  - ⑤ 협업 요청 C-72 닫음
+- F Expo Go Android 알림 탭의 붉은 LogBox(메인 세션이 이번 묶음에 더함)
+  - 원인(확인): Expo Go Android(SDK 58 · Expo Go 58.0.7 · 에뮬레이터 API 36)는 `ExpoNotificationChannelManager`의 읽기 · 쓰기가 모두 `NullPointerException … getClass() on a null object reference`로 거절된다 — 디버거로 `getNotificationChannelsAsync` · `setNotificationChannelAsync`(인자 둘 · 이름만) 모두 같은 거절 · 권한 읽기는 됨(`denied · canAskAgain`). 같은 증상의 열린 이슈 expo/expo#53907(Expo Go 58.0.5 · Android 13). 라이브러리는 채널 제공자를 이름으로 찾는데(`registry.getModule("NotificationsChannelsProvider")`) Expo Go는 자기 꼴(`ScopedNotificationsChannelsProvider` — 「TODO … refactor this for expo go」)을 옛 등록 길로 넣는다 → 찾지 못해 null이 되는 것으로 **추정**. 공식 문서는 「Expo Go에서 로컬 알림은 된다」 · 「채널을 하나 만들기 전에는 권한 창이 뜨지 않는다」
+  - 이 레포 결함: `notify-os.native.ts` `ensureChannel()`의 거절을 `NotifyBar`(`notifyOs.permission().then` — catch 없음)가 잡지 않아 붉은 LogBox · 거절한 약속을 `??=`로 기억해 다시 해 보지도 않음
+  - 고친 것: 알림 파일의 함수는 거절 · 던짐을 밖으로 내지 않는다(`settle` 한 곳 · `onOpen` · `takeLaunch`는 try) · 채널 실패는 기억하지 않고 다음 부름에 다시 · 채널을 못 만들면 권한 「unavailable」(권한 창을 띄우지 않음 · 알림을 내지 않음) · M-2 위 안내 「이 실행 환경에서는 휴대폰 알림을 보낼 수 없습니다」 + 「Android Expo Go가 알림 채널을 만들지 못합니다. 이상은 아래 목록에서 봅니다」(`notify-os-types.ts` · `messages.ts` · `Alerts.tsx`). 판정 표 20 NT-16에 적음
+  - 같은 꼴 훑기(apps/mobile 전체 — 잡지 않은 네이티브 약속 거절): 약속을 돌려주는 네이티브 부름은 모두 `notify-os.native.ts`에 있다(`expo-notifications`는 린트가 이 파일에만 허락 · `Linking.openSettings`도 여기). 부르는 쪽 넷 — `NotifyBar` 권한(잡지 않음 → 이번 결함) · 「알림 켜기」 `once(…request)`(잡지 않음) · 「설정 열기」 `openSettings`(잡지 않음) · `App.tsx` `present`(이미 catch). 경계에서 막아 넷 모두 풀림. `expo-font` `useFonts`는 오류를 값으로 돌려줌 · 그 밖 약속은 REST(TanStack Query · 두 갈래 `then`)
+  - 막는 검사: 단위 `notify-os.native.test.ts`(가짜 네이티브 — 채널 거절이면 unavailable · 권한 창 0 · 알림 0 / 모든 부름이 거절 · 던짐이어도 어느 함수도 거절하지 않음 / 채널 실패 뒤 다시 되면 권한 그대로 / ios는 채널 없음). 위반 주입: 고치기 전 파일 → 3 실패 · 채널 실패 기억을 되살림 → 1 실패 → 되돌림 cmp 같음 → 0. 에뮬레이터: 알림 탭 → `notify-unavailable` · 붉은 LogBox 없음(그림). Android에서 실제 알림은 EAS 설치 파일로(협업 요청 C-75)
+- G 시험 도구 FakeClock이 부하에 약함(메인 세션 — 문서를 고친 뒤 둘째 `gate:fast`가 simulator `rules.test.ts` AR-16 20초 시간 초과로 1)
+  - 원인(확인 · 잰 값): AR-16처럼 하루 가까이 감는 시험에서 1초 주기 타이머가 151,664번 돌고 `FakeClock.advance`가 타이머마다 `server.idle()`(setImmediate 세 바퀴)을 기다려 감기 9.46초 가운데 9.17초가 기다림이었다. 혼자 돌리면 통과하지만 다른 레포의 브라우저 시험이 부하 평균 11-14를 만들자 20초를 넘김. 다시 돌려 덮지 않음
+  - 고친 것: `apps/simulator/test/helpers.ts` — 같은 시각에 걸린 타이머는 Node 이벤트 루프의 timers 단계처럼 한 번에 차례대로 돌리고(그 자리에서 0ms로 건 것 포함) 서버는 시각마다 한 번만 기다림. 같은 감기 9.46초 → 3.78초(부하 13)
+  - 막는 검사: `test/fake-clock.test.ts`(같은 시각 타이머 차례 · 기다림은 시각마다 한 번). 위반 주입: 옛 꼴 → 1(「expected 5 to be 3」) → 되돌림 cmp 같음 → 0. simulator `pnpm test` 전체(31파일 · 209건 + 시간대 둘) 부하 11-12에서 0
+- 확인: `gate:fast` 0 · `check:lock` 0 · `export:mobile` 0 · `check:mobile-web` 0(화면 22) · `check:ui` 0 · 흐름 E2E web chromium(셋으로 나눠 — 21 · 20 · 20개 · 고친 23 · 29 · 31 다시) · firefox(둘로) · webkit(둘로) · admin · kiosk × 엔진 셋 모두 0 · `deploy:<앱> --dry` 넷 0 · 단위(mobile `query` · `login` · `notify-os.native` · `scripts/deploy/vercel.test.mjs`) 0. 돌리지 않음: `record:demo` · `capture:screens`(D-066) · 배포 · EAS 업데이트(메인 세션 몫)
+- 다시 올릴 곳: web(기기 카드 Switch) · mobile 웹(`pnpm deploy:mobile` — 글꼴 · Switch · 탭 · 로그아웃 · 깨어남) · EAS 업데이트(`pnpm eas:update` — 모바일 JS 전부. 새 의존 `@react-navigation/elements`는 JS만이고 네이티브 모듈이 없어 설치 파일 · Expo Go를 다시 빌드할 필요 없음) · admin(양식 글 「끄기 — …」) · kiosk는 바뀐 것 없음 · 서버 바뀐 것 없음

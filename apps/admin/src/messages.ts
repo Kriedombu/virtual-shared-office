@@ -377,7 +377,7 @@ export const messages = {
     whatTitle: "무엇을",
     actionField: "동작",
     actionOnText: "켜기 — 영업 시작 시간은 켜는 조건입니다",
-    actionOffText: "전원 차단 — 재실 0명은 끄는 조건입니다",
+    actionOffText: "끄기 — 재실 0명은 끄는 조건입니다",
     roomsField: "대상 방",
     roomsHelp: "하나 이상 고릅니다",
     roomsLoading: "방 목록을 받는 중입니다",

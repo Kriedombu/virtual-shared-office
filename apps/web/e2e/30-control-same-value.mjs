@@ -37,11 +37,11 @@ export async function run(ctx) {
 
   // ── (1) B n · A n+1 ──
   await ctx.injectFault(ctx.api, LIGHT, "slow-response")
-  await b.locator('[data-part="turn-on"]').click()
+  await ctx.flipPower(b, "on")
   const bAcc = await status(ctx, b, "W2-23 B 접수됨", "accepted")
   await faultGone(ctx, LIGHT)
   await ctx.injectFault(ctx.api, LIGHT, "slow-response")
-  await a.locator('[data-part="turn-on"]').click()
+  await ctx.flipPower(a, "on")
   const aAcc = await status(ctx, a, "W2-23 A 접수됨", "accepted")
   // B가 반영된 보고(값 켜짐 · appliedSeq n)
   const atB = await ctx.waitFor("W2-23 B 반영 보고", async () => {
@@ -76,13 +76,13 @@ export async function run(ctx) {
   // ── (2) A n · B n+1 · reorder ──
   await ctx.injectFault(ctx.api, LIGHT, "reorder")
   const aBefore = aDone.commandId
-  await a.locator('[data-part="turn-off"]').click()
+  await ctx.flipPower(a, "off")
   await ctx.waitFor("W2-23 A 끄기 보냄", async () => {
     const c = await ctx.latestCommand(a)
     return c && c.commandId !== aBefore ? c : false
   })
   const bBefore = bDone.commandId
-  await b.locator('[data-part="turn-off"]').click()
+  await ctx.flipPower(b, "off")
   const b2 = await ctx.newCommand(b, bBefore, "applied")
   const a2 = await ctx.newCommand(a, aBefore, "applied")
   ctx.check(

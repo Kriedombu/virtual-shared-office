@@ -192,6 +192,15 @@ function NotifyBar() {
     bar = (
       <Notice tone="info" text={n.web} note={n.webNote} testID="notify-web" />
     )
+  else if (permission === "unavailable")
+    bar = (
+      <Notice
+        tone="info"
+        text={n.unavailable}
+        note={n.unavailableNote}
+        testID="notify-unavailable"
+      />
+    )
   else if (permission === "undetermined")
     bar = (
       <Notice

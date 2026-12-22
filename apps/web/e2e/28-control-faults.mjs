@@ -77,7 +77,7 @@ export async function run(ctx) {
   // 다른 사람의 보통 기기 명령은 늦지 않음 — 운영자가 회의실 B 조명을 켬
   await ctx.openControl(other, ctx.base, "room-b-light-1")
   await ctx.watchControl(other, "room-b-light-1")
-  const ob = await ctx.pressFor(other, "turn-on")
+  const ob = await ctx.powerFor(other, "on")
   const obLog = (await ctx.watched(other)).filter(
     (s) => s.command === ob.commandId
   )
@@ -122,7 +122,7 @@ export async function run(ctx) {
   const o0 = (await ctx.deviceNow(ctx.api, OUTLET)).state
   await ctx.injectFault(ctx.api, OUTLET, "double-delivery")
   await ctx.watchControl(page, OUTLET)
-  const c14 = await ctx.pressFor(page, "turn-on")
+  const c14 = await ctx.powerFor(page, "on")
   const o1 = (await ctx.deviceNow(ctx.api, OUTLET)).state
   const flips = (await ctx.watched(page))
     .map((s) => s.detail)
@@ -141,7 +141,7 @@ export async function run(ctx) {
   await ctx.openControl(page, ctx.base, LIGHT)
   await ctx.injectFault(ctx.api, LIGHT, "fail-response")
   const l0 = (await ctx.deviceNow(ctx.api, LIGHT)).state
-  const f30 = await ctx.pressFor(page, "turn-on", "failed")
+  const f30 = await ctx.powerFor(page, "on", "failed")
   ctx.check(
     f30.noteText.includes("명령이 실패했습니다 — 기기가 실패로 답했습니다") &&
       f30.text.startsWith("켜기 — 실패"),

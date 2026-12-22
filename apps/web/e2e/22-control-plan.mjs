@@ -74,7 +74,7 @@ const cardOrder = (page, id) =>
     )
     const parts = [
       "card-reported",
-      "turn-on",
+      "power-switch",
       "setpoint",
       "history-fold",
       "fault-fold",
@@ -468,15 +468,20 @@ export async function run(ctx) {
   const want = {
     [demo.id]: [
       "card-reported",
-      "turn-on",
+      "power-switch",
       "history-fold",
       "fault-fold",
       "card-close",
     ],
-    [plainLight.id]: ["card-reported", "turn-on", "history-fold", "card-close"],
+    [plainLight.id]: [
+      "card-reported",
+      "power-switch",
+      "history-fold",
+      "card-close",
+    ],
     [hvac.id]: [
       "card-reported",
-      "turn-on",
+      "power-switch",
       "setpoint",
       "history-fold",
       ...(hvac.demo ? ["fault-fold"] : []),
@@ -708,9 +713,11 @@ export async function run(ctx) {
     page.evaluate(() => {
       const el = document.activeElement
       if (!el || el === document.body) return null
-      const s = getComputedStyle(el)
+      // 전원 Switch(D-068)는 숨은 input에 초점 · 초점 고리는 트랙에(kriedombu-ui Switch)
+      const sw = el.closest('[data-part="power-switch"]')
+      const s = getComputedStyle(sw?.querySelector(".kui-switch-track") ?? el)
       return {
-        part: el.getAttribute("data-part"),
+        part: sw !== null ? "power-switch" : el.getAttribute("data-part"),
         fold:
           el.closest("[data-part$='-fold']")?.getAttribute("data-part") ?? null,
         inCard: el.closest('[data-part="device-card"]') !== null,
@@ -758,19 +765,18 @@ export async function run(ctx) {
     async () => (await focusInfo())?.inCard === true
   )
   const reached = new Map()
-  for (let i = 0; i < 40 && reached.size < 5; i++) {
+  for (let i = 0; i < 40 && reached.size < 4; i++) {
     await page.keyboard.press("Tab")
     const f = await focusInfo()
     if (!f?.inCard) continue
-    if (f.part === "turn-on" || f.part === "turn-off")
-      reached.set(f.part, f.ring)
+    if (f.part === "power-switch") reached.set(f.part, f.ring)
     else if (f.input) reached.set("setpoint", f.ring)
     else if (f.fold === "history-fold") reached.set("history-fold", f.ring)
     else if (f.part === "card-close") reached.set("card-close", f.ring)
   }
   ctx.check(
-    reached.size === 5,
-    `W2-9 Tab으로 닿은 카드 안 ${[...reached.keys()].join(" · ")}/5`
+    reached.size === 4,
+    `W2-9 Tab으로 닿은 카드 안 ${[...reached.keys()].join(" · ")}/4`
   )
   for (const [k, ring] of reached) ctx.check(ring, `W2-9 ${k} 초점 고리 없음`)
   // 앞 단계의 포인터가 기기 표시 위에 남아 툴팁이 열려 있으면 Esc는 툴팁만 닫는다 — 치운 뒤(초점은 그대로 카드 안)
