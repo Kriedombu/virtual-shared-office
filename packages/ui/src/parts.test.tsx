@@ -417,6 +417,22 @@ describe("U-7 인증 · 권한 오류", () => {
     expect(box?.textContent).toContain("TOKEN_EXPIRED")
   })
 
+  test("U-7 인증 거절 card 꼴 — 본문 바탕 위 상자로 넘김(kriedombu-ui ErrorState card · 장부 K-5)", () => {
+    render(
+      <SignInRequired
+        title="로그인 시간이 끝났습니다"
+        description="데모 계정으로 다시 들어갈 수 있습니다."
+        action={<a href="/login">데모 로그인</a>}
+        variant="card"
+      />
+    )
+    expect(
+      document
+        .querySelector('[data-part="sign-in-required"]')
+        ?.getAttribute("data-variant")
+    ).toBe("card")
+  })
+
   test("U-7 권한 거절은 그 동작만 막는 위험 얼럿 — 둘 다 오프라인 모드(경고 모드 표시)으로 그리지 않음", () => {
     const { container } = render(
       <ActionDenied
@@ -487,8 +503,9 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
     expect(container.textContent).toContain("04:00")
     expect(container.textContent).toContain("초기화")
     // 띠의 짧은 글 자리에 짧은 글(넓은 글이 들어가면 짧은 글이 화면 어디에도 없다)
+    // 띠는 이름 붙은 region(kriedombu-ui v0.12.0 Banner — 앞은 note)
     const strip = container.querySelector(
-      '[data-part="shared-demo"][role="note"]'
+      '[data-part="shared-demo"][role="region"]'
     )
     expect(strip?.textContent).toContain(t.shortText)
   })

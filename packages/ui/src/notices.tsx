@@ -120,8 +120,8 @@ export type SignInRequiredProps = {
   readonly problemCode?: string
   /** HTTP 상태(401) 또는 MQTT CONNACK 이유 코드 그대로 */
   readonly status?: number
-  /** page 화면 가운데 · block 패널 안 */
-  readonly variant?: "page" | "block"
+  /** page 화면 가운데 · block 패널 안 · card 본문 바탕 위에 놓인 상자(선 · 바탕 — kriedombu-ui v0.12.0 ErrorState card · 장부 K-5) */
+  readonly variant?: "page" | "block" | "card"
 }
 
 /** 인증 거절(401 · CONNACK 인증 코드 — D-019) — 화면 오류 + 데모 로그인으로 가는 길. 로컬 시뮬레이션으로 보이지 않는다 */
@@ -215,7 +215,7 @@ export function OccupancyStatus({ show }: { readonly show: OccupancyShow }) {
 
 /** kiosk 띠의 글 — 이름 · 넓은 글 · 좁은 폭의 짧은 글 */
 export type SharedDemoText = {
-  /** 안내 띠의 이름(role="note") */
+  /** 안내 띠의 이름(이름 붙은 region — kriedombu-ui v0.12.0 Banner) */
   readonly label: string
   /** 넓은 글 — 함께 쓰는 한 공간 · 매일 04:00(Asia/Seoul) 처음 상태로 · 관리자의 처음 상태로 단추 */
   readonly text: string

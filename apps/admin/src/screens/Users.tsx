@@ -1,7 +1,7 @@
 // 화면 A-2 사용자 · 권한 — AdminFrame + ListDetailPage(화면 정리 A-2 · 패키지 예제 list-detail-page.tsx · 판정 표 10 AD-32-AD-41)
-// 목록: notice(공통 + 문구 둘 + 시드로 돌아감) → 사용자 표(이름 · 역할 · 구역 요약 · 열린 연결) — 고른 사용자는 주소 `?user=`(AD-41 점검 2)
+// 목록: 사용자 표(이름 · 역할 · 구역 요약 · 열린 연결) — 고른 사용자는 주소 `?user=`(AD-41 점검 2) · 표 최소 폭 0(목록 칸 1280에서 590 — 장부 K-9 · K-26)
 // 상세: 이름 · 역할 → 역할 · 담당 구역(EditableSection) → 권한 표(Mark — core 권한 규칙 결과) → 활성 연결 목록
-// ListDetailPage에는 notice · 주요 액션 슬롯이 없다 → 공통 얼럿을 목록 영역 맨 위에 둔다(kriedombu-ui 장부에 넣을 것 — 보고)
+// notice(공통 + 문구 둘 + 시드로 돌아감)는 페이지 notice 자리(v0.13.0 ListDetailPage notice — 장부 K-8 · 페이지 전체 폭이라 좁은 폭은 얼럿이 스스로 잼)
 // 운영자(판정 표 10 사람이 정할 것 4번): 목록은 REST가 403 → 요청하지 않고 ErrorState(page) 「사용자와 단말은 관리자만 볼 수 있습니다」
 // 저장 잠금: 로컬 시뮬레이션 · 다시 맞추는 중 · 끊김에는 「수정」을 잠그고 이유를 보인다(AD-39 — 로컬에서 바꾼 권한이 되는 것처럼 보이지 않음)
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -12,7 +12,6 @@ import {
   type ApiClient,
 } from "@vso/api"
 import { useAdminAccounts } from "@vso/api/hooks"
-import { useSharedDemoNarrow } from "@vso/ui"
 import {
   Alert,
   Button,
@@ -32,7 +31,6 @@ import {
   RadioGroup,
   SectionHead,
   Skeleton,
-  SkeletonGroup,
   Stack,
   type Column,
   type EditResult,
@@ -120,9 +118,6 @@ function AdminUsers({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const { settled, local, offline, data, state } = view
-  // 공통 얼럿은 목록 열 안에 있지만 페이지 notice 자리를 대신한다 — 「좁은 폭」은 페이지(ListDetailPage 뿌리) 폭으로 잰다(AD-7)
-  const pageBox = useRef<HTMLDivElement>(null)
-  const narrow = useSharedDemoNarrow(pageBox)
   const accounts = useAdminAccounts(api)
   const status = useQuery({
     queryKey: queryKeys.adminStatus(api.scope()),
@@ -207,41 +202,36 @@ function AdminUsers({
 
   const lock = local ? u.lockedLocal : !settled ? u.lockedSync : undefined
 
-  const listBody = (
-    <Stack gap="card">
-      {commonNotices(view, session, extra, narrow)}
-      {accounts.isError && list === undefined ? (
-        <ErrorState
-          variant="block"
-          level={2}
-          title={u.loadFailedTitle}
-          description={u.loadFailed}
-          retryLabel={u.retry}
-          onRetry={() => accounts.refetch()}
-          data-part="users-failed"
-        />
-      ) : accounts.isPending ? (
-        // 처음 받는 동안 — 화면 글 「…불러오는 중입니다」를 알림으로(DataTable의 isLoading은 패키지 글 「목록 — 불러오는 중」이라 판정 표 글과 다름)
-        <SkeletonGroup label={u.loading} data-part="users-loading">
-          <Skeleton lines={3} />
-        </SkeletonGroup>
-      ) : (
-        <DataTable
-          label={u.listLabel}
-          columns={columns}
-          rows={rows}
-          currentId={current?.id}
-          narrow="list"
-          data-part="users-table"
-        />
-      )}
-    </Stack>
-  )
+  const listBody =
+    accounts.isError && list === undefined ? (
+      <ErrorState
+        variant="card"
+        level={2}
+        title={u.loadFailedTitle}
+        description={u.loadFailed}
+        retryLabel={u.retry}
+        onRetry={() => accounts.refetch()}
+        data-part="users-failed"
+      />
+    ) : (
+      // 처음 받는 동안 — 표 스켈레톤 행 · 읽는 글은 화면 글 「…불러오는 중입니다」(loadingLabel — 장부 K-10)
+      <DataTable
+        label={u.listLabel}
+        columns={columns}
+        rows={rows}
+        currentId={current?.id}
+        isLoading={accounts.isPending}
+        loadingLabel={u.loading}
+        narrow="list"
+        minWidth={0}
+        data-part={accounts.isPending ? "users-loading" : "users-table"}
+      />
+    )
 
   return (
     <ListDetailPage
-      ref={pageBox}
       header={{ title: u.title, description: u.description }}
+      notice={commonNotices(view, session, extra)}
       list={{ label: u.listLabel, children: listBody }}
       detail={{
         label: u.detailLabel,

@@ -99,7 +99,7 @@ export function LiveGate({
     return (
       <OverviewPage width="full" header={{ title, isHidden: true }}>
         <SignInRequired
-          variant="block"
+          variant="card"
           title={c.signInTitle}
           description={c.signIn}
           status={state.signIn.status}
@@ -124,7 +124,7 @@ export function LiveGate({
         }
       >
         <ErrorState
-          variant="block"
+          variant="card"
           level={2}
           title={c.stateFailedTitle}
           description={c.stateFailed}
@@ -140,13 +140,11 @@ export function LiveGate({
 
 /**
  * 공통 얼럿 — 화면마다 더하는 얼럿(extra)은 끝에.
- * narrow: 목록 열 안에 둔 화면(A-2 · A-3 — ListDetailPage에 notice 자리가 없음)이 페이지 폭으로 잰 좁음(AD-7) — 없으면 얼럿의 부모 폭
  */
 export function commonNotices(
   view: LiveView,
   session: Session | undefined,
-  extra: readonly ReactNode[] = [],
-  narrow?: boolean
+  extra: readonly ReactNode[] = []
 ): ReactNode {
   const { state, snap, offline, now } = view
   // 연결 모드 줄이 맨 위 — web과 같이 페이지 머리 바로 아래(얼럿 사이에 홀로 뜨지 않게 · 디자인 확인 2026-12-19)
@@ -157,7 +155,6 @@ export function commonNotices(
       title={messages.sharedDemo.title}
       description={messages.sharedDemo.text}
       shortDescription={messages.sharedDemo.short}
-      narrow={narrow}
     />,
     <SyncingNotice
       key="sync"

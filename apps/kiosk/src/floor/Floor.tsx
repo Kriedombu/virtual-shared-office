@@ -119,7 +119,7 @@ export function Floor({
       {data === undefined ? (
         <SkeletonGroup label={t.loading} data-part="floor-loading">
           <Split asideWidth={320}>
-            {/* 상자 스켈레톤은 높이 없는 칸에서 0으로 접힌다(web W1-2) — 줄 스켈레톤으로 */}
+            {/* 도면은 비율(aspect-ratio)로 높이가 정해져 Skeleton height(길이 값)로 맞출 수 없다 — 도면 · 방 목록 모두 줄 꼴(장부 K-16) */}
             <Skeleton lines={4} />
             <Stack gap="item">
               {[0, 1, 2, 3].map((i) => (

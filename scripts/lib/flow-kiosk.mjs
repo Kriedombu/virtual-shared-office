@@ -275,12 +275,19 @@ export async function fixedSize(
           (el) =>
             `${el.tagName.toLowerCase()}[${el.getAttribute("data-part") ?? el.className}] ${el.scrollWidth}>${el.clientWidth}`
         )
+      // 맨 위 줄 지금 시각은 한 줄(끊김 얼럿이 넓어도 「01:5 / 5」로 쪼개지지 않음 — RowItem content · 장부 K-17 · KI-41)
+      const clock = document.querySelector('[data-part="clock"]')
+      const split =
+        clock !== null &&
+        clock.getBoundingClientRect().height >
+          Number.parseFloat(getComputedStyle(clock).lineHeight) * 1.5
       return {
         sw: d.scrollWidth,
         cw: d.clientWidth,
         sh: d.scrollHeight,
         ch: d.clientHeight,
         clipped,
+        split,
       }
     })
   const half = { width: size.width / 2, height: size.height / 2 }
@@ -296,6 +303,7 @@ export async function fixedSize(
           async () => {
             const m = await measure()
             if (m.sw > m.cw) throw new Error(`가로 ${m.sw}>${m.cw}`)
+            if (m.split) throw new Error("지금 시각이 두 줄로 쪼개짐")
             if (oneScreen && m.sh > m.ch)
               throw new Error(`세로 ${m.sh}>${m.ch}`)
             return m
@@ -322,6 +330,7 @@ export async function fixedSize(
             if (m.sw > m.cw) throw new Error(`가로 ${m.sw}>${m.cw}`)
             if (m.clipped.length)
               throw new Error(`잘림 ${m.clipped.join(" · ")}`)
+            if (m.split) throw new Error("지금 시각이 두 줄로 쪼개짐")
             return true
           },
           { timeout: 3_000 }
@@ -501,9 +510,11 @@ export async function kioskStorage(page) {
 export const kioskDialog = (page) =>
   page.locator('[role="dialog"], [role="alertdialog"]').last()
 
-/** K-3 대화상자를 바닥의 「닫기」로 닫고 닫힐 때까지(머리의 닫기 단추도 이름이 같아 바닥 것 — 마지막) */
+/** K-3 대화상자를 바닥 단추로 닫고 닫힐 때까지 — FormDialog는 「취소」(×는 「{제목} 닫기」 — 장부 K-18) · ConfirmDialog는 「닫기」 */
 export async function closeKioskDialog(page) {
-  await kioskDialog(page).getByRole("button", { name: "닫기" }).last().click()
+  await kioskDialog(page)
+    .getByRole("button", { name: /^(취소|닫기)$/ })
+    .click()
   await waitFor(
     "K-3 대화상자 닫힘",
     async () => (await kioskDialog(page).count()) === 0

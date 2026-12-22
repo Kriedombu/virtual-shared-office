@@ -3,7 +3,9 @@
 //   다시 보냄은 그때 보낸 입력 그대로 · 화면의 길이 검사 없이 보낸다: 끊긴 요청으로 서버에는 이미 예약이 생겼을 수 있고,
 //   화면의 어림 시각이 서버보다 조금 늦으면 그 예약이 「다음 예약」으로 보여 길이가 모두 막혀 다시 보냄이 나가지 않았다(검증기록 11)
 // - 두 번 눌러도 요청 하나(부품의 처리 중 + 여기서 한 번 더 막음 — KI-55)
-// - 연결이 끊겼거나 다시 맞추는 중이면 보내지 않고 까닭(KI-58 · 사람이 정할 것 7번) — 부품에 「보내기 잠금」 칸이 없어 오류 자리에 미리 보이고 누르면 거절(장부 K-13)
+// - 연결이 끊겼거나 다시 맞추는 중이면 보내지 않고 까닭(KI-58 · 사람이 정할 것 7번) — FormDialog 보내기 잠금(isSubmitDisabled · disabledReason — v0.13.0 · 장부 K-13)
+//   ConfirmDialog에는 까닭 칸이 없어(isConfirmDisabled뿐) 오류 자리에 미리 보이고 누르면 거절(장부 K-25)
+// - 보내지 않고 닫는 바닥 단추는 FormDialog 기본 「취소」 · ×는 「{제목} 닫기」(장부 K-18) — ConfirmDialog는 ×가 없어 「닫기」 그대로
 // - 서버가 거절하면 대화상자를 닫지 않고 그 까닭(서버 판정이 기준 — 화면의 사전 검사를 빼도 같은 거절)
 import { isApiError, newIdempotencyKey, type ApiClient } from "@vso/api"
 import {
@@ -54,11 +56,19 @@ export function errorOf(e: unknown, fallback: string): DialogError {
   return { title: fallback, detail: d.failedDetail }
 }
 
-/** 대화상자 안 보내기 잠금 — 끊김 · 다시 맞추는 중 모두 「연결이 끊겨 예약할 수 없습니다」(판정 표 KI-58 원문) · 로컬은 대화상자가 닫힘 */
-const lockError = (lock: Lock): DialogError | null =>
+/** 대화상자 안 보내기 잠금 까닭 — 끊김 · 다시 맞추는 중 모두 「연결이 끊겨 예약할 수 없습니다」(판정 표 KI-58 원문) · 로컬은 대화상자가 닫힘 */
+const lockReason = (lock: Lock): string | undefined =>
   lock === undefined
-    ? null
-    : { title: lock === "local" ? door.lockedLocal : door.lockedOffline }
+    ? undefined
+    : lock === "local"
+      ? door.lockedLocal
+      : door.lockedOffline
+
+/** ConfirmDialog 몫 — 까닭 칸이 없어 오류 자리에(장부 K-25) */
+const lockError = (lock: Lock): DialogError | null => {
+  const why = lockReason(lock)
+  return why === undefined ? null : { title: why }
+}
 
 /** 응답의 예약 시각(ms) — 꼴이 틀리면 undefined(KI-59 「서버 500 · 꼴 → 예약하지 못했습니다」 — 틀린 꼴을 성공으로 그리지 않음) */
 function timeOf(
@@ -83,13 +93,17 @@ function useAttempt<I = undefined>() {
   const kept = useRef<I | undefined>(undefined)
   const busy = useRef(false)
   const [error, setError] = useState<DialogError | null>(null)
+  // 응답만 끊긴 시도가 남아 있는가 — 그리기에서 읽는 값(빈 상태 잠금은 남은 시도가 없을 때만 — 머리 주석)
+  const [hasKept, setHasKept] = useState(false)
   return {
     error,
     setError,
+    hasKept,
     /** 입력이 바뀌면 새 키 */
     reset: () => {
       key.current = undefined
       kept.current = undefined
+      setHasKept(false)
     },
     /** 응답만 끊긴 시도가 남아 있으면 그때 보낸 입력(같은 키로 그대로 다시 보낼 것) */
     keptInput: (): I | undefined =>
@@ -108,11 +122,14 @@ function useAttempt<I = undefined>() {
         const r = await send(key.current)
         key.current = undefined
         kept.current = undefined
+        setHasKept(false)
         return r
       } catch (e) {
-        if (!keepKey(e)) {
+        if (keepKey(e)) setHasKept(true)
+        else {
           key.current = undefined
           kept.current = undefined
+          setHasKept(false)
         }
         setError(errorOf(e, fallback))
         throw e
@@ -155,17 +172,13 @@ export function BookDialog({
     (l) => l.minutes === minutes && l.blockedBy === undefined
   )
   const empty = actions.bookEmptyAt
-  const shownError =
-    attempt.error ??
-    lockError(lock) ??
-    (empty !== undefined ? { title: d.empty(hm(empty)) } : null)
+  // 보내기 잠금 까닭 — 연결 잠금이 먼저 · 빈 상태는 응답만 끊긴 시도가 없을 때만(그 시도는 같은 본문으로 다시 보냄 — 머리 주석)
+  const reason =
+    lockReason(lock) ??
+    (empty !== undefined && !attempt.hasKept ? d.empty(hm(empty)) : undefined)
 
+  // 잠그면 부품이 부르지 않는다(누름 · Enter 모두 — isSubmitDisabled)
   const submit = async () => {
-    const locked = lockError(lock)
-    if (locked !== null) {
-      attempt.setError(locked)
-      throw new Error("locked")
-    }
     // 응답만 끊긴 시도가 있으면 그 본문 그대로(서버가 한 번만 처리 · 같은 응답) — 화면의 길이 검사는 새 시도에만(model bookInput)
     const input = bookInput(attempt.keptInput(), chosen, title, d.titleDefault)
     if (input === undefined) {
@@ -192,16 +205,15 @@ export function BookDialog({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       onSubmit={submit}
+      description={d.bookDescription}
       submitLabel={d.submit}
       pendingLabel={d.pending}
-      cancel={d.cancel}
-      error={shownError}
+      isSubmitDisabled={reason !== undefined}
+      disabledReason={reason}
+      error={attempt.error}
       data-part="book-dialog"
     >
       <Stack>
-        <Prose>
-          <p data-part="dialog-description">{d.bookDescription}</p>
-        </Prose>
         {empty === undefined && (
           <RadioGroup
             label={d.lengthLabel}
@@ -262,12 +274,9 @@ export function ExtendDialog({
   readonly onDone: (newEnd: number) => void
 }) {
   const attempt = useAttempt()
+  const reason = lockReason(lock)
+  // 잠그면 부품이 부르지 않는다(isSubmitDisabled)
   const submit = async () => {
-    const locked = lockError(lock)
-    if (locked !== null) {
-      attempt.setError(locked)
-      throw new Error("locked")
-    }
     const r = await attempt.run(
       (key) => api.extendReservation(current.id, {}, key),
       d.extendFailed
@@ -285,14 +294,15 @@ export function ExtendDialog({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       onSubmit={submit}
+      description={d.extendDescription}
       submitLabel={d.extendSubmit}
       pendingLabel={d.extendPending}
-      cancel={d.cancel}
-      error={attempt.error ?? lockError(lock)}
+      isSubmitDisabled={reason !== undefined}
+      disabledReason={reason}
+      error={attempt.error}
       data-part="extend-dialog"
     >
       <Prose>
-        <p data-part="dialog-description">{d.extendDescription}</p>
         <p data-part="extend-target">
           {d.target(current.title, range(current.startAt, current.endAt))}
         </p>

@@ -1,6 +1,6 @@
 // 화면 값 — 모두 @vso/tokens에서(5-2 4번 · 판정 표 15 MB-12). 밀도 compact · 모서리 base(D-031) · 색은 라이트 고정(정할 것 9)
 // 글꼴: kriedombu-ui가 쓰는 Pretendard 1.3.9 — 굵기 400 · 500(컨트롤) · 600(강조) · 700(제목)을 각각의 이름으로 넣는다(정할 것 8 · App.tsx useFonts)
-import { color, density, motion, radius, space } from "@vso/tokens"
+import { color, density, fixed, motion, radius, space } from "@vso/tokens"
 
 export const ink = color.light
 export const size = density.compact
@@ -18,7 +18,11 @@ export const FONT = {
 export type FontRole = keyof typeof FONT
 
 /**
- * kriedombu-ui가 토큰 없이 px로 쓰는 시트 값(v0.10.0 `overlay.css` `.kui-dialog-x` 28 · HeroUI 손잡이 36 × 4) — 짝 쪽(`pnpm capture:mobile-pairs`)으로 견줌.
- * 토큰이 생기면 그 값으로 바꾼다(디자인 시스템 요청 — docs/kriedombu-ui-요청.md)
+ * 시트 닫기 · 손잡이 — kriedombu-ui v0.13.0 토큰(장부 K-20 · D-072): 닫기는 밀도를 따르는 `--kui-c-h-sm`(compact 28) ·
+ * 손잡이는 밀도와 상관없는 `--kui-sheet-handle-w` · `--kui-sheet-handle-h`(@vso/tokens `fixed`). 짝 쪽(`pnpm capture:mobile-pairs`)으로 견줌
  */
-export const SHEET_FIXED = { close: 28, handleW: 36, handleH: 4 } as const
+export const SHEET_FIXED = {
+  close: size["c-h-sm"],
+  handleW: fixed["sheet-handle-w"],
+  handleH: fixed["sheet-handle-h"],
+} as const

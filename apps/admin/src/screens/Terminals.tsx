@@ -1,5 +1,6 @@
 // 화면 A-3 단말 등록 · 상태 — AdminFrame + ListDetailPage + FormDialog(코드 내주기) · ConfirmDialog(폐기 · 재발급)(화면 정리 A-3 · 판정 표 10 AD-42-AD-53)
-// 목록: notice(공통 + 문구 둘 + 결과) → 「등록 코드 발급」 → 단말 표(이름 · 맡은 방 · 상태 · 마지막 갱신 · 열린 연결) — 고른 단말은 주소 `?terminal=`
+// 머리: 주요 액션 「등록 코드 발급」(잠기면 이유 글을 단추 아래 — ListDetailPage primaryAction · 장부 K-8) · notice(공통 + 문구 둘 + 결과 — 페이지 전체 폭)
+// 목록: 단말 표(이름 · 맡은 방 · 상태 · 마지막 갱신 · 열린 연결) — 고른 단말은 주소 `?terminal=` · 표 최소 폭 0(목록 칸 1280에서 590 — 장부 K-9 · K-26)
 // 상세: 이름 · 맡은 방 · 상태 · 허용 기능(Mark) · 「폐기」 · 「재발급」 · 체험 단말이면 「초기 데이터에 고정 — 넓힐 수 없음」
 // 등록 코드는 대화상자 안 상태에만 둔다 — 닫으면 버리고(mutation.reset) 다시 보이지 않는다 · 브라우저 저장소 · 콘솔에 남기지 않는다(AD-43 · 플랜 337행)
 // 잠금: 체험 단말은 데모 배포(dist-demo)일 때만 화면이 잠근다(D-021 — 검토 모드에서는 폐기 · 재발급이 됨 · 서버는 꼴과 관계없이 DEMO_LOCKED · AD-48)
@@ -15,7 +16,6 @@ import {
 } from "@vso/api/hooks"
 import { commandError, retryable } from "../errors.ts"
 import { KIOSK_ABILITIES } from "@vso/core"
-import { useSharedDemoNarrow } from "@vso/ui"
 import {
   Alert,
   Button,
@@ -41,7 +41,6 @@ import {
   Row,
   SectionHead,
   Skeleton,
-  SkeletonGroup,
   Stack,
   StatusBadge,
   type Column,
@@ -144,9 +143,6 @@ function AdminTerminals({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const { settled, local, offline, data } = view
-  // 공통 얼럿은 목록 열 안에 있지만 페이지 notice 자리를 대신한다 — 「좁은 폭」은 페이지(ListDetailPage 뿌리) 폭으로 잰다(AD-7)
-  const pageBox = useRef<HTMLDivElement>(null)
-  const narrow = useSharedDemoNarrow(pageBox)
   const client = useQueryClient()
   const terminals = useAdminTerminals(api)
   const status = useQuery({
@@ -279,56 +275,33 @@ function AdminTerminals({
       />
     )
 
-  const listBody = (
-    <Stack gap="card">
-      {commonNotices(view, session, extra, narrow)}
-      <Stack gap="tight">
-        <ButtonGroup>
-          <Button
-            variant="primary"
-            isDisabled={lock !== undefined}
-            onPress={() => {
-              setOutcome(undefined)
-              setIssueOpen(true)
-            }}
-            data-part="issue-open"
-          >
-            {tm.issue}
-          </Button>
-        </ButtonGroup>
-        {lock !== undefined && (
-          <Prose>
-            <p data-part="issue-lock-reason">{lock}</p>
-          </Prose>
-        )}
-      </Stack>
-      {terminals.isError && list === undefined ? (
-        <ErrorState
-          variant="block"
-          level={2}
-          title={tm.loadFailedTitle}
-          description={tm.loadFailed}
-          retryLabel={tm.retry}
-          onRetry={() => terminals.refetch()}
-          data-part="terminals-failed"
-        />
-      ) : terminals.isPending ? (
-        // 처음 받는 동안 — 화면 글 「…불러오는 중입니다」를 알림으로(DataTable의 isLoading은 패키지 글 「목록 — 불러오는 중」이라 판정 표 글과 다름)
-        <SkeletonGroup label={tm.loading} data-part="terminals-loading">
-          <Skeleton lines={2} />
-        </SkeletonGroup>
-      ) : (
-        <DataTable
-          label={tm.listLabel}
-          columns={columns}
-          rows={rows}
-          currentId={current?.id}
-          narrow="list"
-          data-part="terminals-table"
-        />
-      )}
-    </Stack>
-  )
+  const listBody =
+    terminals.isError && list === undefined ? (
+      <ErrorState
+        variant="card"
+        level={2}
+        title={tm.loadFailedTitle}
+        description={tm.loadFailed}
+        retryLabel={tm.retry}
+        onRetry={() => terminals.refetch()}
+        data-part="terminals-failed"
+      />
+    ) : (
+      // 처음 받는 동안 — 표 스켈레톤 행 · 읽는 글은 화면 글 「…불러오는 중입니다」(loadingLabel — 장부 K-10)
+      <DataTable
+        label={tm.listLabel}
+        columns={columns}
+        rows={rows}
+        currentId={current?.id}
+        isLoading={terminals.isPending}
+        loadingLabel={tm.loading}
+        narrow="list"
+        minWidth={0}
+        data-part={
+          terminals.isPending ? "terminals-loading" : "terminals-table"
+        }
+      />
+    )
 
   const afterCommand = () => {
     void client.invalidateQueries({
@@ -342,8 +315,18 @@ function AdminTerminals({
   return (
     <>
       <ListDetailPage
-        ref={pageBox}
         header={{ title: tm.title, description: tm.description }}
+        primaryAction={{
+          label: tm.issue,
+          onPress: () => {
+            setOutcome(undefined)
+            setIssueOpen(true)
+          },
+          isDisabled: lock !== undefined,
+          disabledReason: lock,
+          "data-part": "issue-open",
+        }}
+        notice={commonNotices(view, session, extra)}
         list={{ label: tm.listLabel, children: listBody }}
         detail={{
           label: tm.detailLabel,
@@ -659,7 +642,6 @@ function IssueDialog({
       title={tm.issueTitle}
       submitLabel={tm.issueSubmit}
       pendingLabel={tm.issuePending}
-      cancel={messages.status.cancel}
       onSubmit={submit}
       isPending={create.isPending}
       error={commandError(create.error, tm.issueFailed, tm.issueFailedDetail)}

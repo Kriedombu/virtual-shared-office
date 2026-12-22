@@ -76,8 +76,21 @@ export async function run(ctx) {
       main: b('[data-part="door-main"]'),
       schedule: b('[data-part="schedule"]'),
       badges: document.querySelectorAll(
-        '[data-part="door-main"] [data-part="room-head"] .kui-status-badge'
+        '[data-part="door-main"] [data-part="room-head"] [data-slot="status-badge"]'
       ).length,
+      // 띠 = 멀리서 읽는 상태 밴드(StatusBadge xl — 장부 K-12)
+      bandSlot: (() => {
+        const el = document.querySelector('[data-part="band"]')
+        return el === null
+          ? null
+          : `${el.getAttribute("data-slot")} ${el.getAttribute("data-size")} ${el.getAttribute("data-tone")}`
+      })(),
+      // 바닥(맨 아래 줄 + 함께 쓰는 데모 띠)이 고정 크기 화면 아래 끝(PlainFrame footer — 장부 K-15)
+      footerBottom:
+        document
+          .querySelector('[data-slot="plain-frame-footer"]')
+          ?.getBoundingClientRect().bottom ?? null,
+      viewH: window.innerHeight,
       bg: getComputedStyle(document.body).backgroundColor,
       frameBg: getComputedStyle(document.querySelector('[data-part="door"]'))
         .backgroundColor,
@@ -94,9 +107,17 @@ export async function run(ctx) {
     "KI-37 오늘 일정이 오른쪽 칸이 아님"
   )
   ctx.check(lay.badges === 0, "KI-37 방 이름 옆에 상태 배지(띠만 둠)")
+  ctx.check(
+    lay.bandSlot === "status-badge xl danger",
+    `KI-37 띠가 StatusBadge xl(사용 중 = danger)이 아님 — ${lay.bandSlot}`
+  )
+  ctx.check(
+    lay.footerBottom !== null && Math.abs(lay.footerBottom - lay.viewH) <= 1,
+    `KI-37 바닥이 화면 아래 끝이 아님 — 바닥 ${lay.footerBottom} · 화면 ${lay.viewH}`
+  )
   const v0 = await ctx.doorView(page)
   ctx.check(
-    v0.band === "busy" && v0.bandText.includes("사용 중"),
+    v0.band === "busy" && v0.bandText === "사용 중",
     `KI-38 시드 회의실 B는 「사용 중」 — ${v0.band} ${v0.bandText}`
   )
   await ctx.fixedSize(ctx, page, "KI-37 K-2 사용 중", "door", {

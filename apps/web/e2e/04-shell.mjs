@@ -82,7 +82,7 @@ async function drawerHas(ctx, page, where) {
   ctx.check(text.includes(RESET), `W1-11 ${where} 서랍 안 되돌리는 법이 없다`)
 }
 
-/** W1-11 한 화면 — 머리 배지 · 단추 · 본문 카드 없음 · 서랍(넓은 폭은 단추 · 360은 「더보기」) · 좁으면 사이드 드로어(W1-12) */
+/** W1-11 한 화면 — 머리 배지 · 단추 · 본문 카드 없음 · 서랍(360에서도 단추 그대로 — 장부 K-6) · 좁으면 사이드 드로어(W1-12) */
 async function shellAt(ctx, page, where, tones) {
   await page
     .locator('[data-part="demo-guide-open"]')
@@ -109,13 +109,13 @@ async function shellAt(ctx, page, where, tones) {
 
   const { height } = page.viewportSize()
   await page.setViewportSize({ width: 360, height })
-  // 360 — 단추는 「더보기」 안 · 배지는 그대로 · 그 메뉴 항목으로 같은 서랍
-  await ctx.waitFor(`W1-11 ${where} 360 단추 접힘`, async () => {
+  // 360 — 보조 단추가 하나라 「더보기」로 접지 않음(kriedombu-ui v0.10.1 · 장부 K-6) · 배지도 그대로 · 같은 서랍
+  await ctx.waitFor(`W1-11 ${where} 360 단추 그대로`, async () => {
     const n = await headOf(page)
-    return !n.button && n.badge
+    return n.button && n.badge
   })
   await ctx.openDemoGuide(page)
-  await drawerHas(ctx, page, `${where} 360 더보기`)
+  await drawerHas(ctx, page, `${where} 360`)
   await ctx.closeDemoGuide(page)
   // W1-12 좁으면 사이드가 드로어 — 메뉴 열기 단추로 메뉴 셋
   const open = page.getByRole("button", { name: "메뉴 열기" })

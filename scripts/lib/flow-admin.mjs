@@ -172,6 +172,22 @@ export async function adminRows(page, part) {
   }, part)
 }
 
+/**
+ * 부품 안 가로 넘침 — selector 안 보이는 가로 스크롤 상자(`data-orientation="horizontal"`) 가운데 내용이 넘치는 것의 「넓이>보이는 폭」(없으면 빈 글).
+ * 페이지 가로 스크롤(layout3)은 0인데 표가 칸 안에서 옆으로 밀리는 것을 가른다 — 1280에서 상세를 열면 목록 표가 최소 폭 760에 묶여 밀렸다(장부 K-9 · K-26) ·
+ * Drawer 안 전후 비교가 panel 폭(384)을 넘어 밀렸다(K-22 · K-23)
+ */
+export async function sideScroll(page, selector) {
+  return page.evaluate((sel) => {
+    const root = document.querySelector(sel)
+    if (!root) return `${sel} 없음`
+    return [...root.querySelectorAll('[data-orientation="horizontal"]')]
+      .filter((b) => b.checkVisibility() && b.scrollWidth > b.clientWidth + 1)
+      .map((b) => `${b.scrollWidth}>${b.clientWidth}`)
+      .join(" · ")
+  }, selector)
+}
+
 /** 숫자 타일 한 칸의 글(「초기화 회차 3f9a…」) */
 export async function statusTile(page, label) {
   return page.evaluate((label) => {

@@ -4,7 +4,7 @@
 // 기기를 누르면 기기 카드 · 방 이름을 누르면 방 카드(I2 — 기기마다 목표 상태 명령) — 둘 다 폭과 관계없이 비모달 팝오버(D-038 · 판정 표 08 사람이 정할 것 7-9번)
 // 원칙(판정 표 08): 기기 표시 · 방 칠은 보고한 상태만(W2-1) · 명령 진행은 따로(W2-2) · 끊김 · 다시 맞추는 중은 제어 잠금(W2-33 · W2-34 — 카드 안에도 W2-52) ·
 // 단추를 감추는 것은 권한이 아니다(서버 거절을 보임 — W2-24 · W2-55)
-// kriedombu-ui `Popover` `isNonModal`(v0.10.0) — 카드가 열린 채 다른 기기 · 방 · 메뉴를 한 번에 누른다(다른 기기를 누르면 그 기기 카드로 바뀜 · 카드는 하나)
+// kriedombu-ui `Popover` `isNonModal`(v0.10.0부터) — 카드가 열린 채 다른 기기 · 방 · 메뉴를 한 번에 누른다(다른 기기를 누르면 그 기기 카드로 바뀜 · 카드는 하나)
 import { useClearFaults, useFaults, useInjectFault } from "@vso/api/hooks"
 import type { ApiClient } from "@vso/api"
 import { SETPOINT_MAX, SETPOINT_MIN } from "@vso/core"
@@ -140,20 +140,15 @@ const RANDOM = "random"
 /** 같은 단추를 잇달아 눌러도 명령 하나 — 보낸 명령이 스냅숏에 보이기 전 이 시간 동안도 막는다(W2-13 가 · W2-55 라) */
 const PRESS_GUARD_MS = 1000
 /**
- * 팝오버 카드 내용의 스크롤 칸 — kriedombu-ui Popover(v0.9.2 · v0.10.0)는 팝오버 칸에 남은 높이(React Aria가 붙이는 max-height)를
- * 내용이 넘으면 칸 밖으로 흘러 넘친다(스크롤 없음). 카드 내용을 그 남은 높이 안에 두고 넘치면 카드 안에서 세로 스크롤
- * (방 카드의 라운지 28줄 · 접힌 칸을 펼친 기기 카드). 초점 고리가 스크롤 칸 가장자리에 잘리지 않게 안쪽 여백을 두고
- * 같은 만큼 바깥으로 당긴다
+ * 팝오버 카드 내용의 너비 칸 — 넘치는 내용(방 카드의 라운지 28줄 · 접힌 칸을 펼친 기기 카드)의 세로 스크롤은
+ * kriedombu-ui Popover 몸통이 맡는다(v0.12.0 — 제목은 남고 몸통만 스크롤 · 장부 K-3). 앱은 너비와 화면 밖 자리 바꿈만
  */
-const CARD_SCROLL = {
+const CARD_FIT = {
   // 너비 — 팝오버는 내용 너비로 줄어드는데(shrink-to-fit) 카드 안 부품(DetailList · Stack)이 크기 컨테인먼트라 너비를 내지 않아
   // 카드가 제목 너비(약 150px)로 좁아진다. 팝오버 최대 너비(kriedombu-ui min(320px, 90vw) — 320 = 옆 패널 토큰 400의 0.8)에서
   // 카드 안쪽 여백 둘을 뺀 너비로 둔다. 처음 값은 320 쪽 · 열린 뒤 팝오버 칸의 계산된 최대 너비로 다시 잰다
-  // (좁은 폭 — 화면 356 아래에서는 90vw가 320보다 작다 · CardScroll)
+  // (좁은 폭 — 화면 356 아래에서는 90vw가 320보다 작다 · CardFit)
   inlineSize: "calc(var(--kui-panel-w) * 0.8 - var(--kui-card-p) * 2)",
-  overflowY: "auto",
-  padding: "var(--kui-space-1)",
-  margin: "calc(var(--kui-space-1) * -1)",
 } as const
 /**
  * 도면 칸 높이 상한 — 화면 높이 토큰에서 상단 바 · 헤더 몫을 뺀 값(판정 표 08 사람이 정할 것 12번 ② · 06 U-3).
@@ -314,7 +309,7 @@ export function Control({
     return (
       <OverviewPage width="full" header={{ title: t.title, isHidden: true }}>
         <SignInRequired
-          variant="block"
+          variant="card"
           title={messages.dashboard.signInTitle}
           description={messages.dashboard.signIn}
           status={state.signIn.status}
@@ -330,7 +325,7 @@ export function Control({
     return (
       <DemoPage width="full" header={header}>
         <ErrorState
-          variant="block"
+          variant="card"
           level={2}
           title={t.stateFailedTitle}
           description={t.stateFailed}
@@ -426,7 +421,7 @@ export function Control({
             {toolbar}
             <Panel title={t.planTitle(floor)} headingLevel={2}>
               <SkeletonGroup label={t.loading} data-part="control-loading">
-                {/* 상자 꼴은 높이를 내지 않는다(높이 0 — 판정 표 08 W2-28 「높이 > 0」) → 도면 줄 수만큼 줄 꼴 */}
+                {/* 도면은 비율(aspect-ratio)로 높이가 정해져 Skeleton height(길이 값)로 맞출 수 없다 → 도면 줄 수만큼 줄 꼴(장부 K-16) */}
                 <Skeleton lines={8} />
               </SkeletonGroup>
             </Panel>
@@ -590,9 +585,9 @@ export function Control({
                       data-part="device-card"
                     >
                       {deviceOpen(id, "plan") ? (
-                        <CardScroll onOutside={toBelow(revealKey(id))}>
+                        <CardFit onOutside={toBelow(revealKey(id))}>
                           {cardBody}
-                        </CardScroll>
+                        </CardFit>
                       ) : null}
                     </Popover>
                   )}
@@ -610,9 +605,9 @@ export function Control({
                       data-part="room-card"
                     >
                       {roomOpen === r.id ? (
-                        <CardScroll onOutside={toBelow(`room:${r.id}`)}>
+                        <CardFit onOutside={toBelow(`room:${r.id}`)}>
                           {roomBody(r)}
-                        </CardScroll>
+                        </CardFit>
                       ) : null}
                     </Popover>
                   )}
@@ -640,11 +635,11 @@ export function Control({
                         data-part="device-card"
                       >
                         {shown && deviceOpen(id, "table") ? (
-                          <CardScroll
+                          <CardFit
                             onOutside={toBelow(`table:${revealKey(id)}`)}
                           >
                             {cardBody}
-                          </CardScroll>
+                          </CardFit>
                         ) : null}
                       </Popover>
                     )}
@@ -1541,13 +1536,12 @@ function FaultControls({
 // 진행도 기기마다(일곱 글 · tone) · 기기 표시는 기기마다 보고를 따른다 · 다 끝나면 요약 한 줄
 
 /**
- * 팝오버 카드 내용의 스크롤 칸(CARD_SCROLL) — 높이 상한은 바깥에서 max-height를 가진 가장 가까운 조상(팝오버 칸)의
- * 그 값에서 이 칸 위의 머리(제목 · 여백)와 아래 여백(카드 안쪽 여백 토큰)을 뺀 값. 너비는 같은 팝오버 칸의 계산된
+ * 팝오버 카드 내용의 너비 칸(CARD_FIT) — 너비는 max-height를 가진 가장 가까운 조상(팝오버 칸)의 계산된
  * 최대 너비(kriedombu-ui min(320px, 90vw))에서 카드 안쪽 여백 둘을 뺀 값 — 좁은 폭에서도 카드가 팝오버 칸 안에 든다(W2-8).
- * 팝오버 칸의 자리 · max-height가 바뀌면(스크롤 · 창 크기) 다시 잰다. 칸이 화면 밖(가로)이면 onOutside — 그 자리 바꿈은
+ * 팝오버 칸의 자리가 바뀌면(스크롤 · 창 크기) 다시 잰다. 칸이 화면 밖(가로)이면 onOutside — 그 자리 바꿈은
  * React Aria가 자리를 적은 뒤(style 바뀜 — 마이크로태스크) 그림 앞에 끝나게 부르는 쪽이 flushSync로 그린다
  */
-function CardScroll({
+function CardFit({
   children,
   onOutside,
 }: {
@@ -1556,7 +1550,6 @@ function CardScroll({
   readonly onOutside: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [max, setMax] = useState<string>()
   const [inline, setInline] = useState<string>()
   const outside = useRef(onOutside)
   useLayoutEffect(() => {
@@ -1584,12 +1577,6 @@ function CardScroll({
         const next = `calc(${widest}px - var(--kui-card-p) * 2)`
         setInline((prev) => (prev === next ? prev : next))
       }
-      const limit = Number.parseFloat(style.maxHeight)
-      if (!Number.isFinite(limit)) return
-      const head =
-        el.getBoundingClientRect().top - panel.getBoundingClientRect().top
-      const next = `calc(${Math.max(0, limit - head)}px - var(--kui-card-p))`
-      setMax((prev) => (prev === next ? prev : next))
     }
     measure(false)
     const placed = () => measure(true)
@@ -1604,11 +1591,10 @@ function CardScroll({
   return (
     <div
       ref={ref}
-      data-part="card-scroll"
+      data-part="card-fit"
       style={{
-        ...CARD_SCROLL,
+        ...CARD_FIT,
         ...(inline === undefined ? {} : { inlineSize: inline }),
-        maxBlockSize: max,
       }}
     >
       {children}

@@ -3,7 +3,7 @@
 //   Drawer 본문 = @vso/ui SharedDemoPanel(함께 쓰는 공간 글 → 시나리오 셋 → 되돌리는 법) · 판정 표 링크 · 「다 봄」은 두지 않는다(D-065)
 // W-1(first): 첫 방문에만 Drawer가 저절로 한 번 열림 · 닫으면 이 브라우저에 기억(localStorage — 앞 카드의 「첫 방문 펼침 · 접으면 기억」 키 · 값 그대로)
 // W-2 · W-3: 닫힌 채(단추로 다시 엶 · 기억하지 않음)
-// 부모 480 아래는 템플릿이 보조 단추를 「더보기」 안으로 접는다 — 그 메뉴 항목도 같은 onPress로 같은 Drawer를 연다
+// 보조 단추가 하나라 좁은 폭에서도 「더보기」로 접히지 않는다(kriedombu-ui v0.10.1 · 장부 K-6)
 // Drawer 안 웹 화면 줄(앱 안 이동)을 누르면 닫는다 — 주소 이동 사건(router subscribeNavigation)을 받아 닫음.
 //   관리자 웹 · 키오스크 줄은 새 탭이라 Drawer를 열어 둔다(그래서 Drawer closeOnLink는 끔)
 // 예시 GIF가 있는 줄(guide.ts EXAMPLES)은 오른쪽 값 자리에 「예시 보기」 → Drawer 위에 대화상자(ExampleDialog — D-071)

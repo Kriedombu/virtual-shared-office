@@ -441,23 +441,13 @@ export const demoDrawer = (page) =>
   page.getByRole("dialog", { name: "데모 안내" })
 
 /**
- * 머리의 「데모 안내」 단추로 서랍을 연다 — 부모 480 아래는 템플릿이 단추를 「더보기」 안으로 접으므로 그 메뉴 항목으로.
+ * 머리의 「데모 안내」 단추로 서랍을 연다 — 보조 단추가 하나라 좁은 폭에서도 「더보기」로 접지 않는다(kriedombu-ui v0.10.1 · 장부 K-6).
  * 이미 열려 있으면 그대로. 서랍 안 시나리오 안내가 보일 때까지
  */
 export async function openDemoGuide(page) {
   const drawer = demoDrawer(page)
-  if ((await drawer.count()) === 0) {
-    const wide = page.locator('[data-part="demo-guide-open"]')
-    if (await wide.isVisible()) await wide.click()
-    else {
-      // 머리 액션 칸의 「더보기」(넓은 폭의 단추와 같은 칸 — 다른 「더보기」와 섞이지 않게)
-      await wide
-        .locator('xpath=ancestor::*[@data-slot="page-actions"][1]')
-        .getByRole("button", { name: "더보기", exact: true })
-        .click()
-      await page.getByRole("menuitem", { name: "데모 안내" }).click()
-    }
-  }
+  if ((await drawer.count()) === 0)
+    await page.locator('[data-part="demo-guide-open"]').click()
   await drawer.locator('[data-part="demo-guide"]').waitFor()
   return drawer
 }
@@ -536,27 +526,59 @@ export async function tiles(page) {
   }
 }
 
-/** 기기 표의 줄(넓은 폭의 표) — [기기 · 종류 · 값 · 연결 · 마지막 수신 · 이상] */
+/**
+ * 기기 표의 줄(넓은 폭의 표) — [기기 · 종류 · 값 · 연결 · 마지막 수신 · 이상].
+ * 표는 보이는 행 + 앞뒤 여유 행만 그린다(kriedombu-ui DataTable virtualize — PF-24 · D-072): 그린 행이 모두가 아니면(aria-rowcount)
+ * 문서를 반 화면씩 내리며 모아 표 차례(aria-rowindex)로 돌려주고 스크롤 자리를 되돌린다. 자리 행(aria-hidden spacer)은 세지 않는다
+ */
 export async function deviceRows(page) {
-  return page.evaluate(() =>
-    [...document.querySelectorAll('[data-part="devices"] table tbody tr')].map(
-      (r) => {
-        const c = [...r.children].map(
-          (x) => x.textContent?.replace(/\s+/g, " ").trim() ?? ""
-        )
-        return {
-          name: c[0],
-          kind: c[1],
-          value: c[2],
-          // 보이는 글로 가른다(끊김 · 연결됨) — 데이터 속성은 부품이 넘기지 않을 수 있다
-          link:
-            c[3] === "끊김" ? "stale" : c[3] === "연결됨" ? "connected" : null,
-          last: c[4],
-          alert: c[5],
-        }
+  return page.evaluate(async () => {
+    const table = document.querySelector('[data-part="devices"] table')
+    if (table === null) return []
+    const two = () =>
+      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const seen = new Map()
+    const read = () => {
+      for (const r of table.querySelectorAll("tbody > tr[data-row-id]"))
+        seen.set(r.getAttribute("data-row-id"), {
+          index: Number(r.getAttribute("aria-rowindex") ?? 0),
+          cells: [...r.children].map(
+            (x) => x.textContent?.replace(/\s+/g, " ").trim() ?? ""
+          ),
+        })
+    }
+    read()
+    // 머리 행 하나를 뺀 몸 행 수 — 속성이 없으면 창 그리기가 아님(모두 그림)
+    const total = Number(table.getAttribute("aria-rowcount") ?? 0) - 1
+    if (total > 0 && seen.size < total) {
+      const y0 = scrollY
+      const box = table.getBoundingClientRect()
+      const end = box.bottom + scrollY
+      for (
+        let y = box.top + scrollY - innerHeight / 2;
+        seen.size < total && y < end;
+        y += innerHeight / 2
+      ) {
+        scrollTo(0, Math.max(0, y))
+        await two()
+        read()
       }
-    )
-  )
+      scrollTo(0, y0)
+      await two()
+    }
+    return [...seen.values()]
+      .sort((a, b) => a.index - b.index)
+      .map(({ cells: c }) => ({
+        name: c[0],
+        kind: c[1],
+        value: c[2],
+        // 보이는 글로 가른다(끊김 · 연결됨) — 데이터 속성은 부품이 넘기지 않을 수 있다
+        link:
+          c[3] === "끊김" ? "stale" : c[3] === "연결됨" ? "connected" : null,
+        last: c[4],
+        alert: c[5],
+      }))
+  })
 }
 
 /** 방 패널 글(data-room) */
@@ -765,16 +787,21 @@ export async function holdRoute(page, pattern) {
 
 /**
  * 로딩 스켈레톤 조각이 모두 보이는 크기인가 — kriedombu-ui 상자 스켈레톤(`shape="box"`)은 감싼 것의 높이를 채워
- * 높이 없는 칸(Stack 등) 안에서는 0으로 접힌다(S-1 단추 자리가 보이지 않았음 — W1-2). 「있다」만 보면 못 가른다
+ * 높이 없는 칸(Stack 등) 안에서는 0으로 접힌다(S-1 단추 자리가 보이지 않았음 — W1-2). 「있다」만 보면 못 가른다.
+ * 그래서 보이는 조각은 모두 0보다 커야 한다(숨긴 꼴의 조각은 세지 않음)
  */
 export async function skeletonsShown(ctx, page, selector, where) {
+  // 숨긴 꼴의 조각은 뺀다 — DataTable은 넓은 표와 좁은 목록을 둘 다 그리고 하나를 숨긴다(v0.13.0 isLoading — 장부 K-10).
+  // 보이는 조각이 하나도 없으면 sizes가 비어 실패한다
   const sizes = await page
     .locator(`${selector} .kui-skeleton`)
     .evaluateAll((els) =>
-      els.map((e) => {
-        const r = e.getBoundingClientRect()
-        return [Math.round(r.width), Math.round(r.height)]
-      })
+      els
+        .filter((e) => e.checkVisibility())
+        .map((e) => {
+          const r = e.getBoundingClientRect()
+          return [Math.round(r.width), Math.round(r.height)]
+        })
     )
   ctx.check(
     sizes.length > 0 && sizes.every(([w, h]) => w > 0 && h > 0),
@@ -803,7 +830,8 @@ export const WIDTHS = [360, 768, 1280]
  * 바탕이 비치는 내용 칸 — 카드 꼴(카드 모서리 + 테두리 · 40px 넘음)인데 바탕이 투명한 본문 안 요소의 이름.
  * 본문 바탕에 브랜드 기운을 주고 내용 칸만 흰 바탕(surface)으로 두므로(D-040) 앱이 만든 칸이 바탕을 비치면 그 칸만 색이 다르다
  * (W-3 시간표 격자 감싸개가 그랬음). 폭 셋 검사(layout3)가 폭마다 부른다.
- * kriedombu-ui 부품(`kui-` 클래스 — 빈 상태 `kui-empty` · 오류 상태 `kui-error-in`)은 앱이 덮지 않으므로 빼고 그 레포에 요청한다(D-040)
+ * kriedombu-ui 빈 상태 · 오류 상태도 센다(v0.12.0 — 본문 바탕 위 상자는 앱이 `variant="card"`를 고름 · 장부 K-5 · D-072).
+ * 다른 서피스(패널 · 창) 안이라 패키지가 선을 뗀 칸(선 색 투명)은 놓인 서피스 바탕을 따르므로 세지 않는다
  */
 export async function seeThroughCards(page) {
   return page.evaluate(() => {
@@ -823,12 +851,7 @@ export async function seeThroughCards(page) {
         continue
       const r = el.getBoundingClientRect()
       if (r.width < 40 || r.height < 40) continue
-      if (
-        String(el.className)
-          .split(" ")
-          .some((c) => c.startsWith("kui-"))
-      )
-        continue
+      if (cs.borderTopColor === "rgba(0, 0, 0, 0)") continue
       if (cs.backgroundColor === "rgba(0, 0, 0, 0)")
         found.push(
           `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`
@@ -908,57 +931,13 @@ async function cardBack(page, where, card) {
 }
 
 /**
- * 디자인 패키지 · React Aria가 만드는 것으로 원인을 밝힌 axe 위반 — 앱이 고칠 수 없어 패키지에 고칠 것으로 넘기고(보고 [추가]) 여기서는 그 꼴일 때만 뺀다.
- * 둘 모두 조건을 페이지에서 다시 확인한다(같은 규칙이라도 꼴이 다르면 위반으로 셈 — 앱이 만든 위반을 덮지 않게)
- * 셸이 SiteFrame에서 AdminFrame으로 바뀌어(D-033) 같은 두 원인이 AdminFrame의 부품에서 난다 — 옛 SiteFrame 꼴(site-account · Banner strip)은 화면에 없어 뺐다
- * 1 label-content-name-mismatch: kriedombu-ui AdminFrame 사람 행 단추(`data-slot="admin-user"` — 이름 「사용자 메뉴: 정하늘 관리자」) —
- *   아바타 첫 글자(aria-hidden 「정」)를 axe 4.14가 보이는 글로 셈(SiteFrame 계정 단추와 같은 원인). aria-hidden을 뺀 글이 이름 안에 있을 때만
- * (3은 KNOWN 안 주석 — 팝오버 칸의 aria-labelledby)
- * 2 region: kriedombu-ui AdminFrame 사이드의 브랜드 줄(`.kui-side-brand` — 앱이 넘긴 브랜드 글)이 랜드마크 밖 —
- *   사이드(`data-slot="side-nav"`)의 패널 안 첫 줄이고, 메뉴 랜드마크(nav)는 그 아래 따로 있다. 그 자리 · 그 꼴일 때만
+ * axe 예외는 두지 않는다 — 앞의 패키지 원인 셋(AdminFrame 사람 단추 이름 · 사이드 브랜드 줄 · Popover 칸 aria-labelledby)은
+ * kriedombu-ui v0.12.0에서 고쳐져 지움(장부 K-1 · K-2 · K-4 · D-072).
  * React Aria 알림(LiveAnnouncer `[data-live-announcer="true"]`)은 걸러내지 않고 검사에서 뺀다(아래 ANNOUNCER) — 버튼 처리 중 알림(role=log 안
  * role=img가 단추를 aria-labelledby로 가리킴)이 단추가 사라진 뒤(로그인 → W-1) 7초 동안 남아 role-img-alt가 난다. 위반 노드를 axe가 본 뒤
  * 다시 찾아 조건을 보는 꼴은, 부하로 axe가 느려지면 그 사이 알림이 만료돼 노드를 못 찾아 빨강이 됐다(부하 10번 — 검증기록 7) → 알림 영역을 axe 범위 밖으로
  */
-const KNOWN = {
-  "label-content-name-mismatch": (el) => {
-    if (el.getAttribute("data-slot") !== "admin-user") return false
-    // 이름 · 역할 사이 띄움은 패키지 SrGap(빈 .kui-sr-only — CSS ::before 공백)이라 textContent에 없다 → 공백을 빼고 견준다
-    const copy = el.cloneNode(true)
-    for (const h of copy.querySelectorAll('[aria-hidden="true"]')) h.remove()
-    const text = copy.textContent.replace(/\s+/g, "")
-    return (
-      text !== "" &&
-      (el.getAttribute("aria-label") ?? "").replace(/\s+/g, "").includes(text)
-    )
-  },
-  region: (el) =>
-    (el.classList.contains("kui-side-brand") &&
-      el.parentElement?.classList.contains("kui-side-panel") === true &&
-      el
-        .closest('[data-slot="side-nav"]')
-        ?.parentElement?.classList.contains("kui-admin-side") === true &&
-      el.closest("nav, main, header, footer, aside, [role]") === null) ||
-    // 3 region: kriedombu-ui Popover(HeroUI → React Aria) 팝오버 칸(`data-slot="popover-panel"`)이 역할 없이 aria-labelledby(여는 단추)를 가져
-    //   axe 4.14가 그 이름을 「랜드마크 밖 내용」으로 셈(그 속성을 지우면 0 — 판정 표 08 W2-54 방 카드에서 밝힘). 칸 안 내용은 모두 dialog(axe가 영역으로 셈) 안이고
-    //   밖은 React Aria 닫기 단추(글 없음) 둘뿐일 때만
-    (el.children.length === 1 &&
-      el.firstElementChild.getAttribute("data-slot") === "popover-panel" &&
-      el.firstElementChild.hasAttribute("aria-labelledby") &&
-      !el.firstElementChild.hasAttribute("role") &&
-      [...el.firstElementChild.children].every(
-        (c) =>
-          c.getAttribute("role") === "dialog" ||
-          (c.children.length === 1 &&
-            c.firstElementChild.tagName === "BUTTON" &&
-            c.textContent.trim() === "")
-      )),
-}
-const KNOWN_SOURCE = Object.fromEntries(
-  Object.entries(KNOWN).map(([k, f]) => [k, f.toString()])
-)
-
-/** axe 위반 0(chromium — B2B check:a11y 꼴) · 대비 1:1 「검토 필요」도 위반으로 셈(판정 표 06 U-16 · D-025) — 뺀 알려진 위반 수를 돌려준다 */
+/** axe 위반 0(chromium — B2B check:a11y 꼴) · 대비 1:1 「검토 필요」도 위반으로 셈(판정 표 06 U-16 · D-025) */
 const ANNOUNCER = '[data-live-announcer="true"]'
 
 /**
@@ -1063,21 +1042,8 @@ export async function axe(
   for (const sel of exclude) builder = builder.exclude(sel)
   const r = await builder.analyze()
   const bad = []
-  let known = 0
   for (const v of r.violations)
-    for (const n of v.nodes) {
-      const ok =
-        KNOWN_SOURCE[v.id] !== undefined &&
-        (await page.evaluate(
-          ({ sel, src }) => {
-            const el = document.querySelector(sel)
-            return el !== null && new Function(`return (${src})`)()(el)
-          },
-          { sel: n.target.join(" "), src: KNOWN_SOURCE[v.id] }
-        ))
-      if (ok) known++
-      else bad.push(`${v.id} ${n.target.join(" ")}`)
-    }
+    for (const n of v.nodes) bad.push(`${v.id} ${n.target.join(" ")}`)
   for (const v of r.incomplete.filter((v) => v.id === "color-contrast"))
     for (const n of v.nodes)
       if (
@@ -1088,8 +1054,6 @@ export async function axe(
       )
         bad.push(`color-contrast 1:1 ${n.target.join(" ")}`)
   if (bad.length) throw new Error(`${where}: axe ${bad.join(" · ")}`)
-  ctx.axeKnown = (ctx.axeKnown ?? 0) + known
-  return known
 }
 
 /** 폭 셋 + axe 한 번에 */

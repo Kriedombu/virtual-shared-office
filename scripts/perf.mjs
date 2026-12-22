@@ -4,6 +4,8 @@
 //   셋을 함께 재고 영역마다 따로 적는다(사람이 정할 것 3번 · D-029) — 서버와 브라우저가 같은 맥의 CPU를 나눈다는 것을 조건에 적는다
 // - 시간: 맞춤이 끝난 뒤부터 PERF_SECONDS(기본 600) · 앞 PERF_WARM_SECONDS(기본 60)는 데우기 — 판정 값은 데우기 뒤 표본으로(사람이 정할 것 4번)
 // - 반복: PERF_RUNS(기본 3 — 사람이 정할 것 8번) · 실행마다 서버 · 브라우저를 새로 띄운다(같은 서버 처음 상태 — PF-4)
+// - 판(PF-25): PERF_VARIANTS(본 측정 기본 before,batch,full · 예비 측정 full) — 같은 빌드 하나를 페이지 기록기의 판 값으로 가른다
+//   (before = 묶음 처리 전 꼴 · batch = 묶음 처리 · full = 묶음 + 표 가상화 — 앱 `perfHook().variant` · D-072). 판을 번갈아 돈다(1회차 셋 → 2회차 셋 — 맥 상태가 한 판에 몰리지 않게)
 // - 무효(PF-8): 벽시계와 단조 시계가 1초 넘게 벌어짐(맥이 잠듦) · 표본 간격이 3초를 넘음 — 무효 실행은 지우지 않고 「무효 — 까닭」으로 남긴다
 // - 위반 주입: PERF_END=accepted(전달 구간의 끝을 상태 저장소 반영 직후로 — PF-13) · PERF_RECORD=0(서버 기록 끔 — PF-16 처리량 견줌)
 // 출력: .perf-runs/<시각>.json(실행마다 모든 표본) · <시각>-요약.txt · 끝에 알림 도우미(notify-done.sh — gate-run과 같은 꼴)
@@ -29,6 +31,22 @@ import {
 
 const PILOT = process.argv.includes("--pilot")
 const RUNS = PILOT ? 1 : Number(process.env.PERF_RUNS ?? 3)
+const VARIANT_NAMES = {
+  before: "전(PF-22 — 묶음 처리 없음)",
+  batch: "묶음(PF-23)",
+  full: "묶음 + 가상화(PF-24)",
+}
+const VARIANTS = (
+  process.env.PERF_VARIANTS ?? (PILOT ? "full" : "before,batch,full")
+)
+  .split(",")
+  .map((v) => v.trim())
+  .filter(Boolean)
+for (const v of VARIANTS)
+  if (!(v in VARIANT_NAMES))
+    throw new Error(
+      `PERF_VARIANTS의 「${v}」를 모릅니다 — ${Object.keys(VARIANT_NAMES).join(" · ")}`
+    )
 const SECONDS = Number(process.env.PERF_SECONDS ?? 600)
 const WARM = Number(process.env.PERF_WARM_SECONDS ?? 60)
 const VIEWPORT = { width: 1280, height: 800 }
@@ -71,7 +89,7 @@ const sh = (cmd) => {
 
 // ── 페이지 기록기 — 측정 때만 심는다(앱은 `globalThis.__vsoPerf`가 있을 때만 알린다 — apps/web/src/dashboard/measure.ts) ──
 // 받음 → 화면에 넘김 → 커밋 → rAF 안 rAF(그려짐 — W1-48과 같은 재는 법) · rAF 간격 · 긴 작업. 표본은 고정 크기 버퍼(재는 동안 늘지 않게 — PF-16)
-function pageProbe() {
+function pageProbe(variant) {
   const CAP = 1_500_000
   const latency = new Float64Array(CAP)
   const frames = new Float64Array(200_000)
@@ -98,6 +116,8 @@ function pageProbe() {
   }).observe({ type: "longtask", buffered: false })
   const marks = {}
   globalThis.__vsoPerf = {
+    // 앱이 처음 그릴 때 읽는 판(apps/web `perfHook().variant`)
+    variant,
     received() {
       if (on) pending.push(performance.now())
     },
@@ -204,7 +224,7 @@ function startServerProcess() {
 
 // ── 한 실행 ───────────────────────────────────────────────────────
 
-async function oneRun(n, chromium) {
+async function oneRun(n, variant, chromium) {
   const server = startServerProcess()
   const { port } = await server.next("listening")
   const simUrl = `http://127.0.0.1:${port}`
@@ -216,7 +236,7 @@ async function oneRun(n, chromium) {
     timezoneId: "Asia/Seoul",
   })
   await context.addInitScript(demoGuideClosed, DEMO_GUIDE_CLOSED)
-  await context.addInitScript(pageProbe)
+  await context.addInitScript(pageProbe, variant)
   const page = await context.newPage()
   try {
     // 화면 재생률 — 부하가 걸리기 전(로그인 화면)에 2초 동안 rAF 간격을 잰다(사람이 정할 것 5번 · 1번 「화면 재생률과 한 프레임 길이를 함께 적고」)
@@ -275,6 +295,7 @@ async function oneRun(n, chromium) {
     const ended = { wall: Date.now(), mono: performance.now() }
     return {
       run: n,
+      variant,
       started,
       ended,
       server: srv,
@@ -407,7 +428,7 @@ function summaryLines(conditions, results) {
   for (const r of results) {
     const a = r.a
     lines.push(
-      `── 실행 ${r.run}${a.invalid.length ? ` — 무효: ${a.invalid.join(" · ")}` : ""} (벽시계 ${f1(a.wallS)}초)`,
+      `── 실행 ${r.run} · ${VARIANT_NAMES[r.variant]}${a.invalid.length ? ` — 무효: ${a.invalid.join(" · ")}` : ""} (벽시계 ${f1(a.wallS)}초)`,
       "서버(PF-9 - PF-12 · 데우기 뒤)",
       `  초당 낸 보고 ${f1(a.server.perSecond.emitted)} · 받아들임 ${f1(a.server.perSecond.accepted)} · 거절 ${f1(a.server.perSecond.rejected)} · 구독자에게 다 씀 ${f1(a.server.perSecond.written)}`,
       `  쌓임 최대: 서버 안 보고 ${f0(a.server.backlogMax)} · 아직 못 쓴 상태 이벤트 ${f0(a.server.unwrittenMax)} · 연결 쓰기 버퍼 ${f0(a.server.bufMax)}바이트`,
@@ -424,12 +445,47 @@ function summaryLines(conditions, results) {
       ""
     )
   }
+  lines.push(...compareLines(valid))
   lines.push(
     PILOT
       ? "판정: 예비 측정은 통과 · 실패를 가리지 않는다(PF-1) — 이 값을 근거로 기준 · 반복 횟수를 승인받는다(PF-2)"
       : "판정: 승인된 기준(PF-2 · 결정 기록)과 견준다 — 기준을 낮춰 통과시키지 않는다(PF-3)"
   )
   return lines
+}
+
+// 전후 견줌 표(PF-25) — 판마다 유효 실행의 가운데값 · 세 영역 따로(한 숫자로 뭉치지 않음)
+function compareLines(valid) {
+  const median = (xs) => {
+    const v = xs.filter((x) => typeof x === "number").sort((a, b) => a - b)
+    if (v.length === 0) return null
+    const m = Math.floor(v.length / 2)
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2
+  }
+  const rows = [
+    ["서버 거절(초당)", (a) => a.server.perSecond.rejected, f1],
+    ["서버 쌓임 최대", (a) => a.server.backlogMax, f0],
+    ["연결 쓰기 버퍼 최대(바이트)", (a) => a.server.bufMax, f0],
+    ["사건 고리 늦음 초마다 p99 최대(ms)", (a) => a.server.eldP99Max, f1],
+    ["서버 heapUsed 늘어남(%)", (a) => a.server.heap?.percent, f1],
+    ["전달 p95(ms)", (a) => a.delivery.p95, f1],
+    ["받음 → 그려짐 p95(ms)", (a) => a.browser.paint.p95, f1],
+    ["떨어뜨린 프레임(%)", (a) => a.browser.frames.ratio * 100, f1],
+    ["긴 작업 p50(ms)", (a) => a.browser.longtasks.p50, f1],
+    ["주 스레드 작업 시간(%)", (a) => a.browser.mainThreadPct, f1],
+    ["JS 힙 늘어남(%)", (a) => a.browser.heap?.percent, f1],
+  ]
+  const by = VARIANTS.map((v) => [v, valid.filter((r) => r.variant === v)])
+  const out = [
+    "전후 견줌(PF-25 — 판마다 유효 실행의 가운데값 · 판정은 승인된 기준(D-056)과)",
+    `  항목 | ${by.map(([v, rs]) => `${VARIANT_NAMES[v]} n=${rs.length}`).join(" | ")}`,
+  ]
+  for (const [name, get, fmt] of rows)
+    out.push(
+      `  ${name} | ${by.map(([, rs]) => fmt(median(rs.map((r) => get(r.a))))).join(" | ")}`
+    )
+  out.push("")
+  return out
 }
 
 // ── 시작 ──────────────────────────────────────────────────────────
@@ -449,6 +505,7 @@ const conditions = {
   "서버 처음 상태":
     "검토 모드 · 성능 시드 · 장애 주입 끔 · 센서 시드 고정(SEED_RNG) · 실행마다 새로 띄움",
   "재는 시간": `${SECONDS}초(데우기 ${WARM}초 뺌) · 반복 ${RUNS}`,
+  판: `${VARIANTS.map((v) => VARIANT_NAMES[v]).join(" · ")} — 같은 빌드 · 판을 번갈아 돎`,
   화면: `W-1 관제 대시보드 · 관리자(1,000대 모두 구독) · 크롬 한 탭 · ${VIEWPORT.width}×${VIEWPORT.height} · 헤드리스 · 서버 연결 모드 · 맞춤 끝난 뒤부터`,
   "함께 돎": "simulator · vite preview · 크롬이 같은 맥의 CPU를 나눔(PF-7)",
   "다른 앱": "사람이 닫고 돌림(확인: 실행 전 다른 앱 종료)",
@@ -459,16 +516,17 @@ const chromium = await load("playwright", "chromium")
 const results = []
 let exitCode = 0
 try {
-  for (let n = 1; n <= RUNS; n += 1) {
-    const r = await oneRun(n, chromium)
-    conditions.크롬 = r.chrome
-    r.a = analyse(r)
-    results.push(r)
-    writeFileSync(jsonFile, JSON.stringify({ conditions, results }, null, 0))
-    say(
-      `실행 ${n} 끝${r.a.invalid.length ? ` — 무효: ${r.a.invalid.join(" · ")}` : ""}`
-    )
-  }
+  for (let n = 1; n <= RUNS; n += 1)
+    for (const variant of VARIANTS) {
+      const r = await oneRun(n, variant, chromium)
+      conditions.크롬 = r.chrome
+      r.a = analyse(r)
+      results.push(r)
+      writeFileSync(jsonFile, JSON.stringify({ conditions, results }, null, 0))
+      say(
+        `실행 ${n} · ${VARIANT_NAMES[variant]} 끝${r.a.invalid.length ? ` — 무효: ${r.a.invalid.join(" · ")}` : ""}`
+      )
+    }
 } catch (e) {
   exitCode = 1
   say(`실패: ${e instanceof Error ? e.stack : String(e)}`)

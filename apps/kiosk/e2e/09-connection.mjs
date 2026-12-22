@@ -87,7 +87,7 @@ export async function run(ctx) {
     (await dialog.innerText()).includes("연결이 끊겨 예약할 수 없습니다")
   )
   const p58 = posts.length
-  await dialog.getByRole("button", { name: "30분 연장" }).click()
+  await pressLocked(ctx, page, dialog, "KI-58 끊김")
   await ctx.waitFor("KI-58 누른 뒤에도 대화상자 그대로", async () =>
     (await dialog.innerText()).includes("연결이 끊겨 예약할 수 없습니다")
   )
@@ -202,7 +202,7 @@ export async function run(ctx) {
     (await dialog.innerText()).includes("연결이 끊겨 예약할 수 없습니다")
   )
   const p42 = posts.length
-  await dialog.getByRole("button", { name: "30분 연장" }).click()
+  await pressLocked(ctx, page, dialog, "KI-58 다시 맞추는 중")
   await ctx.waitFor("KI-58 다시 맞추는 중 누른 뒤에도 대화상자", async () =>
     (await dialog.innerText()).includes("연결이 끊겨 예약할 수 없습니다")
   )
@@ -331,4 +331,32 @@ export async function run(ctx) {
   await fhold.release()
   await ctx.waitKiosk(fpage, 45_000)
   ctx.note(`KI-65 ${asOf}`)
+}
+
+/** 잠근 저장 단추 — 흐린 채 초점을 받고 까닭과 함께 읽힘 · Enter를 눌러도 보내지 않음(FormDialog isSubmitDisabled · disabledReason — 장부 K-13)
+ *  aria-disabled 단추는 Playwright가 누를 수 없는 것으로 보아 click이 기다리기만 한다 — 초점 + Enter로 사람이 누르는 길을 탄다 */
+async function pressLocked(ctx, page, dialog, where) {
+  const submit = dialog.locator('[data-slot="form-submit"]')
+  const k = await dialog.evaluate((el) => {
+    const b = el.querySelector('[data-slot="form-submit"]')
+    const r = el.querySelector('[data-slot="form-submit-reason"]')
+    return {
+      // 보이는 글(처리 중 글은 너비를 잡으려고 숨겨 둔 채 들어 있다)
+      label: b?.innerText?.trim(),
+      locked: b?.getAttribute("aria-disabled") === "true",
+      reason: r?.textContent?.trim(),
+      described: (b?.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .includes(r?.id ?? "-"),
+    }
+  })
+  ctx.check(
+    k.label === "30분 연장" &&
+      k.locked &&
+      k.reason === "연결이 끊겨 예약할 수 없습니다" &&
+      k.described,
+    `${where} 저장 단추 잠금 · 까닭 — ${JSON.stringify(k)}`
+  )
+  await submit.focus()
+  await page.keyboard.press("Enter")
 }

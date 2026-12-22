@@ -286,7 +286,7 @@ export async function run(ctx) {
       const v = await ctx.doorView(pd)
       return (
         v.band === "awaiting" &&
-        /체크인 전 — \d+분 뒤 자동 해제$/.test(v.bandText) &&
+        /^체크인 전 — \d+분 뒤 자동 해제$/.test(v.bandText) &&
         v.actions.map((a) => a.part).join(",") === "check-in"
       )
     },

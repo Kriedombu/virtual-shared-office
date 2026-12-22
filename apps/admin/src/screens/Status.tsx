@@ -281,6 +281,7 @@ export function Status({
         notice={notice}
       >
         <EmptyState
+          variant="card"
           title={s.localUnknownTitle}
           description={s.localUnknown}
           data-part="status-local"

@@ -20,7 +20,7 @@
     "@vso/core": "workspace:*",
     "@vso/realtime": "workspace:*",
     "@vso/ui": "workspace:*",
-    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.10.0",
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.13.0",
     "lucide-react": "1.48.0",
     "pretendard": "1.3.9",
     "react": "catalog:web",

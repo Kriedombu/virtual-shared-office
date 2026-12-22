@@ -81,7 +81,7 @@ pnpm demo
 
 | 갈래     | 쓴 것(판)                                                                                                         |
 | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| 웹       | React 19.2.8 · TypeScript 6.0.3 · Vite 8.4.4 · TanStack Query 5.108.7 · Tailwind CSS 4.3.3 · kriedombu-ui v0.10.0 |
+| 웹       | React 19.2.8 · TypeScript 6.0.3 · Vite 8.4.4 · TanStack Query 5.108.7 · Tailwind CSS 4.3.3 · kriedombu-ui v0.13.0 |
 | 실시간   | MQTT 5 over WebSocket — 화면 쪽 클라이언트는 직접 짰고(D-019) 브로커는 aedes 2.1.0 · ws 8.23.3(D-006)             |
 | 서버     | Node 26(타입 지우기로 `.ts`를 바로 실행) — REST와 MQTT를 한 포트에서                                              |
 | 앱       | Expo SDK 58 · React Native 0.88.2 · React 19.3.0(아래 「모바일 앱」)                                              |
@@ -256,7 +256,7 @@ apps/desktop   ──> (패키지 없음 — kiosk 주소를 띄우는 껍데기
 | 무엇            | 값                                                                                                                                                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Node · pnpm     | Node `>=26.13.1 <27`(돌린 판 26.13.1 — Node 25부터 Corepack이 없어 pnpm을 따로 깖) · pnpm 11.29.1                                                                                                                       |
-| 주요 패키지     | React 19.2.8(웹) · React 19.3.0(Expo SDK 58) · kriedombu-ui v0.10.0 · aedes 2.1.0 · TanStack Query 5.108.7 · Vite 8.4.4                                                                                                 |
+| 주요 패키지     | React 19.2.8(웹) · React 19.3.0(Expo SDK 58) · kriedombu-ui v0.13.0 · aedes 2.1.0 · TanStack Query 5.108.7 · Vite 8.4.4                                                                                                 |
 | 환경 변수(이름) | 앱 빌드: `VITE_SERVER_URL` · `VITE_WEB_URL` · `VITE_ADMIN_URL` · `VITE_KIOSK_URL` / 서버: `PORT` · `HOST` · `TRUST_PROXY` · `DEMO_MODE` · `REVIEW_MODE` · `MOCK_SLOW_MS` · `REVIEW_CLOCK_OFFSET_MS` · `ALLOWED_ORIGINS` |
 | 판              | 초기 데이터 `2026-12-20.1` · 계약 `contract/openapi.yaml` 1.8.0                                                                                                                                                         |
 | 실행 명령       | `pnpm install --frozen-lockfile` · `pnpm demo` · `pnpm gate:fast` · `pnpm gate` · `pnpm smoke:local` · `pnpm capture:screens`                                                                                           |

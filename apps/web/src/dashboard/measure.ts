@@ -12,6 +12,8 @@ export const PAINTED_MARK = "vso:painted"
  * 그려진 때(rAF 안 rAF — W1-48과 같은 재는 법)와 표본 버퍼는 실행기 쪽 기록기가 맡는다
  */
 export type PerfHook = {
+  /** 본 측정(PF-25)의 판 — before: 묶음 처리 없음 · batch: 묶음 처리 · full(없을 때와 같음): 묶음 + 기기 표 가상화(D-072) */
+  readonly variant?: "before" | "batch" | "full"
   readonly received: () => void
   readonly applied: () => void
   readonly published: (state: object) => void
@@ -20,6 +22,10 @@ export type PerfHook = {
 
 export const perfHook = (): PerfHook | undefined =>
   (globalThis as { __vsoPerf?: PerfHook }).__vsoPerf
+
+/** 측정 판이 아니면(평소 · 시험) 묶음 처리와 가상화를 모두 켠다 */
+export const perfVariant = (): "before" | "batch" | "full" =>
+  perfHook()?.variant ?? "full"
 
 export type PaintedDetail = {
   readonly deviceId: string

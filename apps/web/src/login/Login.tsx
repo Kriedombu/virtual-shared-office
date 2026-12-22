@@ -107,9 +107,10 @@ export function Login({
         <Stack>
           {accounts.isPending ? (
             <SkeletonGroup label={t.loadingLabel} data-part="login-loading">
+              {/* 역할 단추 자리 — 단추 높이(컨트롤 높이 토큰)의 상자(Skeleton height — v0.13.0 · 장부 K-16 · 앞은 줄 꼴로 우회) */}
               <Stack gap="tight">
                 {ORDER.map((r) => (
-                  <Skeleton key={r} />
+                  <Skeleton key={r} shape="box" height="var(--kui-c-h)" />
                 ))}
               </Stack>
             </SkeletonGroup>

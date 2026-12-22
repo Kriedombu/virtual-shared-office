@@ -104,6 +104,9 @@ async function rulesMatch(ctx, page, where) {
           throw new Error(
             `${r.id} ${col} 칸 「${row.cells[col]}」 · 기대 「${want}」`
           )
+      // 켜짐 칸은 스위치만 — 보이는 글 없음(이름은 aria-label · 열 머리가 보이는 이름 — 장부 C-61)
+      if (row.cells["켜짐"] !== "")
+        throw new Error(`${r.id} 켜짐 칸에 글 「${row.cells["켜짐"]}」`)
       const run = runMismatch(row.cells["마지막 실행"], r)
       if (run !== undefined) throw new Error(`${r.id} 마지막 실행 ${run}`)
       const on = await switchOf(page, r.id).isChecked()

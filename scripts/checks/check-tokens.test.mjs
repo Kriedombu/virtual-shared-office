@@ -62,6 +62,15 @@ test("견본 값이 원본과 같음(TK-11)", () => {
     values.motion["motion-fast-01"],
     v(tokens.motion["motion-fast-01"])
   )
+  assert.equal(
+    values.fixed["sheet-handle-w"],
+    v(tokens.fixed["sheet-handle-w"])
+  )
+  // fixed는 고른 둘만(z 순서 · 웹 최대 폭은 내지 않음 — D-050)
+  assert.deepEqual(Object.keys(values.fixed), [
+    "sheet-handle-w",
+    "sheet-handle-h",
+  ])
   const css = readFileSync(new URL("packages/config/theme.css", root), "utf8")
   const accent = (mode) =>
     css.match(new RegExp(`color-scheme: ${mode};[^}]*?--accent: (#\\w+);`))[1]
@@ -73,6 +82,12 @@ test("단위가 px · ms 밖이면 멈춤(TK-8)", () => {
   const rem = structuredClone(tokens)
   rem.space["space-1"].$value = { value: 0.25, unit: "rem" }
   assert.throws(() => buildValues({ ...input, tokens: rem }), /space\.space-1/)
+  const gone = structuredClone(tokens)
+  delete gone.fixed["sheet-handle-h"]
+  assert.throws(
+    () => buildValues({ ...input, tokens: gone }),
+    /fixed\.sheet-handle-h/
+  )
 })
 
 test("입력이 바뀌면 다른 값을 이름으로 알림(TK-15 · TK-13)", () => {

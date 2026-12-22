@@ -523,6 +523,7 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 결정: kriedombu-ui `tokens.json`의 `density` · `radius` · `space` · `display` · `motion`과 테마 모듈 색(`createTheme({ seed, overrides })`의 라이트 · 다크 84역할)을 `packages/tokens/src/values.ts`(만든 파일 · `as const`)로 낸다. `fixed`(z 순서 · 웹 최대 폭)는 React Native에서 뜻이 없어 내지 않는다. 단위는 px → 같은 숫자(밀도 독립 화소) · ms → 같은 숫자 · cubicBezier → 네 수 · 그 밖은 뽑기를 멈춘다. 스크립트는 `scripts/checks/check-tokens.mjs`(`pnpm tokens:build` · `pnpm check:tokens` — `gate:checks`에서 `check:theme` 뒤 · CI 포함)이고 kriedombu-ui를 apps/web 폴더에서 공개 진입점 둘로만 찾는다. 색 계산(역할 옮기기 · 기운 주기)은 `scripts/lib/theme-roles.mjs`를 웹 테마 CSS와 같이 쓴다. 두 명령은 React를 막는 훅(`scripts/lib/block-react.mjs`)을 걸고 돈다
 - 까닭: 웹과 모바일이 같은 시드 · 같은 계산에서 색을 받아야 갈라지지 않는다(TK-5 — CLI와 모듈 결과가 84 × 2 같음을 잼). 패키지가 kriedombu-ui를 의존으로 가지면 pnpm이 peer를 가장 높은 판으로 더 설치할 수 있다(D-002) — apps/web에서 찾으면 잠금 파일이 바뀌지 않는다
 - 안쪽 파일 갈래(TK-3): 공개 진입점만으로 뽑혀 일어나지 않았다. 판은 apps/web의 태그(`#v0.10.0`)와 잠금 파일의 tarball 해시가 고정한다
+- 덧(2026-12-22 · D-072): 판을 `#v0.13.0`으로 올림 · `fixed` 가운데 시트 손잡이 둘(`sheet-handle-w` 36 · `sheet-handle-h` 4 — 밀도와 상관없는 고정 값 · K-20)만 `fixed` 묶음으로 냄(z 순서 · 웹 최대 폭은 그대로 내지 않음 · `scripts/checks/check-tokens.mjs` `FIXED`)
 - 색 역할 둘은 CSS 글이다(막 `backdrop` = `rgb(r g b / a)` · `overlay-shadow` = 그림자) — 테마 모듈 값 그대로 두고 React Native가 받는지는 먼저 순서 15가 잰다
 - 근거: 판정 표 14 · 검증기록 14
 
@@ -816,3 +817,21 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 그림 자리: 웹 `public/guide/flow-book.gif` · `flow-book.png`(같은 출처라 CSP 그대로). 나머지 줄 GIF는 사용자가 찍으라고 할 때(D-066 그대로) — `guide.ts` `EXAMPLES`에 한 줄씩
 - 같이 고친 것: ② 「시간 초과」 줄이 장애 주입을 어디서 거는지 말하지 않았음(사용자 지적 「장애주입 어떻게하는지 설명이 없네?」) → 「시연용 조명 상세의 장애 주입에서 아주 늦은 응답을 켠 뒤 조명을 켜 봅니다」 · 설명 「8초 안에 응답이 없으면 시간 초과로 끝나고, 기기 표시는 기기 보고를 따릅니다」(줄의 링크가 시연용 조명 상세를 연 채로 감)
 - 확인: `e2e/52-demo-guide.mjs` 「W1-62」 엔진 셋 0 · 부하(동시 3) 되풀이 10번 — 크롬 · 파이어폭스 · 웹킷 모두 10/10 · 주입 둘(단추 없앰 → 1 · 움직임 줄이기 무시 → 1) → 되돌린 뒤 cmp 같음 · 화면 1280 · 390(Drawer · 재생 · 멈춤) 눈으로 확인 · `gate:fast` 0 · `build` · `check:headers` · `check:single` · `check:boundary` · `check:kui` · `check:render` 모두 0
+
+## D-072 kriedombu-ui v0.10.0 → v0.13.0 한 번에 올림 · 임시 처리 모두 지움 · 측정 판 손잡이 (2026-12-22 · 회신 「고칠 것 묶음(K-6-K-23 · C-57 · C-61)」 · D-042 · 협업 요청 C-4 · C-57 · C-61 · C-65)
+
+- 판: web · admin · kiosk · packages/ui · packages/config 모두 `#v0.13.0`(태그 3f186e86) · 모바일 값 파일 `pnpm tokens:build`로 다시 뽑음(source v0.13.0). 판만 올린 상태에서 형 · 린트 · `check:kui`(억제 0) 모두 0
+- 지운 임시 처리(번호마다 받은 꼴은 `docs/kriedombu-ui-요청.md` 끝 칸):
+  - axe 예외 `KNOWN`을 비움(K-1 · K-2 · K-4) — 흐름 시험 axe는 이제 예외 없이 0 · W-1 기기 표도 axe 대상
+  - 바탕이 비치는 칸 검사(`seeThroughCards`)는 패키지가 선을 뗀 칸(선 색 투명 — 창 · 패널 안)만 빼고 kriedombu-ui 빈 · 오류 상자도 셈 → 본문 바탕 위 상자는 앱이 `variant="card"`(K-5 — web 대시보드 · 예약 · 제어의 오류 경계 · 관리자 규칙 양식 셋 · `packages/ui` `SignInRequired`에 card 꼴)
+  - K-3 `CardScroll` → `CardFit`(너비만 — 몸통 스크롤은 패키지) · K-6 시험의 「더보기」 갈래 · K-8 A-2 · A-3 목록 칸 안 얼럿 · 단추 → `ListDetailPage notice` · `primaryAction`(잠금 이유 `disabledReason` · 페이지 폭 재기 `useSharedDemoNarrow` 지움) · K-10 SkeletonGroup 넷 → `DataTable isLoading` + `loadingLabel` · K-12 문 앞 띠 `Alert` → `StatusBadge size="xl"` · K-13 즉시 예약 · 연장 `description` · `isSubmitDisabled` · `disabledReason` · K-14 시작 화면 안내 글 → `FocusPage bottom` · K-15 키오스크 바닥 줄 + 데모 띠 → `PlainFrame footer` · K-16 상자 스켈레톤 `height="var(--kui-c-h)"`(도면 자리는 aspect-ratio라 줄 꼴 그대로) · K-17 맨 위 줄 `RowItem`(content · fill · content) · 앱 CSS 지움 · K-18 FormDialog 바닥 단추 기본 「취소」(앱이 준 「닫기」를 뺌 — ×는 「{제목} 닫기」) · K-20 모바일 `SHEET_FIXED`를 토큰으로(D-050 덧) · K-21 A-6 `Drawer returnFocus`(getter — 닫는 때 그 줄 · 없으면 지금 탭) · `refocusAfterOverlay` 지움 · K-23 길 A — A-6 `Drawer size="wide"` · 창 안 근거 수치 `Panel` → `SectionHead` + 목록 · C-61 규칙 표 스위치 글 「켜짐」 · `isNowrap` 지움(aria-label만)
+  - K-19 모바일 짝: 아래 탭의 웹 짝을 근사(StickyBar + SegmentedControl)에서 `BottomNav`로 — 재니 탭 칸이 63 · 여백 5(라이브러리 기본) 대 56 · 0/4 → 모바일 탭 단추 감싸개에서 여백 · 가운데를 맞추고 막대 높이에 위 선 두께를 더함 → 56 · 0/4 · 글 12 같음(아이콘 그림만 다름)
+- 이 판으로 다르게 받은 것(권고로 진행 · 협업 요청 C-77):
+  - K-9 `hideBelow`는 쓰지 않음 — `ListDetailPage` 목록 칸이 1280에서 590이라 단계(640 · 800 · 1024) 모두 데스크톱에서 열을 뺌 · 표 최소 폭 760은 열을 숨겨도 남음(잼: 1280 표 760 / 칸 590). A-2 · A-3 표에 `minWidth={0}`(0은 레포 숫자 규칙의 예외 값) → 1280 · 1024 · 768 · 560 넘침 0 · 한 줄 · 480에서 단말 표 긴 방 이름 한 줄만 두 줄. 열 수에 맞춘 기본값은 장부 새 K-26
+  - K-11(ConfirmDialog Esc)은 패키지 결정으로 반영 안 함 — 앱은 그대로 · ConfirmDialog 잠금 까닭 칸은 없어 키오스크는 오류 자리에 미리 보임(장부 새 K-25)
+- 측정 판 손잡이(PF-25 · 판정 표 17): 본 측정의 판 셋(전 · 묶음 · 묶음 + 가상화)을 옛 커밋 셋이 아니라 같은 빌드 하나로 — 측정기가 심는 `__vsoPerf.variant`로 갈래(before는 realtime `liveBatch: false` — 받는 자리에서 하나씩 적용 · full만 `virtualize`). 옛 커밋은 v0.10.0이라 판 · 다른 고침이 함께 달라 같은 조건이 아님. 측정 손잡이가 없으면(일반 화면) 늘 full
+- 막는 검사(새로 더함 · 위반 주입으로 빨강 확인 · 되돌린 뒤 cmp 같음):
+  - admin: 1280 상세 옆 표 · Drawer 전후 비교의 칸 안 가로 넘침 0(`sideScroll` — 08 · 10 · 18) · 1280 전후 비교가 표 꼴(Drawer wide — 18) · 켜짐 칸에 글 없음(14) · 머리 단추 잠금 이유가 aria-describedby로 이어진 패키지 이유 칸(11) · 불러오기 글(11 · 16) · 초점 되돌림(18) — 주입 일곱 모두 빨강
+  - web: 오류 경계 block → 13 빨강 · 가상화 끔 → 12 PF-24 빨강 · S-1 스켈레톤 높이 뺌 → 02 빨강 / kiosk: 띠 Alert → 07 · 잠금 뺌 → 09 · 안내 글을 패널 안 → 01 · footer 뺌 → 07 · RowItem auto → 10(200%) 빨강 / tokens: `FIXED`에서 하나 뺌 → 시험 · 검사 빨강 / realtime: 「전」 판 갈래 뺌 → 시험 빨강
+  - 공용 도우미: `skeletonsShown`은 보이는 조각만(표가 넓은 꼴 · 목록 꼴을 함께 그림) · `deviceRows`는 가상화 표를 스크롤하며 모음 · `closeKioskDialog` 이름 정확히
+- 확인: admin 크롬 19/19 · web 크롬 18모듈 · kiosk 크롬 01 · 07 · 09 · 10 · 11 · 14 · 16 · 17 · `check:mobile-web` 22화면 0 · `capture:mobile-pairs` · `gate:fast` 0. 전체 게이트(엔진 셋)는 CI

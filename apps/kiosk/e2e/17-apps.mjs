@@ -111,7 +111,7 @@ export async function run(ctx) {
   const adminCode = (
     await codeDialog.locator('[data-part="code"]').innerText()
   ).trim()
-  await codeDialog.getByRole("button", { name: "창 닫기" }).click()
+  await codeDialog.getByRole("button", { name: "등록 코드 닫기" }).click()
   await codeDialog.waitFor({ state: "detached" })
   const dd = (await ctx.kioskOpen(ctx, "door")).page
   await ctx.registerCode(dd, ctx.base, adminCode)

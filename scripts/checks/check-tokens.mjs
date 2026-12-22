@@ -15,6 +15,8 @@ const target = new URL("packages/tokens/src/values.ts", root)
 
 // 내는 묶음(D-050): fixed(z 순서 · 웹 최대 폭)는 React Native에서 뜻이 없어 내지 않는다
 export const GROUPS = ["density", "radius", "space", "display", "motion"]
+// fixed 가운데 낼 것 — bottom sheet 손잡이(v0.13.0 · 장부 K-20 · D-072). 그 밖의 fixed는 그대로 내지 않는다
+export const FIXED = ["sheet-handle-w", "sheet-handle-h"]
 
 // DTCG 값 하나를 React Native가 받는 값으로(TK-8)
 function convert(token, path) {
@@ -56,6 +58,13 @@ export function buildValues({ tokens, theme, version, seed }) {
   const values = {
     source: { kriedombuUi: version, seed },
     ...Object.fromEntries(GROUPS.map((g) => [g, walk(tokens[g], [g])])),
+    fixed: Object.fromEntries(
+      FIXED.map((k) => {
+        if (tokens.fixed?.[k] === undefined)
+          throw new Error(`tokens.json에 「fixed.${k}」가 없습니다`)
+        return [k, walk(tokens.fixed[k], ["fixed", k])]
+      })
+    ),
     color: { light: { ...theme.light }, dark: { ...theme.dark } },
   }
   for (const g of GROUPS)

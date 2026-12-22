@@ -254,6 +254,11 @@ export async function run(ctx) {
     )
   }
   await ctx.wide(ctx, page, "AD-32 A-2 운영자 상세")
+  // 1280 상세 옆 목록 표가 칸 안에서 옆으로 밀리지 않음(장부 K-9 · layout3이 1280으로 돌려놓음)
+  {
+    const over = await ctx.sideScroll(page, '[data-part="users-table"]')
+    ctx.check(over === "", `AD-32 1280 상세 옆 사용자 표 가로 넘침 ${over}`)
+  }
 
   // ── AD-41 2 새로고침 뒤 고른 사용자 유지 ──
   await page.reload()

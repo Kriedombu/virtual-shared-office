@@ -156,7 +156,8 @@ async function codeShown(page) {
 
 async function closeCode(page) {
   const d = page.locator('[data-part="code-dialog"]')
-  await d.getByRole("button", { name: "창 닫기" }).click()
+  // 머리 닫기(×) 이름은 「{제목} 닫기」(v0.13.0 FormDialog — 장부 K-18)
+  await d.getByRole("button", { name: "등록 코드 닫기" }).click()
   await d.waitFor({ state: "detached" })
 }
 
@@ -345,6 +346,9 @@ export async function run(ctx) {
       "AD-48 검토 빌드인데 체험 단말 단추가 잠김"
     )
     await ctx.wide(ctx, page, "AD-42 체험 단말 상세")
+    // 1280 상세 옆 목록 표가 칸 안에서 옆으로 밀리지 않음(장부 K-9 · layout3이 1280으로 돌려놓음)
+    const over = await ctx.sideScroll(page, '[data-part="terminals-table"]')
+    ctx.check(over === "", `AD-42 1280 상세 옆 단말 표 가로 넘침 ${over}`)
   }
 
   // ── AD-53 2 새로고침 뒤 고른 단말 유지 ──
@@ -429,7 +433,7 @@ export async function run(ctx) {
   // ── AD-53 12 320 폭 · 확대 200%(640) ──
   await ctx.layout3(page, "AD-53 12 320 · 640", [320, 640])
 
-  // ── AD-53 7 키보드만으로(자동 몫) — 「등록 코드 발급」 열기 · 초점이 대화상자 안 · 「닫기」로 닫으면 여는 단추로 ──
+  // ── AD-53 7 키보드만으로(자동 몫) — 「등록 코드 발급」 열기 · 초점이 대화상자 안 · 바닥 「취소」로 닫으면 여는 단추로 ──
   {
     await ctx.goAdmin(page, "/terminals")
     ctx.check(
@@ -453,10 +457,10 @@ export async function run(ctx) {
     ctx.check(
       await tabTo(
         page,
-        () => document.activeElement?.textContent?.trim() === "닫기",
+        () => document.activeElement?.textContent?.trim() === "취소",
         20
       ),
-      `AD-53 7 Tab으로 「닫기」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
+      `AD-53 7 Tab으로 「취소」에 닿지 않음 — ${[...new Set(tabTo.trail)].join(" → ")}`
     )
     await page.keyboard.press("Enter")
     await d.waitFor({ state: "detached" })
@@ -487,7 +491,7 @@ export async function run(ctx) {
     )
     ctx.check(cut.length === 0, `AD-53 잘린 글 ${cut.join(" · ")}`)
     await ctx.wide(ctx, page, "AD-43 코드 발급 대화상자")
-    await d.getByRole("button", { name: "닫기", exact: true }).click()
+    await d.getByRole("button", { name: "취소", exact: true }).click()
     await d.waitFor({ state: "detached" })
   }
   const roomC = st.rooms.find((r) => r.id === "room-c")

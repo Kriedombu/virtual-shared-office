@@ -1,6 +1,6 @@
 // 화면 K-1 키오스크 시작 · 단말 등록(판정 표 11 KI-10 · KI-11 · KI-14 · KI-17 · KI-18 · KI-25 · KI-28 · KI-33 · KI-36 · 화면 정리 K-1 · 시안 D3)
 // PlainFrame + FocusPage(가운데 패널) — 제목 「키오스크 시작」 + 설명 한 줄(협업 요청 C-10 권고안) · 체험 단말 단추 둘(C-11) · 등록 코드 칸 + 「등록」
-// 패널 아래 안내 글 둘 — FocusPage에 패널 아래 자리가 없어 패널 안 끝에 둔다(장부 K-14 권고안)
+// 패널 아래 안내 글 둘 — FocusPage bottom(패널 밖 아래 · v0.13.0 · 장부 K-14 · KI-30 · KI-33)
 // 거절 · 실패는 패널 밖 위 얼럿(notice) — 갱신 자격이 지워진 뒤라 다시 등록해야 한다
 import {
   Alert,
@@ -79,6 +79,12 @@ export function Start({ terminals }: { readonly terminals: TerminalStore }) {
     <PlainFrame data-part="start">
       <FocusPage
         top={<StatusLine data-part="lead">{messages.demoNotice}</StatusLine>}
+        bottom={
+          <Prose data-part="start-notes">
+            <p>{storesInDesktop() ? t.desktopNote : t.tabNote}</p>
+            <p>{t.trialNote}</p>
+          </Prose>
+        }
         header={{ title: t.title, description: t.description }}
         notice={
           notice === undefined ? undefined : (
@@ -158,10 +164,6 @@ export function Start({ terminals }: { readonly terminals: TerminalStore }) {
               data-part="register-code"
             />
           </FormFrame>
-          <Prose data-part="start-notes">
-            <p>{storesInDesktop() ? t.desktopNote : t.tabNote}</p>
-            <p>{t.trialNote}</p>
-          </Prose>
         </Stack>
       </FocusPage>
     </PlainFrame>

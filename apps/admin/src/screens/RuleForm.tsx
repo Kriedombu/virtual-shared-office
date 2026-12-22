@@ -4,6 +4,7 @@
 // 고치기: 고치기 전에 받은 수정 순번을 실어 보낸다 — 다르면 409(목록을 다시 받아 서버 값으로 다시 그림 · AR-10) · 없으면 404(AR-37)
 // 다시 맞추는 중 · 세대 바뀜에도 고치던 값은 지우지 않는다(AR-37) · 로컬 시뮬레이션은 저장 잠금(AR-38) · 고친 값이 있으면 떠날 때 묻는다(AR-39)
 // 결과를 모르는 실패(끊김 · 시간 초과 · 5xx) 뒤 값을 바꾸지 않고 다시 저장하면 같은 Idempotency-Key로 다시 보낸다(AR-9)
+// 거절 · 받기 실패 · 없는 규칙은 본문 바탕 위 상자라 ErrorState card(v0.12.0 — 장부 K-5 · D-072)
 import { useQueryClient } from "@tanstack/react-query"
 import { isApiError, queryKeys, type ApiClient, type RuleInput } from "@vso/api"
 import { useCreateRule, useRules, useUpdateRule } from "@vso/api/hooks"
@@ -181,7 +182,7 @@ function RuleFormScreen({
     return (
       <FormPage layout="one" header={header} notice={notices()}>
         <ErrorState
-          variant="block"
+          variant="card"
           level={2}
           title={ru.forbiddenTitle}
           description={ru.forbidden}
@@ -208,7 +209,7 @@ function RuleFormScreen({
     return rules.isError ? (
       <FormPage layout="one" header={header} notice={notices()}>
         <ErrorState
-          variant="block"
+          variant="card"
           level={2}
           title={ru.loadFailedTitle}
           description={ru.loadFailed}
@@ -232,7 +233,7 @@ function RuleFormScreen({
     return (
       <FormPage layout="one" header={header} notice={notices()}>
         <ErrorState
-          variant="block"
+          variant="card"
           level={2}
           title={ru.notFoundTitle}
           description={ru.notFound}

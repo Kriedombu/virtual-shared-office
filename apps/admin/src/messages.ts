@@ -342,7 +342,6 @@ export const messages = {
       on === "on" ? `방 ${n}곳 켬` : `방 ${n}곳 끔`,
     ranNothing: "바꾼 기기 없음",
     // 켜고 끔(AR-32)
-    switchLabel: "켜짐",
     switchName: (name: string) => `${name} 켜짐`,
     turnedOn: "규칙을 켰습니다",
     turnedOnWarn: "서버가 잠든 동안에는 돌지 않습니다",
@@ -617,7 +616,6 @@ export const messages = {
     due: (min: number, s: number, until: string) =>
       `${min}분 ${s}초 남음 · ${until}까지`,
     dueOver: (until: string) => `만료되었습니다 · ${until}`,
-    codeClose: "닫기",
     registeredWarn: "등록했습니다. 서버가 재시작되면 이 단말 등록이 사라집니다",
     // 폐기(AD-46)
     revoke: "폐기",

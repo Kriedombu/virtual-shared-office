@@ -53,7 +53,7 @@ import { linkTone, occupancyTone } from "../status.ts"
 import type { OfficeData } from "../types.ts"
 import { Anomalies } from "./Anomalies.tsx"
 import { isDisconnected } from "./connection.ts"
-import { perfHook, usePaintedMarks } from "./measure.ts"
+import { perfHook, perfVariant, usePaintedMarks } from "./measure.ts"
 import {
   buildDashboard,
   exceedText,
@@ -137,7 +137,7 @@ export function Dashboard({
     return (
       <OverviewPage width="full" header={{ title: t.title, isHidden: true }}>
         <SignInRequired
-          variant="block"
+          variant="card"
           title={t.signInTitle}
           description={t.signIn}
           status={state.signIn.status}
@@ -155,7 +155,7 @@ export function Dashboard({
         header={{ title: t.title, description: t.description }}
       >
         <ErrorState
-          variant="block"
+          variant="card"
           level={2}
           title={t.stateFailedTitle}
           description={t.stateFailed}
@@ -276,6 +276,7 @@ export function Dashboard({
     return (
       <DemoPage first width="full" header={header} notice={notice}>
         <EmptyState
+          variant="card"
           title={t.emptyTitle}
           description={t.empty}
           data-part="dashboard-empty"
@@ -289,7 +290,7 @@ export function Dashboard({
       : undefined
   return (
     <DemoPage first width="full" header={header} notice={notice}>
-      <PanelBoundary>
+      <PanelBoundary variant="card">
         <Tiles board={board} seen={seen} />
       </PanelBoundary>
       <Split layout="aside" asideWidth={320}>
@@ -319,7 +320,7 @@ export function Dashboard({
           tabIndex={0}
           data-part="w1-aside"
         >
-          <PanelBoundary>
+          <PanelBoundary variant="card">
             <Anomalies api={api} snap={snap} data={data} account={account} />
           </PanelBoundary>
           <ThresholdHelp />
@@ -349,6 +350,8 @@ export function Dashboard({
             rows={board.rows}
             narrow="list"
             variant="flush"
+            // 1,000대 기기 표는 보이는 행만 그림(PF-24 · D-072) — 본 측정 「전」 · 「묶음」 판만 끔
+            virtualize={perfVariant() === "full"}
           />
         </PanelBoundary>
       </Panel>

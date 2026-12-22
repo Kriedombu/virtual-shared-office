@@ -695,7 +695,6 @@ export const messages = {
       submit: "예약",
       retimeSubmit: "변경",
       extendSubmit: "연장",
-      close: "닫기",
       pending: "보내는 중입니다",
       dateMissing: "날짜를 넣어 주십시오",
       timeMissing: "시각을 넣어 주십시오",

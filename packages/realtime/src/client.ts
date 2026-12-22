@@ -232,6 +232,8 @@ export type RealtimeOptions = {
   readonly onPing?: (at: number) => void
   /** 잼용 — 실시간 단계에서 이벤트를 받은 때(묶어 적용하기 전 — 판정 표 17 PF-18 「받음」) */
   readonly onLiveEvent?: () => void
+  /** 잼용 — false면 실시간 이벤트를 받는 자리에서 하나씩 적용(묶음 처리 전 꼴 · 판정 표 17 PF-25 「전」 판). 기본 true(PF-23) */
+  readonly liveBatch?: boolean
 }
 
 export type SendResult =
@@ -779,7 +781,8 @@ export class RealtimeClient {
     if (phase === "live") {
       this.opts.onLiveEvent?.()
       this.liveQueue.push(ev)
-      if (this.liveQueue.length === 1) {
+      if (this.opts.liveBatch === false) this.flushLive()
+      else if (this.liveQueue.length === 1) {
         this.liveQueuedAt = this.clock.now()
         this.setTimer("live", LIVE_BATCH_MS, () => this.flushLive())
       } else if (this.clock.now() - this.liveQueuedAt >= LIVE_BATCH_MAX_WAIT_MS)

@@ -47,11 +47,7 @@ export async function run(ctx) {
         r.last === `마지막 수신 ${ctx.hms(dev.state.lastReportAt)}`,
         `W1-24 마지막 수신 ${r.last} · 기대 ${ctx.hms(dev.state.lastReportAt)}`
       )
-      ctx.check(
-        r.value !== "" &&
-          /끊김/.test(await page.locator('[data-part="devices"]').innerText()),
-        "W1-24 「끊김」 글 없음"
-      )
+      ctx.check(r.value !== "" && r.link === "stale", "W1-24 「끊김」 글 없음")
       const t = await ctx.tiles(page)
       ctx.check(
         t.connected.value === e.connected && t.connected.of === 60,

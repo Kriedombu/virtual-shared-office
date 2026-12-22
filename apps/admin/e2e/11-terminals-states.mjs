@@ -67,7 +67,7 @@ export async function run(ctx) {
     )
     await ctx.wide(ctx, page, "AD-51 코드 발급 실패")
     await page.unroute("**/api/admin/terminals")
-    await d.getByRole("button", { name: "닫기", exact: true }).click()
+    await d.getByRole("button", { name: "취소", exact: true }).click()
     await d.waitFor({ state: "detached" })
     const after = (
       await ctx.adminCall(ctx.sim.simUrl, "GET", "/admin/terminals", {
@@ -139,10 +139,18 @@ export async function run(ctx) {
     { timeout: 25_000 }
   )
   const LOCAL = "오프라인 모드 중에는 단말을 등록하거나 폐기할 수 없습니다"
+  // 잠금 이유는 머리 단추 아래 패키지 이유 칸(primaryAction disabledReason — 장부 K-8) · 단추가 aria-describedby로 그 글을 가리키는지까지
+  const issueReason = () =>
+    page.evaluate(() => {
+      const b = document.querySelector('[data-part="issue-open"]')
+      const id = b?.getAttribute("aria-describedby")
+      const r = id ? document.getElementById(id) : null
+      return r?.getAttribute("data-slot") === "page-action-reason"
+        ? r.textContent
+        : `(이유 칸 없음 — describedby ${id})`
+    })
   await ctx.waitFor("AD-50 로컬 잠금 글", async () =>
-    (
-      await page.locator('[data-part="issue-lock-reason"]').innerText()
-    ).includes(LOCAL)
+    (await issueReason()).includes(LOCAL)
   )
   ctx.check(
     (

@@ -193,7 +193,7 @@ export function Rooms({
     return (
       <OverviewPage width="full" header={{ title: t.title, isHidden: true }}>
         <SignInRequired
-          variant="block"
+          variant="card"
           title={messages.dashboard.signInTitle}
           description={messages.dashboard.signIn}
           status={state.signIn.status}
@@ -209,7 +209,7 @@ export function Rooms({
     return (
       <DemoPage width="full" header={header}>
         <ErrorState
-          variant="block"
+          variant="card"
           level={2}
           title={messages.control.stateFailedTitle}
           description={messages.control.stateFailed}
@@ -275,7 +275,7 @@ export function Rooms({
         <div ref={setBody} data-part="rooms" data-date={date}>
           {failed ? (
             <ErrorState
-              variant="block"
+              variant="card"
               level={2}
               title={t.loadFailedTitle}
               description={t.loadFailed}

@@ -28,8 +28,8 @@ const TARGETS = {
   AlertCard: '[data-pair="AlertCard"] .kui-rows-row',
   Badge: '[data-pair="AlertCard"] .kui-badge',
   Empty: '[data-pair="Empty"] .kui-empty',
-  // StickyBar(fixed)는 제 자리를 몸 끝으로 옮겨 그린다 — 짝 칸 밖에서 찾음
-  Tab: '.kui-seg-item[data-selected="true"]',
+  // 아래 탭 ↔ BottomNav 지금 항목 링크(SiteFrame bottomNav 칸 — 짝 칸 밖 · 모바일은 탭 단추 하나 · K-19 · D-072)
+  Tab: '.kui-bottom-nav-link[aria-current="page"]',
 }
 
 async function main() {

@@ -285,7 +285,6 @@ function BookForm({
       returnFocus={opener as RefObject<HTMLElement | null>}
       title={t.form.createTitle}
       submitLabel={t.form.submit}
-      cancel={t.form.close}
       pendingLabel={t.form.pending}
       error={cmd.error(onClose)}
       data-part="book-dialog"

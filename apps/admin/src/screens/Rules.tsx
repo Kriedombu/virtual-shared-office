@@ -17,8 +17,6 @@ import {
   ListPage,
   notify,
   SearchField,
-  Skeleton,
-  SkeletonGroup,
   Stack,
   Switch,
   type Column,
@@ -186,8 +184,7 @@ function RuleListScreen({
     {
       id: "enabled",
       label: ru.cols.enabled,
-      // 스위치 + 짧은 글 — 좁은 열에서 글이 세로로 꺾이지 않게
-      isNowrap: true,
+      // 스위치만 — 이름은 aria-label(열 머리 「켜짐」이 이미 보이는 이름 · v0.13.0 Switch children 선택 — 장부 C-61)
       cell: (r) => (
         <Switch
           isSelected={r.enabled}
@@ -197,9 +194,7 @@ function RuleListScreen({
           aria-label={ru.switchName(r.name)}
           data-part="rule-switch"
           data-rule={r.id}
-        >
-          {ru.switchLabel}
-        </Switch>
+        />
       ),
     },
   ]
@@ -236,7 +231,7 @@ function RuleListScreen({
 
   const body = forbidden ? (
     <ErrorState
-      variant="block"
+      variant="card"
       level={2}
       title={ru.forbiddenTitle}
       description={ru.forbidden}
@@ -244,7 +239,7 @@ function RuleListScreen({
     />
   ) : rules.isError && list === undefined ? (
     <ErrorState
-      variant="block"
+      variant="card"
       level={2}
       title={ru.loadFailedTitle}
       description={ru.loadFailed}
@@ -253,12 +248,19 @@ function RuleListScreen({
       data-part="rules-failed"
     />
   ) : rules.isPending ? (
-    // 처음 받는 동안 — 화면 글 「규칙을 불러오는 중입니다」를 알림으로(DataTable의 isLoading은 패키지 글이라 판정 표 글과 다름)
-    <SkeletonGroup label={ru.loading} data-part="rules-loading">
-      <Skeleton lines={4} />
-    </SkeletonGroup>
+    // 처음 받는 동안 — 표 스켈레톤 행 · 읽는 글은 화면 글 「규칙을 불러오는 중입니다」(loadingLabel — 장부 K-10)
+    <DataTable
+      label={ru.listLabel}
+      columns={columns}
+      rows={[]}
+      isLoading
+      loadingLabel={ru.loading}
+      narrow="list"
+      data-part="rules-loading"
+    />
   ) : list !== undefined && list.length === 0 ? (
     <EmptyState
+      variant="card"
       title={ru.empty}
       description={ru.emptyHint}
       level={2}

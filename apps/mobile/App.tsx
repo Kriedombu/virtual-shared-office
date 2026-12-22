@@ -63,6 +63,11 @@ const navTheme: Theme = {
 // 고른 탭 표시 — 칸 전체 바탕이 아니라 아이콘 뒤 알약(Material 3 내비게이션 막대 꼴 · D-068). 칸 바탕은 홈 표시줄 안전 영역 위에서 끊겨
 // 아이패드에서 고른 칸 아래 흰 띠가 보였다(사용자 「하단에 버튼 반절만한 흰색 줄」)
 const PILL = { width: size["c-h"] * 2, height: size["c-h"] } as const
+const TAB_ITEM = {
+  padding: 0,
+  paddingHorizontal: gap["space-1"],
+  justifyContent: "center",
+} as const
 
 const icon =
   (name: IconName) =>
@@ -88,13 +93,16 @@ const icon =
 const tabButton = (props: BottomTabBarButtonProps) => (
   <PlatformPressable
     {...props}
+    // 라이브러리가 단추에 주는 여백 5 · 위로 붙임 대신 BottomNav 링크 꼴(위아래 0 · 좌우 space-1 · 가운데 — 짝 v0.13.0 K-19 · D-072)
+    style={[props.style, TAB_ITEM]}
     pressColor={ink.press}
     android_ripple={{ ...props.android_ripple, borderless: false }}
   />
 )
 
 function Tabs({ fonts }: { readonly fonts: boolean }) {
-  // 막대 높이를 정하면 라이브러리가 안전 영역을 더하지 않는다 — 알약 + 글 줄 + 여백 위에 홈 표시줄 몫을 더한다
+  // 막대 높이를 정하면 라이브러리가 안전 영역을 더하지 않는다 — 탭 칸 높이 위에 홈 표시줄 몫을 더한다.
+  // 탭 칸은 kriedombu-ui BottomNav 링크와 같게 잰 값(최소 높이 space-8 + space-2 = 56 · 칸 위아래 여백 0 · 좌우 space-1 — 짝 v0.13.0 K-19 · D-072)
   const insets = useSafeAreaInsets()
   return (
     <Tab.Navigator
@@ -109,7 +117,12 @@ function Tabs({ fonts }: { readonly fonts: boolean }) {
         tabBarStyle: {
           backgroundColor: ink.surface,
           borderTopColor: ink.border,
-          height: PILL.height + size["x-lh"] + gap["space-4"] + insets.bottom,
+          // 막대 위 선(라이브러리 기본 hairline)은 높이 안에 든다 — 칸 56을 지키려고 선 두께를 더함(BottomNav는 링크 56 + 위 선)
+          height:
+            gap["space-8"] +
+            gap["space-2"] +
+            StyleSheet.hairlineWidth +
+            insets.bottom,
         },
         tabBarLabelStyle: {
           fontSize: size.x,

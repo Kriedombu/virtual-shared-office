@@ -131,7 +131,6 @@ export const messages = {
       // B6 — 「체크인 전 — n분 뒤 자동 해제」(색과 글로)
       awaiting: (min: number) => `체크인 전 — ${min}분 뒤 자동 해제`,
     },
-    bandLabel: "방 상태",
     freeUntil: (hm: string) => `${hm}까지 비어 있음`,
     freeRest: "오늘 남은 예약 없이 비어 있음",
     nowLabel: "지금 예약",

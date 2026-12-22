@@ -2,7 +2,7 @@
 // 판정 표 15 MB-16 간격 대조: `pnpm capture:mobile-pairs`가 이 쪽을 띄워 같은 값(높이 · 안쪽 여백 · 모서리 · 글자 크기)을 재고 찍는다
 // 짝: 단추 ↔ Button · 칩 ↔ StatusTabs 칩(목록 위 하나 선택 · wrap={false}면 가로로 밂) · 카드(기기 타일 · 예약 카드) ↔ Panel · 알림 상자 ↔ Alert ·
 //   알림 카드 ↔ 카드형 List의 ListRow + StatusBadge · 배지 ↔ StatusBadge · 시트 ↔ BottomSheet · 빈 상태 · 조회 실패 ↔ EmptyState(ErrorState block과 같은 꼴) ·
-//   아래 탭 ↔ kriedombu-ui에 아래 탭 막대가 없어 시안 쪽(design/pick Mobile.tsx)과 같은 근사 StickyBar + SegmentedControl
+//   아래 탭 ↔ BottomNav(v0.13.0 — 장부 K-19 · SiteFrame bottomNav 칸 · 앞은 근사 StickyBar + SegmentedControl · D-072)
 // `?sheet`이면 시트를 연 채로(시트는 모달이라 다른 짝을 가림)
 import "pretendard/dist/web/variable/pretendardvariable.css"
 import "../../css/index.css"
@@ -16,14 +16,13 @@ import {
   ListRow,
   OverviewPage,
   Panel,
-  PlainFrame,
   Row,
-  SegmentedControl,
+  SiteFrame,
   Stack,
   StatusBadge,
   StatusTabs,
-  StickyBar,
 } from "kriedombu-ui"
+import { Bell, CalendarDays, Lightbulb } from "lucide-react"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { pairs as t } from "./messages.ts"
@@ -33,7 +32,21 @@ document.title = t.title
 
 function Pairs() {
   return (
-    <PlainFrame>
+    <SiteFrame
+      brand={{ name: t.title, href: "?" }}
+      nav={[]}
+      navTitle={t.tabsLabel}
+      footer={{ lines: [t.title] }}
+      bottomNav={{
+        label: t.tabsLabel,
+        current: "?tab=control",
+        items: [
+          { href: "?tab=control", label: t.tabs.control, icon: Lightbulb },
+          { href: "?tab=alerts", label: t.tabs.alerts, icon: Bell },
+          { href: "?tab=rooms", label: t.tabs.rooms, icon: CalendarDays },
+        ],
+      }}
+    >
       <OverviewPage width="full" header={{ title: t.title }}>
         <Stack>
           <Row gap="item">
@@ -80,22 +93,6 @@ function Pairs() {
             </List>
           </div>
         </Stack>
-        {!sheet && (
-          <div data-pair="Tab">
-            <StickyBar position="fixed">
-              <SegmentedControl
-                label={t.tabsLabel}
-                isLabelHidden
-                fullWidth
-                defaultValue="control"
-                options={Object.entries(t.tabs).map(([value, label]) => ({
-                  value,
-                  label,
-                }))}
-              />
-            </StickyBar>
-          </div>
-        )}
         {sheet && (
           <BottomSheet
             defaultOpen
@@ -111,7 +108,7 @@ function Pairs() {
           </BottomSheet>
         )}
       </OverviewPage>
-    </PlainFrame>
+    </SiteFrame>
   )
 }
 

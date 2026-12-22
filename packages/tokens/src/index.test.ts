@@ -8,6 +8,7 @@ test("진입점이 값 묶음을 낸다(TK-10)", () => {
       "color",
       "density",
       "display",
+      "fixed",
       "motion",
       "radius",
       "source",

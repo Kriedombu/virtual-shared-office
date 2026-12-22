@@ -1,4 +1,4 @@
-// 화면 A-6 승인형 제안 — AdminFrame + ListPage + 오른쪽 서랍(Drawer) + ConfirmDialog(화면 정리 A-6 · 판정 표 19 SG-1 - SG-27)
+// 화면 A-6 승인형 제안 — AdminFrame + ListPage + 오른쪽 Drawer(wide) + ConfirmDialog(화면 정리 A-6 · 판정 표 19 SG-1 - SG-27)
 // 배치: 와이어프레임 고를 것 7A(목록 위에 덮는 오른쪽 서랍) · 8A(상태 탭 「새 제안 · 처리됨」(건수) — 처리됨 줄에 결과 · 누가 · 언제) · 시안 대장 A-6 ②(옆 상세 + 결정 줄 — D13 · D16)
 // - 제안 = 시드에 고정한 모의 분석 결과(가상 운영 데이터). 화면 어디에도 「AI」라고 쓰지 않는다(SG-2 · 사람이 정할 것 2번)
 // - 승인은 서버가 적용과 한 덩어리로 한다 — 응답의 규칙 · 제안으로 그린다(낙관적으로 먼저 그리지 않음). 결과를 모르는 실패 뒤 다시 누르면 같은 키(SG-14)
@@ -31,16 +31,13 @@ import {
   EmptyState,
   ErrorState,
   ListPage,
-  Panel,
   Prose,
-  Skeleton,
-  SkeletonGroup,
+  SectionHead,
   Stack,
   StatusBadge,
   StatusTabs,
   Tag,
   ValueCompare,
-  refocusAfterOverlay,
   type Column,
 } from "kriedombu-ui"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
@@ -323,7 +320,7 @@ function SuggestionScreen({
 
   const body = forbidden ? (
     <ErrorState
-      variant="block"
+      variant="card"
       level={2}
       title={sg.forbiddenTitle}
       description={sg.forbidden}
@@ -331,7 +328,7 @@ function SuggestionScreen({
     />
   ) : suggestions.isError && all === undefined ? (
     <ErrorState
-      variant="block"
+      variant="card"
       level={2}
       title={sg.loadFailedTitle}
       description={sg.loadFailed}
@@ -340,15 +337,23 @@ function SuggestionScreen({
       data-part="suggestions-failed"
     />
   ) : suggestions.isPending || (rules.isPending && !rules.isError) ? (
-    // 처음 받는 동안 — 화면 글 「제안을 불러오는 중입니다」(SG-21). 바꿀 규칙 이름 · 지금 값이 규칙 목록에서 오므로 둘 다 올 때까지
-    <SkeletonGroup label={sg.loading} data-part="suggestions-loading">
-      <Skeleton lines={4} />
-    </SkeletonGroup>
+    // 처음 받는 동안 — 표 스켈레톤 행 · 읽는 글은 화면 글 「제안을 불러오는 중입니다」(SG-21 · loadingLabel — 장부 K-10).
+    // 바꿀 규칙 이름 · 지금 값이 규칙 목록에서 오므로 둘 다 올 때까지
+    <DataTable
+      label={sg.listLabel}
+      columns={columns}
+      rows={[]}
+      isLoading
+      loadingLabel={sg.loading}
+      narrow="list"
+      data-part="suggestions-loading"
+    />
   ) : (
     <Stack gap="item">
       {tabs}
       {rows.length === 0 ? (
         <EmptyState
+          variant="card"
           title={tab === "new" ? sg.empty : sg.emptyDone}
           description={tab === "new" ? sg.emptyHint : sg.emptyDoneHint}
           level={2}
@@ -387,10 +392,6 @@ function SuggestionScreen({
           onClose={() => {
             setOutcome(undefined)
             navigate(closeHref, { replace: true })
-            // 서랍을 연 표 줄이 처리로 다른 탭에 옮겨 사라지면 kriedombu-ui 서랍은 사이드 메뉴 첫 링크로 초점을 보낸다
-            // (메뉴 서랍에 맞춘 값 · 서랍에는 갈 곳을 정하는 선택지가 없음 — 디자인 시스템 요청 목록). 앱이 부른 되돌림이
-            // 서랍 자체 되돌림보다 앞선다 — 그 제안의 줄이 남아 있으면 그 링크로, 아니면 지금 탭으로
-            refocusAfterOverlay(listFocusOf(selected.id))
           }}
           onOutcome={setOutcome}
           onApplied={(r) => {
@@ -570,6 +571,15 @@ function SuggestionDrawer({
         if (!v) onClose()
       }}
       placement="right"
+      // 넓은 상세 Drawer(640 · 좁은 화면 85% — 장부 K-23 길 A) — 전후 비교 칸 넷이 옆으로 밀리지 않음(K-22)
+      size="wide"
+      // Drawer를 연 표 줄이 처리로 다른 탭에 옮겨 사라지면 갈 곳 — 그 제안의 줄 링크가 남았으면 그것, 아니면 지금 탭(v0.13.0 returnFocus — 장부 K-21).
+      // 닫는 때 찾도록 getter(연 때의 줄은 처리 뒤 사라짐)
+      returnFocus={{
+        get current() {
+          return listFocusOf(s.id)
+        },
+      }}
       title={sg.detailTitle}
       closeLabel={sg.close}
       footer={
@@ -636,11 +646,12 @@ function SuggestionDrawer({
             data-part="suggestion-done"
           />
         )}
-        <Panel
-          title={`${sg.evidenceLabel} · ${sg.evidenceNote}`}
-          headingLevel={3}
-          data-part="suggestion-evidence"
-        >
+        {/* 창 안 Panel은 v0.12.0부터 평평한 칸 — 머리 + 목록으로(장부 K-23 길 A) */}
+        <Stack gap="tight" data-part="suggestion-evidence">
+          <SectionHead
+            title={`${sg.evidenceLabel} · ${sg.evidenceNote}`}
+            level={3}
+          />
           <DetailList
             items={[
               {
@@ -655,7 +666,7 @@ function SuggestionDrawer({
               })),
             ]}
           />
-        </Panel>
+        </Stack>
         <ValueCompare
           label={sg.compareLabel}
           leftLabel={compare.leftLabel}

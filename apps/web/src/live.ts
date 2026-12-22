@@ -24,7 +24,7 @@ import type { Target } from "@vso/core"
 import { createLocalSimulator } from "@vso/realtime/sim"
 import type { Session, SessionStore } from "./session.ts"
 import type { OfficeData } from "./types.ts"
-import { perfHook } from "./dashboard/measure.ts"
+import { perfHook, perfVariant } from "./dashboard/measure.ts"
 
 /** DISCONNECT 0x98 Administrative action — 권한 변경(simulator broker REASON.disconnectAdmin) */
 const ADMIN_DISCONNECT = 0x98
@@ -246,6 +246,8 @@ export class Live {
       fetch: watched,
       // 성능 기록(판정 표 17 PF-18) — 받은 때는 묶어 적용하기 전(측정 때만 손잡이가 있음)
       onLiveEvent: () => perfHook()?.received(),
+      // 본 측정 「전」 판만 묶음 처리를 끈다(D-072 — 평소에는 늘 묶음)
+      liveBatch: perfVariant() !== "before",
     })
   }
 

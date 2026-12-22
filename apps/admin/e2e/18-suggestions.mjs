@@ -38,17 +38,30 @@ const approveBtn = (page) =>
 const rejectBtn = (page) =>
   drawer(page).getByRole("button", { name: "거절", exact: true })
 
-/** 서랍의 전후 비교 줄 — [이름, 왼쪽, 오른쪽, 같음 · 다름] */
+/** Drawer의 전후 비교 줄 — [이름, 왼쪽, 오른쪽, 같음 · 다름]. 보이는 꼴을 읽는다 — 넓으면 표, 부모 480 아래면 항목 목록
+ *  (v0.13.0 ValueCompare narrow list — 장부 K-22 · 숨은 꼴을 읽으면 사람이 보는 값과 다를 수 있음) */
 const compareRows = (page) =>
-  page
-    .locator('[data-part="suggestion-compare"]')
-    .evaluate((el) =>
-      [...el.querySelectorAll("tbody tr")].map((tr) =>
-        [...tr.querySelectorAll("th, td")].map((c) =>
-          (c.textContent ?? "").replace(/\s+/g, " ").trim()
-        )
+  page.locator('[data-part="suggestion-compare"]').evaluate((el) => {
+    const t = (c) => (c?.textContent ?? "").replace(/\s+/g, " ").trim()
+    const table = el.querySelector("table")
+    if (table?.checkVisibility())
+      return [...table.querySelectorAll("tbody tr")].map((tr) =>
+        [...tr.querySelectorAll("th, td")].map(t)
       )
-    )
+    return [...el.querySelectorAll("ul > li")]
+      .filter((li) => li.checkVisibility())
+      .map((li) => {
+        const head = li.firstElementChild
+        const name = head?.firstElementChild
+        const dd = [...li.querySelectorAll("dd")]
+        return [
+          t(name),
+          t(dd[0]),
+          t(dd[1]),
+          t(head).slice(t(name).length).trim(),
+        ]
+      })
+  })
 
 /** 표 줄마다 칸 = 서버(SG-20) — 지금 탭의 줄만 */
 async function tableMatch(ctx, page, tab, where) {
@@ -219,6 +232,16 @@ export async function run(ctx) {
       "SG-2 · SG-20 근거 수치 · 「가상 운영 데이터」 없음"
     )
     ctx.check(!/\bAI\b/.test(text), "SG-2 서랍에 「AI」가 있음")
+    // 1280 Drawer 안 전후 비교가 옆으로 밀리지 않음 — 넷째 칸(같음 · 다름)까지 보임(장부 K-22 · K-23 wide)
+    const over = await ctx.sideScroll(page, '[data-part="suggestion-compare"]')
+    ctx.check(over === "", `SG-20 1280 전후 비교 가로 넘침 ${over}`)
+    // 넓은 Drawer(wide 640)라 1280에서는 전후 비교가 표 꼴 — panel(384)이면 부모 480 아래라 항목 목록으로 접힘(장부 K-23 길 A)
+    ctx.check(
+      await page
+        .locator('[data-part="suggestion-compare"] table')
+        .evaluate((t) => t.checkVisibility()),
+      "SG-20 1280 전후 비교가 표 꼴이 아님(Drawer가 넓은 크기가 아님)"
+    )
     const rows = await compareRows(page)
     ctx.check(
       JSON.stringify(rows) ===

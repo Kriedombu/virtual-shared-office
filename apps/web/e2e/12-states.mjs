@@ -184,11 +184,50 @@ export async function run(ctx) {
           .locator('[data-part="anomalies"] [data-anomaly]')
           .count()) === 200
     )
-    // axe는 기기 표 패널을 뺀다 — 1,000줄 표는 axe 표 규칙이 줄 수보다 빠르게 늘어 혼자 약 30초 · 넷이 함께 돌면 8분을 넘김(검증기록 7).
-    // 표 구조 · 대비 규칙은 같은 표를 60줄로 그린 다른 W-1 axe(05 · 09 · 14 …)가 보고, 여기서는 넘침 글(전력 · 긴 방 이름)이 있는 나머지를 본다
-    await ctx.wide(ctx, wide, "W1-45 넘침", {
-      exclude: ['[data-part="devices"]'],
+    // PF-24 — 1,000줄 기기 표는 보이는 행 + 앞뒤 여유 행만 그리고(kriedombu-ui DataTable virtualize · D-072) 행 수 · 차례는 aria로 알린다
+    const v = await wide.evaluate(() => {
+      const table = document.querySelector('[data-part="devices"] table')
+      return {
+        total: Number(table?.getAttribute("aria-rowcount") ?? 0),
+        drawn: table?.querySelectorAll("tbody > tr[data-row-id]").length ?? 0,
+      }
     })
+    ctx.check(
+      v.total === 1001 && v.drawn > 0 && v.drawn <= 60,
+      `PF-24 기기 표가 보이는 행만 그리지 않음 — ${JSON.stringify(v)}`
+    )
+    // 키보드로 그리지 않은 행까지(Page Down — 맨 끝 기기 · 그 행이 그려지고 화면 안)
+    await wide
+      .locator('[data-part="devices"] table tbody > tr[data-row-id]')
+      .first()
+      .focus()
+    // 지금 초점 행의 차례(그 행이 화면 안일 때만 — 밖이면 -1)
+    const focusedRow = () =>
+      wide.evaluate(() => {
+        const r = document.activeElement?.closest("tr[aria-rowindex]")
+        const box = r?.getBoundingClientRect()
+        return box !== undefined && box.bottom > 0 && box.top < innerHeight
+          ? Number(r.getAttribute("aria-rowindex"))
+          : -1
+      })
+    let at = await focusedRow()
+    for (let i = 0; i < 120 && at > 0 && at < 1001; i++) {
+      const before = at
+      await wide.keyboard.press("PageDown")
+      at = await ctx.waitFor(
+        `PF-24 Page Down ${i + 1}번째 — 초점이 아래 행으로`,
+        async () => {
+          const now = await focusedRow()
+          return now > before || now < 0 ? now : false
+        }
+      )
+    }
+    ctx.check(
+      at === 1001,
+      `PF-24 Page Down으로 마지막 기기 행(aria-rowindex 1001)에 닿지 않음 — ${at}`
+    )
+    // axe는 기기 표도 본다 — 그리는 행이 수십 줄이라 1,000줄 axe 시간 문제(검증기록 7 — 앞은 표를 뺌)가 없다
+    await ctx.wide(ctx, wide, "W1-45 넘침")
     if (ctx.engine === "chromium") {
       const r = await ctx.checkRender(wide)
       const clipped = r.clippedText.filter((c) =>

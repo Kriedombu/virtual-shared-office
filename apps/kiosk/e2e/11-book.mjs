@@ -65,12 +65,28 @@ export async function run(ctx) {
   // ── KI-48 대화상자 ──
   await b30.click()
   await dialog.waitFor()
-  const desc = await dialog
-    .locator('[data-part="dialog-description"]')
-    .innerText()
+  // 설명은 FormDialog description(제목 아래 · 대화상자 설명으로 읽힘 — 장부 K-13) · ×는 「{제목} 닫기」 · 바닥은 「취소」 하나(K-18)
+  const k48 = await dialog.evaluate((el) => {
+    const d = el.querySelector('[data-slot="dialog-description"]')
+    const owner = el.closest("[aria-describedby]") ?? el
+    return {
+      desc: d?.textContent?.trim(),
+      described: (owner.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .includes(d?.id ?? "-"),
+      buttons: [...el.querySelectorAll("button")]
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim())
+        .filter((n) => n === "취소" || n?.endsWith("닫기")),
+    }
+  })
   ctx.check(
-    desc === "이 회의실을 지금부터 바로 씁니다. 길이와 제목을 고릅니다",
-    `KI-48 설명 한 줄 — ${desc}`
+    k48.desc === "이 회의실을 지금부터 바로 씁니다. 길이와 제목을 고릅니다" &&
+      k48.described,
+    `KI-48 설명 한 줄 · 대화상자 설명 — ${JSON.stringify(k48)}`
+  )
+  ctx.check(
+    k48.buttons.join(" · ") === "지금 예약 닫기 · 취소",
+    `KI-48 닫는 단추 이름(× 「지금 예약 닫기」 · 바닥 「취소」) — ${k48.buttons.join(" · ")}`
   )
   const radios = dialog.getByRole("radio")
   ctx.check(
@@ -127,7 +143,7 @@ export async function run(ctx) {
   )
   const after = await ctx.doorView(page)
   ctx.check(
-    after.bandText.endsWith("사용 중") &&
+    after.bandText === "사용 중" &&
       after.now.includes(`${typed} · ${range} · 현장 예약`),
     `KI-45 K-2 반영 — ${JSON.stringify({ band: after.bandText, now: after.now })}`
   )
@@ -217,6 +233,22 @@ export async function run(ctx) {
       `다음 예약이 ${ctx.seoulHm(s0)}에 시작해 지금 예약할 수 없습니다`
     ) && (await d2.getByRole("radio").count()) === 0,
     `KI-50 빈 상태 — ${empty}`
+  )
+  // 빈 상태는 보내기 잠금 — 까닭이 저장 단추 아래 · 단추는 흐린 채(장부 K-13)
+  const k50 = await d2.evaluate((el) => ({
+    locked:
+      el
+        .querySelector('[data-slot="form-submit"]')
+        ?.getAttribute("aria-disabled") === "true",
+    reason: el
+      .querySelector('[data-slot="form-submit-reason"]')
+      ?.textContent?.trim(),
+  }))
+  ctx.check(
+    k50.locked &&
+      k50.reason ===
+        `다음 예약이 ${ctx.seoulHm(s0)}에 시작해 지금 예약할 수 없습니다`,
+    `KI-50 빈 상태 보내기 잠금 · 까닭 — ${JSON.stringify(k50)}`
   )
   await ctx.fixedSize(ctx, p2, "KI-50 빈 상태", "door", { oneScreen: true })
   await ctx.closeKioskDialog(p2)

@@ -38,6 +38,24 @@ describe("갱신 묶음 처리", () => {
     expect(applyEvents(data, [evs[4]!], "g1", true).data).toBe(data)
   })
 
+  test("PF-25 「전」 판(liveBatch false) — 받는 자리에서 하나씩 적용 · 이벤트마다 기기 표 복사", async () => {
+    const h = harness({ liveBatch: false })
+    await goLive(h)
+    const before = h.snaps.length
+    h.broker.publish("vso/state/f1/L1", ev("g1", "L1", 2, "on"))
+    h.broker.publish("vso/state/f1/L2", ev("g1", "L2", 2, "on"))
+    h.broker.publish("vso/state/f1/L1", ev("g1", "L1", 3, "off"))
+    await settle()
+    // 타이머를 돌리지 않아도 이미 적용됨
+    expect([power(h, "L1"), version(h, "L1")]).toEqual(["off", 3])
+    const dataSnaps = h.snaps
+      .slice(before)
+      .filter(
+        (s, i, all) => s.data !== (i === 0 ? undefined : all[i - 1]?.data)
+      )
+    expect(dataSnaps.length).toBe(3)
+  })
+
   test("PF-23 실시간 단계에서 한꺼번에 온 이벤트 → 묶음 창 뒤 알림 한 번 · 기기 표 복사 한 번", async () => {
     const h = harness()
     await goLive(h)

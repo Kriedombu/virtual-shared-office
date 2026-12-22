@@ -160,6 +160,11 @@ export async function run(ctx) {
       notes: [...root.querySelectorAll('[data-part="start-notes"] p')].map(
         (p) => p.textContent?.trim()
       ),
+      // 안내 글 둘은 패널 밖 아래(FocusPage bottom — 장부 K-14)
+      notesBelow:
+        root.querySelector(
+          '[data-slot="focus-bottom"] > [data-part="start-notes"], [data-slot="focus-bottom"] [data-part="start-notes"]'
+        ) !== null,
       storage: sessionStorage.length + localStorage.length,
     }
   })
@@ -172,6 +177,10 @@ export async function run(ctx) {
     k1.order.join(" ") ===
       "h1 trial-door trial-floor start-divider register-code register-submit start-notes",
     `KI-33 차례 — ${k1.order.join(" ")}`
+  )
+  ctx.check(
+    k1.notesBelow,
+    "KI-30 안내 글이 패널 밖 아래(FocusPage bottom)가 아님"
   )
   ctx.check(
     k1.buttons.join(" · ") ===
