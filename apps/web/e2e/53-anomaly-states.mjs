@@ -132,9 +132,13 @@ export async function run(ctx) {
       if (r.url().endsWith("/api/login")) logins.push(Date.now())
     })
     let first = true
+    // 기준은 401을 돌려준 그 순간의 로그인 수 — 대시보드는 로그인 직후 이상 기록을 받으므로 401 · 새 토큰 받기가
+    // signIn 안에서 이미 끝날 수 있다(signIn 뒤에 잰 기준은 그 새 로그인을 품어 「받지 않았다」로 잘못 셈 · CI c5a9bf5 · D-072)
+    let atReject = -1
     await page.route("**/api/anomalies", (route) => {
       if (!first) return route.fallback()
       first = false
+      atReject = logins.length
       return route.fulfill({
         status: 401,
         contentType: "application/problem+json",
@@ -142,7 +146,6 @@ export async function run(ctx) {
       })
     })
     await ctx.signIn(page, ctx.base, "admin")
-    const n0 = logins.length
     await ctx.openAnomalies(page)
     await part(page, "anomalies-now").waitFor()
     ctx.check(!first, "W1-60 401 바꿔치기가 걸리지 않았다")
@@ -150,7 +153,10 @@ export async function run(ctx) {
       (await part(page, "anomalies-failed").count()) === 0,
       "W1-60 401 뒤 오류가 남았다"
     )
-    ctx.check(logins.length > n0, "W1-60 401 뒤 새 토큰을 받지 않았다")
+    ctx.check(
+      atReject >= 0 && logins.length > atReject,
+      "W1-60 401 뒤 새 토큰을 받지 않았다"
+    )
     await context.close()
   }
 
