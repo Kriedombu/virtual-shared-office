@@ -117,6 +117,9 @@ export const messages = {
     lastSeen: (t: string) => `마지막 수신 ${t}`,
     generationChanged:
       "데모가 초기화되었습니다. 끝나지 않은 명령은 『알 수 없음』으로 닫았습니다",
+    // 앞서 본 세대와 다른 세대로 다시 들어옴(MB-51 — 서버가 잠들었다 다시 뜸 · 매일 04:00)
+    restarted:
+      "서버가 재시작되어 데모가 초기화되었습니다. 앞서 한 예약과 바꾼 상태는 남아 있지 않습니다",
     stateFailed: "기기 정보를 받지 못했습니다",
     retry: "다시 시도",
     ack: "확인",

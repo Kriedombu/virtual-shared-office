@@ -4,7 +4,7 @@ import { useIsFocused } from "@react-navigation/native"
 import type { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
-import { useApp, useLive, useNow } from "../context.tsx"
+import { useApp, useLive, useNow, useRestarted } from "../context.tsx"
 import { messages } from "../messages.ts"
 import { connectionLine } from "../model/connection.ts"
 import { ink, size } from "../theme.ts"
@@ -14,6 +14,7 @@ const t = messages.connection
 
 export function TopBar({ title }: { readonly title: string }) {
   const { session, sessions, live } = useApp()
+  const restarted = useRestarted()
   const state = useLive()
   const now = useNow()
   const line = connectionLine(state.snap, now, state.receivedAt)
@@ -46,6 +47,21 @@ export function TopBar({ title }: { readonly title: string }) {
         note={line.note}
         testID={`connection-${line.kind}`}
       />
+      {restarted && (
+        <Notice
+          tone="warning"
+          text={t.restarted}
+          live
+          testID="signed-in-restarted"
+          action={
+            <Btn
+              label={t.ack}
+              variant="outline"
+              onPress={() => sessions.ackRestarted()}
+            />
+          }
+        />
+      )}
       {state.generationChanged && (
         <Notice
           tone="warning"

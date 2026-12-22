@@ -41,6 +41,6 @@
 
 - 단위: Vitest(`src/**/*.test.ts`)
 - 통합: `apps/simulator/test/realtime-native.test.ts`(realtime `./native`를 실제 서버에 — 명령 반영 · 뒤로 30초 · 돌아오면 1단계부터)
-- 게이트: `expo export`(ios · android · web — 출력 `dist-*`) 뒤 번들 한 벌 검사 · 경계 검사(Node 전용 API 훑기 포함) · `check:mobile-web`(웹 내보내기를 실제 simulator에 붙여 화면 21 — 상태 화면은 가짜 응답 · MQTT 끊음 · 시험 약속으로 · 360폭 가로 넘침 0 · 누르는 자리 24px+ · 가로 줄 여백 gut · 값 자리 라이브 영역 밖 · axe · 탭 선택 · 알림 누름 · 두 번 눌러도 요청 하나. `CAPTURE_DIR`을 주면 그림과 `shots.json`을 남김)
+- 게이트: `expo export`(ios · android · web — 출력 `dist-*`) 뒤 번들 한 벌 검사 · 경계 검사(Node 전용 API 훑기 포함) · `check:mobile-web`(웹 내보내기를 실제 simulator에 붙여 화면 23 — 상태 화면은 가짜 응답 · MQTT 끊음 · 시험 약속으로 · 360폭 가로 넘침 0 · 누르는 자리 24px+ · 가로 줄 여백 gut · 값 자리 라이브 영역 밖 · axe · 탭 선택 · 알림 누름 · 두 번 눌러도 요청 하나. `CAPTURE_DIR`을 주면 그림과 `shots.json`을 남김)
 - EAS(판정 표 16 길 2-4): `eas.json` 빌드 프로필 `apk-preview` · `ios-simulator` · `expo-updates`(채널 `preview`로 업데이트를 받음 — `eas update`가 깖) · 올리기는 루트 `pnpm eas:update` · `pnpm eas:build <프로필>`
 - 사람: `pnpm mobile:phone`(공개 서버 주소로 Expo 개발 서버 — 휴대폰 Expo Go로 QR) · 점검표 `docs/judgement/15-mobile-실기기-점검표.md`

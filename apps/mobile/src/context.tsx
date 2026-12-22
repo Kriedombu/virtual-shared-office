@@ -30,6 +30,19 @@ export function useLive(): LiveState {
   return useSyncExternalStore(live.subscribe, live.getState, live.getState)
 }
 
+/** 앞서 본 세대와 다른 세대로 다시 들어왔는가(MB-51) — 세션 저장소를 듣는다(실시간 연결을 새로 만들지 않게 문맥 값에 넣지 않음) */
+export function useRestarted(): boolean {
+  const { sessions } = useApp()
+  return useSyncExternalStore(
+    sessions.subscribe,
+    () => {
+      const s = sessions.get()
+      return s.kind === "in" && s.restarted
+    },
+    () => false
+  )
+}
+
 /** 화면 시계 한 칸(남은 초 · 「오늘」) — 값 자리라 라이브 영역에 두지 않는다(MB-29) */
 const TICK_MS = 1_000
 

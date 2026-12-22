@@ -232,7 +232,7 @@ async function main() {
     const errors = []
     const posts = []
     p.on("pageerror", (e) => errors.push(e.message))
-    // CSP 위반은 페이지 오류가 아니라 콘솔 오류로만 온다(판정 표 16 MS-9 — 배포 CSP 아래에서 화면 21이 도는지)
+    // CSP 위반은 페이지 오류가 아니라 콘솔 오류로만 온다(판정 표 16 MS-9 — 배포 CSP 아래에서 화면이 모두 도는지)
     p.on("console", (m) => {
       if (m.type() === "error" && /Content Security Policy/.test(m.text()))
         errors.push(`CSP 위반 — ${m.text().slice(0, 200)}`)
@@ -587,6 +587,10 @@ async function main() {
       .or(p.getByTestId("signed-out-expired"))
       .waitFor({ timeout: STEP_MS })
     await measure(p, AxeBuilder, "M-0 처음 상태로 뒤", failures)
+    // 다시 들어오면 로그인 응답의 세대가 앞서 본 세대와 달라 「서버가 재시작되어 데모가 초기화되었습니다」(MB-51 — 토큰 거절 때는 새 세대를 볼 수 없음 · 검증기록 15 §7 P-8)
+    await p.getByTestId("login-admin").click()
+    await p.getByTestId("signed-in-restarted").waitFor({ timeout: STEP_MS })
+    await measure(p, AxeBuilder, "M-1 다시 들어옴 — 재시작됨", failures)
     if (errors.length > 0) failures.push(`서버 있음: 페이지 오류 ${errors[0]}`)
     await close()
 

@@ -332,6 +332,7 @@ export class Live {
       if (g !== undefined && g !== this.lastServerGeneration) {
         if (this.lastServerGeneration !== undefined) generationChanged = true
         this.lastServerGeneration = g
+        this.opts.sessions.noteGeneration(g)
       }
     }
     // 인증 거절 — 토큰 만료 · 세대가 바뀐 토큰. 로그인 화면으로(로컬로 넘어가지 않음 — MB-21)

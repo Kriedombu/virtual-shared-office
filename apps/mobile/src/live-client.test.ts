@@ -84,6 +84,9 @@ describe("Live — 인증 거절", () => {
     fake.emit({ phase: "error", error: { code: "auth", status: 401 } })
     await flush()
     expect(sessions.get()).toEqual({ kind: "out", reason: "restarted" })
+    // 맞춘 세대(g2)는 세션 저장소에 적혔다 — 같은 세대로 다시 들어오면 「재시작됨」을 또 띄우지 않음(MB-51)
+    sessions.signIn({ ...session, token: "tok-2", generation: "g2" })
+    expect(sessions.get()).toMatchObject({ kind: "in", restarted: false })
   })
 
   test("MB-21 권한 거절(forbidden)은 로그인 화면으로 보내지 않는다 · 오프라인 모드으로 넘어가지 않음", async () => {

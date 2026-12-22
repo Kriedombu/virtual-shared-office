@@ -77,6 +77,32 @@ describe("세션 저장소", () => {
     expect(sessions.get()).toEqual({ kind: "out", reason: "restarted" })
     expect(calls).toBe(2)
   })
+
+  // 서버가 다시 뜨면 토큰 서명 열쇠가 바뀌어 옛 토큰은 곧바로 거절된다 — 앱은 새 세대를 보지 못한 채 「로그인 시간이 끝났습니다」로 나간다.
+  // 다시 들어온 로그인 응답의 세대가 앞서 본 세대와 다르면 그때 「서버가 재시작되어 데모가 초기화되었습니다」(검증기록 15 §7 P-8)
+  test("MB-51 처음 들어옴은 재시작 아님 · 인증 거절로 나간 뒤 다른 세대로 들어오면 재시작 · 확인하면 꺼짐", () => {
+    const sessions = createSessionStore()
+    sessions.signIn(session)
+    expect(sessions.get()).toMatchObject({ kind: "in", restarted: false })
+    sessions.signOut("expired")
+    sessions.signIn({ ...session, token: "tok-2", generation: "g2" })
+    expect(sessions.get()).toMatchObject({ kind: "in", restarted: true })
+    sessions.ackRestarted()
+    expect(sessions.get()).toMatchObject({ kind: "in", restarted: false })
+  })
+
+  test("MB-51 같은 세대로 다시 들어오면 재시작 아님 · 실시간 연결이 이미 본 세대면 두 번 알리지 않음", () => {
+    const sessions = createSessionStore()
+    sessions.signIn(session)
+    sessions.signOut("user")
+    sessions.signIn({ ...session, token: "tok-2" })
+    expect(sessions.get()).toMatchObject({ kind: "in", restarted: false })
+    // 들어와 있는 동안 세대가 바뀐 것을 실시간 연결이 이미 알림(「데모가 초기화되었습니다」)
+    sessions.noteGeneration("g2")
+    sessions.signOut("expired")
+    sessions.signIn({ ...session, token: "tok-3", generation: "g2" })
+    expect(sessions.get()).toMatchObject({ kind: "in", restarted: false })
+  })
 })
 
 describe("로그아웃 — 앞 계정 캐시는 그 길에서 동기로(D-068)", () => {
