@@ -263,6 +263,126 @@ describe("숨겨진 화면", () => {
     expect(client.getSnapshot().phase).toBe("live")
   })
 
+  test("R-20 · MB-49 모바일 앱 — 뒤에 있는 동안 운영체제가 연결을 끊어도 로컬로 넘어가지 않음 · 돌아온 뒤 첫 실패부터 10초", async () => {
+    const clock = new FakeClock()
+    const broker = new FakeBroker()
+    const rest = new FakeRest()
+    const appState = new FakeAppState()
+    broker.generation = "g1"
+    rest.handler = () => ({
+      status: 200,
+      body: fullState("g1", DEVICES, ["room-1"]),
+    })
+    const client = createNativeRealtime({
+      wsUrl: "ws://test.invalid/mqtt",
+      httpUrl: "http://test.invalid",
+      credentials: async () => ({ token: "tok" }),
+      topics: () => TOPICS,
+      clock,
+      random: () => 0.5,
+      WebSocket: fakeWebSocket(broker),
+      fetch: fakeFetch(rest),
+      appState,
+      local: createLocalSimulator(),
+    })
+    client.start()
+    await clock.advance(0)
+    expect(client.getSnapshot().phase).toBe("live")
+    // 홈으로 — 5초 뒤 운영체제가 TCP 연결을 끊음(갤럭시 기록) · 40초 뒤 돌아옴(점검표 P-6)
+    appState.set("background")
+    await clock.advance(5_000)
+    broker.last.drop()
+    await clock.advance(35_000)
+    expect(client.getSnapshot().mode.kind).toBe("server")
+    // 돌아온 첫 시도는 망이 아직 막혀 실패 → 그때부터 10초 안에는 로컬이 아님
+    broker.mode = "refuse"
+    appState.set("active")
+    await clock.advance(9_999)
+    expect(client.getSnapshot().mode.kind).toBe("server")
+    expect(client.getSnapshot().phase).not.toBe("live")
+    // 앞에 있는 채 10초 넘게 닿지 못하면 그때 로컬(MB-53 그대로)
+    await clock.advance(1)
+    expect(client.getSnapshot().mode).toEqual({
+      kind: "local",
+      reason: "network",
+    })
+  })
+
+  test("R-20 · MB-49 모바일 앱 — 뒤에서 끊긴 뒤 돌아와 곧 붙으면 로컬 없이 서버 모드로 다시 맞춤", async () => {
+    const clock = new FakeClock()
+    const broker = new FakeBroker()
+    const rest = new FakeRest()
+    const appState = new FakeAppState()
+    broker.generation = "g1"
+    rest.handler = () => ({
+      status: 200,
+      body: fullState("g1", DEVICES, ["room-1"]),
+    })
+    const modes: string[] = []
+    const client = createNativeRealtime({
+      wsUrl: "ws://test.invalid/mqtt",
+      httpUrl: "http://test.invalid",
+      credentials: async () => ({ token: "tok" }),
+      topics: () => TOPICS,
+      clock,
+      random: () => 0.5,
+      WebSocket: fakeWebSocket(broker),
+      fetch: fakeFetch(rest),
+      appState,
+      local: createLocalSimulator(),
+    })
+    client.subscribe(() => modes.push(client.getSnapshot().mode.kind))
+    client.start()
+    await clock.advance(0)
+    appState.set("background")
+    await clock.advance(5_000)
+    broker.last.drop()
+    await clock.advance(35_000)
+    appState.set("active")
+    await clock.advance(0)
+    expect(client.getSnapshot().phase).toBe("live")
+    expect(modes).not.toContain("local")
+  })
+
+  test("R-20 · MB-49 모바일 앱 — 앞에서 끊긴 지 3초에 뒤로 가면 그 셈을 버림 · 돌아와 곧 붙으면 로컬 없음", async () => {
+    const clock = new FakeClock()
+    const broker = new FakeBroker()
+    const rest = new FakeRest()
+    const appState = new FakeAppState()
+    broker.generation = "g1"
+    rest.handler = () => ({
+      status: 200,
+      body: fullState("g1", DEVICES, ["room-1"]),
+    })
+    const modes: string[] = []
+    const client = createNativeRealtime({
+      wsUrl: "ws://test.invalid/mqtt",
+      httpUrl: "http://test.invalid",
+      credentials: async () => ({ token: "tok" }),
+      topics: () => TOPICS,
+      clock,
+      random: () => 0.5,
+      WebSocket: fakeWebSocket(broker),
+      fetch: fakeFetch(rest),
+      appState,
+      local: createLocalSimulator(),
+    })
+    client.subscribe(() => modes.push(client.getSnapshot().mode.kind))
+    client.start()
+    await clock.advance(0)
+    broker.mode = "refuse"
+    broker.last.drop()
+    await clock.advance(3_000)
+    appState.set("background")
+    await clock.advance(40_000)
+    expect(modes).not.toContain("local")
+    broker.mode = "accept"
+    appState.set("active")
+    await clock.advance(0)
+    expect(client.getSnapshot().phase).toBe("live")
+    expect(modes).not.toContain("local")
+  })
+
   test("R-21 2분이 되기 전 다시 보임 → 연결 유지", async () => {
     const h = browserHarness()
     h.client.start()

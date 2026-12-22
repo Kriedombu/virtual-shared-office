@@ -1142,9 +1142,15 @@ export class RealtimeClient {
     })
   }
 
-  /** 서버에 닿지 못한 때를 적고, 정한 시간이 넘으면 로컬로 넘어간다 */
+  /**
+   * 서버에 닿지 못한 때를 적고, 정한 시간이 넘으면 로컬로 넘어간다.
+   * 앱이 뒤에 있는 동안(다시 붙기를 멈춤 · 놓음)은 세지 않는다 — Android는 뒤로 간 앱의 TCP 연결을 몇 초 뒤 끊는다
+   * (갤럭시 Android 17 기록 `InetDiagMessage: Destroyed live tcp sockets` — 홈으로 보낸 5초 뒤). 세면 돌아올 때 이미 로컬이라
+   * 「동기화하는 중」 잠금 없이 로컬 명령이 나간다(판정 표 15 MB-49 · MB-50 · 검증기록 15 §7). 앞으로 돌아온 뒤 첫 실패부터 센다
+   */
   private noteOutage(reason: LocalReason): void {
     this.lastFailure = reason
+    if (this.suspended || this.released) return
     const now = this.clock.now()
     if (this.outageSince === undefined) this.outageSince = now
     if (
@@ -1239,6 +1245,9 @@ export class RealtimeClient {
     if (state === "background") {
       if (this.policy.stopRetriesInBackground) {
         this.suspended = true
+        // 뒤에 있는 시간은 로컬로 넘어가는 시간에 넣지 않는다(noteOutage)
+        this.clearTimer("local")
+        this.outageSince = undefined
         if (this.timers.has("retry")) {
           this.clearTimer("retry")
           this.commit({
