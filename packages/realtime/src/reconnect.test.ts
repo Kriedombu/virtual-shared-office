@@ -383,6 +383,79 @@ describe("숨겨진 화면", () => {
     expect(modes).not.toContain("local")
   })
 
+  // Android는 앱이 뒤에 있으면 JS 타이머가 멈출 수 있다(RN 이슈 #54534 · Doze) — 30초 놓기를 타이머 하나에만 맡기면 놓음이 일어나지 않고,
+  // 돌아와도 「놓았다 돌아옴」으로 치지 않아 뒤에 있는 동안 생긴 이상을 울리거나 「n건」을 세지 못한다(검증기록 20 §5-2 · 갤럭시 C-75)
+  test("R-20 · NT-12 모바일 앱 — 뒤에서 타이머가 돌지 않아도 돌아온 때 30초 넘게 뒤에 있었으면 놓은 것으로 치고 1단계부터", async () => {
+    const clock = new FakeClock()
+    const broker = new FakeBroker()
+    const rest = new FakeRest()
+    const appState = new FakeAppState()
+    broker.generation = "g1"
+    rest.handler = () => ({
+      status: 200,
+      body: fullState("g1", DEVICES, ["room-1"]),
+    })
+    const phases: string[] = []
+    const client = createNativeRealtime({
+      wsUrl: "ws://test.invalid/mqtt",
+      httpUrl: "http://test.invalid",
+      credentials: async () => ({ token: "tok" }),
+      topics: () => TOPICS,
+      clock,
+      random: () => 0.5,
+      WebSocket: fakeWebSocket(broker),
+      fetch: fakeFetch(rest),
+      appState,
+    })
+    client.subscribe(() => phases.push(client.getSnapshot().phase))
+    client.start()
+    await clock.advance(0)
+    appState.set("background")
+    // 뒤에 있는 40초 동안 타이머가 하나도 돌지 않음 — 돌아오는 한살이 알림이 밀린 타이머보다 먼저 옴
+    clock.jump(40_000)
+    phases.length = 0
+    appState.set("active")
+    await clock.advance(0)
+    expect(phases).toContain("released")
+    expect(broker.sockets).toHaveLength(2)
+    expect(client.getSnapshot().phase).toBe("live")
+  })
+
+  test("R-20 · NT-12 모바일 앱 — 뒤에 있는 동안 운영체제가 연결을 끊으면 그 자리에서 놓음(뒤에서는 다시 붙지 않으므로)", async () => {
+    const clock = new FakeClock()
+    const broker = new FakeBroker()
+    const rest = new FakeRest()
+    const appState = new FakeAppState()
+    broker.generation = "g1"
+    rest.handler = () => ({
+      status: 200,
+      body: fullState("g1", DEVICES, ["room-1"]),
+    })
+    const client = createNativeRealtime({
+      wsUrl: "ws://test.invalid/mqtt",
+      httpUrl: "http://test.invalid",
+      credentials: async () => ({ token: "tok" }),
+      topics: () => TOPICS,
+      clock,
+      random: () => 0.5,
+      WebSocket: fakeWebSocket(broker),
+      fetch: fakeFetch(rest),
+      appState,
+    })
+    client.start()
+    await clock.advance(0)
+    appState.set("background")
+    await clock.advance(5_000)
+    broker.last.drop()
+    await clock.advance(0)
+    expect(client.getSnapshot().phase).toBe("released")
+    expect(mayPoll(client.getSnapshot())).toBe(false)
+    appState.set("active")
+    await clock.advance(0)
+    expect(broker.sockets).toHaveLength(2)
+    expect(client.getSnapshot().phase).toBe("live")
+  })
+
   test("R-21 2분이 되기 전 다시 보임 → 연결 유지", async () => {
     const h = browserHarness()
     h.client.start()

@@ -455,6 +455,8 @@ export class RealtimeClient {
   private readonly resent = new Map<string, number>()
   private suspended = false
   private released = false
+  /** 뒤로 간 때(한살이 background) — 돌아온 때 뒤에 있던 시간으로 놓음을 다시 판단(Android는 뒤에서 JS 타이머가 멈출 수 있음) */
+  private backgroundAt: number | undefined
   private stopped = false
   private started = false
   private unsubscribeLifecycle: (() => void) | undefined
@@ -1125,6 +1127,16 @@ export class RealtimeClient {
     if (this.stopped) return
     if (this.released || this.suspended) {
       this.clearTimer("retry")
+      // 뒤에 있는 동안 끊김 — 뒤에서는 다시 붙지 않으므로 그 자리에서 놓는다(놓는 30초 타이머를 기다리지 않음 — Android는 뒤에서 타이머가
+      // 멈출 수 있고 운영체제가 뒤로 간 앱의 연결을 몇 초 뒤 끊는다). 돌아오면 1단계부터 · 그 사이 생긴 이상은 「놓았다 돌아옴」으로 셈(NT-12)
+      if (
+        this.suspended &&
+        !this.released &&
+        this.policy.releaseAfterMs !== undefined
+      ) {
+        this.release()
+        return
+      }
       this.commit({
         phase: this.released ? "released" : "waiting",
         connection: { ...this.snap.connection, nextRetryAt: undefined },
@@ -1243,6 +1255,7 @@ export class RealtimeClient {
     if (this.stopped) return
     if (state === "inactive") return
     if (state === "background") {
+      if (this.backgroundAt === undefined) this.backgroundAt = this.clock.now()
       if (this.policy.stopRetriesInBackground) {
         this.suspended = true
         // 뒤에 있는 시간은 로컬로 넘어가는 시간에 넣지 않는다(noteOutage)
@@ -1261,8 +1274,19 @@ export class RealtimeClient {
       return
     }
     // 앞으로 돌아옴
+    const since = this.backgroundAt
+    this.backgroundAt = undefined
     this.clearTimer("release")
     this.suspended = false
+    // 뒤에서 놓는 타이머가 돌지 않았을 수 있다(Android — 앱이 뒤에 있으면 JS 타이머가 멈춤 · RN 이슈 #54534 · Doze) — 뒤에 있던 시간으로 다시 판단
+    const ms = this.policy.releaseAfterMs
+    if (
+      !this.released &&
+      ms !== undefined &&
+      since !== undefined &&
+      this.clock.now() - since >= ms
+    )
+      this.release()
     if (this.released) {
       this.released = false
       this.attempt = 0
