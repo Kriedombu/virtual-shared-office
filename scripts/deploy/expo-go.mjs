@@ -5,9 +5,11 @@
 //   (꼴의 출처: 공개 사례 fuel-factor PR #11 — 루트 대신 `/go`로 옮겨 웹 내보내기와 겹치지 않게 함)
 // 매니페스트 주소: <모바일 주소>/go — Expo Go가 https로 `/go`를 `expo-platform` 머리글과 함께 부르면
 //   vercel.json rewrites가 `/go/<플랫폼>.json`으로 돌리고 headers가 프로토콜 머리글을 붙인다
-// 여는 주소(QR): exps://<공개 서버 호스트>/go/<모바일 주소 호스트>(D-075) — 공개 서버가 모바일 `/go`로 302하고,
-//   iOS Expo Go가 여는 주소의 호스트로 여는 개발 연결 `wss://…/message`를 받아 둔다(apps/simulator/src/expo-go.ts).
-//   여는 주소가 Vercel이면 그 연결이 2초마다 되풀이되어 Vercel DDoS 방어가 같은 IP를 검문했다(검증기록 16 §10)
+// 번들 주소(launchAsset): <공개 서버>/go/<모바일 주소 호스트>/_expo/…(D-075) — iOS Expo Go(개발용 React Native 빌드)는 번들 주소의
+//   호스트로 개발 연결 `wss://…/message`를 열고 실패하면 다시 붙는다(Expo Go `EXReactAppManager.mm` bundleUrl · `EXVersionManagerObjC.mm`
+//   hostDidStart). 번들 주소가 Vercel이면 그 되풀이가 Vercel DDoS 방어에 걸려 같은 IP를 검문했다(검증기록 16 §10) → 번들만 공개 서버를 거치게 하고
+//   공개 서버가 Vercel로 302 · `/message`를 받아 둔다(apps/simulator/src/expo-go.ts). 자산은 Vercel 주소 그대로
+// 여는 주소(QR): exps://<공개 서버 호스트>/go/<모바일 주소 호스트> — 매니페스트도 공개 서버가 Vercel `/go`로 302
 // 실행: `pnpm expo-go:qr`(README QR 그림 · 터미널 QR) — 올리기는 `pnpm deploy:mobile`이 웹 내보내기와 함께 한다(scripts/deploy/vercel.mjs)
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -19,8 +21,10 @@ import { MOBILE, SERVER_URL } from "./targets.mjs"
 export const EXPO_GO_PATH = "/go"
 /** 매니페스트 · 번들 · 자산의 절대 주소 머리(Expo Go는 상대 주소를 풀지 않는다) */
 export const EXPO_GO_BASE = `${MOBILE.url}${EXPO_GO_PATH}`
+/** 번들 주소의 머리 — 공개 서버가 `${EXPO_GO_BASE}`로 302하고 개발 연결을 받아 둔다(D-075) */
+export const EXPO_GO_LAUNCH_BASE = `${SERVER_URL}${EXPO_GO_PATH}/${new URL(MOBILE.url).host}`
 /** 누구나 여는 주소(QR에 넣는 값) — 공개 서버를 거쳐 모바일 `/go`로(D-075) */
-export const EXPO_GO_LINK = `${SERVER_URL.replace(/^https:/, "exps:")}${EXPO_GO_PATH}/${new URL(MOBILE.url).host}`
+export const EXPO_GO_LINK = EXPO_GO_LAUNCH_BASE.replace(/^https:/, "exps:")
 export const PLATFORMS = /** @type {const} */ (["ios", "android"])
 const QR_FILE = "docs/screenshots/mobile-expo-go-qr.png"
 
@@ -78,9 +82,17 @@ export function contentId(parts) {
 
 /**
  * 한 플랫폼의 매니페스트(Expo Updates 프로토콜 expo-updates-1)
- * @param {{ config: any, files: { bundle: string, assets: { path: string, ext: string }[] }, read: (rel: string) => Buffer, base: string, createdAt: string }} input
+ * @param {{ config: any, files: { bundle: string, assets: { path: string, ext: string }[] }, read: (rel: string) => Buffer, base: string, launchBase?: string, createdAt: string }} input
+ * base = 자산 주소 머리 · launchBase = 번들 주소 머리(없으면 base)
  */
-export function manifestFor({ config, files, read, base, createdAt }) {
+export function manifestFor({
+  config,
+  files,
+  read,
+  base,
+  launchBase = base,
+  createdAt,
+}) {
   const bundle = read(files.bundle)
   const seen = new Set()
   const assets = []
@@ -100,10 +112,15 @@ export function manifestFor({ config, files, read, base, createdAt }) {
     hash: sha256(bundle),
     key: md5(bundle),
     contentType: "application/javascript",
-    url: `${base}/${files.bundle}`,
+    url: `${launchBase}/${files.bundle}`,
   }
   return {
-    id: contentId([launchAsset.hash, ...assets.map((a) => a.hash)]),
+    // 주소도 넣는다 — 주소만 바뀐 매니페스트를 Expo Go가 같은 업데이트로 보고 받아 둔 옛 매니페스트(옛 번들 주소)로 띄우지 않게
+    id: contentId([
+      launchAsset.hash,
+      launchAsset.url,
+      ...assets.flatMap((a) => [a.hash, a.url]),
+    ]),
     createdAt,
     runtimeVersion: `exposdk:${String(config.sdkVersion).split(".")[0]}.0.0`,
     launchAsset,
@@ -135,6 +152,7 @@ export function writeExpoGo(exportDir, outDir, config, createdAt) {
       files: meta.fileMetadata[p],
       read: (rel) => readFileSync(join(exportDir, rel)),
       base: EXPO_GO_BASE,
+      launchBase: EXPO_GO_LAUNCH_BASE,
       createdAt,
     })
     writeFileSync(join(target, `${p}.json`), JSON.stringify(manifest))

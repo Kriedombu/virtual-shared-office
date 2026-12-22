@@ -11,11 +11,13 @@ import { test } from "node:test"
 
 import {
   EXPO_GO_BASE,
+  EXPO_GO_LAUNCH_BASE,
   EXPO_GO_LINK,
   clientConfig,
   contentId,
   expoGoRules,
   manifestFor,
+  writeExpoGo,
 } from "./expo-go.mjs"
 import { MOBILE, SERVER_URL } from "./targets.mjs"
 import { readConfig } from "./vercel-config.mjs"
@@ -52,6 +54,7 @@ const make = (over = {}) =>
     files,
     read: over.read ?? read,
     base: EXPO_GO_BASE,
+    launchBase: over.launchBase ?? EXPO_GO_LAUNCH_BASE,
     createdAt: "2026-12-23T00:00:00.000Z",
   })
 
@@ -72,10 +75,16 @@ test("주소: 매니페스트는 모바일 공개 주소의 /go · 여는 주소
   assert.ok(origins.includes(MOBILE.url), origins.join(" "))
 })
 
-test("매니페스트: 절대 주소 · 해시 · 런타임 · 자산 중복 뺌", () => {
+test("매니페스트: 절대 주소 · 해시 · 런타임 · 자산 중복 뺌 · 번들만 공개 서버를 거침(D-075)", () => {
   const m = make()
   assert.equal(m.runtimeVersion, "exposdk:58.0.0")
-  assert.equal(m.launchAsset.url, `${EXPO_GO_BASE}/${files.bundle}`)
+  // iOS Expo Go는 번들 주소의 호스트로 개발 연결을 연다 — 번들이 Vercel이면 그 되풀이가 Vercel 검문을 부른다
+  assert.equal(
+    EXPO_GO_LAUNCH_BASE,
+    `${SERVER_URL}/go/${new URL(MOBILE.url).host}`
+  )
+  assert.equal(m.launchAsset.url, `${EXPO_GO_LAUNCH_BASE}/${files.bundle}`)
+  assert.ok(!m.launchAsset.url.startsWith(MOBILE.url))
   assert.equal(
     m.launchAsset.hash,
     createHash("sha256").update("var a=1").digest("base64url")
@@ -107,7 +116,7 @@ test("매니페스트: EAS 소유 · 업데이트 주소 · 런타임 줄을 exp
   assert.deepEqual(clientConfig({ slug: "s" }), { slug: "s" })
 })
 
-test("id: UUID 꼴 · 내용이 같으면 같고 번들이 바뀌면 다름", () => {
+test("id: UUID 꼴 · 내용이 같으면 같고 번들 · 주소가 바뀌면 다름", () => {
   const uuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
   assert.match(make().id, uuid)
@@ -116,7 +125,28 @@ test("id: UUID 꼴 · 내용이 같으면 같고 번들이 바뀌면 다름", ()
     read: (rel) => Buffer.from(rel === files.bundle ? "var a=2" : body[rel]),
   })
   assert.notEqual(changed.id, make().id)
+  // 번들 주소만 바뀌어도 다른 id — 받아 둔 옛 매니페스트로 띄우지 않게(D-075)
+  assert.notEqual(make({ launchBase: EXPO_GO_BASE }).id, make().id)
   assert.match(contentId(["x"]), uuid)
+})
+
+test("writeExpoGo: 실제로 쓰는 매니페스트의 번들은 공개 서버 · 자산은 Vercel(D-075)", () => {
+  const exp = mkdtempSync(join(tmpdir(), "expo-go-export-"))
+  const out = mkdtempSync(join(tmpdir(), "expo-go-out-"))
+  for (const [rel, text] of Object.entries(body)) {
+    mkdirSync(join(exp, rel, ".."), { recursive: true })
+    writeFileSync(join(exp, rel), text)
+  }
+  writeFileSync(
+    join(exp, "metadata.json"),
+    JSON.stringify({ fileMetadata: { ios: files, android: files } })
+  )
+  writeExpoGo(exp, out, config, "2026-12-23T00:00:00.000Z")
+  for (const p of ["ios", "android"]) {
+    const m = JSON.parse(readFileSync(join(out, "go", `${p}.json`), "utf8"))
+    assert.equal(m.launchAsset.url, `${EXPO_GO_LAUNCH_BASE}/${files.bundle}`)
+    for (const a of m.assets) assert.ok(a.url.startsWith(`${EXPO_GO_BASE}/`))
+  }
 })
 
 test("모바일 vercel.json: /go 규칙이 SPA 되돌림보다 앞 · 다른 앱에는 없음", () => {
