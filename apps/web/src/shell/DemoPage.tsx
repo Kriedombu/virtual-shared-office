@@ -6,9 +6,11 @@
 // 부모 480 아래는 템플릿이 보조 단추를 「더보기」 안으로 접는다 — 그 메뉴 항목도 같은 onPress로 같은 Drawer를 연다
 // Drawer 안 웹 화면 줄(앱 안 이동)을 누르면 닫는다 — 주소 이동 사건(router subscribeNavigation)을 받아 닫음.
 //   관리자 웹 · 키오스크 줄은 새 탭이라 Drawer를 열어 둔다(그래서 Drawer closeOnLink는 끔)
+// 예시 GIF가 있는 줄(guide.ts EXAMPLES)은 오른쪽 값 자리에 「예시 보기」 → Drawer 위에 대화상자(ExampleDialog — D-071)
 // W-1 · W-2 · W-3이 이 부품 하나로 머리를 그린다 — 숨은 머리(isHidden — 인증 거절)는 앞 카드도 없던 갈래라 배지 · 단추 · Drawer를 넣지 않는다
 import { SharedDemoPanel } from "@vso/ui"
 import {
+  Button,
   Drawer,
   List,
   ListRow,
@@ -28,10 +30,18 @@ import { messages } from "../messages.ts"
 import { subscribeNavigation } from "../router.ts"
 import type { SessionAccount } from "../session.ts"
 import { AccountContext } from "./account.ts"
-import { SCENARIOS, canTry, type GuideStep } from "./guide.ts"
+import { ExampleDialog, type ExampleText } from "./ExampleDialog.tsx"
+import {
+  EXAMPLES,
+  SCENARIOS,
+  canTry,
+  type GuideStep,
+  type StepId,
+} from "./guide.ts"
 
 const s = messages.shell
 const g = s.guide
+const exampleText: Partial<Record<StepId, ExampleText>> = g.example.steps
 
 /** 머리 배지의 tone — W-1 · W-2 · W-3 같은 값(상태가 아니라 안내 — info) */
 export const DEMO_BADGE_TONE: StatusTone = "info"
@@ -69,12 +79,16 @@ function hrefOf(step: GuideStep): { href: string; external: boolean } {
 function Step({
   step,
   role,
+  onExample,
 }: {
   readonly step: GuideStep
   readonly role: SessionAccount["role"] | undefined
+  readonly onExample: (id: StepId) => void
 }) {
   const text = g.steps[step.id]
   const { href, external } = hrefOf(step)
+  const hasExample =
+    EXAMPLES[step.id] !== undefined && exampleText[step.id] !== undefined
   return (
     <ListRow
       data-step={step.id}
@@ -84,6 +98,18 @@ function Step({
         </TextLink>
       }
       description={text.check}
+      meta={
+        hasExample ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={() => onExample(step.id)}
+            data-part="guide-example-open"
+          >
+            {g.example.open}
+          </Button>
+        ) : undefined
+      }
       note={
         role !== undefined && !canTry(step, role) ? g.needsAdmin : undefined
       }
@@ -94,6 +120,9 @@ function Step({
 /** 시나리오 셋(W1-52) */
 function DemoGuide() {
   const account = useContext(AccountContext)
+  const [example, setExample] = useState<StepId | undefined>(undefined)
+  const shown = example === undefined ? undefined : EXAMPLES[example]
+  const shownText = example === undefined ? undefined : exampleText[example]
   return (
     <Stack data-part="demo-guide">
       <SectionHead title={g.title} level={3} />
@@ -102,11 +131,23 @@ function DemoGuide() {
           <SectionHead title={g.scenarios[sc.id]} level={4} />
           <List label={g.scenarios[sc.id]} variant="flush">
             {sc.steps.map((step) => (
-              <Step key={step.id} step={step} role={account?.role} />
+              <Step
+                key={step.id}
+                step={step}
+                role={account?.role}
+                onExample={setExample}
+              />
             ))}
           </List>
         </Stack>
       ))}
+      {shown !== undefined && shownText !== undefined && (
+        <ExampleDialog
+          example={shown}
+          text={shownText}
+          onClose={() => setExample(undefined)}
+        />
+      )}
     </Stack>
   )
 }

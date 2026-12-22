@@ -3,6 +3,7 @@
 // - 가는 곳: 웹 안 화면은 앱 안 이동(페이지를 새로 부르지 않음) · 관리자 웹 · 키오스크는 새 탭(주소 밑은 config.ts)
 // - 역할이 할 수 없는 줄은 roles — 그 밖의 역할에는 「관리자로 들어가면 해 볼 수 있습니다」
 // - 판정 표 링크 · 「다 봄」 체크 상자는 두지 않는다(D-065 — 데모 화면에 개발 기록을 싣지 않음)
+// - 예시 GIF가 있는 줄은 그 줄에 「예시 보기」 → 대화상자(EXAMPLES · ExampleDialog.tsx — D-071)
 import type { SessionAccount } from "../session.ts"
 import { controlHref, paths } from "../router.ts"
 
@@ -100,6 +101,18 @@ export const SCENARIOS: readonly Scenario[] = [
     ],
   },
 ]
+
+/** 줄 아래 「예시 보기」의 짧은 GIF와 멈춘 그림(마지막 장면) — 웹 public/guide/ · 찍는 법은 D-071 */
+export type Example = { readonly gif: string; readonly poster: string }
+
+const guideAsset = (name: string) => `${import.meta.env.BASE_URL}guide/${name}`
+
+export const EXAMPLES: Partial<Record<StepId, Example>> = {
+  "flow-book": {
+    gif: guideAsset("flow-book.gif"),
+    poster: guideAsset("flow-book.png"),
+  },
+}
 
 /** 그 역할이 해 볼 수 있는 줄인지 */
 export const canTry = (
