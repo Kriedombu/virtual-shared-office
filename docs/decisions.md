@@ -856,5 +856,4 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 만든 것: `scripts/deploy/expo-go.mjs`(매니페스트 — 절대 주소 · sha256 해시 · 런타임 `exposdk:58.0.0` · EAS 소유 줄을 뺀 expoClient · 내용에서 나온 id / vercel 규칙 / `pnpm expo-go:qr`) · `pnpm deploy:mobile`이 웹 내보내기와 함께 `expo export --platform ios --platform android --no-bytecode`를 같은 결과의 `/go`에 올림 · 모바일 `vercel.json`에 `/go` + `expo-platform` → `/go/<플랫폼>.json` · 프로토콜 머리글(SPA 되돌림보다 앞) · 로컬 흉내(`scripts/lib/static-vercel.mjs`)가 정확한 경로 + 요청 머리글 조건을 받음 · 배포 빌드 검사의 「번들이 부르는 /assets/」는 웹 번들만(네이티브 번들의 그 글은 개발 서버용 위치 — Expo Go는 매니페스트 주소로 받음)
 - 막는 검사: `expo-go.test.mjs` 6건(매니페스트 꼴 · id · vercel 규칙 순서 · 다른 앱에 없음 · 로컬 흉내 응답) · `vercel.test.mjs` 새 1건. 위반 주입(모바일 vercel.json에서 `/go` 규칙을 뺌) → 3건 빨강 → 되돌린 뒤 초록
 - 여는 주소: `exps://virtual-shared-office-mobile.vercel.app/go` · README QR 그림을 이 주소로 바꿈. `pnpm eas:qr`는 채널 QR을 터미널에만(소유자 · 구성원 확인용). EAS Update 채널(길 3 Android 설치 파일이 받는 곳)은 그대로
-- 한계: 자체 호스팅도 SDK 58 런타임이라 스토어 Expo Go가 SDK 59로 넘어가면(2027년 1월 초) 열리지 않는 것은 같다(D-009). 업데이트 서명 · 롤백은 없음(정적 파일 — 다시 배포가 새 판). iOS(아이패드 로그아웃)는 사람 확인 대기 — `docs/협업-요청.md` C-79
-- 답이 다르면(iOS에서 안 열림): README 길 2를 「Android는 누구나 · iOS는 구성원 · 길 1 · 4」로 고치고 원인을 따로 밝힌다
+- 한계: 자체 호스팅도 SDK 58 런타임이라 스토어 Expo Go가 SDK 59로 넘어가면(2027년 1월 초) 열리지 않는 것은 같다(D-009). 업데이트 서명 · 롤백은 없음(정적 파일 — 다시 배포가 새 판). iOS도 같은 날 로그아웃한 아이패드 Expo Go 58.0.9로 관리자 기기 제어까지 확인(검증기록 16 §9 · C-79 닫음)
