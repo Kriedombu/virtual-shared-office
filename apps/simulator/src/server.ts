@@ -120,6 +120,10 @@ export type SimulatorServer = {
   reset: () => Promise<void>
   /** 서버 안 발행이 모두 끝날 때까지 */
   idle: () => Promise<void>
+  /** 지금까지 시작한 서버 안 일 수 — 시험 시계가 감기 전후로 견준다(D-070) */
+  activity: () => number
+  /** 끝나지 않은 서버 안 일이 있거나 되돌리는 중인지 */
+  busy: () => boolean
   /** 검토 모드의 시험 시계 — 일반 실행이면 없다 */
   readonly review: ReviewClock | undefined
   /** 그 방의 사람 수를 정한다(재실 센서가 곧바로 보고) — 시험 · 손 탐색용 */
@@ -509,6 +513,8 @@ export async function startServer(
     world: current,
     reset,
     idle: () => bus.idle(),
+    activity: () => bus.activity(),
+    busy: () => bus.busy() || resetting !== undefined,
     review,
     setPeople,
     buffered: ws.buffered,

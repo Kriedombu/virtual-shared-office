@@ -37,7 +37,7 @@
 
 - `test/`의 Vitest 통합 시험이 실제 서버(포트 0) · aedes · mqtt.js를 띄우고 끝나면 닫는다. 시험 이름 앞에 판정 표 번호(S-1-S-51 · B-1-B-16 · A-n)를 붙인다
 - `test/b2b.test.ts`는 판정 표 03b(B2B 원문 맞춤)의 통합 줄이다. 데모 · 검토 모드는 서버 옵션 `demo` · `review` · `slowMs`로 켠다(기본값은 실행 설정). 서버 안 기록은 기록 열쇠로 찾는다(`test/helpers.ts` `keyFor` · `hasRecord` · `acceptances`)
-- 시간은 가짜 시계(`test/helpers.ts` FakeClock)로 감고, 고정 시간 sleep 대신 사건 · 상태를 기다린다(`waitFor`). FakeClock은 같은 시각 타이머를 한 번에 돌리고 서버를 시각마다 한 번만 기다린다(`test/fake-clock.test.ts` — 타이머마다 기다리면 하루 감기가 부하에 약함 · D-068). 빈도 한도도 손으로 움직이는 시계(`rateNow`)로 본다
+- 시간은 가짜 시계(`test/helpers.ts` FakeClock)로 감고, 고정 시간 sleep 대신 사건 · 상태를 기다린다(`waitFor`). FakeClock은 같은 시각 타이머를 한 번에 돌리고, 그 시각에 서버 안 일이 생겼을 때(`server.activity()` · `busy()`)만 서버를 끝까지 기다린다 — 조용한 시각은 이벤트 루프 한 바퀴만 양보(`test/fake-clock.test.ts` — 초마다 기다리면 하루 감기가 부하에 약함 · D-068 · D-070). 빈도 한도도 손으로 움직이는 시계(`rateNow`)로 본다
 - 서버가 끊었다는 판정은 클라이언트 소켓 닫힘이 아니라 서버가 보낸 DISCONNECT(이유 코드)와 서버 쪽 연결 목록으로 한다
 - `pnpm test`는 TZ=UTC로 전부 돌린 뒤 예약 시간 시험을 TZ=America/Los_Angeles · Pacific/Kiritimati로 다시 돌린다(S-28)
 - `test/realtime.test.ts`는 packages/realtime 브라우저 어댑터(Node 26 전역 WebSocket · fetch)를 실제 서버에 붙이는 통합 시험이다(판정 표 04의 통합 줄 — D-018). 끊김은 `test/realtime-helpers.ts`의 TCP 중계(얼림 · 거절)로 만든다

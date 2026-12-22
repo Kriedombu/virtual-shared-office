@@ -55,6 +55,7 @@ export class FakeClock implements Clock {
       // 같은 시각에 걸린 타이머는 Node 이벤트 루프처럼 한 번(timers 단계)에 차례대로 돌리고 서버를 한 번 기다린다 —
       // 타이머마다 기다리면 하루를 감을 때 기다림이 15만 번이라 부하에 약했다(rules AR-16 시간 초과 · D-068)
       this.t = next[1].at
+      const mark = this.server?.activity()
       for (;;) {
         let due:
           [TimerId, { at: number; fn: () => void; order: number }] | undefined
@@ -66,7 +67,14 @@ export class FakeClock implements Clock {
         this.timers.delete(due[0])
         due[1].fn()
       }
-      if (this.server) await this.server.idle()
+      if (this.server) {
+        // 조용한 시각(그 시각 타이머가 서버 안 일을 하나도 시작하지 않음)은 이벤트 루프를 한 바퀴만 양보한다 —
+        // 그 사이 들어온 요청 · 연결이 일을 만들면 끝까지 기다린다. 초마다 세 바퀴씩 기다리면 하루 감기(AR-16)가
+        // 기다림 6만 9천 번(약 4.7초)이라 다른 프로세스가 CPU를 쓰면 20초를 넘었다(D-070 · @sinonjs/fake-timers tickAsync 꼴)
+        await new Promise((resolve) => setImmediate(resolve))
+        if (this.server.activity() !== mark || this.server.busy())
+          await this.server.idle()
+      }
     }
     this.t = target
     if (this.server) await this.server.idle()

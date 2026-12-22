@@ -9,6 +9,9 @@ export class Bus {
   /** 아직 끝나지 않은 서버 안 발행 수 — 시험이 「조용해질 때」를 기다리는 데 쓴다 */
   private pending = 0
 
+  /** 지금까지 시작한 서버 안 일(발행 · 구독 · 직접 보냄) 수 — 시험 시계가 「이 시각에 일이 생겼나」를 견준다 */
+  private started = 0
+
   private readonly broker: Aedes
 
   constructor(broker: Aedes) {
@@ -26,6 +29,7 @@ export class Bus {
     if (retain && topic !== topics.generation)
       throw new Error("보관 발행은 세대 알림 토픽에만 씁니다")
     this.pending += 1
+    this.started += 1
     this.broker.publish(
       {
         cmd: "publish",
@@ -58,11 +62,13 @@ export class Bus {
       }
     }
     this.pending += 1
+    this.started += 1
     this.broker.subscribe(topic, fn, () => {
       this.pending -= 1
     })
     return () => {
       this.pending += 1
+      this.started += 1
       this.broker.unsubscribe(topic, fn, () => {
         this.pending -= 1
       })
@@ -72,6 +78,7 @@ export class Bus {
   /** 그 연결에만 직접 넘긴다(구독 없이 — 첫날 확인 4c) */
   sendTo(client: Client, topic: string, payload: unknown): void {
     this.pending += 1
+    this.started += 1
     client.publish(
       {
         cmd: "publish",
@@ -85,6 +92,16 @@ export class Bus {
         this.pending -= 1
       }
     )
+  }
+
+  /** 지금까지 시작한 서버 안 일 수(줄지 않음) */
+  activity(): number {
+    return this.started
+  }
+
+  /** 아직 끝나지 않은 서버 안 일이 있는지 */
+  busy(): boolean {
+    return this.pending > 0
   }
 
   /** 서버 안 발행이 모두 끝나고 몇 틱 동안 새 일이 없을 때까지 기다린다 */
