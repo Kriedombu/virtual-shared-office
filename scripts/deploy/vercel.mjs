@@ -1,5 +1,5 @@
 // 앱 하나를 Vercel에 올린다 — 로컬에서 공개 꼴로 빌드한 정적 폴더를 그대로 올림(판정 표 13 DR-1 - DR-4 · DR-9 · DR-10 · 사람이 정할 것 2번 — D-029)
-// 실행: `pnpm deploy:web` · `pnpm deploy:admin` · `pnpm deploy:kiosk` · `pnpm deploy:mobile`(모바일 웹 내보내기 — `expo export -p web` · 판정 표 16 MS-9)(첫 배포 — 프로젝트가 없을 때만 끝에 ` --create`)
+// 실행: `pnpm deploy:web` · `pnpm deploy:admin` · `pnpm deploy:kiosk` · `pnpm deploy:mobile`(모바일 웹 내보내기 — `expo export -p web` · 판정 표 16 MS-9 + 같은 폴더 `/go`에 누구나 Expo Go로 여는 자체 호스팅 업데이트 — D-074)(첫 배포 — 프로젝트가 없을 때만 끝에 ` --create`)
 //       `pnpm deploy:<앱> --dry`는 계정 · 올리기 없이 빌드와 견줌만(로컬 확인 — 게이트에는 넣지 않음)
 // 🔴 첫 배포(새 프로젝트 · 새 주소)는 대화에서 따로 승인받은 뒤에만 부른다(DR-2). 같은 프로젝트에 다시 올리는 것은 묻지 않는다
 // 차례 — 하나라도 어긋나면 올리지 않고 0이 아닌 값으로 끝난다
@@ -28,6 +28,7 @@ import {
 import { dirname, join, relative, sep } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 
+import { EXPO_GO_LINK, writeExpoGo } from "./expo-go.mjs"
 import { DEPLOY, SERVER_URL, VERCEL_ACCOUNT, crossLinks } from "./targets.mjs"
 import { ROOT, expectedConfig, readConfig } from "./vercel-config.mjs"
 
@@ -164,11 +165,15 @@ export function checkBuild(dir) {
     problems.push(
       `Vercel이 올리지 않을 파일 ${dropped.length}개(기본 무시 목록 — node_modules · .pnp* 등): ${dropped[0]}`
     )
-  // 번들이 부르는 /assets/ 파일이 올릴 목록에 있는지
+  // 웹 번들이 부르는 /assets/ 파일이 올릴 목록에 있는지 — `go/` 아래 네이티브 번들(Expo Go 길 2 · D-074)은 뺌:
+  // 그 안의 "/assets/…"는 개발 서버용 httpServerLocation이고 Expo Go는 매니페스트의 자산 주소(해시 이름)로 받는다
   const have = new Set(rels.filter((r) => !vercelIgnored(r)))
+  const webBodies = bodies.filter(
+    (_, i) => !relative(dir, js[i]).split(sep).join("/").startsWith("go/")
+  )
   const missing = [
     ...new Set(
-      bodies.flatMap((b) =>
+      webBodies.flatMap((b) =>
         [...b.matchAll(/["'`]\/(assets\/[^"'`?#\s]+)["'`]/g)].map((m) => m[1])
       )
     ),
@@ -217,6 +222,56 @@ export function buildForDeploy(app) {
     const dir = join(ROOT, a.dir, outDir)
     console.log(
       `Vercel 기본 무시 목록에 걸린 자산 ${moveIgnoredAssets(dir)}개를 옮김(D-068)`
+    )
+    // 길 2 — 누구나 Expo Go로 여는 자체 호스팅 업데이트를 같은 결과의 /go 아래에(D-074 · expo-go.mjs)
+    // Hermes 바이트코드는 EAS에서 온 것만 Expo Go가 받는다 → --no-bytecode(일반 JS 번들)
+    const nativeDir = `dist-deploy/${a.project}-native`
+    const n = run(
+      "pnpm",
+      [
+        "--filter",
+        a.pkg,
+        "exec",
+        "expo",
+        "export",
+        "--platform",
+        "ios",
+        "--platform",
+        "android",
+        "--no-bytecode",
+        "--output-dir",
+        nativeDir,
+        "--clear",
+      ],
+      {
+        stdio: "inherit",
+        env: { ...process.env, EXPO_PUBLIC_SERVER_URL: SERVER_URL },
+      }
+    )
+    if (n.status !== 0) stop(`expo export ios · android 실패(종료 ${n.status})`)
+    const cfg = run(
+      "pnpm",
+      [
+        "--filter",
+        a.pkg,
+        "exec",
+        "expo",
+        "config",
+        "--type",
+        "public",
+        "--json",
+      ],
+      { env: { ...process.env, EXPO_PUBLIC_SERVER_URL: SERVER_URL } }
+    )
+    if (cfg.status !== 0) stop(`expo config 실패(종료 ${cfg.status})`)
+    const counts = writeExpoGo(
+      join(ROOT, a.dir, nativeDir),
+      dir,
+      JSON.parse(cfg.stdout),
+      new Date().toISOString()
+    )
+    console.log(
+      `Expo Go 길 2: ${EXPO_GO_LINK} — 자산 ios ${counts.ios} · android ${counts.android}`
     )
     return dir
   }

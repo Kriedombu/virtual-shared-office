@@ -847,3 +847,14 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 한계: GitHub 예약 실행은 붐빌 때 늦어지거나 빠질 수 있다(GitHub 문서) — 그 사이 15분을 넘기면 잠들 수 있음(로그인 화면의 「깨어나는 데 1분쯤」 안내 · 자동 다시 묻기는 그대로 둠). 공개 레포의 예약 워크플로는 60일 동안 레포 활동이 없으면 GitHub가 끈다
 - 함께 바뀜: 판정 표 13 DR-7 줄 · README(서버가 잠들 때 · 무료 시간) · 레포 `CLAUDE.md`. 잠드는 것을 재는 사람 명령(`pnpm check:restart` · `pnpm measure:render`)은 재는 동안 헬스체크를 꺼야 한다(`gh workflow disable health-check.yml` → 끝나면 `enable`)
 - 답이 다르면(간격 · 끄기): 워크플로의 예약과 `check:wake` `HEALTH.cron`을 함께 고친다
+
+## D-074 길 2를 자체 호스팅 업데이트로 — Expo 계정 없이 누구나 Expo Go로 엶 (2026-12-23 · 사용자 「누구나 expo앱을 확인할 수 있도록 하는 방법을 찾아봐. 지어내지 말고 …」 · 「하나씩 될떄까지 테스트해보자」)
+
+- 문제: 2026-05-12부터 Expo Go는 EAS Update를 그 프로젝트 소유자 · 조직 구성원에게만 연다(Expo changelog `expo-go-loading-changes-may-2026`). README 길 2의 채널 QR은 kriedombu로 로그인한 Expo Go에서만 열리고, 로그인하지 않은 갤럭시는 「Something went wrong」 · 「failed to download remote update」(2026-12-23 사람이 겪음 — 로그인하자 열림). 에뮬레이터 · 시뮬레이터는 이 검사를 받지 않아(PR #50498 `EXPO_SIMULATOR`) 앞선 확인(검증기록 16 §2-2)이 이것을 못 잡았다
+- 같은 changelog: 자체 호스팅 업데이트(Expo Updates 프로토콜 · Hermes 바이트코드가 아닌 일반 JS 번들)는 계속 연다. 공개 사례 fuel-factor PR #11(Vercel 정적 · `expo-platform` 머리글 rewrite · `exps://호스트`) — 사례에는 기기 확인 기록이 없어 직접 잼
+- 잰 것(검증기록 16 §9): ① 맥에서 띄운 LAN 서버 → 데이터를 지워 로그아웃한 갤럭시 Expo Go가 매니페스트 · 번들 · 자산을 받아 관리자 기기 제어 화면까지(Android 17 로컬 네트워크 권한이 꺼져 있으면 연결 시간 초과) ② 공개 https(모바일 Vercel 프로젝트 `/go`) → 같은 갤럭시(데이터 지움)로 관리자 기기 제어 · 「서버 연결」까지
+- 만든 것: `scripts/deploy/expo-go.mjs`(매니페스트 — 절대 주소 · sha256 해시 · 런타임 `exposdk:58.0.0` · EAS 소유 줄을 뺀 expoClient · 내용에서 나온 id / vercel 규칙 / `pnpm expo-go:qr`) · `pnpm deploy:mobile`이 웹 내보내기와 함께 `expo export --platform ios --platform android --no-bytecode`를 같은 결과의 `/go`에 올림 · 모바일 `vercel.json`에 `/go` + `expo-platform` → `/go/<플랫폼>.json` · 프로토콜 머리글(SPA 되돌림보다 앞) · 로컬 흉내(`scripts/lib/static-vercel.mjs`)가 정확한 경로 + 요청 머리글 조건을 받음 · 배포 빌드 검사의 「번들이 부르는 /assets/」는 웹 번들만(네이티브 번들의 그 글은 개발 서버용 위치 — Expo Go는 매니페스트 주소로 받음)
+- 막는 검사: `expo-go.test.mjs` 6건(매니페스트 꼴 · id · vercel 규칙 순서 · 다른 앱에 없음 · 로컬 흉내 응답) · `vercel.test.mjs` 새 1건. 위반 주입(모바일 vercel.json에서 `/go` 규칙을 뺌) → 3건 빨강 → 되돌린 뒤 초록
+- 여는 주소: `exps://virtual-shared-office-mobile.vercel.app/go` · README QR 그림을 이 주소로 바꿈. `pnpm eas:qr`는 채널 QR을 터미널에만(소유자 · 구성원 확인용). EAS Update 채널(길 3 Android 설치 파일이 받는 곳)은 그대로
+- 한계: 자체 호스팅도 SDK 58 런타임이라 스토어 Expo Go가 SDK 59로 넘어가면(2027년 1월 초) 열리지 않는 것은 같다(D-009). 업데이트 서명 · 롤백은 없음(정적 파일 — 다시 배포가 새 판). iOS(아이패드 로그아웃)는 사람 확인 대기 — `docs/협업-요청.md` C-79
+- 답이 다르면(iOS에서 안 열림): README 길 2를 「Android는 누구나 · iOS는 구성원 · 길 1 · 4」로 고치고 원인을 따로 밝힌다

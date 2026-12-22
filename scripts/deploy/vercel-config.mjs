@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { expoGoRules } from "./expo-go.mjs"
 import { DEPLOY, SERVER_URL } from "./targets.mjs"
 
 export const ROOT = resolve(import.meta.dirname, "../..")
@@ -31,11 +32,13 @@ export async function cspOf(app) {
 /** 있어야 할 vercel.json — serverUrl은 CSP connect-src에 넣을 서버(기본 공개 서버) */
 export async function expectedConfig(app, serverUrl = SERVER_URL) {
   const csp = await cspOf(app)
+  // 모바일: 길 2 — Expo Go가 부르는 `/go`(expo-platform 머리글)를 매니페스트로 돌리고 프로토콜 머리글을 붙임(expo-go.mjs · D-074)
+  const go = app === "mobile" ? expoGoRules() : { rewrites: [], headers: [] }
   return {
     $schema: "https://openapi.vercel.sh/vercel.json",
     framework: null,
     installCommand: "",
-    rewrites: [{ source: "/(.*)", destination: "/index.html" }],
+    rewrites: [...go.rewrites, { source: "/(.*)", destination: "/index.html" }],
     headers: [
       {
         source: "/(.*)",
@@ -44,6 +47,7 @@ export async function expectedConfig(app, serverUrl = SERVER_URL) {
           ...SECURITY_HEADERS.map(([key, value]) => ({ key, value })),
         ],
       },
+      ...go.headers,
     ],
   }
 }

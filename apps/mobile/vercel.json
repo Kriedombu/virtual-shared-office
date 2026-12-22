@@ -4,6 +4,28 @@
   "installCommand": "",
   "rewrites": [
     {
+      "source": "/go",
+      "has": [
+        {
+          "type": "header",
+          "key": "expo-platform",
+          "value": "ios"
+        }
+      ],
+      "destination": "/go/ios.json"
+    },
+    {
+      "source": "/go",
+      "has": [
+        {
+          "type": "header",
+          "key": "expo-platform",
+          "value": "android"
+        }
+      ],
+      "destination": "/go/android.json"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -39,6 +61,33 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/go",
+      "has": [
+        {
+          "type": "header",
+          "key": "expo-platform"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "expo-protocol-version",
+          "value": "1"
+        },
+        {
+          "key": "expo-sfv-version",
+          "value": "0"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
         }
       ]
     }

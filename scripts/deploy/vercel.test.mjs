@@ -86,3 +86,21 @@ test("moveIgnoredAssets — 옮기고 번들 주소를 바꾼 뒤 통과", () =>
   )
   assert.deepEqual(checkBuild(dir), [])
 })
+
+test("go/ 네이티브 번들(Expo Go 길 2 · D-074) — 개발 서버용 /assets/ 글은 자산 검사에서 뺌 · 이 기계 주소는 그대로 빨강", () => {
+  const dir = dist({ html: HTML, js: `const u="${SERVER_URL}"` })
+  const native = join(dir, "go/_expo/static/js/android")
+  mkdirSync(native, { recursive: true })
+  writeFileSync(
+    join(native, "index-a.js"),
+    `const u="${SERVER_URL}";a={httpServerLocation:"/assets/__node_modules/x/assets"}`
+  )
+  assert.deepEqual(checkBuild(dir), [])
+  writeFileSync(
+    join(native, "index-a.js"),
+    `const u="${SERVER_URL}";const l="http://127.0.0.1:8787"`
+  )
+  const bad = checkBuild(dir)
+  assert.equal(bad.length, 1)
+  assert.match(bad[0], /이 기계 주소/)
+})
