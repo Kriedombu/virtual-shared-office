@@ -26,3 +26,14 @@ export const SHEET_FIXED = {
   handleW: fixed["sheet-handle-w"],
   handleH: fixed["sheet-handle-h"],
 } as const
+
+/**
+ * 칩 누르는 자리(판정 표 15 MB-17 — 보이는 높이 24 · 누르는 자리 40): 칩은 위아래 `slop`만큼 넓히고(hitSlop),
+ * 칩 줄은 안쪽 위아래 여백을 `slop`으로 둔다 — React Native는 누르는 자리가 부모 뷰 경계를 넘으면 받지 않는다
+ * (실기기에서 줄 안쪽 여백 4 = 누르는 자리 32였음 · 검증기록 15 §7). 바깥 여백 `pull`(음수)로 화면 배치는 예전(줄 안쪽 여백 space-1)과 같게
+ */
+export const CHIP_TOUCH = {
+  slop: gap["space-2"],
+  rowPad: gap["space-2"],
+  pull: gap["space-1"] - gap["space-2"],
+} as const

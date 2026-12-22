@@ -15,6 +15,7 @@ import {
   type ViewStyle,
 } from "react-native"
 import {
+  CHIP_TOUCH,
   FONT,
   SHEET_FIXED,
   corner,
@@ -183,7 +184,7 @@ export function Chip({
       onPress={onPress}
       testID={testID}
       // 보이는 높이는 kui 칩(24 — 사용자 판정 2026-12-07)과 같게 두고 누르는 자리만 위아래로 넓힌다
-      hitSlop={{ top: gap["space-2"], bottom: gap["space-2"] }}
+      hitSlop={{ top: CHIP_TOUCH.slop, bottom: CHIP_TOUCH.slop }}
       style={[s.chip, selected && s.chipOn]}
     >
       <Txt role={selected ? "strong" : "regular"} variant="small">
@@ -212,7 +213,7 @@ export function ChipRow({
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
       showsHorizontalScrollIndicator={false}
-      style={inSheet ? s.chipRowSheet : undefined}
+      style={[s.chipRowOuter, inSheet && s.chipRowSheet]}
       contentContainerStyle={[s.chipRow, inSheet && s.chipRowSheetInner]}
     >
       {children}
@@ -498,11 +499,13 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   chipOn: { backgroundColor: ink["accent-soft"], borderColor: ink.accent },
+  // 안쪽 여백 = 칩 hitSlop(누르는 자리가 줄 안에 들게) · 바깥 음수 여백으로 배치는 그대로(CHIP_TOUCH)
   chipRow: {
     gap: size["c-g"],
     paddingHorizontal: size.gut,
-    paddingVertical: gap["space-1"],
+    paddingVertical: CHIP_TOUCH.rowPad,
   },
+  chipRowOuter: { marginVertical: CHIP_TOUCH.pull },
   chipRowSheet: { marginHorizontal: -size.dlg },
   chipRowSheetInner: { paddingHorizontal: size.dlg },
   card: {

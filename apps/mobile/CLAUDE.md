@@ -17,7 +17,7 @@
 - 시트 안 칩 줄은 `ChipRow inSheet`(시트 여백 dlg만 — 줄 여백 gut를 두 번 넣지 않음 · check:mobile-web 「가로 줄 여백」)
 - 접근성 상태는 `aria-*`로(`accessibilityState` 금지 — react-native-web이 DOM에 옮기지 않음 · 린트가 막음 · D-053). 칩(하나 고르기)은 `radio` + `aria-checked` · 칩 줄은 `radiogroup`
 - 바꾸는 요청을 보내는 단추는 `model/once.ts` `once`로 감싼다(다시 그리기 전의 빠른 두 번 누름도 요청 하나 — MB-19 · MB-44)
-- 굵기는 글꼴 파일 이름으로 고른다(`theme.ts` — Android에서 사용자 글꼴 + fontWeight가 듣지 않음). 칩은 보이는 높이 24 · `hitSlop`으로 누르는 자리 40
+- 굵기는 글꼴 파일 이름으로 고른다(`theme.ts` — Android에서 사용자 글꼴 + fontWeight가 듣지 않음). 칩은 보이는 높이 24 · `hitSlop`으로 누르는 자리 40 — 칩 줄 안쪽 위아래 여백도 hitSlop만큼(`theme.ts` `CHIP_TOUCH` · React Native는 부모 경계 밖 누름을 받지 않음 · 실기기에서 32였음 · 검증기록 15 §7)
 
 ## 파일
 
