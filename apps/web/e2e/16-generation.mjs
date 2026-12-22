@@ -23,6 +23,8 @@ export async function run(ctx) {
     headers: { authorization: `Bearer ${adminToken}` },
   })
   ctx.check(res.status() < 300, `W1-39 처음 상태로 응답 ${res.status()}`)
+  // 관리자 문맥이 낸 초기화 — 새 세대의 시드 영업 시작 규칙을 끈다(모듈 앞 리셋과 같은 처음 상태 · D-069)
+  await ctx.api.openingRuleOff()
 
   await page
     .locator('[data-part="syncing"]')

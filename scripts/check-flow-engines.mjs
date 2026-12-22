@@ -280,6 +280,44 @@ if (keyWalks.length) {
   process.exit(2)
 }
 
+// 세대가 바뀌는 길은 모두 시드 「영업 시작 09:00」 규칙을 다시 끈다(D-069) — 모듈 앞 리셋 한 번만 끄면 모듈 안에서 바뀐 새 세대(다시 뜸 · 초기화 ·
+// 매일 04:00 되돌림)는 시드대로 켜진 채라, 시계가 09:00(한국 시간)을 지나는지에 따라 방 넷이 켜져 결과가 실제 시각에 따라 갈렸다
+// (CI 5994e12 45 W3-39 — 예약 칸이 09:00이면 시작이 「이미 켜져 있어 그대로 둠」). 공용 길: 다시 뜸 = 실행기 pair.afterStart ·
+// 시계 옮김 = flow-helpers moveClock · 관리자 초기화 = ctx.api.adminReset. 막는 것:
+// ① 시계 옮김(`/review/clock` POST)은 도우미 moveClock 한 곳 · 모듈 · 다른 도우미는 `/review/clock` · `/review/reset`을 곧바로 부르지 않음(ctx.api로)
+// ② 페이지 · 다른 클라이언트가 낸 초기화(「초기화하기」 누름 · /api/admin/reset 요청 · client.adminReset) 뒤에는 다음 초기화 전에 ctx.api.openingRuleOff()
+//    — 세대가 바뀌지 않는 줄(막아 둔 요청 · 권한 거절)은 그 줄 끝에 「// 세대 그대로: 까닭」 · 규칙을 보는 모듈(`openingRule = true`)은 빼고
+const CLOCK_POST = /"POST",\s*"\/review\/clock"/g
+const PAGE_RESET =
+  /name:\s*"초기화하기"\s*\}\)\s*\.(?:dbl)?click\(|request\.post\([^)]*\/api\/admin\/reset|\bclient\.adminReset\(|adminCall\([^)]*["'`]\/admin\/reset/g
+const generationPaths = flowSources.flatMap(([f, path]) => {
+  const src = readFileSync(path, "utf8")
+  const out = []
+  const posts = (src.match(CLOCK_POST) ?? []).length
+  if (posts !== (path === HELPERS ? 1 : 0))
+    out.push(`${f}(시계 옮김 POST ${posts}곳 — 도우미 moveClock 하나여야 함)`)
+  if (path !== HELPERS && /\/review\/(?:clock|reset)\b/.test(src))
+    out.push(`${f}(/review/clock · /review/reset을 곧바로 부름 — ctx.api로)`)
+  if (/^export const openingRule = true$/m.test(src)) return out
+  const hits = [...src.matchAll(PAGE_RESET)]
+  hits.forEach((m, i) => {
+    const line = src.slice(m.index).split("\n")[0]
+    if (/\/\/ 세대 그대로: \S/.test(line)) return
+    const end = i + 1 < hits.length ? hits[i + 1].index : src.length
+    if (!/\bopeningRuleOff\(/.test(src.slice(m.index, end)))
+      out.push(
+        `${f}:${src.slice(0, m.index).split("\n").length}(초기화 뒤 ctx.api.openingRuleOff() 없음)`
+      )
+  })
+  return out
+})
+if (generationPaths.length) {
+  console.error(
+    `세대가 바뀌는 길 — 새 세대의 시드 영업 시작 규칙을 끄는 공용 길로(D-069): ${generationPaths.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 단계 길이는 ctx.stateSpan(앞 줄, 뒤 줄)로만 — 그림 시각(at)끼리 빼면 앞 상태를 그린 때가 늦을수록 짧게 잡혀 타이머 판정이 갈린다
 // (CI 웹킷 26 W2-16 「5초 타이머 4718ms」 — 검증기록 13 §11-7). 그림 기록이 아닌 시각(브로커 발행 시각 등)이나 그림 순서만 적는 줄은
 // 끝에 「// 단계 길이 아님: 까닭」을 단다
@@ -652,24 +690,25 @@ const started = Date.now()
 async function runOne(pair, browser, engine, { file, mod }, round) {
   const where = `[${engine}${REPEAT > 1 ? ` #${round}` : ""}] ${mod.name ?? file}(${file})`
   // 모듈마다 실행 설정(`export const simEnv` — 뜰 때만 읽는 MOCK_SLOW_MS 등). 없으면 기본({})으로 되돌린다
+  const contexts = []
+  // 시계 옮김 뒤 토큰이 끝난 열린 페이지가 새 토큰으로 다시 붙을 때까지 기다림(flow-helpers settlingShift — 검증기록 13 §11-12)
+  // 시드 영업 시작 규칙은 세대가 바뀔 때마다 끈다 — 규칙을 보는 모듈만 `export const openingRule = true`(flow-helpers simApi · D-059 · D-069)
+  const api = helpers.settlingShift(
+    helpers.simApi(pair.simUrl, { openingRule: mod.openingRule === true }),
+    () => contexts.flatMap((c) => c.pages())
+  )
+  // 다시 뜰 때마다(모듈 앞 실행 설정 · 데모 모드 처음 상태 · 모듈 안 멈춤 → 다시 띄움) 새 세대의 규칙도 — 모듈 앞 리셋만 끄면
+  // 모듈 안에서 다시 뜬 세대는 시드대로 켜진 채 09:00(한국 시간)을 지나 방 넷이 켜졌다(45 W3-39 · CI 5994e12 · D-069)
+  pair.afterStart = () => api.openingRuleOff()
   if (await pair.useEnv(mod.simEnv ?? {}))
     notes.push(
       `${where} — simulator 실행 설정 ${JSON.stringify(pair.env)}로 다시 띄움`
     )
   if (!pair.running) await pair.startSim()
-  const contexts = []
-  // 시계 옮김 뒤 토큰이 끝난 열린 페이지가 새 토큰으로 다시 붙을 때까지 기다림(flow-helpers settlingShift — 검증기록 13 §11-12)
-  const api = helpers.settlingShift(helpers.simApi(pair.simUrl), () =>
-    contexts.flatMap((c) => c.pages())
-  )
   // 데모 모드(시험 약속 없음)는 다시 띄워 처음 상태로 — 앞 모듈 · 앞 회차가 바꾼 것이 남지 않게
   const demoMode = pair.env.DEMO_MODE === "1"
   if (demoMode) await pair.restartSim()
-  if (demoMode && mod.openingRule !== true) await api.openingRuleOff()
-  // 시드 영업 시작 규칙은 리셋에서 끈다 — 규칙을 보는 모듈만 `export const openingRule = true`(flow-helpers reset · D-059)
-  const r0 = demoMode
-    ? { movedPastDailyReset: false }
-    : await api.reset({ openingRule: mod.openingRule === true })
+  const r0 = demoMode ? { movedPastDailyReset: false } : await api.reset()
   if (r0.movedPastDailyReset)
     notes.push(
       `${where} — 실제 시각이 ${r0.why}이라 시험 시계를 다음 04:00:30(한국 시간)으로 옮기고 시작`

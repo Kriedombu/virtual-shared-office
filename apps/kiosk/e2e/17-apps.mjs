@@ -145,6 +145,8 @@ export async function run(ctx) {
   await resetDialog.waitFor()
   await resetDialog.getByRole("button", { name: "초기화하기" }).click()
   await resetDialog.waitFor({ state: "detached", timeout: 15_000 })
+  // 페이지가 낸 초기화 — 새 세대의 시드 영업 시작 규칙을 끈다(모듈 앞 리셋과 같은 처음 상태 · D-069)
+  await ctx.api.openingRuleOff()
   await ctx.waitFor(
     "KI-68 ③ kiosk 두 화면 세대 바뀜 안내",
     async () =>

@@ -150,6 +150,8 @@ export async function startPair({ app = "web" } = {}) {
     base: preview.url,
     bases,
     simUrl: sim.url,
+    /** 다시 띄운 뒤 부를 것(실행기가 모듈마다 정함 — 새 세대의 시드 영업 시작 규칙 끄기 · D-069) */
+    afterStart: undefined,
     get running() {
       return running
     },
@@ -173,6 +175,8 @@ export async function startPair({ app = "web" } = {}) {
       )
       carry = 0
       running = true
+      // 새 세대의 시드 영업 시작 규칙 끄기 — 실행기가 모듈마다 건다(check-flow-engines · D-069). 다시 뜬 세대도 모듈 앞 리셋과 같은 처음 상태로
+      await pair.afterStart?.()
     },
     /** 같은 설정으로 같은 포트에 다시 띄운다 — 시험 약속(/api/review/reset)이 없는 데모 모드 모듈 앞에서 처음 상태를 만든다 */
     async restartSim() {

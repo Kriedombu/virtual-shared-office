@@ -86,7 +86,20 @@ export function dailyResetShift(now) {
   return undefined
 }
 
-export function simApi(simUrl) {
+/** 그 시각 뒤 첫 매일 04:00(한국 시간) — simulator server.ts nextDailyReset과 같은 꼴(그 시각이 04:00이면 다음 날) */
+export function nextDailyReset(now) {
+  const day = Math.floor((now + SEOUL) / 86_400_000) * 86_400_000 - SEOUL
+  const four = day + 4 * 3_600_000
+  return four > now ? four : four + 86_400_000
+}
+
+/**
+ * simulator 시험 약속 · REST 한 벌. openingRule: 모듈이 시드 「영업 시작 09:00」 규칙을 켠 채 보는가(`export const openingRule = true`).
+ * 끄지 않는 모듈이면 세대가 바뀔 때마다(처음 상태로 · 시계가 매일 04:00 되돌림을 지남 · 관리자 초기화 — 다시 뜸은 실행기가 pair로) 규칙을 다시 끈다.
+ * 모듈 앞 리셋 한 번만 끄면 모듈 안에서 바뀐 새 세대는 시드대로 켜진 채라, 시계가 09:00(한국 시간)을 지나는지에 따라 방 넷이 켜져 결과가
+ * 실제 시각에 따라 갈렸다(45 W3-39 — 칸이 09:00이면 예약 시작이 「이미 켜져 있어 그대로 둠」 · CI 5994e12 · D-069)
+ */
+export function simApi(simUrl, { openingRule = false } = {}) {
   const call = async (method, path, { token, body } = {}) => {
     const r = await fetch(`${simUrl}/api${path}`, {
       method,
@@ -109,15 +122,59 @@ export function simApi(simUrl) {
       )
     return json
   }
-  /** 시드 영업 시작 규칙 끄기(처음 상태 — 수정 순번 1) · 데모 모드(시험 약속 없음)에서도 같은 연산 */
+  const adminLogin = () =>
+    call("POST", "/login", { body: { userId: "demo-admin" } })
+  /**
+   * 지금 세대의 시드 영업 시작 규칙을 끈다 — 켜져 있을 때만(수정 순번은 읽어서 · 이미 꺼졌으면 아무것도 안 함) · 모듈이 openingRule을 켰으면 그대로.
+   * 데모 모드(시험 약속 없음)에서도 같은 연산. 세대를 바꾸는 길은 모두 이것을 부른다 — 페이지가 낸 초기화는 모듈이 바로 뒤에 부른다
+   * (check-flow-engines 정적 검사). 끈 수(0 · 1)를 돌려준다
+   */
   const openingRuleOff = async () => {
-    const { token } = await call("POST", "/login", {
-      body: { userId: "demo-admin" },
-    })
+    if (openingRule) return 0
+    const { token } = await adminLogin()
+    const { rules } = await call("GET", "/rules", { token })
+    const rule = rules.find((r) => r.id === "rule-opening")
+    if (rule === undefined || !rule.enabled) return 0
     await call("PUT", "/rules/rule-opening/enabled", {
       token,
-      body: { revision: 1, enabled: false },
+      body: { revision: rule.revision, enabled: false },
     })
+    return 1
+  }
+  /**
+   * 시계를 옮기는 한 곳(`/review/clock` POST — 정적 검사가 다른 곳을 막음). 옮김이 매일 04:00(한국 시간) 되돌림을 지나면 새 세대가 선 뒤
+   * 시드 영업 시작 규칙을 끈다. 같은 옮김이 그 날 09:00까지 넘으면 04:00:30에서 한 번 멈춰 끈 뒤 나머지를 옮긴다(새 세대의 09:00 작업이
+   * 끄기 전에 돌지 않게). body: { shiftMs } · { at } · {}(실제 시각) — 뒤로 옮기면 되돌림을 지나지 않는다
+   */
+  const moveClock = async (body) => {
+    for (;;) {
+      const c = await call("GET", "/review/clock")
+      const now = Date.parse(c.now)
+      const target =
+        body.at != null
+          ? Date.parse(body.at)
+          : now - c.shiftMs + (body.shiftMs ?? 0)
+      const four = nextDailyReset(now)
+      const crosses = !openingRule && target >= four
+      const whole = !crosses || target < four + 5 * 3_600_000
+      const stop = four + 30_000
+      const before = crosses ? (await adminLogin()).generation : undefined
+      const result = await call("POST", "/review/clock", {
+        body: whole
+          ? body
+          : body.at != null
+            ? { at: new Date(stop).toISOString() }
+            : { shiftMs: c.shiftMs + (stop - now) },
+      })
+      if (crosses) {
+        await waitFor(
+          "시계 옮김 — 매일 04:00 되돌림 뒤 새 세대",
+          async () => (await adminLogin()).generation !== before
+        )
+        await openingRuleOff()
+      }
+      if (whole) return result
+    }
   }
   return {
     openingRuleOff,
@@ -130,27 +187,24 @@ export function simApi(simUrl) {
      * (나) 시드가 한국 시간 자정을 넘는 저녁(자정 − 가장 늦은 시드 끝 이후): 시드를 「오늘」로 가정한 시험이 시각에 따라 갈렸다
      *     (21:27에 58 W3-70이 매번 빨강 — 시드 C +120분을 30분 옮기면 다음 날 00:00 · 10 검증기록). 옮김은 몇 ms(10시간 3ms 잼)
      */
-    reset: async ({ openingRule = false } = {}) => {
+    reset: async () => {
       await call("POST", "/review/reset")
       // 시드 「영업 시작 09:00」 규칙은 끈다 — 실제 시각에 따라 모듈이 09:00(한국 시간)을 지나면 방 넷이 켜져 결과가 갈린다
-      // ((가) · (나)와 같은 까닭 · D-059). 규칙을 보는 모듈만 `export const openingRule = true`로 켠 채 시작한다
-      if (!openingRule) await openingRuleOff()
+      // ((가) · (나)와 같은 까닭 · D-059). 규칙을 보는 모듈만 `export const openingRule = true`로 켠 채 시작한다.
+      // 04:00:30으로 옮기면 되돌림이 세대를 다시 바꾼다 — 옮김(moveClock)이 새 세대에서 다시 끈다(전에는 저녁 · 03시대에 켜진 채 시작 · D-069)
+      await openingRuleOff()
       const now = Date.parse((await call("GET", "/review/clock")).now)
       const why = dailyResetShift(now)
       if (why === undefined) return { movedPastDailyReset: false }
-      await call("POST", "/review/clock", {
-        body: { shiftMs: why.to - now },
-      })
+      await moveClock({ shiftMs: why.to - now })
       return { movedPastDailyReset: true, why: why.why }
     },
     clock: () => call("GET", "/review/clock"),
     shift: async (ms) => {
       const now = await call("GET", "/review/clock")
-      return call("POST", "/review/clock", {
-        body: { shiftMs: now.shiftMs + ms },
-      })
+      return moveClock({ shiftMs: now.shiftMs + ms })
     },
-    setClock: (body) => call("POST", "/review/clock", { body }),
+    setClock: (body) => moveClock(body),
     setValues: (deviceId, values) =>
       call("POST", `/review/devices/${deviceId}/values`, { body: { values } }),
     setPeople: (roomId, count) =>
@@ -161,7 +215,12 @@ export function simApi(simUrl) {
       call("POST", "/faults", { token, body: { deviceId, scenario } }),
     updateAccount: (token, userId, patch) =>
       call("PATCH", `/admin/accounts/${userId}`, { token, body: patch }),
-    adminReset: (token) => call("POST", "/admin/reset", { token }),
+    /** 관리자 초기화(새 세대) — 응답 뒤 새 세대의 시드 영업 시작 규칙을 끈다(D-069) */
+    adminReset: async (token) => {
+      const result = await call("POST", "/admin/reset", { token })
+      await openingRuleOff()
+      return result
+    },
     // ── 예약(판정 표 09) ──
     reservations: (token) => call("GET", "/reservations", { token }),
     reserve: (token, body) => call("POST", "/reservations", { token, body }),
@@ -191,12 +250,12 @@ export function simApi(simUrl) {
     /** 시험 시계를 지금 시각에 멈춘다(1초 보고가 멈춤 — 화면 값과 /api/state를 같은 때로 견줄 때만 잠깐) */
     freeze: async () => {
       const now = await call("GET", "/review/clock")
-      return call("POST", "/review/clock", { body: { at: now.now } })
+      return moveClock({ at: now.now })
     },
     /** 멈춘 시각에서 다시 흐르게(옮긴 ms를 그대로 두고 고정만 푼다) */
     resume: async () => {
       const now = await call("GET", "/review/clock")
-      return call("POST", "/review/clock", { body: { shiftMs: now.shiftMs } })
+      return moveClock({ shiftMs: now.shiftMs })
     },
   }
 }

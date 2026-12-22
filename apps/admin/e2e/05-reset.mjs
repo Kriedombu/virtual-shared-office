@@ -47,7 +47,7 @@ export async function run(ctx) {
       })
     )
     const dialog = await openReset(ctx, page)
-    await dialog.getByRole("button", { name: "초기화하기" }).click()
+    await dialog.getByRole("button", { name: "초기화하기" }).click() // 세대 그대로: 요청을 500으로 막음
     await ctx.waitFor("AD-24 실패 글", async () =>
       (await dialog.innerText()).includes("초기화하지 못했습니다")
     )
@@ -98,6 +98,8 @@ export async function run(ctx) {
   await done.waitFor({ timeout: 20_000 })
   const gen1 = await generationOf(ctx)
   ctx.check(gen1 !== gen0, "AD-15 세대가 그대로")
+  // 페이지가 낸 초기화 — 새 세대의 시드 영업 시작 규칙을 끈다(모듈 앞 리셋과 같은 처음 상태 · D-069)
+  await ctx.api.openingRuleOff()
   ctx.check(
     posts.length === 1,
     `AD-15 처음 상태로 요청 ${posts.length}번(기대 1)`
@@ -162,6 +164,8 @@ export async function run(ctx) {
       const g = await generationOf(ctx)
       return g !== before ? g : false
     })
+    // 페이지가 낸 초기화 — 새 세대의 시드 영업 시작 규칙을 끈다(모듈 앞 리셋과 같은 처음 상태 · D-069)
+    await ctx.api.openingRuleOff()
     await ctx.waitFor("AD-16 결과 글이 새 세대", async () =>
       (await page.locator('[data-part="reset-done"]').innerText()).includes(
         `새 초기화 회차 ${after.slice(0, 4)}…`
@@ -199,6 +203,8 @@ export async function run(ctx) {
     )
     const changed = await generationOf(ctx)
     ctx.check(changed !== before, "AD-16 서버가 처리하지 않음(주입 실패)")
+    // 페이지가 낸 초기화 — 새 세대의 시드 영업 시작 규칙을 끈다(모듈 앞 리셋과 같은 처음 상태 · D-069)
+    await ctx.api.openingRuleOff()
     // 실시간 연결이 새 세대 토큰을 받아 둔 뒤에 다시 시도한다(reset.ts 머리의 위험한 차례) — 앞 세대 토큰이 남은 채 누르면
     // 401 길로 성공해 「세대를 먼저 보는 다시 시도」를 빼도 초록이었다(위반 주입 2026-12-19)
     await ctx.waitFor("AD-16 다시 시도 전 세션이 새 세대 토큰", async () =>

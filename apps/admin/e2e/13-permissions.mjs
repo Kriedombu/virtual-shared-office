@@ -170,7 +170,7 @@ async function restLayer(ctx) {
   const list0 = await accounts()
   const seen = []
   for (const [op, call] of [
-    ["adminReset", () => client.adminReset(`ad55-reset-${Date.now()}`)],
+    ["adminReset", () => client.adminReset(`ad55-reset-${Date.now()}`)], // 세대 그대로: 운영자 토큰이라 403
     [
       "adminUpdateAccount",
       () =>

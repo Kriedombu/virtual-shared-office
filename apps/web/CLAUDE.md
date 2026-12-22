@@ -50,7 +50,7 @@
   - 모듈 시간 초과(`MODULE_TIMEOUT_MS` 기본 240초)가 나면 그 모듈의 `ctx` 도우미 · `ctx.api` 부름이 곧바로 던지고, 실행기는 모듈이 정말 끝나기를 `FENCE_GRACE_MS`(기본 30초) 기다린다 — 끝나지 않으면 그 쌍의 남은 모듈은 「돌리지 않음」으로 실패(`scripts/lib/flow-fence.mjs` · 시간 초과 뒤에도 돌던 모듈이 다음 모듈의 서버를 바꾼 사고 — 검증기록 11 §7-2)
   - 고정 시간 sleep 대신 `ctx.waitFor`(조건이 참이 될 때까지) · 페이지 전체 `ariaSnapshot()`은 쓰지 않는다(14초 동안 페이지 JS를 막아 Keep Alive가 끊김)
   - axe 도우미는 앞에서 마우스를 치우고 툴팁이 닫힐 때까지 기다리며, React Aria 알림 상자는 범위 밖이다 · 10초면 끝나는 상태(끊김 · 동기화하는 중)의 폭 셋 + axe는 `ctx.wideWhile`(걸음마다 상태 확인 · 끝났으면 다시 만들어 남은 걸음만)
-  - 리셋은 시드 「영업 시작 09:00」 자동화 규칙을 끈다(데모 모드 포함 — 실제 시각에 따라 09:00을 지나는 모듈만 결과가 갈리지 않게 · D-059). 규칙을 보는 모듈만 `export const openingRule = true`
+  - 리셋은 시드 「영업 시작 09:00」 자동화 규칙을 끈다(데모 모드 포함 — 실제 시각에 따라 09:00을 지나는 모듈만 결과가 갈리지 않게 · D-059). 규칙을 보는 모듈만 `export const openingRule = true`. 모듈 안에서 세대가 바뀌어도(다시 띄움 — 실행기 pair `afterStart` · `ctx.api.adminReset` · 시계가 매일 04:00 되돌림을 지남 — 시계 옮김 한 곳 `moveClock`) 새 세대에서 다시 끈다 · 페이지가 낸 초기화(「초기화하기」 · `/api/admin/reset` 요청) 뒤에는 모듈이 `ctx.api.openingRuleOff()`(실행기가 막음 · 45 W3-39가 08:30-08:45에 돌면 빨강이던 시각 의존 — D-069)
   - 리셋이 실제 시각에 따라 시험 시계를 옮긴다(`scripts/lib/flow-helpers.mjs` `dailyResetShift` 한 곳): 03:00-04:00(한국 시간)이면 04:00:30으로(매일 되돌림을 먼저 지나게) · 뜬 때 + 가장 늦은 시드 예약 끝이 자정을 넘는 저녁이면 다음 04:00:30으로(시드를 「오늘」로 가정한 W-3 시험이 저녁에 갈리지 않게 — 검증기록 10 §13). 하루 모든 분 시험 `scripts/lib/flow-helpers.test.mjs`가 막는다 · 모듈에서 「오늘」은 실제 시각이 아니라 `ctx.serverNow`로
   - 실행 설정이 다른 모듈은 `export const simEnv = { MOCK_SLOW_MS: "2000" }` — 실행기가 그 쌍의 simulator를 같은 포트로 다시 띄운다(24 · 25 · 31 · 34)
   - 그림 기록(`ctx.watchControl` — rAF마다 명령 진행 · 기기 표시)은 `ctx.watched()`로만 읽는다(읽는 때 지금 화면을 한 줄 더 적음 — 실행기가 `__w2` 직접 읽기를 막음)
