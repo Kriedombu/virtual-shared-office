@@ -61,6 +61,13 @@ if (command === "qr") {
     { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"] } // 표준 입력을 닫음 — qrcode CLI는 터미널이 아닌 입력이 열려 있으면 그 입력을 기다린다
   )
   if (r.status !== 0) stop(`qrcode 종료 ${r.status}`)
+  // 사람이 휴대폰으로 찍을 QR — 터미널에 그리고(--small) 맥이면 그림도 연다(그림만 저장하고 보이지 않던 것 · 2026-12-23)
+  spawnSync("pnpm", ["dlx", "qrcode@1.5.4", "--small", CHANNEL_URL], {
+    cwd: ROOT,
+    stdio: ["ignore", "inherit", "inherit"],
+  })
+  if (process.platform === "darwin")
+    spawnSync("open", [QR_FILE], { cwd: ROOT, stdio: "ignore" })
   console.log(`QR ${QR_FILE} — ${CHANNEL_URL}`)
   process.exit(0)
 }
