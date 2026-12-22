@@ -1,4 +1,4 @@
-// 판정 표 13 DR-7 — 깨워 두는 주기 요청 검사(check-wake.mjs)의 시험 · 지금 레포가 깨끗한지
+// 판정 표 13 DR-7(D-073으로 바뀜) — 주기 요청은 헬스체크 하나만(check-wake.mjs)의 시험 · 지금 레포가 그 꼴인지
 // 위반은 레포 밖 임시 폴더에 만든다(레포 파일을 바꾸지 않음)
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
@@ -19,7 +19,7 @@ function fixture(files) {
   return findWake(dir, Object.keys(files))
 }
 
-test("DR-7 지금 레포 — 깨워 두는 주기 요청 0", () => {
+test("DR-7 지금 레포 — 주기 요청은 헬스체크 하나뿐(D-073)", () => {
   assert.deepEqual(findWake(ROOT, repoFiles(ROOT)), [])
 })
 
@@ -52,4 +52,52 @@ test("DR-7 깨끗한 꼴은 통과 — push만 받는 CI · crons 없는 vercel.
     }),
     []
   )
+})
+
+const HEALTH_YML = `on:
+  schedule:
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/health-check.mjs
+`
+
+test("D-073 허용한 헬스체크 꼴은 통과 — health-check.yml · */14 · node scripts/health-check.mjs", () => {
+  assert.deepEqual(
+    fixture({ ".github/workflows/health-check.yml": HEALTH_YML }),
+    []
+  )
+})
+
+test("D-073 헬스체크 꼴을 벗어나면 빨강 — 다른 파일 · 다른 예약 · 다른 명령 · 예약 둘", () => {
+  const bad = fixture({
+    ".github/workflows/other.yml": HEALTH_YML,
+  })
+  assert.equal(bad.length, 1, bad.join("\n"))
+  assert.match(bad[0], /헬스체크 파일이 아님/)
+  for (const [yml, why] of [
+    [HEALTH_YML.replace("*/14", "*/5"), /예약이/],
+    [
+      HEALTH_YML.replace(
+        "node scripts/health-check.mjs",
+        "curl https://example.test"
+      ),
+      /명령이/,
+    ],
+    [
+      HEALTH_YML.replace(
+        '    - cron: "*/14 * * * *"',
+        '    - cron: "*/14 * * * *"\n    - cron: "7 * * * *"'
+      ),
+      /예약이/,
+    ],
+    [HEALTH_YML + "      - run: echo more\n", /명령이/],
+  ]) {
+    const got = fixture({ ".github/workflows/health-check.yml": yml })
+    assert.equal(got.length, 1, got.join("\n"))
+    assert.match(got[0], why)
+  }
 })

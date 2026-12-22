@@ -1,0 +1,29 @@
+# 공개 모의 기기 서버 헬스체크 — 14분마다(D-073 · 판정 표 13 DR-7 바뀜 · 사용자 지시 2026-12-23)
+# Render 무료 서버는 15분 동안 들어오는 요청이 없으면 잠든다 → 14분마다 불러 깨워 둔다(콜드 스타트 방지)
+# GitHub 예약 실행은 붐빌 때 늦어지거나 빠질 수 있다(GitHub 문서) — 늦어져 15분을 넘기면 그 사이 잠들 수 있음(README에 적음)
+# 이 파일의 꼴(예약 `*/14 * * * *` · 부르는 명령 `node scripts/health-check.mjs`)은 `check:wake`가 지킨다 — 다른 주기 요청은 여전히 막힘
+name: health-check
+
+on:
+  schedule:
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/health-check.mjs
+            scripts/deploy/targets.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.1"
+      - run: node scripts/health-check.mjs
