@@ -1,7 +1,6 @@
 // 앱 카드 격자(시안 A — 사용자 2026-12-24 「A안」 · 와이어프레임 고를 것 14-A)
 // 위 줄 셋(입주자 웹 · 관리자 웹 · 키오스크) · 아래 줄 둘(모바일 — QR 옆에 길을 두어 넓게 · 데스크톱). 같은 줄 카드는 높이를 맞춘다(app.css .hub-row)
 import { CodeBlock, Panel, Photo, Prose, Stack } from "kriedombu-ui"
-import { urls } from "./config.ts"
 import { messages } from "./messages.ts"
 import {
   AppButtons,
@@ -45,14 +44,9 @@ function DesktopExtra({ sian }: { readonly sian: DeskSian }) {
     </Prose>
   )
   const run = (
-    <Stack gap="item">
-      <Prose>
-        <p>{d.runText}</p>
-      </Prose>
-      <CodeBlock lang={d.runLang} copyLabel={d.runCopy}>
-        {`git clone ${urls.repo}\ncd virtual-shared-office\npnpm install\npnpm desktop:kiosk`}
-      </CodeBlock>
-    </Stack>
+    <CodeBlock lang={d.runLang} copyLabel={d.runCopy}>
+      {d.runCommand}
+    </CodeBlock>
   )
   if (sian === "d") return <DesktopShots />
   if (sian === "b") return traits

@@ -58,13 +58,12 @@ export const messages = {
       open: "키오스크 웹으로 열기",
       local: "로컬에서 띄우는 법",
       traits: [
-        "화면 전체를 잠급니다. 창 닫기와 다른 주소로 가기를 막습니다.",
-        "단말 등록 정보를 운영체제 보안 저장소(macOS 키체인)에 둡니다.",
-        "서버가 끊기면 안내 쪽을 띄우고 몇 초 뒤 스스로 다시 엽니다.",
+        "화면 전체를 잠급니다(닫기 Option+Cmd+Esc).",
+        "등록 정보를 맥 키체인에 둡니다.",
+        "서버가 끊기면 스스로 다시 엽니다.",
       ],
-      runText:
-        "맥 터미널에 붙여 넣으면 앱을 묶어 엽니다. 닫기는 Option+Cmd+Esc입니다.",
-      runLang: "맥 터미널",
+      runLang: "맥 터미널 · 레포를 받은 폴더에서",
+      runCommand: "pnpm install && pnpm desktop:kiosk",
       runCopy: "실행 명령 복사",
       shotsText:
         "왼쪽은 처음 켤 때의 단말 등록, 오른쪽은 등록 뒤 문 앞 현황판입니다.",
