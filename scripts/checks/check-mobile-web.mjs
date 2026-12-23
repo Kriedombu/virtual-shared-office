@@ -406,12 +406,26 @@ async function main() {
       failures.push(
         `M-1 전원 Switch: 이름 「${sw.name}」(기기 이름 「${tileName.trim()}」이어야 함) · 켜짐 ${sw.checked}(보고 꺼짐이면 false)`
       )
+    // 진행 글 자리 — 글이 생겨도 타일 높이 그대로(사용자 「스위치 누를때마다 레이아웃이 움직여서」 · 자리를 비워 두고 글만 나타남)
+    const tileHeight = () =>
+      p
+        .getByTestId(`tile-${id}`)
+        .evaluate((el) => Math.round(el.getBoundingClientRect().height))
+    const before = await tileHeight()
+    const sameHeight = async (when) => {
+      const now = await tileHeight()
+      if (now !== before)
+        failures.push(
+          `M-1 진행 글 자리: ${when} 타일 높이가 바뀜 — ${before}px → ${now}px`
+        )
+    }
     // 일반 사용자 — 예약 없는 방의 기기는 서버가 거절(MB-26 · 로컬로 넘어가지 않음) · 까닭이 타일에 보임
     await first.click()
     await p
       .getByTestId(`tile-${id}`)
       .filter({ hasText: "이 기기를 제어할 권한이 없습니다" })
       .waitFor({ timeout: STEP_MS })
+    await sameHeight("거절 까닭이 생긴 뒤")
 
     // 거절 뒤 Switch는 보고한 꺼짐 그대로(명령 결과로 덮지 않음 — MB-23)
     if (
@@ -447,6 +461,7 @@ async function main() {
       .catch(() =>
         failures.push("M-1 전원 Switch: 보고 켜짐 뒤에도 꺼짐으로 보임(D-068)")
       )
+    await sameHeight("반영 확인 뒤")
 
     await p.getByTestId(`open-${id}`).click()
     await p
@@ -455,6 +470,33 @@ async function main() {
       .waitFor({ timeout: STEP_MS })
     await dialogOpen(p)
     await measure(p, AxeBuilder, "M-1 기기 시트", failures)
+    await closeSheet(p)
+    // 시트 안 전원 Switch — 명령이 없던 기기(「보낸 명령이 없습니다」 한 줄)에 얼럿이 생겨도 Switch 자리 그대로
+    // (시트는 아래에 붙어 내용만큼 자람 · 가장 큰 얼럿 자리를 비워 둠). 이미 얼럿이 있는 기기는 크기가 같아 움직임을 못 가린다
+    const other = p
+      .locator('[data-testid^="power-"]')
+      .filter({ has: p.locator("input:not([disabled])") })
+      .nth(1)
+    const id2 = (await other.getAttribute("data-testid")).slice("power-".length)
+    await p.getByTestId(`open-${id2}`).click()
+    await dialogOpen(p)
+    const sheetSwitch = p.getByTestId("sheet").getByTestId(`power-${id2}`)
+    const switchTop = () =>
+      sheetSwitch.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    const topBefore = await switchTop()
+    await sheetSwitch.click()
+    await p
+      .getByTestId("detail-progress")
+      .filter({ hasText: "반영 확인" })
+      .waitFor({ timeout: STEP_MS })
+      .catch(() =>
+        failures.push("M-1 기기 시트: 전원 명령이 반영 확인까지 가지 않음")
+      )
+    const topAfter = await switchTop()
+    if (topAfter !== topBefore)
+      failures.push(
+        `M-1 기기 시트: 진행 얼럿이 생긴 뒤 전원 Switch가 움직임 — ${topBefore}px → ${topAfter}px`
+      )
     await closeSheet(p)
 
     await p.getByTestId("tab-alerts").click()

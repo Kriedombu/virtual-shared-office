@@ -101,3 +101,16 @@ test("D-073 헬스체크 꼴을 벗어나면 빨강 — 다른 파일 · 다른 
     assert.match(got[0], why)
   }
 })
+
+test("D-078 스스로 헬스체크 — 그 파일의 14분만 통과 · 주기가 바뀌거나 다른 서버 파일이 바깥을 부르면 빨강", () => {
+  const ok = "export const SELF_HEALTH_MS = 14 * 60 * 1000\nawait fetch(u)\n"
+  assert.deepEqual(fixture({ "apps/simulator/src/self-health.ts": ok }), [])
+  const bad = fixture({
+    "apps/simulator/src/self-health.ts":
+      "export const SELF_HEALTH_MS = 5 * 60 * 1000\n",
+    "apps/simulator/src/other.ts": "setInterval(() => fetch(u), 1000)\n",
+  })
+  assert.equal(bad.length, 2, bad.join("\n"))
+  assert.match(bad.join("\n"), /14분이 아님/)
+  assert.match(bad.join("\n"), /other\.ts: 서버 코드의 바깥 요청/)
+})

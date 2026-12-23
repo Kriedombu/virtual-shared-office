@@ -49,6 +49,8 @@ test("DR-3 · DR-5 · DR-6 · DR-7 render.yaml — 서비스 하나 · 무료 ·
     REVIEW_MODE: "0",
     TRUST_PROXY: "1",
     HOST: "0.0.0.0",
+    // 서버 스스로 헬스체크(D-078 — apps/simulator/src/self-health.ts)
+    SELF_HEALTH: "1",
     ALLOWED_ORIGINS: ORIGINS.join(","),
   })
   assert.equal(s.startCommand, "node apps/simulator/src/main.ts")

@@ -5,6 +5,8 @@
 //   2. vercel.json에 crons 없음
 //   3. render.yaml에 cron · worker 서비스와 healthCheckPath(Render가 주기로 부름) 없음
 //   4. 레포 글(문서 · 이 검사 · 그 시험 빼고)에 바깥 주기 호출 서비스 · 깨워 두기 낱말 없음(WAKE_WORDS)
+//   5. 서버 스스로 헬스체크(D-078 — GitHub 예약이 몇 시간씩 돌지 않아 더함)는 `apps/simulator/src/self-health.ts` 하나 · 주기 14분 그대로.
+//      서버 코드(apps/simulator/src)에서 바깥으로 부르는 fetch는 그 파일에만
 // 화면의 MQTT Keep Alive 10초는 보이는 동안의 연결 유지이고 숨긴 탭 2분 · 뒤로 간 앱 30초에 놓는다(D-010 2번 — packages/realtime 시험 R-20이 봄)
 // 사용: `pnpm check:wake`(루트 `pnpm test`가 같은 함수를 부름 — gate:fast) · 0 = 허용한 꼴뿐 · 1 = 그 밖의 주기 요청
 import { execFileSync } from "node:child_process"
@@ -40,6 +42,12 @@ function healthProblems(f, doc, on) {
       `헬스체크가 부르는 명령이 ${HEALTH.run} 하나가 아님(${runs.join(" · ")})`
     )
   return problems
+}
+
+/** 서버 스스로 헬스체크 하나(D-078) — 이 파일 · 이 주기만 */
+export const SELF = {
+  file: "apps/simulator/src/self-health.ts",
+  every: "export const SELF_HEALTH_MS = 14 * 60 * 1000",
 }
 
 export const WAKE_WORDS =
@@ -88,6 +96,16 @@ export function findWake(root, files) {
           bad.push(`${f}: ${s.name}에 healthCheckPath(Render가 주기로 부름)`)
       }
     }
+    if (f === SELF.file && !text.includes(SELF.every))
+      bad.push(`${f}: 스스로 헬스체크 주기가 14분이 아님(${SELF.every})`)
+    if (
+      f !== SELF.file &&
+      /^apps\/simulator\/src\/.+\.ts$/.test(f) &&
+      /\bfetch\(/.test(text)
+    )
+      bad.push(
+        `${f}: 서버 코드의 바깥 요청 — 스스로 헬스체크 파일(${SELF.file})이 아님`
+      )
     if (!SKIP.test(f)) {
       const lines = text.split("\n")
       lines.forEach((line, i) => {
@@ -105,11 +123,11 @@ if (import.meta.main) {
   if (bad.length > 0) {
     for (const b of bad) console.error(`✗ ${b}`)
     console.error(
-      `check-wake: ${bad.length}건 — 주기 요청은 헬스체크 하나만(DR-7 · D-073)`
+      `check-wake: ${bad.length}건 — 주기 요청은 헬스체크 둘만(DR-7 · D-073 · D-078)`
     )
     process.exit(1)
   }
   console.log(
-    `check-wake: 통과 — ${relative(process.cwd(), root) || "."}의 주기 요청은 헬스체크(${HEALTH.file} · ${HEALTH.cron}) 하나 · vercel crons · render cron/worker/healthCheckPath · 깨워 두기 낱말 0`
+    `check-wake: 통과 — ${relative(process.cwd(), root) || "."}의 주기 요청은 헬스체크(${HEALTH.file} · ${HEALTH.cron}) · 스스로 헬스체크(${SELF.file} · 14분) 둘 · vercel crons · render cron/worker/healthCheckPath · 깨워 두기 낱말 0`
   )
 }

@@ -892,3 +892,19 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
   - 이미 있던 webkit flaky: 51 W1-55 — Disclosure가 `hidden="until-found"`를 푼 뒤에도 잠깐 innerText가 빔(고치기 전 지금 코드 4/5 · 앞 코드 2/5 실패 · 읽은 글 「기준」) → 도우미 `foldOpened`가 innerText까지 기다림(webkit 되풀이 10 · 동시 3 · 10/10)
 - 막는 시험: `e2e/52-demo-guide.mjs` 새로 씀(엔진 셋 — 10단계마다 이동 · 밝힌 칸 가운데를 누르면 볼 곳에 닿음 · 칸 밖은 막이 막음 · 카드와 겹치지 않음 · 초점 · 360 · 이전 · 찾지 못함 → 「그 화면으로 가기」 · Esc · 개발 기록 없음 · 일반 사용자 안내 · 움직임 줄이기) · `e2e/04-shell.mjs` 첫 안내 카드 · 단위 `tour.test.ts`. 엔진 셋 04 · 51 · 52 모두 0
 - 판정 표 07 W1-11 · W1-52 · W1-62와 06 U-9의 Drawer 서술을 둘러보기로 고침(승인된 줄 — 권고안으로 진행 · 협업 요청 C-83). 키오스크의 데모 안내는 Drawer 그대로
+
+## D-078 서버가 스스로 14분마다 헬스체크 — GitHub 예약 실행이 몇 시간씩 돌지 않음 (2026-12-23 · 사용자 「헬스체크는 14분마다 호출하는 api를 만들면 되잖아. 어떻게 만들래.」)
+
+- 문제(협업 요청 C-82): D-073의 GitHub 예약 실행(`*/14`)이 켜져 있던 약 2시간 50분 동안 한 번도 돌지 않음 — 이 저장소의 실행 100건이 push 93 · 손으로 부름 7뿐 · 설정 쪽 원인은 없음(GitHub 쪽 사정 — 추정). 예약을 부르는 쪽이 믿을 수 없으면 14분 간격이 지켜지지 않는다
+- 고른 것: 서버가 자기 공개 주소로 14분마다 로그인 없는 `GET /api/demo-accounts`를 부른다(`apps/simulator/src/self-health.ts`). 주소는 Render가 웹 서비스에 넣어 주는 `RENDER_EXTERNAL_URL` — Render 앞단을 거쳐 들어오는 요청이라 「들어오는 요청」으로 센다(localhost로 부르면 앞단을 거치지 않아 잠들기 시계를 되돌리지 못함). 켜는 조건은 `SELF_HEALTH=1`(render.yaml) + `RENDER_EXTERNAL_URL` — 로컬 · 시험 · 검토 모드에서는 돌지 않음. 실패해도 던지지 않고 한 줄 JSON(`self-health` — 상태 · ms)
+- 버린 것: Vercel Cron(Hobby는 하루 한 번까지 — 문서) · 외부 스케줄러(새 계정이 필요 — 사용자가 「api를 만들면」으로 정함) · Render cron 서비스(유료)
+- 한계: 서버가 이미 잠들었으면 스스로 깨지 못한다 — 깨우는 몫은 GitHub 예약(켠 채 둠)과 첫 방문자. Render는 무료 서비스를 언제든 다시 띄울 수 있고, 다시 뜨면 시작과 함께 다시 돈다. Render 커뮤니티 직원은 무료 서비스를 일부러 깨워 두는 것을 남용으로 본 적이 있다(D-073 GitHub 헬스체크와 같은 성격 — 새로 생긴 위험은 아님). 무료 시간은 그대로(워크스페이스 달 750시간 · 이 서버 하나면 720-744시간 — D-073 조건)
+- 막는 검사: 시험 `apps/simulator/test/self-health.test.ts` 3건(켜는 조건 · 14분 · 주소 · 실패 기록 · 멈춤) · `check:wake` 5번 규칙(그 파일의 주기가 14분이 아니면 빨강 · 다른 서버 파일이 바깥으로 fetch하면 빨강 — 시험 새 1건)
+- 함께 바뀜: `render.yaml` `SELF_HEALTH` · `main.ts`(서버가 뜬 뒤 시작 · 끝날 때 멈춤) · 판정 표 13 DR-7 · README · 레포 `CLAUDE.md` · simulator `CLAUDE.md` · 협업 요청 C-82 닫음
+- 출처: Render 무료(https://render.com/docs/free — 15분 · 750시간) · Render 「Do Render apps sleep」(https://render.com/articles/do-render-apps-sleep-or-have-cold-starts) · Vercel Cron 사용량(https://vercel.com/docs/cron-jobs/usage-and-pricing — Hobby 하루 한 번)
+
+## D-079 모바일 기기 카드 · 시트의 명령 진행 글 자리를 고정 — 스위치를 누를 때마다 레이아웃이 움직임 (2026-12-23 · 사용자 「모바일에서 스위치 누를때마다 레이아웃이 움직여서, 텍스트 공간만큼 고정 크기를 두고 텍스트만 띄웠다 없앴다 해달라고 했는데 적용 안됐네?」)
+
+- 원인: 기기 카드(M-1 타일)에서 전원 Switch 아래 진행 글(「켜기 — 보냄 …」 → 「기기가 받았습니다 …」 → 「반영 확인」)이 단계마다 줄 수가 달라 카드 높이와 아래 줄이 밀렸다(360폭 관리자 — 122px → 146px · 일반 사용자 거절 까닭 122px → 180px). 시트는 화면 아래에 붙어 내용만큼 자라 「보낸 명령이 없습니다」 한 줄이 진행 얼럿으로 바뀌면 위의 Switch가 30px 올라갔다(688 → 658px)
+- 고침(`apps/mobile/src/screens/Control.tsx`): 타일은 진행 글 자리를 늘 진행 줄 두 줄 + 까닭 두 줄 높이로 비워 두고 글만 나타났다 사라진다(넘치면 줄임표 · 전체는 시트) · 보내지 못함(notSent)도 같은 자리에 글로. 시트는 진행 얼럿의 가장 큰 꼴(제목 두 줄 · 까닭 두 줄 · 「다시 시도」 단추) 높이를 최소로 비워 둠 — 값은 모두 Notice · Btn과 같은 토큰
+- 막는 검사: `check:mobile-web` — 「진행 글 자리」(거절 까닭 · 반영 확인 뒤 타일 높이가 누르기 전과 같음) · 「기기 시트」(명령이 없던 기기에서 Switch를 누른 뒤 Switch 자리 그대로). 위반 주입: 옛 코드 → 타일 두 줄 빨강 · 시트 자리만 뺌 → 시트 빨강 → 고친 코드 0

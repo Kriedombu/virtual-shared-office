@@ -327,25 +327,40 @@ function DeviceTile({
           pending={view?.busy === true}
           onSend={onSend}
         />
-        {notSent !== undefined ? (
-          <Notice tone="danger" text={t.notSent[notSent]} />
-        ) : view !== undefined ? (
-          <View style={s.tileHead}>
+        {/* 진행 글 자리는 늘 같은 높이(진행 줄 두 줄 + 까닭 두 줄) — 글만 나타났다 사라진다. 글이 생길 때마다 카드와 아래 줄이
+            밀려 움직였다(사용자 「스위치 누를때마다 레이아웃이 움직여서」 · check:mobile-web 「진행 글 자리」). 넘치는 글은 줄임표 · 전체는 시트 */}
+        <View style={s.progressSlot} testID={`progress-slot-${tile.id}`}>
+          {notSent !== undefined ? (
             <Txt
               variant="small"
-              style={{ color: toneColor(view.tone).fg }}
-              testID={`progress-${tile.id}`}
+              numberOfLines={PROGRESS_LINES * 2}
+              style={{ color: toneColor("danger").fg }}
             >
-              {view.line}
+              {t.notSent[notSent]}
             </Txt>
-            {/* 실패 · 시간 초과 · 경고의 까닭 한 줄(MB-26 — 권한 거절이 타일에서 보이게 · 로컬 안내는 화면 아래 한 줄) */}
-            {view.note !== null && !view.local && (
-              <Txt variant="small" style={{ color: toneColor(view.tone).fg }}>
-                {view.note}
+          ) : view !== undefined ? (
+            <>
+              <Txt
+                variant="small"
+                numberOfLines={PROGRESS_LINES}
+                style={{ color: toneColor(view.tone).fg }}
+                testID={`progress-${tile.id}`}
+              >
+                {view.line}
               </Txt>
-            )}
-          </View>
-        ) : null}
+              {/* 실패 · 시간 초과 · 경고의 까닭(MB-26 — 권한 거절이 타일에서 보이게 · 로컬 안내는 화면 아래 한 줄) */}
+              {view.note !== null && !view.local && (
+                <Txt
+                  variant="small"
+                  numberOfLines={PROGRESS_LINES}
+                  style={{ color: toneColor(view.tone).fg }}
+                >
+                  {view.note}
+                </Txt>
+              )}
+            </>
+          ) : null}
+        </View>
       </Card>
     </View>
   )
@@ -426,32 +441,50 @@ function DeviceDetail({
       )}
 
       <Txt role="strong">{t.progress}</Txt>
-      {notSent !== undefined ? (
-        <Notice tone="danger" text={t.notSent[notSent]} />
-      ) : view === undefined ? (
-        <Txt variant="small" muted>
-          {t.noCommand}
-        </Txt>
-      ) : (
-        <Notice
-          tone={view.tone}
-          text={view.line}
-          note={view.note}
-          action={
-            view.canRetry ? (
-              <Btn
-                label={t.retry}
-                variant="outline"
-                disabled={locked}
-                onPress={() => onRetry(view.commandId)}
-              />
-            ) : undefined
-          }
-        />
-      )}
+      {/* 시트는 아래에 붙어 내용만큼 자란다 — 진행 얼럿이 생기거나 커질 때마다 위의 전원 Switch가 밀려 올라가지 않게 가장 큰 얼럿 자리를 비워 둔다 */}
+      <View style={s.detailProgress} testID="detail-progress">
+        {notSent !== undefined ? (
+          <Notice tone="danger" text={t.notSent[notSent]} />
+        ) : view === undefined ? (
+          <Txt variant="small" muted>
+            {t.noCommand}
+          </Txt>
+        ) : (
+          <Notice
+            tone={view.tone}
+            text={view.line}
+            note={view.note}
+            action={
+              view.canRetry ? (
+                <Btn
+                  label={t.retry}
+                  variant="outline"
+                  disabled={locked}
+                  onPress={() => onRetry(view.commandId)}
+                />
+              ) : undefined
+            }
+          />
+        )}
+      </View>
     </View>
   )
 }
+
+/** 타일 진행 글 — 진행 줄 · 까닭 각각 몇 줄까지(자리는 둘을 더한 높이로 고정) */
+const PROGRESS_LINES = 2
+/**
+ * 시트 진행 얼럿의 가장 큰 꼴 — 안쪽 여백 위아래 · 테두리 위아래(1px 둘) · 제목 두 줄 · 까닭 두 줄 · 단추 위 사이 · 「다시 시도」 단추.
+ * 값은 parts.tsx Notice · Btn과 같은 토큰
+ */
+const NOTICE_BORDERS = 2
+const DETAIL_PROGRESS_MIN =
+  size["card-p"] * 2 +
+  NOTICE_BORDERS +
+  size["b-lh"] * PROGRESS_LINES +
+  size["x-lh"] * PROGRESS_LINES +
+  gap["space-2"] +
+  size["c-h"]
 
 const s = StyleSheet.create({
   body: {
@@ -467,5 +500,11 @@ const s = StyleSheet.create({
   buttons: { flexDirection: "row", gap: size["c-g"] },
   detail: { gap: size["c-g"] },
   switchRow: { flexDirection: "row" },
+  progressSlot: {
+    height: size["x-lh"] * PROGRESS_LINES * 2 + size["ch-py"],
+    gap: size["ch-py"],
+    overflow: "hidden",
+  },
+  detailProgress: { minHeight: DETAIL_PROGRESS_MIN },
   switch: { height: gap["space-5"] },
 })
