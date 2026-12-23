@@ -8,9 +8,6 @@ export const messages = {
     eyebrow: "지원자 개인 데모",
     title: ["가상 공유오피스", "IoT 기기 관제 데모"],
     text: "회의실 · 조명 · 냉난방 기기를 실시간으로 보고 제어하는 앱 다섯을 만들었습니다. 보고 싶은 앱을 골라 역할 단추로 바로 들어갑니다.",
-    primary: "입주자 웹 열기",
-    secondary: "소스 코드 보기",
-    mediaAlt: "입주자 웹 관제 대시보드 화면",
   },
   server: {
     checking: "서버 상태를 확인하는 중입니다",
