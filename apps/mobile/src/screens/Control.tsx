@@ -297,53 +297,57 @@ function DeviceTile({
   readonly onSend: (target: Target) => boolean
 }) {
   return (
-    <Card style={s.cell} testID={`tile-${tile.id}`}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityHint={t.detail(tile.name)}
-        onPress={onOpen}
-        testID={`open-${tile.id}`}
-        style={s.tileHead}
-      >
-        <Txt role="strong">{tile.name}</Txt>
-        <Txt variant="section" role="strong" testID={`reported-${tile.id}`}>
-          {tile.reported.short}
-        </Txt>
-        {tile.reported.extra !== null && (
-          <Txt variant="small" muted>
-            {tile.reported.extra}
+    // 칸(여백 없음)이 폭을 나누고 카드는 그 안을 채운다 — 카드에 바로 flex 1을 주면 Yoga가 안쪽 여백 · 테두리를 바탕 크기로 먼저 잡아
+    // 혼자 남은 마지막 카드가 빈 칸보다 그만큼 넓어졌다(사용자 「2열인데 마지막에 하나있으면 튀어나오고」 · check:mobile-web 「타일 폭」)
+    <View style={s.cell}>
+      <Card style={s.fill} testID={`tile-${tile.id}`}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={t.detail(tile.name)}
+          onPress={onOpen}
+          testID={`open-${tile.id}`}
+          style={s.tileHead}
+        >
+          <Txt role="strong">{tile.name}</Txt>
+          <Txt variant="section" role="strong" testID={`reported-${tile.id}`}>
+            {tile.reported.short}
           </Txt>
-        )}
-      </Pressable>
-      {tile.fault && (
-        <Badge tone="warning" text={t.fault} testID="fault-badge" />
-      )}
-      <PowerSwitch
-        tile={tile}
-        locked={locked}
-        pending={view?.busy === true}
-        onSend={onSend}
-      />
-      {notSent !== undefined ? (
-        <Notice tone="danger" text={t.notSent[notSent]} />
-      ) : view !== undefined ? (
-        <View style={s.tileHead}>
-          <Txt
-            variant="small"
-            style={{ color: toneColor(view.tone).fg }}
-            testID={`progress-${tile.id}`}
-          >
-            {view.line}
-          </Txt>
-          {/* 실패 · 시간 초과 · 경고의 까닭 한 줄(MB-26 — 권한 거절이 타일에서 보이게 · 로컬 안내는 화면 아래 한 줄) */}
-          {view.note !== null && !view.local && (
-            <Txt variant="small" style={{ color: toneColor(view.tone).fg }}>
-              {view.note}
+          {tile.reported.extra !== null && (
+            <Txt variant="small" muted>
+              {tile.reported.extra}
             </Txt>
           )}
-        </View>
-      ) : null}
-    </Card>
+        </Pressable>
+        {tile.fault && (
+          <Badge tone="warning" text={t.fault} testID="fault-badge" />
+        )}
+        <PowerSwitch
+          tile={tile}
+          locked={locked}
+          pending={view?.busy === true}
+          onSend={onSend}
+        />
+        {notSent !== undefined ? (
+          <Notice tone="danger" text={t.notSent[notSent]} />
+        ) : view !== undefined ? (
+          <View style={s.tileHead}>
+            <Txt
+              variant="small"
+              style={{ color: toneColor(view.tone).fg }}
+              testID={`progress-${tile.id}`}
+            >
+              {view.line}
+            </Txt>
+            {/* 실패 · 시간 초과 · 경고의 까닭 한 줄(MB-26 — 권한 거절이 타일에서 보이게 · 로컬 안내는 화면 아래 한 줄) */}
+            {view.note !== null && !view.local && (
+              <Txt variant="small" style={{ color: toneColor(view.tone).fg }}>
+                {view.note}
+              </Txt>
+            )}
+          </View>
+        ) : null}
+      </Card>
+    </View>
   )
 }
 
@@ -458,6 +462,7 @@ const s = StyleSheet.create({
   pad: { paddingHorizontal: size.gut, gap: size["c-g"] },
   row: { flexDirection: "row", gap: size["c-g"] },
   cell: { flex: 1 },
+  fill: { flex: 1 },
   tileHead: { gap: size["ch-py"] },
   buttons: { flexDirection: "row", gap: size["c-g"] },
   detail: { gap: size["c-g"] },

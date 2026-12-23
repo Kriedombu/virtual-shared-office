@@ -277,7 +277,7 @@ export function Notice({
       accessibilityLiveRegion={live ? "polite" : "none"}
       style={s.notice}
     >
-      <View style={s.noticeIcon}>
+      <View style={s.noticeIcon} testID="notice-icon">
         <StatusGlyph kind={kind} color={fg} size={gap["space-4"]} />
       </View>
       <View style={s.noticeBody}>
@@ -526,7 +526,13 @@ const s = StyleSheet.create({
     borderRadius: corner["card-r"],
     backgroundColor: ink.surface,
   },
-  noticeIcon: { padding: gap["space-1"] },
+  // 아이콘 칸 높이 = 제목 줄 높이(가운데) — kui Alert의 24 × 24(안 여백 4)는 compact 제목 줄 20보다 커 아이콘이 2 아래로 처졌다
+  // (사용자 「서버연결 메시지에서 아이콘과 텍스트의 세로 정렬이 안맞는거같아」 · check:mobile-web 「얼럿 아이콘」 · kriedombu-ui 요청 목록)
+  noticeIcon: {
+    paddingHorizontal: gap["space-1"],
+    height: size["b-lh"],
+    justifyContent: "center",
+  },
   noticeBody: { flex: 1 },
   actions: {
     flexDirection: "row",

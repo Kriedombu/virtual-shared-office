@@ -146,8 +146,40 @@ async function measure(page, AxeBuilder, where, failures) {
         '[data-testid^="reported-"],[data-testid^="connection-"]'
       ))
         if (v.closest(LIVE) !== null) live.push(v.getAttribute("data-testid"))
+      // 두 열 타일 폭 — 혼자 남은 마지막 타일도 같은 폭(카드에 바로 flex 1이면 안쪽 여백만큼 넓어짐 · 사용자 「튀어나오고」)
+      const widths = [
+        ...new Set(
+          [...document.querySelectorAll('[data-testid^="tile-"]')].map((el) =>
+            Math.round(el.getBoundingClientRect().width)
+          )
+        ),
+      ]
+      // 얼럿 아이콘 — 가운데가 제목 첫 줄 가운데와 1px 안(사용자 「아이콘과 텍스트의 세로 정렬」)
+      const icons = []
+      for (const icon of document.querySelectorAll(
+        '[data-testid="notice-icon"]'
+      )) {
+        const title = icon.nextElementSibling?.firstElementChild
+        if (!title) continue
+        const ir = icon.getBoundingClientRect()
+        const tr = title.getBoundingClientRect()
+        // 감춘 탭(display none) 안의 얼럿은 크기 0 — 재지 않음
+        if (ir.height === 0 || tr.height === 0) continue
+        const line = parseFloat(getComputedStyle(title).lineHeight)
+        const off = ir.top + ir.height / 2 - (tr.top + line / 2)
+        if (Math.abs(off) > 1)
+          icons.push(`${title.textContent?.slice(0, 20)} ${off.toFixed(1)}px`)
+      }
       // 페이지 언어(WCAG 3.1.1) — Expo 웹 내보내기는 앱 설정 web.lang이 없으면 en이었다(판정 표 16 길 1)
-      return { scroll, small, rows, live, lang: document.documentElement.lang }
+      return {
+        scroll,
+        small,
+        rows,
+        live,
+        widths,
+        icons,
+        lang: document.documentElement.lang,
+      }
     },
     [MIN_TARGET_PX, GUTTER_PX]
   )
@@ -163,6 +195,10 @@ async function measure(page, AxeBuilder, where, failures) {
     )
   for (const s of geo.small)
     failures.push(`${where}: 누르는 대상 ${MIN_TARGET_PX}px 미만 — ${s}`)
+  if (geo.widths.length > 1)
+    failures.push(`${where}: 타일 폭이 다름 — ${geo.widths.join(" · ")}px`)
+  for (const i of geo.icons)
+    failures.push(`${where}: 얼럿 아이콘이 제목 첫 줄 가운데에서 어긋남 — ${i}`)
   for (const id of geo.live)
     failures.push(`${where}: 값 자리가 라이브 영역 안 — ${id}(MB-29)`)
   for (const v of axe.violations)

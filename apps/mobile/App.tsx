@@ -20,7 +20,7 @@ import pretendardRegular from "pretendard/dist/public/static/Pretendard-Regular.
 import pretendardSemiBold from "pretendard/dist/public/static/Pretendard-SemiBold.otf"
 import { StatusBar } from "expo-status-bar"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -30,6 +30,7 @@ import { AppContext, type AppCtx } from "./src/context.tsx"
 import { Live } from "./src/live.ts"
 import { messages } from "./src/messages.ts"
 import type { TabParams } from "./src/nav.ts"
+import { tabBarBottom } from "./src/model/tab-bar.ts"
 import { notifyOs } from "./src/notify-os"
 import { anonymousApi, createQueryClient, sessionApi } from "./src/query.ts"
 import { AlertsScreen } from "./src/screens/Alerts.tsx"
@@ -104,6 +105,8 @@ function Tabs({ fonts }: { readonly fonts: boolean }) {
   // 막대 높이를 정하면 라이브러리가 안전 영역을 더하지 않는다 — 탭 칸 높이 위에 홈 표시줄 몫을 더한다.
   // 탭 칸은 kriedombu-ui BottomNav 링크와 같게 잰 값(최소 높이 space-8 + space-2 = 56 · 칸 위아래 여백 0 · 좌우 space-1 — 짝 v0.13.0 K-19 · D-072)
   const insets = useSafeAreaInsets()
+  // 홈 표시줄 몫 — iOS는 반만(탭 이름 밑 흰 띠 · model/tab-bar.ts). 라이브러리가 주는 아래 여백(안전 영역 통째)을 덮어 씀
+  const bottom = tabBarBottom(Platform.OS, insets.bottom)
   return (
     <Tab.Navigator
       screenOptions={{
@@ -119,10 +122,8 @@ function Tabs({ fonts }: { readonly fonts: boolean }) {
           borderTopColor: ink.border,
           // 막대 위 선(라이브러리 기본 hairline)은 높이 안에 든다 — 칸 56을 지키려고 선 두께를 더함(BottomNav는 링크 56 + 위 선)
           height:
-            gap["space-8"] +
-            gap["space-2"] +
-            StyleSheet.hairlineWidth +
-            insets.bottom,
+            gap["space-8"] + gap["space-2"] + StyleSheet.hairlineWidth + bottom,
+          paddingBottom: bottom,
         },
         tabBarLabelStyle: {
           fontSize: size.x,
