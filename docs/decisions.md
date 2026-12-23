@@ -909,3 +909,15 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 원인: 기기 카드(M-1 타일)에서 전원 Switch 아래 진행 글(「켜기 — 보냄 …」 → 「기기가 받았습니다 …」 → 「반영 확인」)이 단계마다 줄 수가 달라 카드 높이와 아래 줄이 밀렸다(360폭 관리자 — 122px → 146px · 일반 사용자 거절 까닭 122px → 180px). 시트는 화면 아래에 붙어 내용만큼 자라 「보낸 명령이 없습니다」 한 줄이 진행 얼럿으로 바뀌면 위의 Switch가 30px 올라갔다(688 → 658px)
 - 고침(`apps/mobile/src/screens/Control.tsx`): 타일은 진행 글 자리를 늘 진행 줄 두 줄 + 까닭 두 줄 높이로 비워 두고 글만 나타났다 사라진다(넘치면 줄임표 · 전체는 시트) · 보내지 못함(notSent)도 같은 자리에 글로. 시트는 진행 얼럿의 가장 큰 꼴(제목 두 줄 · 까닭 두 줄 · 「다시 시도」 단추) 높이를 최소로 비워 둠 — 값은 모두 Notice · Btn과 같은 토큰
 - 막는 검사: `check:mobile-web` — 「진행 글 자리」(거절 까닭 · 반영 확인 뒤 타일 높이가 누르기 전과 같음) · 「기기 시트」(명령이 없던 기기에서 Switch를 누른 뒤 Switch 자리 그대로). 위반 주입: 옛 코드 → 타일 두 줄 빨강 · 시트 자리만 뺌 → 시트 빨강 → 고친 코드 0
+
+## D-080 14분 헬스체크를 Cloudflare Worker 예약 실행으로 — GitHub 예약 실행(D-073)을 뺌 (2026-12-23 · 사용자 「github 크레딧 없으니까 14분마다 도는 서버를 만들라고 네번째 얘기중이야. vercel이던, cloudflare던 아무거나.」)
+
+- 바로잡음: 앞서 D-078(서버 스스로 헬스체크)로 답하면서 사용자가 말한 「14분마다 도는 서버」(바깥에서 부르는 쪽)를 만들지 않고 GitHub 예약을 깨우는 몫으로 남겼다. 사용자가 GitHub 크레딧을 쓰지 않기로 정함 → GitHub 예약을 빼고 바깥 서버를 둔다
+- 고른 것: Cloudflare Workers 예약 실행(Cron Triggers) — 무료 요금제 계정당 예약 5개(공식 한도 표). Vercel Cron은 Hobby에서 하루 한 번까지라 14분을 못 함(D-078 출처). 사용자의 Cloudflare 계정에 이미 wrangler 로그인 기록이 있었음(기한 지남 — 사람이 한 번 `pnpm cf:login`)
+- 만든 것: `scripts/deploy/health-worker/`(`worker.mjs` 시작 모듈 — 기본 export만 · `ping.mjs` 한 차례 — `GET <SERVER_URL>/api/demo-accounts` · 90초까지 기다림 · 두 번 · 200이 아니면 던져 대시보드에 실패로 남김 · `wrangler.jsonc` — 예약 `*/14 * * * *` · `SERVER_URL` = targets · workers.dev · 미리 보기 주소 끔 · 관측 켬) · `scripts/deploy/cloudflare.mjs`(`pnpm deploy:health` — 로그인 확인 · 주소 견줌 · `wrangler deploy` · 공개 서버 200 · 끝 알림 · wrangler 판은 이 파일 한 곳 `wrangler@4.177.0`)
+- GitHub: `.github/workflows/health-check.yml`에서 예약을 빼고 손으로 부르는 진단(`workflow_dispatch`)만 남김. 서버 스스로 헬스체크(D-078)는 그대로 — 깨어 있는 동안 몫, Worker는 잠든 서버도 깨움
+- 찾은 결함: Workers 실행 환경은 시작 모듈의 이름 붙은 export를 모두 진입점으로 읽는다 — 상수를 내보내자 로컬 workerd가 「Incorrect type for map entry 'PATH'」로 시작하지 못함 → 시작 모듈은 기본 export 하나 · 로직은 `ping.mjs`(시험이 시작 모듈 export가 `default` 하나인지 봄)
+- 잰 것: 로컬 workerd(`wrangler dev --test-scheduled`)에서 예약 실행 한 번 → 실제 공개 서버 200(211ms) · 바깥 fetch 404. 실제 Cloudflare 배포는 사람 로그인 뒤
+- 막는 검사: `check:wake` — CI schedule은 모두 빨강(헬스체크 파일이어도) · 예약이 든 wrangler 설정은 이 파일 하나 · 예약 `*/14` 하나(다른 예약 · 예약 둘 · 다른 설정 · toml 빨강) · 시험 `scripts/deploy/health-worker.test.mjs` 4건 · `check-wake.test.mjs` 바꾼 2건
+- 함께 바뀜: 판정 표 13 DR-7 · README · 레포 `CLAUDE.md` · simulator `CLAUDE.md` · `self-health.ts` · `health-check.mjs` 머리 주석
+- 출처: Cloudflare Workers 한도(https://developers.cloudflare.com/workers/platform/limits/ — 무료 예약 5개) · Cron Triggers(https://developers.cloudflare.com/workers/configuration/cron-triggers/)

@@ -4,9 +4,9 @@
 // - 공개 주소는 Render가 웹 서비스에 넣어 주는 RENDER_EXTERNAL_URL — 앞단(Render 프록시)을 거쳐 들어오는 요청이라 「들어오는 요청」으로 센다.
 //   localhost로 부르면 앞단을 거치지 않아 잠들기 시계를 되돌리지 못한다
 // - 켜는 조건: SELF_HEALTH=1 이고 RENDER_EXTERNAL_URL이 있을 때만(render.yaml). 로컬 · 시험 · 검토 모드에서는 돌지 않는다
-// - 서버가 다시 뜨면(Render가 언제든 다시 띄울 수 있음) 시작과 함께 다시 돈다. 잠든 서버를 깨우지는 못한다 — 깨우는 몫은 GitHub 예약(그대로 둠)
+// - 서버가 다시 뜨면(Render가 언제든 다시 띄울 수 있음) 시작과 함께 다시 돈다. 잠든 서버를 깨우지는 못한다 — 깨우는 몫은 Cloudflare Worker 예약(D-080)
 // - 결과는 한 줄 JSON(`self-health` — 상태 · 걸린 시간). 실패해도 던지지 않는다(서버를 멈추지 않음)
-// 주기 요청은 이 파일과 GitHub 헬스체크 둘뿐 — `scripts/checks/check-wake.mjs`가 막는다
+// 주기 요청은 이 파일과 Cloudflare Worker 헬스체크(scripts/deploy/health-worker/) 둘뿐 — `scripts/checks/check-wake.mjs`가 막는다
 export const SELF_HEALTH_MS = 14 * 60 * 1000
 /** 한 번 부를 때 기다리는 끝(다음 차례보다 훨씬 짧게) */
 export const SELF_HEALTH_TIMEOUT_MS = 30_000

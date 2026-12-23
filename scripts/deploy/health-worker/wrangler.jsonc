@@ -1,0 +1,18 @@
+// 헬스체크 Worker 설정(D-080) — 배포는 `pnpm deploy:health`(scripts/deploy/cloudflare.mjs) · 로그인은 사람이 한 번 `pnpm cf:login`
+// 예약은 이 파일의 `*/14 * * * *` 하나(check:wake가 지킴) · 무료 요금제 계정당 예약 5개 안
+{
+  "name": "virtual-shared-office-health",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    "crons": ["*/14 * * * *"],
+  },
+  "vars": {
+    "SERVER_URL": "https://virtual-shared-office-simulator.onrender.com",
+  },
+  "observability": {
+    "enabled": true,
+  },
+}

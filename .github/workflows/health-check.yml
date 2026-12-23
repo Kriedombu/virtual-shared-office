@@ -1,12 +1,10 @@
-# 공개 모의 기기 서버 헬스체크 — 14분마다(D-073 · 판정 표 13 DR-7 바뀜 · 사용자 지시 2026-12-23)
-# Render 무료 서버는 15분 동안 들어오는 요청이 없으면 잠든다 → 14분마다 불러 깨워 둔다(콜드 스타트 방지)
-# GitHub 예약 실행은 붐빌 때 늦어지거나 빠질 수 있다(GitHub 문서) — 늦어져 15분을 넘기면 그 사이 잠들 수 있음(README에 적음)
-# 이 파일의 꼴(예약 `*/14 * * * *` · 부르는 명령 `node scripts/health-check.mjs`)은 `check:wake`가 지킨다 — 다른 주기 요청은 여전히 막힘
+# 공개 모의 기기 서버 헬스체크 — 손으로만 부르는 진단(D-080)
+# 14분마다 부르는 몫은 Cloudflare Worker 예약 실행(scripts/deploy/health-worker/ — D-080)으로 옮겼다.
+# 사용자 「github 크레딧 없으니까 14분마다 도는 서버를 만들라고」(2026-12-23) — GitHub 예약 실행(D-073)은 뺌
+# CI의 예약 실행은 어디에도 두지 않는다 — `check:wake`가 지킨다
 name: health-check
 
 on:
-  schedule:
-    - cron: "*/14 * * * *"
   workflow_dispatch:
 
 permissions:

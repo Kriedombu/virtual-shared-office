@@ -19,7 +19,7 @@ function fixture(files) {
   return findWake(dir, Object.keys(files))
 }
 
-test("DR-7 지금 레포 — 주기 요청은 헬스체크 하나뿐(D-073)", () => {
+test("DR-7 지금 레포 — 주기 요청은 헬스체크 둘뿐(D-078 · D-080)", () => {
   assert.deepEqual(findWake(ROOT, repoFiles(ROOT)), [])
 })
 
@@ -54,51 +54,46 @@ test("DR-7 깨끗한 꼴은 통과 — push만 받는 CI · crons 없는 vercel.
   )
 })
 
-const HEALTH_YML = `on:
-  schedule:
-    - cron: "*/14 * * * *"
-  workflow_dispatch:
-jobs:
-  ping:
-    steps:
-      - uses: actions/checkout@v4
-      - run: node scripts/health-check.mjs
+const WORKER_JSONC = `// 헬스체크
+{
+  "name": "x",
+  "triggers": {
+    "crons": ["*/14 * * * *"],
+  },
+}
 `
 
-test("D-073 허용한 헬스체크 꼴은 통과 — health-check.yml · */14 · node scripts/health-check.mjs", () => {
+test("D-080 헬스체크 Worker 꼴은 통과 — 그 설정 파일 · */14 하나 · 손으로만 부르는 CI", () => {
   assert.deepEqual(
-    fixture({ ".github/workflows/health-check.yml": HEALTH_YML }),
+    fixture({
+      "scripts/deploy/health-worker/wrangler.jsonc": WORKER_JSONC,
+      ".github/workflows/health-check.yml":
+        "on:\n  workflow_dispatch:\njobs: {}\n",
+    }),
     []
   )
 })
 
-test("D-073 헬스체크 꼴을 벗어나면 빨강 — 다른 파일 · 다른 예약 · 다른 명령 · 예약 둘", () => {
+test("D-080 벗어나면 빨강 — CI 예약(헬스체크 파일이어도) · 다른 wrangler 설정의 예약 · 다른 예약 · 예약 둘 · toml", () => {
   const bad = fixture({
-    ".github/workflows/other.yml": HEALTH_YML,
+    ".github/workflows/health-check.yml":
+      "on:\n  schedule:\n    - cron: '*/14 * * * *'\njobs: {}\n",
+    "apps/x/wrangler.jsonc": WORKER_JSONC,
+    "apps/y/wrangler.toml": '[triggers]\ncrons = ["*/5 * * * *"]\n',
   })
-  assert.equal(bad.length, 1, bad.join("\n"))
-  assert.match(bad[0], /헬스체크 파일이 아님/)
-  for (const [yml, why] of [
-    [HEALTH_YML.replace("*/14", "*/5"), /예약이/],
-    [
-      HEALTH_YML.replace(
-        "node scripts/health-check.mjs",
-        "curl https://example.test"
-      ),
-      /명령이/,
-    ],
-    [
-      HEALTH_YML.replace(
-        '    - cron: "*/14 * * * *"',
-        '    - cron: "*/14 * * * *"\n    - cron: "7 * * * *"'
-      ),
-      /예약이/,
-    ],
-    [HEALTH_YML + "      - run: echo more\n", /명령이/],
+  assert.equal(bad.length, 3, bad.join("\n"))
+  assert.match(bad.join("\n"), /health-check\.yml: CI에 schedule/)
+  assert.match(bad.join("\n"), /apps\/x\/wrangler\.jsonc: Worker 예약/)
+  assert.match(bad.join("\n"), /apps\/y\/wrangler\.toml: Worker 예약/)
+  for (const jsonc of [
+    WORKER_JSONC.replace("*/14", "*/5"),
+    WORKER_JSONC.replace('["*/14 * * * *"]', '["*/14 * * * *", "7 * * * *"]'),
   ]) {
-    const got = fixture({ ".github/workflows/health-check.yml": yml })
+    const got = fixture({
+      "scripts/deploy/health-worker/wrangler.jsonc": jsonc,
+    })
     assert.equal(got.length, 1, got.join("\n"))
-    assert.match(got[0], why)
+    assert.match(got[0], /하나가 아님/)
   }
 })
 
