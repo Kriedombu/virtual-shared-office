@@ -250,6 +250,93 @@ async function closeSheet(p) {
 const dialogOpen = (p) =>
   p.locator('[role="dialog"][aria-modal="true"]').waitFor({ timeout: STEP_MS })
 
+/** 둘러보기 줄(D-081) — 앱 코드와 따로 적은 기대값: 탭 · 짚을 곳 · 제목 */
+const TOUR = [
+  ["control", "connection", "서버 연결"],
+  ["control", "room-chips", "방 고르기"],
+  ["control", "power", "전원 켜고 끄기"],
+  ["control", "tile-open", "기기 자세히"],
+  ["alerts", "alert-filters", "이상 알림"],
+  ["alerts", "notify", "휴대폰 알림"],
+  ["rooms", "book-open", "회의실 예약"],
+  ["rooms", "mine", "내 예약과 입장권"],
+]
+
+/** 두 칸이 겹친 넓이 */
+const overlapArea = (a, b) =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+
+/** inner가 outer 안(반올림 차이 1.5) */
+const insideBox = (inner, outer) =>
+  inner.x >= outer.x - 1.5 &&
+  inner.y >= outer.y - 1.5 &&
+  inner.x + inner.width <= outer.x + outer.width + 1.5 &&
+  inner.y + inner.height <= outer.y + outer.height + 1.5
+
+/** 둘러보기의 지금 칸들 — 보이는 것(넓이가 있는 것)만 · 숨긴 탭의 같은 표지는 넓이 0 */
+const tourRects = (p, id) =>
+  p.evaluate((id) => {
+    const rect = (sel) => {
+      for (const e of document.querySelectorAll(sel)) {
+        const b = e.getBoundingClientRect()
+        if (b.width > 0 && b.height > 0)
+          return { x: b.x, y: b.y, width: b.width, height: b.height }
+      }
+      return null
+    }
+    const card = document.querySelector('[data-testid="tour-card"]')
+    return {
+      hole: rect('[data-testid="tour-hole"]'),
+      card: rect('[data-testid="tour-card"]'),
+      shown: card !== null && getComputedStyle(card).opacity === "1",
+      target: rect(`[data-testid="tour-target-${id}"]`),
+      tabs: rect('[data-testid="tab-control"]'),
+      missing: document.querySelector('[data-testid="tour-missing"]') !== null,
+      // 막의 칠한 색 투명도 — 0이면 막이 보이지 않음(react-native-web이 읽지 못한 색은 배경을 버림 · D-081)
+      shadeAlpha: (() => {
+        const e = document.querySelector('[data-testid="tour-shade"]')
+        if (e === null) return null
+        const c = getComputedStyle(e).backgroundColor
+        const m = /rgba?\(([^)]*)\)/.exec(c)
+        if (m === null) return 0
+        const parts = m[1].split(/[\s,/]+/).filter(Boolean)
+        return parts.length >= 4 ? Number(parts[3]) : 1
+      })(),
+      title:
+        document.querySelector('[data-testid="tour-title"]')?.textContent ?? "",
+    }
+  }, id)
+
+/** 조건이 설 때까지 다시 읽음(고정 시간 뒤 한 번 읽지 않음) — 끝까지 서지 않으면 마지막 값 */
+async function until(read, ok, ms = STEP_MS) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await read()
+    if (ok(v) || Date.now() > end) return v
+    await new Promise((r) => setTimeout(r, 100))
+  }
+}
+
+/** 초점이 testID 칸 자체(단추) 또는 그 칸을 바로 감싼 칸(제목 감싸개)에 있음 — 품은 조상(body 등)은 받지 않음 */
+const focusIn = (p, id) =>
+  p
+    .waitForFunction(
+      (id) => {
+        const a = document.activeElement
+        if (a === null || a === document.body) return false
+        return [...document.querySelectorAll(`[data-testid="${id}"]`)].some(
+          (el) => a === el || a === el.parentElement
+        )
+      },
+      id,
+      { timeout: 5_000 }
+    )
+    .then(
+      () => true,
+      () => false
+    )
+
 async function main() {
   if (CAPTURE_DIR !== undefined) mkdirSync(CAPTURE_DIR, { recursive: true })
   const chromium = await load("playwright", "chromium")
@@ -769,6 +856,206 @@ async function main() {
       await measure(c.p, AxeBuilder, "M-3 예약 시트 긴 이름", failures)
       if (c.errors.length > 0)
         failures.push(`긴 이름: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
+    // 데모 안내 둘러보기(D-081 · 판정 표 15 MB-68 - MB-72) — 첫 안내 · 줄 여덟을 탭을 옮겨 가며 · 고리가 짚을 곳을 감쌈 · 카드는 고리와 겹치지 않고 탭 막대 위 ·
+    //   단계마다 제목에 초점 · 막은 바깥 누름을 막고 비운 곳은 누름이 닿음 · 이전 · 마치기 · 나중에 · Esc · 닫으면 초점이 「데모 안내」로
+    {
+      const c = await page()
+      await signIn(c)
+      await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+      const gone = () =>
+        c.p
+          .getByTestId("tour")
+          .waitFor({ state: "detached", timeout: STEP_MS })
+          .then(
+            () => true,
+            () => false
+          )
+      const cardShown = () =>
+        until(
+          () => tourRects(c.p, "connection"),
+          (r) => r.shown
+        ).then((r) => r.shown)
+      // 첫 안내 → 나중에
+      await c.p.getByTestId("tour-open").click()
+      await c.p.getByTestId("tour-start").waitFor({ timeout: STEP_MS })
+      if (!(await cardShown()))
+        failures.push("둘러보기 첫 안내: 카드가 보이지 않음(MB-68)")
+      const intro = await tourRects(c.p, "connection")
+      if (!(intro.shadeAlpha > 0))
+        failures.push(
+          `둘러보기 첫 안내: 막이 보이지 않음(MB-69) — 막 색 투명도 ${intro.shadeAlpha}`
+        )
+      await measure(c.p, AxeBuilder, "둘러보기 첫 안내", failures)
+      await c.p.getByTestId("tour-later").click()
+      if (!(await gone()))
+        failures.push("둘러보기 첫 안내: 「나중에」로 닫히지 않음(MB-71)")
+      if (!(await focusIn(c.p, "tour-open")))
+        failures.push(
+          "둘러보기 나중에: 초점이 「데모 안내」 단추로 돌아오지 않음(MB-71)"
+        )
+      // 시작 → 줄 여덟
+      await c.p.getByTestId("tour-open").click()
+      await c.p.getByTestId("tour-start").click()
+      for (const [i, [tab, id, title]] of TOUR.entries()) {
+        const where = `둘러보기 ${i + 1} ${title}`
+        await tabSelected(c.p, tab, where, failures)
+        const r = await until(
+          () => tourRects(c.p, id),
+          (r) => {
+            if (!r.shown || r.missing || r.title !== title) return false
+            if (r.hole === null || r.target === null || r.card === null)
+              return false
+            // 짚을 곳 중 화면 안 몫이 고리 안
+            const top = Math.max(r.target.y, 0)
+            const bottom = Math.min(r.target.y + r.target.height, HEIGHT)
+            const seen = { ...r.target, y: top, height: bottom - top }
+            return (
+              seen.height > 0 &&
+              insideBox(seen, r.hole) &&
+              overlapArea(r.card, r.hole) === 0 &&
+              r.card.y >= 0 &&
+              (r.tabs === null || r.card.y + r.card.height <= r.tabs.y + 1)
+            )
+          }
+        )
+        const pass =
+          r.shown &&
+          !r.missing &&
+          r.title === title &&
+          r.hole !== null &&
+          r.target !== null &&
+          r.card !== null &&
+          overlapArea(r.card, r.hole) === 0
+        if (!pass) {
+          failures.push(
+            `${where}: 고리 · 카드가 자리를 잡지 못함(MB-69) — ${JSON.stringify(r)}`
+          )
+          break
+        }
+        if (!(r.shadeAlpha > 0))
+          failures.push(
+            `${where}: 막이 보이지 않음(MB-69) — 막 색 투명도 ${r.shadeAlpha}`
+          )
+        if (!(await focusIn(c.p, "tour-title")))
+          failures.push(`${where}: 제목에 초점이 없음(MB-70)`)
+        await measure(c.p, AxeBuilder, where, failures)
+        if (id === "room-chips") {
+          // 이전 → 1줄 · 다시 다음
+          await c.p.getByTestId("tour-prev").click()
+          const back = await until(
+            () => tourRects(c.p, "connection"),
+            (x) => x.shown && x.title === TOUR[0][2]
+          )
+          if (back.title !== TOUR[0][2])
+            failures.push(`${where}: 「이전」이 1줄로 가지 않음(MB-71)`)
+          await c.p.getByTestId("tour-next").click()
+          await until(
+            () => tourRects(c.p, id),
+            (x) => x.shown && x.title === title
+          )
+        }
+        if (id === "power") {
+          // 막은 바깥 누름을 막음 — 아래 탭 「알림」 자리를 눌러도 기기 탭 그대로
+          const other = await shown(c.p, "tab-alerts").boundingBox()
+          if (other !== null)
+            await c.p.mouse.click(
+              other.x + other.width / 2,
+              other.y + other.height / 2
+            )
+          const moved = await c.p
+            .locator('[data-testid="tab-alerts"][aria-selected="true"]')
+            .waitFor({ timeout: 1_000 })
+            .then(
+              () => true,
+              () => false
+            )
+          if (moved)
+            failures.push(
+              `${where}: 막 바깥(아래 탭)을 눌렀더니 탭이 옮겨짐(MB-69)`
+            )
+          // 비운 곳은 누름이 닿음 — 그 자리를 마우스로 눌러 스위치 → 진행 글
+          const sw = await shown(c.p, "tour-target-power")
+            .locator('[data-testid^="power-"]')
+            .first()
+            .boundingBox()
+          if (sw === null) failures.push(`${where}: 스위치를 찾지 못함`)
+          else {
+            await c.p.mouse.click(sw.x + sw.width / 2, sw.y + sw.height / 2)
+            const said = await until(
+              () =>
+                shown(c.p, "tour-target-power")
+                  .locator('[data-testid^="progress-slot-"]')
+                  .innerText()
+                  .catch(() => ""),
+              (t) => t.trim() !== ""
+            )
+            if (said.trim() === "")
+              failures.push(
+                `${where}: 비운 곳의 스위치를 눌러도 명령이 나가지 않음(MB-69)`
+              )
+          }
+        }
+        if (id === "tile-open") {
+          // 비운 곳을 눌러 시트 → 닫으면 둘러보기 그대로. 그 자리를 마우스로 누른다
+          // (locator.click은 가로챈 칸을 만나면 30초 기다린 뒤 던져 뒤 검사까지 멈춘다)
+          const tile = await shown(c.p, "tour-target-tile-open").boundingBox()
+          if (tile === null) failures.push(`${where}: 기기 칸을 찾지 못함`)
+          else {
+            await c.p.mouse.click(
+              tile.x + tile.width / 2,
+              tile.y + tile.height / 2
+            )
+            const opened = await dialogOpen(c.p).then(
+              () => true,
+              () => false
+            )
+            if (!opened)
+              failures.push(
+                `${where}: 비운 곳의 기기 칸을 눌러도 시트가 열리지 않음(MB-69)`
+              )
+            else {
+              await closeSheet(c.p)
+              const still = await until(
+                () => tourRects(c.p, id),
+                (x) => x.shown && x.title === title
+              )
+              if (still.title !== title)
+                failures.push(
+                  `${where}: 시트를 닫은 뒤 둘러보기가 이어지지 않음(MB-69)`
+                )
+            }
+          }
+        }
+        const next = c.p.getByTestId("tour-next")
+        if (i === TOUR.length - 1) {
+          const label = (await next.innerText()).trim()
+          if (label !== "마치기")
+            failures.push(
+              `${where}: 마지막 단추가 「${label}」(「마치기」여야 함)`
+            )
+        }
+        await next.click()
+      }
+      if (!(await gone()))
+        failures.push("둘러보기 마치기: 막이 닫히지 않음(MB-71)")
+      else if (!(await focusIn(c.p, "tour-open")))
+        failures.push(
+          "둘러보기 마치기: 초점이 「데모 안내」 단추로 돌아오지 않음(MB-71)"
+        )
+      // Esc로 닫음(웹 키보드 — 네이티브는 Android 뒤로)
+      await shown(c.p, "tour-open").click()
+      await c.p.getByTestId("tour-start").click()
+      await until(
+        () => tourRects(c.p, "connection"),
+        (x) => x.shown && x.title === TOUR[0][2]
+      )
+      await c.p.keyboard.press("Escape")
+      if (!(await gone())) failures.push("둘러보기 Esc: 닫히지 않음(MB-71)")
+      if (c.errors.length > 0)
+        failures.push(`둘러보기: 페이지 오류 ${c.errors[0]}`)
       await c.close()
     }
   } catch (e) {

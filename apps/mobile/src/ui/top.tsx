@@ -9,6 +9,7 @@ import { messages } from "../messages.ts"
 import { connectionLine } from "../model/connection.ts"
 import { ink, size } from "../theme.ts"
 import { Btn, Notice, Txt } from "./parts.tsx"
+import { TourOpen, TourTarget } from "./tour.tsx"
 
 const t = messages.connection
 
@@ -34,19 +35,27 @@ export function TopBar({ title }: { readonly title: string }) {
           testID="sign-out"
         />
       </View>
-      <Txt variant="small" muted testID="demo-notice">
-        {`${messages.demoNotice} · ${messages.sharedNotice}`}
-      </Txt>
-      <Notice
-        tone={line.tone}
-        text={
-          line.lastSeen === null
-            ? line.text
-            : `${line.text} · ${t.lastSeen(line.lastSeen)}`
-        }
-        note={line.note}
-        testID={`connection-${line.kind}`}
-      />
+      {/* 함께 쓰는 데모 한 줄 + 데모 안내 둘러보기(D-081 — 웹 머리의 배지 + 「데모 안내」와 같은 자리) */}
+      <View style={s.row}>
+        <View style={s.grow}>
+          <Txt variant="small" muted testID="demo-notice">
+            {`${messages.demoNotice} · ${messages.sharedNotice}`}
+          </Txt>
+        </View>
+        <TourOpen />
+      </View>
+      <TourTarget id="connection">
+        <Notice
+          tone={line.tone}
+          text={
+            line.lastSeen === null
+              ? line.text
+              : `${line.text} · ${t.lastSeen(line.lastSeen)}`
+          }
+          note={line.note}
+          testID={`connection-${line.kind}`}
+        />
+      </TourTarget>
       {restarted && (
         <Notice
           tone="warning"

@@ -1,7 +1,13 @@
 // 직접 만든 작은 부품 — React Native라 kriedombu-ui 부품을 쓸 수 없다(5-2 4번). 값은 모두 tokens(theme.ts)에서
 // 짝(간격 대조 — 판정 표 15 MB-16 · `pnpm capture:mobile-pairs`가 같은 값을 잼): Btn ↔ kui Button(compact) · Chip ↔ kui StatusTabs 칩 ·
 //   Card ↔ kui Panel · Notice ↔ kui Alert · Badge ↔ kui StatusBadge · Sheet ↔ kui BottomSheet(알림 카드 줄 ↔ 카드형 ListRow는 Alerts.tsx)
-import { createContext, useContext, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from "react"
 import {
   ActivityIndicator,
   Modal,
@@ -123,6 +129,7 @@ export function Btn({
   accessibilityLabel,
   testID,
   wide = false,
+  ref,
 }: {
   readonly label: string
   readonly onPress: () => void
@@ -132,10 +139,13 @@ export function Btn({
   readonly accessibilityLabel?: string
   readonly testID?: string
   readonly wide?: boolean
+  /** 단추 자체 손잡이 — 초점을 되돌릴 때(둘러보기를 닫으면 「데모 안내」로 · D-081) */
+  readonly ref?: Ref<ComponentRef<typeof View>>
 }) {
   const off = disabled || busy
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       // 상태는 aria-* 로 — react-native-web 0.21은 accessibilityState를 DOM에 옮기지 않는다(네이티브는 RN 0.71부터 aria-*를 받음)

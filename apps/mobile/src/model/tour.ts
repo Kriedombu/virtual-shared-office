@@ -1,0 +1,166 @@
+// 모바일 데모 안내 둘러보기(D-081 · 사용자 「다 만들어」 2026-12-23 — 웹 둘러보기 D-077의 모바일 판) — 화면 없는 계산
+// - 단계 = 첫 안내 하나 + 탭 셋을 도는 줄 여덟(기기 넷 · 알림 둘 · 예약 둘). 줄마다 그 탭으로 옮기고 짚을 곳(TourTarget id)만 비운다
+// - 레퍼런스: NN/g 「Mobile Instructional Overlay」(짧게 · 적게) · Apple HIG Offering help(팝오버 팁은 가리키는 곳 옆 · 내용 흐름을 지킴) ·
+//   eBay Tourtip 접근성(단계마다 카드로 초점 · 건너뛰기 · 닫기) · 웹 D-077(볼 곳만 밝히고 그대로 눌러 볼 수 있음)
+// - 카드 자리: 폭이 좁아 옆에 둘 자리가 없으므로 짚은 곳 아래 → 위(들어가는 쪽) · 둘 다 안 들어가면 넓은 쪽에 붙임 · 짚을 곳이 없으면 가운데
+import type { TabParams } from "../nav.ts"
+
+export type TourTab = keyof TabParams
+
+export type TourStepId =
+  | "connection"
+  | "room-chips"
+  | "power"
+  | "tile-open"
+  | "alert-filters"
+  | "notify"
+  | "book-open"
+  | "mine"
+
+export type TourStep =
+  | { readonly kind: "intro" }
+  | {
+      readonly kind: "step"
+      readonly id: TourStepId
+      readonly tab: TourTab
+      /** 몇째 줄(1부터) · 모두 몇 줄 */
+      readonly n: number
+      readonly total: number
+    }
+
+/** 줄 차례 — 탭 차례(기기 → 알림 → 예약)대로 */
+export const TOUR_ROWS: readonly {
+  readonly id: TourStepId
+  readonly tab: TourTab
+}[] = [
+  { id: "connection", tab: "control" },
+  { id: "room-chips", tab: "control" },
+  { id: "power", tab: "control" },
+  { id: "tile-open", tab: "control" },
+  { id: "alert-filters", tab: "alerts" },
+  { id: "notify", tab: "alerts" },
+  { id: "book-open", tab: "rooms" },
+  { id: "mine", tab: "rooms" },
+]
+
+export function tourSteps(): readonly TourStep[] {
+  return [
+    { kind: "intro" },
+    ...TOUR_ROWS.map((r, i) => ({
+      kind: "step" as const,
+      id: r.id,
+      tab: r.tab,
+      n: i + 1,
+      total: TOUR_ROWS.length,
+    })),
+  ]
+}
+
+export type Box = {
+  readonly top: number
+  readonly left: number
+  readonly width: number
+  readonly height: number
+}
+
+export type View_ = { readonly width: number; readonly height: number }
+
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(v, Math.max(lo, hi)))
+
+/** 밝힐 칸 — 짚은 곳 둘레에 pad만큼 넓히고 화면 안으로 자른다(화면 밖이면 undefined) */
+export function holeOf(target: Box, pad: number, view: View_): Box | undefined {
+  const top = Math.max(0, target.top - pad)
+  const left = Math.max(0, target.left - pad)
+  const bottom = Math.min(view.height, target.top + target.height + pad)
+  const right = Math.min(view.width, target.left + target.width + pad)
+  if (bottom <= top || right <= left) return undefined
+  return { top, left, width: right - left, height: bottom - top }
+}
+
+export type Placement = {
+  readonly top: number
+  readonly side: "below" | "above" | "center"
+}
+
+/**
+ * 카드 세로 자리(가로는 화면 폭 − 여백 둘로 고정). hole = 밝힌 칸 · cardHeight = 카드 높이 · view = 화면 크기 ·
+ * gap = 칸과 카드 사이 · safeTop · safeBottom = 위 안전 영역 · 아래(탭 막대 포함)를 피할 높이
+ */
+export function placeCard({
+  hole,
+  cardHeight,
+  view,
+  gap,
+  safeTop,
+  safeBottom,
+}: {
+  readonly hole: Box | undefined
+  readonly cardHeight: number
+  readonly view: View_
+  readonly gap: number
+  readonly safeTop: number
+  readonly safeBottom: number
+}): Placement {
+  const minTop = safeTop + gap
+  const maxTop = view.height - safeBottom - gap - cardHeight
+  if (hole === undefined)
+    return {
+      top: clamp((view.height - cardHeight) / 2, minTop, maxTop),
+      side: "center",
+    }
+  const below = hole.top + hole.height + gap
+  if (below <= maxTop) return { top: below, side: "below" }
+  const above = hole.top - gap - cardHeight
+  if (above >= minTop) return { top: above, side: "above" }
+  // 둘 다 안 들어감 — 넓은 쪽 끝에 붙임(칸을 조금 가릴 수 있음 → scrollDelta가 먼저 칸을 옮김)
+  const roomBelow = view.height - safeBottom - (hole.top + hole.height)
+  const roomAbove = hole.top - safeTop
+  return roomBelow >= roomAbove
+    ? { top: maxTop, side: "below" }
+    : { top: minTop, side: "above" }
+}
+
+/**
+ * 짚은 곳을 카드와 함께 보이게 하려면 스크롤을 얼마나 옮길지(양수 = 아래로). 이미 보이면 0.
+ * 목표: 짚은 곳 위가 화면 높이의 SCROLL_AT 자리 — 기기 · 예약 탭은 위 줄이 화면 위에 붙어 있어(sticky) 맨 위로 올리면 그 밑에 가려진다
+ */
+export function scrollDelta({
+  target,
+  cardHeight,
+  view,
+  gap,
+  safeTop,
+  safeBottom,
+}: {
+  readonly target: Box
+  readonly cardHeight: number
+  readonly view: View_
+  readonly gap: number
+  readonly safeTop: number
+  readonly safeBottom: number
+}): number {
+  const fitsBelow =
+    target.top >= safeTop &&
+    target.top + target.height + gap + cardHeight + gap <=
+      view.height - safeBottom
+  const fitsAbove =
+    target.top - gap - cardHeight - gap >= safeTop &&
+    target.top + target.height <= view.height - safeBottom
+  if (fitsBelow || fitsAbove) return 0
+  const want = Math.max(safeTop + gap, view.height * SCROLL_AT)
+  return Math.round(target.top - want)
+}
+
+/** 스크롤로 옮길 때 짚은 곳 위를 둘 자리(화면 높이에 대한 비) */
+export const SCROLL_AT = 0.4
+
+/** 같은 칸인지(1px 안 — 다시 그리지 않음) */
+export const sameBox = (a: Box | undefined, b: Box | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    Math.abs(a.top - b.top) < 1 &&
+    Math.abs(a.left - b.left) < 1 &&
+    Math.abs(a.width - b.width) < 1 &&
+    Math.abs(a.height - b.height) < 1)

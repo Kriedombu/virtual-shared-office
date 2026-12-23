@@ -3,7 +3,7 @@
 // QR은 예약 ID와 만료 시각만 담은 표시용(MB-40 · 정할 것 14 — react-native-qrcode-svg)
 import { roomNameOf } from "@vso/realtime"
 import { seoulDate, toSeoulIso } from "@vso/core"
-import { useState } from "react"
+import { useRef, useState, type ComponentRef } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 import QRCode from "react-native-qrcode-svg"
 import { useApp, useLive, useNow } from "../context.tsx"
@@ -45,6 +45,7 @@ import {
   Txt,
 } from "../ui/parts.tsx"
 import { TabScreen, TopBar } from "../ui/top.tsx"
+import { TourTarget, useTourScroll } from "../ui/tour.tsx"
 
 const t = messages.rooms
 const SKELETON_ROWS = 3
@@ -116,9 +117,20 @@ export function RoomsScreen() {
         fail
       )
 
+  // 둘러보기(D-081)가 짚을 곳을 보이게 스크롤
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
+  const tourScroll = useTourScroll("rooms", (y) =>
+    scroll.current?.scrollTo({ y, animated: false })
+  )
+
   return (
     <TabScreen>
-      <ScrollView contentContainerStyle={s.body} stickyHeaderIndices={[0]}>
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={s.body}
+        stickyHeaderIndices={[0]}
+        {...tourScroll}
+      >
         <TopBar title={t.title} />
         <View style={s.pad}>
           {result !== undefined && (
@@ -149,7 +161,8 @@ export function RoomsScreen() {
               }
             />
           ) : (
-            <>
+            // 둘러보기 「내 예약과 입장권」(D-081) — 오늘 입장권 · 내 예약 목록
+            <TourTarget id="mine" style={s.pad}>
               {shown !== undefined && (
                 <TodayCard
                   line={shown}
@@ -207,24 +220,26 @@ export function RoomsScreen() {
                   </View>
                 ))
               )}
-            </>
+            </TourTarget>
           )}
-          <Btn
-            label={t.book}
-            disabled={
-              !bookingOpen({
-                mode: local ? "local" : "server",
-                loaded: data !== undefined,
-              })
-            }
-            onPress={() => {
-              setResult(undefined)
-              setSheetError(undefined)
-              setBooking(true)
-            }}
-            testID="book-open"
-            wide
-          />
+          <TourTarget id="book-open">
+            <Btn
+              label={t.book}
+              disabled={
+                !bookingOpen({
+                  mode: local ? "local" : "server",
+                  loaded: data !== undefined,
+                })
+              }
+              onPress={() => {
+                setResult(undefined)
+                setSheetError(undefined)
+                setBooking(true)
+              }}
+              testID="book-open"
+              wide
+            />
+          </TourTarget>
         </View>
       </ScrollView>
       {data !== undefined && (

@@ -4,7 +4,7 @@
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs"
 import { SETPOINT_MAX, SETPOINT_MIN, type Target } from "@vso/core"
 import type { SendResult } from "@vso/realtime"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ComponentRef } from "react"
 import {
   AccessibilityInfo,
   Platform,
@@ -44,6 +44,7 @@ import {
   toneColor,
 } from "../ui/parts.tsx"
 import { TabScreen, TopBar } from "../ui/top.tsx"
+import { TourTarget, useTourScroll } from "../ui/tour.tsx"
 
 const t = messages.control
 
@@ -130,10 +131,20 @@ export function ControlScreen({
   }
 
   const openTile = tiles.find((x) => x.id === open)
+  // 둘러보기(D-081)가 짚을 곳을 보이게 스크롤
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
+  const tourScroll = useTourScroll("control", (y) =>
+    scroll.current?.scrollTo({ y, animated: false })
+  )
 
   return (
     <TabScreen>
-      <ScrollView contentContainerStyle={s.body} stickyHeaderIndices={[0]}>
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={s.body}
+        stickyHeaderIndices={[0]}
+        {...tourScroll}
+      >
         <TopBar title={t.title} />
         {data === undefined ? (
           state.stateFailed ? null : (
@@ -151,26 +162,29 @@ export function ControlScreen({
           </View>
         ) : (
           <>
-            <ChipRow label={t.rooms}>
-              {choices.map((c) => (
-                <Chip
-                  key={c.key}
-                  label={c.name}
-                  selected={c.key === picked}
-                  onPress={() => setRoom(c.key)}
-                  testID={`room-${c.key}`}
-                />
-              ))}
-            </ChipRow>
+            <TourTarget id="room-chips">
+              <ChipRow label={t.rooms}>
+                {choices.map((c) => (
+                  <Chip
+                    key={c.key}
+                    label={c.name}
+                    selected={c.key === picked}
+                    onPress={() => setRoom(c.key)}
+                    testID={`room-${c.key}`}
+                  />
+                ))}
+              </ChipRow>
+            </TourTarget>
             <View style={s.pad}>
               {tiles.length === 0 ? (
                 <StateBox title={t.roomEmpty} />
               ) : (
-                pairs(tiles).map((row) => (
+                pairs(tiles).map((row, r) => (
                   <View key={row[0].id} style={s.row}>
-                    {row.map((tile) => (
+                    {row.map((tile, i) => (
                       <DeviceTile
                         key={tile.id}
+                        tour={r === 0 && i === 0}
                         tile={tile}
                         view={viewOf(tile)}
                         locked={locked}
@@ -282,6 +296,7 @@ function PowerSwitch({
 }
 
 function DeviceTile({
+  tour,
   tile,
   view,
   locked,
@@ -289,6 +304,8 @@ function DeviceTile({
   onOpen,
   onSend,
 }: {
+  /** 첫 타일 — 둘러보기가 짚는 곳(D-081 「전원 켜고 끄기」 · 「기기 자세히」) */
+  readonly tour: boolean
   readonly tile: Tile
   readonly view: CommandView | undefined
   readonly locked: boolean
@@ -301,66 +318,70 @@ function DeviceTile({
     // 혼자 남은 마지막 카드가 빈 칸보다 그만큼 넓어졌다(사용자 「2열인데 마지막에 하나있으면 튀어나오고」 · check:mobile-web 「타일 폭」)
     <View style={s.cell}>
       <Card style={s.fill} testID={`tile-${tile.id}`}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={t.detail(tile.name)}
-          onPress={onOpen}
-          testID={`open-${tile.id}`}
-          style={s.tileHead}
-        >
-          <Txt role="strong">{tile.name}</Txt>
-          <Txt variant="section" role="strong" testID={`reported-${tile.id}`}>
-            {tile.reported.short}
-          </Txt>
-          {tile.reported.extra !== null && (
-            <Txt variant="small" muted>
-              {tile.reported.extra}
+        <TourTarget id={tour ? "tile-open" : undefined}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint={t.detail(tile.name)}
+            onPress={onOpen}
+            testID={`open-${tile.id}`}
+            style={s.tileHead}
+          >
+            <Txt role="strong">{tile.name}</Txt>
+            <Txt variant="section" role="strong" testID={`reported-${tile.id}`}>
+              {tile.reported.short}
             </Txt>
-          )}
-        </Pressable>
+            {tile.reported.extra !== null && (
+              <Txt variant="small" muted>
+                {tile.reported.extra}
+              </Txt>
+            )}
+          </Pressable>
+        </TourTarget>
         {tile.fault && (
           <Badge tone="warning" text={t.fault} testID="fault-badge" />
         )}
-        <PowerSwitch
-          tile={tile}
-          locked={locked}
-          pending={view?.busy === true}
-          onSend={onSend}
-        />
-        {/* 진행 글 자리는 늘 같은 높이(진행 줄 두 줄 + 까닭 두 줄) — 글만 나타났다 사라진다. 글이 생길 때마다 카드와 아래 줄이
+        <TourTarget id={tour ? "power" : undefined} style={s.detail}>
+          <PowerSwitch
+            tile={tile}
+            locked={locked}
+            pending={view?.busy === true}
+            onSend={onSend}
+          />
+          {/* 진행 글 자리는 늘 같은 높이(진행 줄 두 줄 + 까닭 두 줄) — 글만 나타났다 사라진다. 글이 생길 때마다 카드와 아래 줄이
             밀려 움직였다(사용자 「스위치 누를때마다 레이아웃이 움직여서」 · check:mobile-web 「진행 글 자리」). 넘치는 글은 줄임표 · 전체는 시트 */}
-        <View style={s.progressSlot} testID={`progress-slot-${tile.id}`}>
-          {notSent !== undefined ? (
-            <Txt
-              variant="small"
-              numberOfLines={PROGRESS_LINES * 2}
-              style={{ color: toneColor("danger").fg }}
-            >
-              {t.notSent[notSent]}
-            </Txt>
-          ) : view !== undefined ? (
-            <>
+          <View style={s.progressSlot} testID={`progress-slot-${tile.id}`}>
+            {notSent !== undefined ? (
               <Txt
                 variant="small"
-                numberOfLines={PROGRESS_LINES}
-                style={{ color: toneColor(view.tone).fg }}
-                testID={`progress-${tile.id}`}
+                numberOfLines={PROGRESS_LINES * 2}
+                style={{ color: toneColor("danger").fg }}
               >
-                {view.line}
+                {t.notSent[notSent]}
               </Txt>
-              {/* 실패 · 시간 초과 · 경고의 까닭(MB-26 — 권한 거절이 타일에서 보이게 · 로컬 안내는 화면 아래 한 줄) */}
-              {view.note !== null && !view.local && (
+            ) : view !== undefined ? (
+              <>
                 <Txt
                   variant="small"
                   numberOfLines={PROGRESS_LINES}
                   style={{ color: toneColor(view.tone).fg }}
+                  testID={`progress-${tile.id}`}
                 >
-                  {view.note}
+                  {view.line}
                 </Txt>
-              )}
-            </>
-          ) : null}
-        </View>
+                {/* 실패 · 시간 초과 · 경고의 까닭(MB-26 — 권한 거절이 타일에서 보이게 · 로컬 안내는 화면 아래 한 줄) */}
+                {view.note !== null && !view.local && (
+                  <Txt
+                    variant="small"
+                    numberOfLines={PROGRESS_LINES}
+                    style={{ color: toneColor(view.tone).fg }}
+                  >
+                    {view.note}
+                  </Txt>
+                )}
+              </>
+            ) : null}
+          </View>
+        </TourTarget>
       </Card>
     </View>
   )

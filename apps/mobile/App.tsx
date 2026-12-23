@@ -45,6 +45,7 @@ import {
 import { FONT, gap, ink, size } from "./src/theme.ts"
 import { TabIcon, type IconName } from "./src/ui/icons.tsx"
 import { FontsReady } from "./src/ui/parts.tsx"
+import { TourProvider } from "./src/ui/tour.tsx"
 
 const Tab = createBottomTabNavigator<TabParams>()
 
@@ -210,18 +211,25 @@ function SignedIn({
   if (ctx === null) return null
   return (
     <AppContext.Provider value={ctx}>
-      <NavigationContainer
-        theme={navTheme}
-        ref={nav}
-        // 앱이 꺼져 있다가 알림을 눌러 열린 때(로그인 뒤 처음 그릴 때 한 번)
-        onReady={() => {
-          const launch = notifyOs.takeLaunch()
-          if (launch !== null)
-            nav.navigate("alerts", openParams(launch.alertId))
+      {/* 데모 안내 둘러보기(D-081) — 탭을 옮길 때 이 내비게이션을 씀 · 막은 탭 화면 위에 */}
+      <TourProvider
+        navigate={(tab) => {
+          if (nav.isReady()) nav.navigate(tab)
         }}
       >
-        <Tabs fonts={fonts} />
-      </NavigationContainer>
+        <NavigationContainer
+          theme={navTheme}
+          ref={nav}
+          // 앱이 꺼져 있다가 알림을 눌러 열린 때(로그인 뒤 처음 그릴 때 한 번)
+          onReady={() => {
+            const launch = notifyOs.takeLaunch()
+            if (launch !== null)
+              nav.navigate("alerts", openParams(launch.alertId))
+          }}
+        >
+          <Tabs fonts={fonts} />
+        </NavigationContainer>
+      </TourProvider>
     </AppContext.Provider>
   )
 }

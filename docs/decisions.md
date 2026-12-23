@@ -921,3 +921,19 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 막는 검사: `check:wake` — CI schedule은 모두 빨강(헬스체크 파일이어도) · 예약이 든 wrangler 설정은 이 파일 하나 · 예약 `*/14` 하나(다른 예약 · 예약 둘 · 다른 설정 · toml 빨강) · 시험 `scripts/deploy/health-worker.test.mjs` 4건 · `check-wake.test.mjs` 바꾼 2건
 - 함께 바뀜: 판정 표 13 DR-7 · README · 레포 `CLAUDE.md` · simulator `CLAUDE.md` · `self-health.ts` · `health-check.mjs` 머리 주석
 - 출처: Cloudflare Workers 한도(https://developers.cloudflare.com/workers/platform/limits/ — 무료 예약 5개) · Cron Triggers(https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+
+## D-081 모바일에 데모 안내 둘러보기 — 웹 둘러보기(D-077)의 모바일 판 (2026-12-23 · 사용자가 모바일에 데모 안내가 없던 것을 짚음 · 「다 만들어」)
+
+- 만든 것: 탭 화면 위 줄 「데모 안내」 단추(세 탭 같은 자리 · `ui/top.tsx`) → 첫 안내 카드(다른 사람과 같은 서버를 함께 씀 · 매일 04:00(한국 시간)과 서버가 깨어날 때 초기화 · 웹 관제 · 관리자 웹 · 키오스크도 같은 서버 · 「나중에」 · 「둘러보기 시작」) → 탭 셋을 도는 줄 여덟(기기: 서버 연결 · 방 고르기 · 전원 켜고 끄기 · 기기 자세히 / 알림: 이상 알림 · 휴대폰 알림 / 예약: 회의실 예약 · 내 예약과 입장권 — 「n / 8」). 줄마다 그 탭으로 옮기고 짚을 곳이 보이게 스크롤한 뒤 막을 네 조각으로 깔아 짚은 곳만 비우고 고리 · 카드. 비운 곳은 그대로 눌러 해 볼 수 있다(스위치 → 명령 · 기기 칸 → 시트 · 시트를 닫으면 같은 줄이 이어짐)
+- 카드 자리(`model/tour.ts` `placeCard`): 폭이 좁아 옆에 둘 자리가 없으므로 짚은 곳 아래 → 위(들어가는 쪽) · 둘 다 안 들어가면 넓은 쪽 · 안전 영역 안 · 아래 탭 막대를 넘지 않음 · 짚을 곳을 1.5초 못 찾으면 고리 없이 가운데 카드와 「찾지 못했습니다」
+- 접근성: 단계마다 카드 제목에 초점 · 「이전」 · 「나중에」 · 「그만 보기」 · 「마치기」 · Esc · Android 뒤로 · 닫으면 초점이 「데모 안내」 단추로 · 저절로 띄우지 않음(로그인 바로 뒤 화면을 가리지 않게 — 기본안 · 협업 요청 C-84)
+- 부품: React Native라 kriedombu-ui · 웹 `shell/Tour.tsx`를 쓸 수 없어 앱 안 층(`ui/tour.tsx` — `TourProvider` · `TourTarget` · `useTourScroll` · `TourOpen` · `TourLayer`)을 만듦 · 짝 `Btn`이 `ref`를 Pressable로 넘김(초점 되돌림) · 색 · 크기는 theme 값만
+- 레퍼런스: NN/g 「Mobile Instructional Overlay」(짧게 · 적게 · 가리키는 곳 옆) · Apple HIG Offering help(팁은 가리키는 곳 가까이 · 내용 흐름을 막지 않음) · eBay Tourtip 접근성(단계마다 카드로 초점 · 건너뛰기 · 닫기) · 웹 D-077(볼 곳만 밝히고 그대로 눌러 봄)
+- 찾은 결함과 고침
+  - 막(`ink.backdrop` = tokens `rgb(0 0 0 / 0.5)`)이 웹 내보내기에서 보이지 않음 — 둘러보기와 기존 시트(`Sheet`) 막 모두. 원인: react-native-web 0.21이 색을 읽는 `@react-native/normalize-colors` 0.74가 CSS Color 4 꼴(띄어 쓴 `rgb(… / a)`)을 읽지 못해 null → 배경을 버림(ios · android의 React Native 0.88 읽개는 읽음 — 둘 다 node에서 잼). 고침: `theme.ts`가 tokens 값을 그대로 두고 쉼표 꼴 `rgba(…)`로만 옮겨 적음(`commaColor` — tokens는 kriedombu-ui 값 그대로 · D-050). 같은 꼴 훑기: tokens에서 그 꼴은 `backdrop` 둘(라이트 · 다크)뿐 · 모바일은 `ink`로만 씀
+  - 검사의 초점 판정이 body 같은 조상도 받아 초점 주입이 빨강을 못 냄 → `focusIn`이 그 칸 자체 또는 바로 감싼 칸만 받음
+  - 검사의 「기기 자세히」 누름이 `locator.click`이라 가로챈 칸을 만나면 30초 뒤 던져 뒤 검사까지 멈춤 → 그 자리를 마우스로 눌러 시트가 열리는지 판정 줄로
+- 막는 검사: `check:mobile-web` 둘러보기 블록(화면 23 → 32 — 첫 안내 + 줄 여덟: 탭 선택 · 고리가 짚을 곳을 감쌈 · 카드가 고리와 겹치지 않고 탭 막대 위 · 막 색 투명도 0보다 큼 · 막 바깥 누름 막음 · 비운 곳 누름 · 시트 닫고 이어짐 · 제목 초점 · 이전 · 마치기 · 나중에 · Esc · 초점 복귀 · axe) · 단위 `model/tour.test.ts` 6건 · `theme.test.ts` 2건(ink의 색이 모두 react-native-web 읽개로 읽힘)
+- 위반 주입(모두 빨강 → 되돌려 초록): ① 카드가 고리를 무시 → MB-69 빨강 ② 막이 누름 통과 → MB-69 「막 바깥을 눌렀더니 탭이 옮겨짐」 ②b 초점 되돌림 ref 제거 + 제목 초점 끔 → MB-71 「초점이 「데모 안내」 단추로 돌아오지 않음」 둘(나중에 · 마치기) · MB-70 「제목에 초점이 없음」 여덟 ③ 고리가 누름을 가로챔(`pointerEvents="none"` 뺌) → 「비운 곳의 스위치를 눌러도 명령이 나가지 않음」 · 「비운 곳의 기기 칸을 눌러도 시트가 열리지 않음」 ④ 막 색 옮김 뺌 → 「막이 보이지 않음 — 막 색 투명도 0」 아홉 · `theme.test.ts` 2건 빨강
+- 확인: 모바일 tsc 0 · eslint 0 · vitest · `expo export --platform web` 0 · `check:mobile-web` 0(화면 32)
+- 판정 표 15에 MB-68 - MB-72를 더함(플랜에 없는 줄 — [추가]) · 디자인 판정은 협업 요청 C-84

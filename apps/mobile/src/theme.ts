@@ -2,7 +2,25 @@
 // 글꼴: kriedombu-ui가 쓰는 Pretendard 1.3.9 — 굵기 400 · 500(컨트롤) · 600(강조) · 700(제목)을 각각의 이름으로 넣는다(정할 것 8 · App.tsx useFonts)
 import { color, density, fixed, motion, radius, space } from "@vso/tokens"
 
-export const ink = color.light
+/**
+ * CSS Color 4 꼴 `rgb(R G B / A)`를 쉼표 꼴(같은 이름 + `a` · 쉼표로 나눈 인자 넷)로 옮겨 적는다 — 값 · 이름은 tokens 글에서 그대로
+ * 가져오고 새 색을 쓰지 않는다. react-native-web 0.21이 색을 읽는 `@react-native/normalize-colors` 0.74는 앞 꼴을 읽지 못해 그 배경을
+ * 버린다 — 막(`backdrop`)이 웹 내보내기에서 사라졌다(D-081). ios · android의 React Native 0.88 읽개는 두 꼴을 다 읽는다. 다른 꼴은 손대지 않는다
+ */
+export function commaColor(value: string): string {
+  const m =
+    /^(rgb)\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/]+)\s*\/\s*([^\s)]+)\s*\)$/.exec(
+      value
+    )
+  if (m === null) return value
+  const [, fn, r, g, b, a] = m
+  return `${fn}a(${[r, g, b, a].join(", ")})`
+}
+
+type Ink = { readonly [K in keyof typeof color.light]: string }
+export const ink: Ink = Object.fromEntries(
+  Object.entries(color.light).map(([k, v]) => [k, commaColor(v)])
+) as Ink
 export const size = density.compact
 export const corner = radius.base.compact
 export const gap = space

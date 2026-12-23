@@ -30,6 +30,7 @@ import {
   Txt,
 } from "../ui/parts.tsx"
 import { TabScreen, TopBar } from "../ui/top.tsx"
+import { TourTarget, useTourScroll } from "../ui/tour.tsx"
 
 const t = messages.alerts
 const SKELETON_ROWS = 3
@@ -68,21 +69,31 @@ export function AlertsScreen({
       list.current?.scrollToIndex({ index: openedIndex, animated: false })
   }, [openedIndex])
 
+  // 둘러보기(D-081) — 「휴대폰 알림」이 짚을 곳 · 스크롤
+  const [barShown, setBarShown] = useState(true)
+  const tourScroll = useTourScroll("alerts", (y) =>
+    list.current?.scrollToOffset({ offset: y, animated: false })
+  )
+
   const head = (
     <View style={s.head}>
       <TopBar title={t.title} />
-      <NotifyBar />
-      <ChipRow label={t.filterLabel}>
-        {FILTERS.map((f) => (
-          <Chip
-            key={f}
-            label={t.filters[f]}
-            selected={f === filter}
-            onPress={() => setFilter(f)}
-            testID={`filter-${f}`}
-          />
-        ))}
-      </ChipRow>
+      <TourTarget id={barShown ? "notify" : undefined}>
+        <NotifyBar onShown={setBarShown} />
+      </TourTarget>
+      <TourTarget id="alert-filters">
+        <ChipRow label={t.filterLabel}>
+          {FILTERS.map((f) => (
+            <Chip
+              key={f}
+              label={t.filters[f]}
+              selected={f === filter}
+              onPress={() => setFilter(f)}
+              testID={`filter-${f}`}
+            />
+          ))}
+        </ChipRow>
+      </TourTarget>
       <View style={s.pad}>
         <Txt variant="section" accessibilityRole="header">
           {t.today}
@@ -90,9 +101,12 @@ export function AlertsScreen({
         <Txt variant="small" muted>
           {t.scope}
         </Txt>
-        <Txt variant="small" muted testID="alerts-background">
-          {t.background}
-        </Txt>
+        {/* 알림 줄이 없으면(이미 켜짐) 둘러보기 「휴대폰 알림」은 이 줄을 짚음(D-081) */}
+        <TourTarget id={barShown ? undefined : "notify"}>
+          <Txt variant="small" muted testID="alerts-background">
+            {t.background}
+          </Txt>
+        </TourTarget>
         {data === undefined ? (
           state.stateFailed ? null : (
             <Skeleton rows={SKELETON_ROWS} label={t.loading} />
@@ -110,6 +124,7 @@ export function AlertsScreen({
     <TabScreen>
       <FlatList
         ref={list}
+        {...tourScroll}
         data={today?.lines ?? []}
         // 아직 그리지 않은 줄로 옮길 때 — 대략 옮긴 뒤 한 번 더(FlatList 가상화)
         onScrollToIndexFailed={(e) => {
@@ -145,7 +160,12 @@ export function AlertsScreen({
 }
 
 /** M-2 위 알림 줄 하나(M-4 — 판정 표 20 NT-12 · NT-15 · NT-17). 놓친 이상이 있으면 그것이 앞 */
-function NotifyBar() {
+function NotifyBar({
+  onShown,
+}: {
+  /** 줄이 보이는지 — 둘러보기가 짚을 곳을 고름 */
+  readonly onShown: (shown: boolean) => void
+}) {
   const { live } = useApp()
   const { missed } = useLive()
   const [permission, setPermission] = useState<NotifyPermission | undefined>(
@@ -233,6 +253,8 @@ function NotifyBar() {
         }
       />
     )
+  const shown = bar !== null
+  useEffect(() => onShown(shown), [onShown, shown])
   return bar === null ? null : <View style={s.pad}>{bar}</View>
 }
 
