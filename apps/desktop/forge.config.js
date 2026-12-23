@@ -36,7 +36,7 @@ export const TEST_ONLY_FUSES = /** @type {const} */ ({
 export const PACK = process.env.VSO_DESKTOP_PACK === "test" ? "test" : "release"
 
 /** 묶은 앱이 놓이는 곳(git이 무시하는 dist-*) */
-export const OUT_DIR = `dist-pack/${PACK}`
+export const OUT_DIR = join("dist-pack", PACK)
 
 const fuses = { ...APPROVED_FUSES, ...(PACK === "test" ? TEST_ONLY_FUSES : {}) }
 

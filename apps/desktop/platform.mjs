@@ -1,6 +1,7 @@
 // 운영체제마다 다른 값 한 곳 — 묶은 앱 자리 · 실행 파일 · app.asar · 묶은 뒤 할 일 · 서명 검사 · 여는 명령 · 강제 종료 · 보안 저장소
 // - macOS(darwin): 채움 · 확인함(판정 표 12)
-// - Windows(win32) · Linux(linux): 비움 — 스팀덱 세션이 채우고 시험한다(브랜치 desktop-windows · desktop-linux · 사용자 2026-12-24
+// - Windows(win32): 채움 · 확인함(브랜치 desktop-windows — docs/desktop-os/windows.md)
+// - Linux(linux): 비움 — 스팀덱 세션이 채우고 시험한다(브랜치 desktop-linux · 사용자 2026-12-24
 //   「운영체제 관계 없이 띄워야지」 · 「스팀덱에서 wsl이랑 윈도우에서 동시에 구현 및 테스트」). 칸이 비어 있으면 묶은 앱 시험 · desktop:kiosk가
 //   종료 코드 2로 그 사실을 알린다(개발 실행 시험은 칸 없이도 돈다)
 // - 운영체제를 가리는 글(darwin · win32 · linux · .app · Contents/MacOS · codesign · process.platform)은 이 파일 밖에 쓰지 않는다 —
@@ -74,13 +75,46 @@ const darwin = {
 }
 
 /**
+ * Windows — 판정 · 근거 docs/desktop-os/windows.md(Windows 11 Home · x64에서 잼)
+ * @type {PlatformSpec}
+ */
+const win32 = {
+  label: "Windows",
+  // Forge package 결과 폴더 자체가 앱(그 안에 실행 파일 · resources · DLL)
+  bundle: (productName, arch) => `${productName}-win32-${arch}`,
+  exe: (app, productName) => join(app, `${productName}.exe`),
+  asar: (app) => join(app, "resources", "app.asar"),
+  // 할 일 없음 — Packager(20.3)가 asar 무결성 해시를 resedit로 실행 파일 리소스(INTEGRITY/ELECTRONASAR)에 스스로 넣고,
+  // Fuses는 FusesPlugin이 packageAfterCopy에서 이미 뒤집었다. 서명이 없으니 다시 서명할 것도 없다(Wine 불필요)
+  afterPackage: () => {},
+  // 서명하지 않는다(Authenticode 인증서 없음 — 플랜 「서명 · 공증 없음」) → 검사할 서명이 없다
+  checkSigned: () => [],
+  // 바로 돌아온다(desktop:kiosk가 연 뒤 끝 알림을 보냄) — Start-Process는 띄우고 끝난다.
+  // 경로는 환경 변수로 넘긴다(한글 · 공백 · 따옴표가 든 경로를 명령 글로 엮지 않음)
+  open: (_app, exe) =>
+    spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath $env:VSO_DESKTOP_OPEN_EXE",
+      ],
+      { stdio: "inherit", env: { ...process.env, VSO_DESKTOP_OPEN_EXE: exe } }
+    ),
+  // Ctrl+Shift+Esc는 키오스크 창 위로 작업 관리자를 띄움(잼) · Ctrl+Alt+Del은 합성 키로 보낼 수 없어 사람 몫
+  forceQuit:
+    "Ctrl+Shift+Esc 또는 Ctrl+Alt+Del → 작업 관리자 → VsoKiosk 작업 끝내기",
+  secureStore: "DPAPI(현재 사용자)",
+}
+
+/**
  * 운영체제 칸 — 비어 있는 칸(null)은 아직 채우지 않음
  * @type {Readonly<Record<string, PlatformSpec | null>>}
  */
 export const PLATFORMS = Object.freeze({
   darwin,
-  // 스팀덱 Windows 세션 몫(브랜치 desktop-windows) — 묶은 앱 자리 · 실행 파일(.exe) · app.asar 자리 · 서명 검사(없으면 빈 목록) · 여는 법 · 강제 종료 · DPAPI
-  win32: null,
+  win32,
   // 스팀덱 WSL 세션 몫(브랜치 desktop-linux) — 같은 칸 · 보안 저장소 꼴(libsecret · basic_text면 「쓸 수 없음」으로 볼지 — 협업 요청)
   linux: null,
 })

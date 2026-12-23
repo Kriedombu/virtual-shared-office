@@ -81,11 +81,12 @@ export const lifeCases = (L) => {
             st.cookies.length === 0,
           `${T(31)} 렌더러 저장소 ${JSON.stringify({ s: Object.keys(st.session), l: Object.keys(st.local), d: st.dbs, c: st.cookies })}`
         )
+        // 떠 있는 동안 읽을 수 있는 파일 — 잠긴 파일은 닫은 뒤 다시 훑는다(harness filesContaining)
         const leakCred = filesContaining(ud, body.refreshCredential)
         const leakToken = filesContaining(ud, body.token)
         check(
-          leakCred.length === 0 && leakToken.length === 0,
-          `${T(31)} 앱 데이터 폴더에 원문 — 갱신 자격 ${leakCred.join(",")} · 토큰 ${leakToken.join(",")}`
+          leakCred.hits.length === 0 && leakToken.hits.length === 0,
+          `${T(31)} 앱 데이터 폴더에 원문 — 갱신 자격 ${leakCred.hits.join(",")} · 토큰 ${leakToken.hits.join(",")}`
         )
         check(
           !a.raw().includes(body.refreshCredential) &&
@@ -93,6 +94,15 @@ export const lifeCases = (L) => {
           `${T(31)} 기록에 원문이 찍힘`
         )
         await a.close()
+        // 닫은 뒤 — 떠 있는 동안 잠겨 읽지 못한 파일까지 모두 읽고 원문이 없음
+        const closedCred = filesContaining(ud, body.refreshCredential)
+        const closedToken = filesContaining(ud, body.token)
+        check(
+          closedCred.hits.length === 0 &&
+            closedToken.hits.length === 0 &&
+            closedCred.locked.length === 0,
+          `${T(31)} 닫은 뒤 앱 데이터 폴더 — 원문 ${[...closedCred.hits, ...closedToken.hits].join(",")} · 읽지 못함 ${closedCred.locked.join(",")}`
+        )
 
         // 다시 띄움 → K-1을 거치지 않고(거절 없이 · 사람 손 없이) K-2 · 보안 저장소에서 꺼낸 자격이 있음.
         // 꺼냄 기록(credential-loaded)은 뜨자마자 나서 묶은 앱에서는 시험 도구가 붙기 전일 수 있다(검증 기록 12 §16) → 꺼내기를 한 번 더 불러 본다
@@ -126,7 +136,7 @@ export const lifeCases = (L) => {
           `${T(32)} 폐기 뒤 다시 띄웠는데 자격을 꺼냄`
         )
         ctx.note(
-          `${T(30)} 보안 저장소 ${keychain === "가짜" ? "가짜" : (PLATFORMS[HOST]?.secureStore ?? "운영체제 보안 저장소")} · 암호문 ${CREDENTIAL_FILE} · 다시 띄움 → K-2(회의실 C) · ${T(31)} 렌더러 저장소 0 · 폴더 · 기록에 원문 0 · ${T(32)} 폐기 → 지움 → K-1`
+          `${T(30)} 보안 저장소 ${keychain === "가짜" ? "가짜" : (PLATFORMS[HOST]?.secureStore ?? "운영체제 보안 저장소")} · 암호문 ${CREDENTIAL_FILE} · 다시 띄움 → K-2(회의실 C) · ${T(31)} 렌더러 저장소 0 · 폴더(떠 있는 동안 · 닫은 뒤 — 떠 있는 동안 잠긴 파일 ${leakCred.locked.length}개는 닫은 뒤 읽음) · 기록에 원문 0 · ${T(32)} 폐기 → 지움 → K-1`
         )
         await c.close()
       },
@@ -150,7 +160,7 @@ export const lifeCases = (L) => {
           !existsSync(join(ud, CREDENTIAL_FILE)) &&
             Object.keys(st.session).length === 0 &&
             Object.keys(st.local).length === 0 &&
-            filesContaining(ud, body.refreshCredential).length === 0,
+            filesContaining(ud, body.refreshCredential).hits.length === 0,
           "DT-33 디스크 · 렌더러 저장소로 물러섬"
         )
         // 렌더러가 죽어 다시 떠도 메모리의 자격으로 이어짐
@@ -158,6 +168,11 @@ export const lifeCases = (L) => {
         await a.waitEvent("renderer-gone")
         await k.waitKiosk(a.view)
         await a.close()
+        const closed = filesContaining(ud, body.refreshCredential)
+        check(
+          closed.hits.length === 0 && closed.locked.length === 0,
+          `DT-33 닫은 뒤 앱 데이터 폴더 — 원문 ${closed.hits.join(",")} · 읽지 못함 ${closed.locked.join(",")}`
+        )
         const b = await ctx.launch({ userData: ud })
         await waitK1(b.page)
         check(

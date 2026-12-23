@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, join } from "node:path"
+import { basename, join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 import { APPROVED_FUSES, TEST_ONLY_FUSES } from "../forge.config.js"
@@ -27,7 +27,8 @@ const { productName } = JSON.parse(
 export const appPath = (pack) =>
   join(
     DESKTOP,
-    `dist-pack/${pack}`,
+    "dist-pack",
+    pack,
     platformSpec().bundle(productName, process.arch)
   )
 /** 묶은 앱의 실행 파일(운영체제마다 — platform.mjs) @param {string} app */
@@ -41,8 +42,10 @@ const fusesBin = join(
 
 /** `@electron/fuses read --app` 결과 — { 이름: "Enabled" | "Disabled" | … } · 원문 */
 export function readFuses(app) {
+  // 실행 파일을 준다 — 운영체제마다 Fuse가 든 파일은 라이브러리가 그 경로에서 찾는다(맥 앱 안 실행 파일 → Electron Framework ·
+  // Windows는 실행 파일 자체 — 앱 폴더를 주면 읽지 못함)
   const raw = stripVTControlCharacters(
-    execFileSync(process.execPath, [fusesBin, "read", "--app", app], {
+    execFileSync(process.execPath, [fusesBin, "read", "--app", exePath(app)], {
       encoding: "utf8",
       env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
     })
@@ -140,7 +143,9 @@ export async function checkFuses({ note = (t) => console.log(t) } = {}) {
     // ② 묶은 앱 서명(운영체제마다 — platform.mjs checkSigned · 맥은 Fuse가 든 Electron Framework ad-hoc · 앱 실행 파일 링커 서명)
     for (const app of [release, test])
       for (const why of platformSpec().checkSigned(app))
-        fail(`DT-24 ${why}(${app.includes("/test/") ? "시험" : "배포판"})`)
+        fail(
+          `DT-24 ${why}(${app.includes(`${sep}test${sep}`) ? "시험" : "배포판"})`
+        )
 
     // ③ 실행으로 확인 — 앱 데이터 폴더는 임시 폴더(운영체제 기본 자리를 건드리지 않음)
     const exe = exePath(release)

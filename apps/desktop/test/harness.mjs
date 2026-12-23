@@ -234,9 +234,19 @@ async function start({ args, env, executablePath }, { userData, origin }) {
   return handle
 }
 
-/** 앱 데이터 폴더의 모든 파일에서 글(원문)을 찾는다 — utf8 · utf16le 둘(DT-31a) */
+/**
+ * 앱 데이터 폴더의 모든 파일에서 글(원문)을 찾는다 — utf8 · utf16le 둘(DT-31a) · { hits, locked }
+ * locked: 잠겨 읽지 못한 파일 — 앱이 떠 있으면 운영체제에 따라 Chromium이 독점으로 연 파일(Windows: Network 쿠키 DB · LOCK)을
+ * 읽을 수 없다. 건너뛴 채 통과로 치지 않게 목록으로 돌려주고, 사례는 앱을 닫은 뒤 다시 훑어 locked가 빈 것까지 본다
+ * @param {string} dir
+ * @param {string} needle
+ * @returns {{ hits: string[], locked: string[] }}
+ */
 export function filesContaining(dir, needle) {
+  /** @type {string[]} */
   const hits = []
+  /** @type {string[]} */
+  const locked = []
   const n8 = Buffer.from(needle, "utf8")
   const n16 = Buffer.from(needle, "utf16le")
   const walk = (d) => {
@@ -256,12 +266,20 @@ export function filesContaining(dir, needle) {
       }
       if (st.isDirectory()) walk(p)
       else if (st.isFile()) {
-        const buf = readFileSync(p)
+        let buf
+        try {
+          buf = readFileSync(p)
+        } catch (e) {
+          const code = /** @type {NodeJS.ErrnoException} */ (e).code
+          if (code === "EBUSY" || code === "EPERM" || code === "EACCES")
+            locked.push(p.slice(dir.length))
+          continue
+        }
         if (buf.includes(n8) || buf.includes(n16))
           hits.push(p.slice(dir.length))
       }
     }
   }
   walk(dir)
-  return hits
+  return { hits, locked }
 }

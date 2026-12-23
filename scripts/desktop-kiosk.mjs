@@ -1,5 +1,5 @@
 // 데스크톱 사람 확인(판정 표 12 DT-7b · DT-12 · DT-13 · DT-36 · 협업 요청 C-31) — 공개 키오스크 주소로 묶은 앱을 만들고 연다
-// 묶기는 apps/desktop `make`(zip · 서명 · 공증 없음)에 공개 kiosk 주소(scripts/deploy/targets.mjs 한 곳)를 넣어 부른다
+// 묶기는 apps/desktop `make`(node pack.mjs make — zip · 서명 · 공증 없음)에 공개 kiosk 주소(scripts/deploy/targets.mjs 한 곳)를 넣어 부른다
 // 끝에 zip · 앱 경로를 찍고 앱을 연다. 앱은 키오스크 모드라 사람이 운영체제 강제 종료로 닫는다(운영체제마다 다름 — apps/desktop/platform.mjs forceQuit)
 // 운영체제마다 다른 값(묶은 앱 자리 · 여는 법)은 apps/desktop/platform.mjs 한 곳 — 칸이 빈 운영체제면 종료 코드 2
 // 성공 · 실패 모두 알림 도우미(GATE_NOTIFY · 없으면 홈의 .claude/hooks/notify-done.sh가 있을 때만 — gate-run과 같은 꼴)
@@ -22,7 +22,9 @@ try {
 
 const url = APPS.kiosk.url
 console.log(`데스크톱 키오스크 — 공개 주소 ${url}로 묶습니다(1-2분)`)
-const made = spawnSync("pnpm", ["--filter", "@vso/desktop", "make"], {
+// pnpm 스크립트(make = node pack.mjs make)를 node로 바로 부른다 — 셸 없이 어느 운영체제에서나(pnpm 실행 파일 이름이 운영체제마다 다름)
+const made = spawnSync(process.execPath, ["pack.mjs", "make"], {
+  cwd: join(import.meta.dirname, "..", "apps", "desktop"),
   encoding: "utf8",
   stdio: ["ignore", "pipe", "inherit"],
   env: { ...process.env, VSO_DESKTOP_KIOSK_URL: url },
