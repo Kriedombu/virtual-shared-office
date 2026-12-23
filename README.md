@@ -427,7 +427,7 @@ apps/desktop   ──> (패키지 없음 — kiosk 주소를 띄우는 껍데기
 ### 판 기록 — 문서의 판과 실제로 깔린 판
 
 - 공식 문서: https://docs.expo.dev/versions/latest/ (2026-12-21 읽음) — 판 고르기 목록의 가장 높은 번호 v59.0.0 · 이 앱은 SDK 58(Expo 58.1.4 · React Native 0.88.2)
-- 실제로 깔린 Expo Go: iOS 17.5 시뮬레이터(iPhone 15 Pro Max) Expo Go 58.0.9. 앞서 Android 17 휴대폰 · iPadOS 27 아이패드로 본 때의 Expo Go 판은 기록이 없어 실기기 점검 때 다시 적습니다
+- 실제로 깔린 Expo Go: iOS 17.5 시뮬레이터(iPhone 15 Pro Max) Expo Go 58.0.9. 실기기 점검(2026-12-23)에서 Android 17 휴대폰 Expo Go 58.0.7 · iPadOS 27.2.1 아이패드 Expo Go 58.0.9. 길 4 빌드는 iOS 27.3 시뮬레이터(iPhone 18 Pro)에서도 로그인 · 탭 셋 · 홈 갔다 돌아옴을 봄
 - 빌드 횟수: EAS 빌드 목록에 여섯(Android 3 · iOS 3 — 2026-12-22 알림 패키지를 넣어 다시 빌드 · 같은 날 앱 이름을 바꿔 다시 빌드 D-065). 앱 설정이 모자라 올리기 전에 멈춘 첫 시도는 빌드가 만들어지지 않아 목록에 없습니다. 대시보드의 요금 사용량 화면은 확인하지 못했습니다
 
 ## 데스크톱 키오스크 앱(apps/desktop)
