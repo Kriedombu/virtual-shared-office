@@ -1229,6 +1229,79 @@ describe("A-2 1.10.0 승인형 제안(판정 표 19 SG-4 · SG-13 · SG-15 · SG
   })
 })
 
+describe("A-2 · A-26 1.11.0 운영 기록(판정 표 03 S-67 - S-70)", () => {
+  test("A-2 · A-26 getTodayUsage · adminListControlLog — 성공(사람 · 자동화 · 거절 · 시간 초과 줄) · 401 · 403이 계약과 맞음", async () => {
+    const { server, clock } = await start({ at: T0 - 10_000 })
+    const token = await admin(server)
+    const operator = await login(server, "demo-operator")
+    const user = await login(server, "demo-user")
+    const kiosk = await trialToken(server)
+    const generation = generationOf(server)
+    // 사람 명령 · 권한 거절 · 시간 초과(아주 늦은 응답) · 09:00 영업 시작 자동화
+    server.intake.submit(
+      { role: "admin", userId: "demo-admin" },
+      {
+        commandId: "c-1",
+        deviceId: "room-c-light-1",
+        target: { power: "on" },
+        generation,
+      }
+    )
+    server.intake.submit(
+      { role: "user", userId: "demo-user" },
+      {
+        commandId: "c-2",
+        deviceId: "room-b-light-1",
+        target: { power: "on" },
+        generation,
+      }
+    )
+    await call(server, "POST", "/api/faults", {
+      token,
+      body: { deviceId: "room-a-light-1", scenario: "very-slow-response" },
+    })
+    server.intake.submit(
+      { role: "admin", userId: "demo-admin" },
+      {
+        commandId: "c-3",
+        deviceId: "room-a-light-1",
+        target: { power: "on" },
+        generation,
+      }
+    )
+    await clock.advance(11_000)
+    const log = await call(server, "GET", "/api/admin/control-log", { token })
+    expect(log.status).toBe(200)
+    const results = new Set(
+      (log.body.entries as { result: string }[]).map((e) => e.result)
+    )
+    for (const r of ["applied", "rejected", "timedOut"])
+      expect(results.has(r), r).toBe(true)
+    expect(
+      (log.body.entries as { actor: { kind: string } }[]).some(
+        (e) => e.actor.kind === "automation"
+      )
+    ).toBe(true)
+    for (const t of [operator, user, kiosk])
+      expect(
+        (await call(server, "GET", "/api/admin/control-log", { token: t }))
+          .status
+      ).toBe(403)
+    expect((await call(server, "GET", "/api/admin/control-log")).status).toBe(
+      401
+    )
+    for (const t of [token, operator])
+      expect(
+        (await call(server, "GET", "/api/usage/today", { token: t })).status
+      ).toBe(200)
+    for (const t of [user, kiosk])
+      expect(
+        (await call(server, "GET", "/api/usage/today", { token: t })).status
+      ).toBe(403)
+    expect((await call(server, "GET", "/api/usage/today")).status).toBe(401)
+  })
+})
+
 describe("A-2 1.7.0 관리자 서버 상태 · 단말의 할 수 있는 일(판정 표 10 「사람이 정할 것」 1 · 2번)", () => {
   test("A-2 · AD-21 · AD-49 adminGetStatus(200 · 401 · 403) · Terminal abilities · lastRefreshedAt · 할 수 있는 일 400 · 꺼진 일 403이 계약과 맞음", async () => {
     const { server } = await start()

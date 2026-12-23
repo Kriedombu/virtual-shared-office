@@ -4,9 +4,16 @@
 // 다른 주체가 같은 명령 ID를 써도 섞이지 않는다(판정 표 B-8). 화면에 내는 응답에는 화면이 보낸 명령 ID를 싣는다
 // 검토 모드에서는 화면 명령의 접수 응답(과 그 뒤 기기로 넘기기)을 MOCK_SLOW_MS만큼 늦춘다(B-14) — 자동화 명령은 늦추지 않는다
 import type { AedesPublishPacket } from "aedes"
-import { sendCommand, stepCommand, topics, type Principal } from "@vso/core"
+import {
+  sendCommand,
+  stepCommand,
+  topics,
+  type Principal,
+  type Target,
+} from "@vso/core"
 import {
   intakeCommand,
+  recordKey,
   takeNext,
   type DeviceCommand,
   type DeviceResponse,
@@ -14,6 +21,7 @@ import {
   type IntakeResult,
 } from "@vso/core/sim"
 import type { Bus } from "./bus.ts"
+import type { ControlActor, ControlCause } from "./control-log.ts"
 import type { Clock } from "./clock.ts"
 import type { CommandRejectReason } from "./contract-types.ts"
 import type { Connections, Session } from "./connections.ts"
@@ -131,7 +139,7 @@ export class Intake {
   }
 
   /**
-   * 접수 — 화면 명령과 예약 자동화가 같은 길을 탄다.
+   * 접수 — 화면 명령과 예약 자동화가 같은 길을 탄다. cause는 자동화가 낸 명령의 까닭(제어 기록 — 계약 1.11.0 · S-67).
    * 같은 주체 · 같은 ID · 같은 내용이면 처음 결과(접수 · 거절)를 그대로(순번 안 오름) · 다른 내용이면 IDEMPOTENCY_KEY_REUSED · 세대가 다르면 거절(기기로 넘기지 않음)
    * 응답(과 새 접수의 기기로 넘기기)은 화면 명령(origin 있음)이면 늦춤을 거친다 — 접수 → 응답 차례는 그대로
    */
@@ -143,7 +151,8 @@ export class Intake {
       target: unknown
       generation: string
     },
-    origin?: string
+    origin?: string,
+    cause?: ControlCause
   ): SubmitResult {
     const store = this.deps.store()
     const now = this.deps.clock.now()
@@ -173,6 +182,18 @@ export class Intake {
         deviceId: req.deviceId,
         ...(origin === undefined ? {} : { connectionId: origin }),
       })
+      // 제어 기록 — 권한 거절(그 기기 · 목표는 맞음 · core가 기록한 거절)만 한 줄. 같은 열쇠로 다시 보낸 거절은 더하지 않음(S-67)
+      const target = req.target as Target
+      if (reason === "FORBIDDEN" && store.devices.has(req.deviceId))
+        store.controlLog.add(recordKey(principal, req.commandId), {
+          at: now,
+          actor: this.actorOf(principal),
+          cause: cause ?? null,
+          deviceId: req.deviceId,
+          target,
+          commandId: req.commandId,
+          rejected: reason,
+        })
       const generation = store.generation
       later(() =>
         this.respond(origin, {
@@ -196,15 +217,22 @@ export class Intake {
         generation: a.generation,
         at: now,
       })
-      store.commands.set(
-        a.key,
-        stepCommand(sent, {
-          type: "accepted",
-          at: now,
-          generation: a.generation,
-          seq: a.seq,
-        })
-      )
+      const record = stepCommand(sent, {
+        type: "accepted",
+        at: now,
+        generation: a.generation,
+        seq: a.seq,
+      })
+      // 제어 기록 줄을 먼저 — recordCommand가 그 줄의 사본을 함께 넣는다(S-67 · S-68)
+      store.controlLog.add(a.key, {
+        at: now,
+        actor: this.actorOf(principal),
+        cause: cause ?? null,
+        deviceId: a.deviceId,
+        target: a.target,
+        commandId: a.commandId,
+      })
+      store.recordCommand(a.key, record)
       this.markManual(principal, a.deviceId, now)
       this.deps.trace?.mark(a.commandId, a.deviceId, "accepted")
     }
@@ -223,6 +251,26 @@ export class Intake {
       if (!duplicate) this.dispatch(a.deviceId)
     })
     return result
+  }
+
+  /** 제어 기록의 「누가」 — 사람 계정은 시드 이름 · 역할 · 자동화는 이름 없음(까닭은 cause) · 단말은 단말 이름 */
+  private actorOf(principal: Principal): ControlActor {
+    const store = this.deps.store()
+    if (principal.role === "kiosk")
+      return {
+        kind: "terminal",
+        id: principal.terminalId,
+        name: store.terminals.get(principal.terminalId)?.name ?? null,
+        role: null,
+      }
+    if (principal.role === "admin" && principal.userId === AUTOMATION_ID)
+      return { kind: "automation", id: AUTOMATION_ID, name: null, role: null }
+    return {
+      kind: "person",
+      id: principal.userId,
+      name: store.accounts.get(principal.userId)?.name ?? null,
+      role: principal.role,
+    }
   }
 
   /** 사람이 예약 중인 방의 기기를 조작함 — 그 예약이 끝날 때까지 손 조작이 앞선다(D-010 4번) */
@@ -267,7 +315,7 @@ export class Intake {
     // response.commandId는 기록 열쇠 — 화면에는 그 명령의 화면 명령 ID로 낸다
     const rec = store.commands.get(response.commandId)
     if (rec !== undefined)
-      store.commands.set(
+      store.recordCommand(
         response.commandId,
         stepCommand(rec, {
           type: "response",

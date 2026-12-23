@@ -27,6 +27,8 @@ import {
   type Suggestion,
   type SuggestionEvent,
   withEvent,
+  addPresence,
+  type PresenceMark,
   type TimeRange,
 } from "@vso/core"
 import {
@@ -46,6 +48,7 @@ import {
   TERMINALS,
 } from "./seed.ts"
 import { IdempotencyStore } from "./idempotency.ts"
+import { ControlLog } from "./control-log.ts"
 
 export type Account = {
   readonly userId: string
@@ -211,6 +214,10 @@ export class Store {
   readonly manualOverride = new Map<string, string>()
   readonly rejects: RejectEntry[] = []
   readonly faultLog: FaultLogEntry[] = []
+  /** 제어 기록 최근 100건(계약 1.11.0 · S-67) — 중복 기록(commands · 10분)과 따로 · 세대마다 새로 */
+  readonly controlLog = new ControlLog()
+  /** 방마다 재실 표시가 바뀐 점(시각 차례 — 계약 1.11.0 오늘 회의실 사용 · S-69) · 세대마다 새로 */
+  readonly presence = new Map<string, readonly PresenceMark[]>()
   private reservationCounter = 0
   private terminalCounter = 0
 
@@ -363,6 +370,20 @@ export class Store {
         this.commandOrigin.delete(id)
       }
     }
+  }
+
+  /** 서버 쪽 명령 기록을 넣거나 고친다 — 제어 기록 줄의 사본도 함께(S-68) */
+  recordCommand(key: string, record: CommandRecord): void {
+    this.commands.set(key, record)
+    this.controlLog.update(key, record)
+  }
+
+  /** 재실 표시를 내보낼 때마다 — 「있음」인지 바뀐 때만 점을 더함(S-69) */
+  markPresence(roomId: string, present: boolean, at: number): void {
+    this.presence.set(
+      roomId,
+      addPresence(this.presence.get(roomId) ?? [], { at, present })
+    )
   }
 
   // ── 예약 ──────────────────────────────────────────────────────────

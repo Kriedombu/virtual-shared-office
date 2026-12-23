@@ -224,6 +224,7 @@ export async function startServer(
     const now = clock.now()
     const view = occupancyView(occ, now)
     w.lastView.set(roomId, view)
+    w.store.markPresence(roomId, view === "present", now)
     const sensor = devices.find(
       (d) => d.kind === "occupancySensor" && d.roomId === roomId
     )
@@ -285,7 +286,7 @@ export async function startServer(
         generation: s.generation,
         appliedSeq: s.appliedSeq,
       })
-      w.store.commands.set(id, next)
+      w.store.recordCommand(id, next)
       if (next.status === "applied" && rec.status !== "applied")
         applied.push(next.commandId)
     }

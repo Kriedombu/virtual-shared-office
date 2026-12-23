@@ -86,6 +86,15 @@ type Aliases = {
     T.SuggestionRejectionCode,
     S["SuggestionRejectionCode"]
   >
+  RoomUsage: Same<T.RoomUsage, S["RoomUsage"]>
+  RoomUsageReport: Same<T.RoomUsageReport, S["RoomUsageReport"]>
+  ControlLog: Same<T.ControlLog, S["ControlLog"]>
+  ControlEntry: Same<T.ControlEntry, S["ControlEntry"]>
+  ControlActor: Same<T.ControlActor, S["ControlActor"]>
+  ControlActorKind: Same<T.ControlActorKind, S["ControlActorKind"]>
+  ControlCause: Same<T.ControlCause, S["ControlCause"]>
+  ControlCauseKind: Same<T.ControlCauseKind, S["ControlCauseKind"]>
+  ControlResult: Same<T.ControlResult, S["ControlResult"]>
   CommandRejected: Same<T.CommandRejected, S["CommandRejected"]>
   CommandRejectionCode: Same<T.CommandRejectionCode, S["CommandRejectionCode"]>
 }
@@ -149,6 +158,15 @@ const aliases: { [K in keyof Aliases]: Aliases[K] } = {
   SuggestionEventKind: true,
   SuggestionField: true,
   SuggestionRejectionCode: true,
+  RoomUsage: true,
+  RoomUsageReport: true,
+  ControlLog: true,
+  ControlEntry: true,
+  ControlActor: true,
+  ControlActorKind: true,
+  ControlCause: true,
+  ControlCauseKind: true,
+  ControlResult: true,
   CommandRequest: true,
   CommandAccepted: true,
   CommandRejected: true,
@@ -215,6 +233,8 @@ const bodies: Bodies = {
   listSuggestions: true,
   approveSuggestion: true,
   rejectSuggestion: true,
+  getTodayUsage: true,
+  adminListControlLog: true,
 }
 
 // 요청 본문 — 본문이 있는 연산의 입력 매개변수가 계약 requestBody와 같음
@@ -369,12 +389,12 @@ type UnionToTuple<U, Last = LastOf<U>> = [U] extends [never]
   ? []
   : [...UnionToTuple<Exclude<U, Last>>, Last]
 type LastOf<U> = UnionToIntersection<U> extends () => infer R ? R : never
-// 메서드 수 = 계약 연산 40 − 시험 약속 6 = 34(A-25의 26에 1.7.0 서버 상태 하나 — AD-21 · 1.9.0 자동화 규칙 넷 — 판정 표 18 AR-7 · 1.10.0 승인형 제안 셋 — 판정 표 19)
-const methodCount: Same<CountAll<Method>, 34> = true
-const opCount: Same<CountAll<keyof operations>, 40> = true
+// 메서드 수 = 계약 연산 42 − 시험 약속 6 = 36(A-25의 26에 1.7.0 서버 상태 하나 — AD-21 · 1.9.0 자동화 규칙 넷 — 판정 표 18 AR-7 · 1.10.0 승인형 제안 셋 — 판정 표 19 · 1.11.0 오늘 회의실 사용 · 제어 기록 둘 — A-26)
+const methodCount: Same<CountAll<Method>, 36> = true
+const opCount: Same<CountAll<keyof operations>, 42> = true
 
 describe("A-1c · A-4 타입은 계약에서만", () => {
-  test("A-1c · A-4 · AD-21 · AD-49 형 검사가 판정(이 파일이 tsc를 통과하면 통과)", () => {
+  test("A-1c · A-4 · AD-21 · AD-49 · A-26 형 검사가 판정(이 파일이 tsc를 통과하면 통과)", () => {
     expect(Object.values(aliases).every(Boolean)).toBe(true)
     expect(methods).toBe(true)
     expect(Object.values(bodies).every(Boolean)).toBe(true)
