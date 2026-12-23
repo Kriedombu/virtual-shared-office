@@ -66,10 +66,12 @@ test("견본 값이 원본과 같음(TK-11)", () => {
     values.fixed["sheet-handle-w"],
     v(tokens.fixed["sheet-handle-w"])
   )
-  // fixed는 고른 둘만(z 순서 · 웹 최대 폭은 내지 않음 — D-050)
+  assert.equal(values.fixed["focus-max"], v(tokens.fixed["focus-max"]))
+  // fixed는 고른 셋만(z 순서 · 그 밖의 웹 최대 폭은 내지 않음 — D-050 · 가운데 한 장 폭은 D-082)
   assert.deepEqual(Object.keys(values.fixed), [
     "sheet-handle-w",
     "sheet-handle-h",
+    "focus-max",
   ])
   const css = readFileSync(new URL("packages/config/theme.css", root), "utf8")
   const accent = (mode) =>

@@ -1,6 +1,7 @@
-// M-0 데모 로그인 — 역할 단추 셋(판정 표 15 MB-18 · MB-19 · MB-21). 배치는 웹 S-1을 옮김:
-// 앱 이름 · 「지원자 개인 데모」 → 돌아온 까닭 · 실패 얼럿 → 제목 · 단추. 비밀번호를 옮겨 적게 하지 않는다
-// 인증 실패는 로컬 시뮬레이션으로 넘어가지 않는다
+// M-0 데모 로그인 — 역할 단추 셋(판정 표 15 MB-18 · MB-19 · MB-21). 꼴은 어드민 · 웹 S-1(kriedombu-ui PlainFrame + FocusPage center)과 같게(D-082):
+// 화면 세로 가운데 한 열(최대 폭 focus-max — 태블릿에서 좁게 가운데) — 위 한 줄(앱 · 「지원자 개인 데모」) → notice(돌아온 까닭 · 실패 얼럿) →
+// 패널(제목 h1 · 설명 → 역할 단추(첫째 primary · 나머지 outline · 폭 가득) 또는 상태 갈래 → 패널 끝 함께 쓰는 데모 한 줄)
+// 비밀번호를 옮겨 적게 하지 않는다 · 인증 실패는 로컬 시뮬레이션으로 넘어가지 않는다
 import { useMutation } from "@tanstack/react-query"
 import type { ApiClient } from "@vso/api"
 import { useRef } from "react"
@@ -16,7 +17,7 @@ import {
 } from "../model/login.ts"
 import { once } from "../model/once.ts"
 import { useDemoAccounts } from "../query.ts"
-import { ink, size } from "../theme.ts"
+import { FOCUS, ink, size } from "../theme.ts"
 import { Btn, Card, Notice, Skeleton, StateBox, Txt } from "../ui/parts.tsx"
 
 const t = messages.login
@@ -68,92 +69,89 @@ export function LoginScreen({
   return (
     <SafeAreaView style={s.screen}>
       <ScrollView contentContainerStyle={s.body}>
-        <View style={s.brand}>
-          <Txt variant="title">{messages.appName}</Txt>
-          <Txt variant="small" muted testID="demo-notice">
-            {messages.demoNotice}
-          </Txt>
-        </View>
+        <View style={s.main}>
+          <Txt testID="demo-notice">{t.top}</Txt>
 
-        {reason === "expired" && (
-          <Notice
-            tone="warning"
-            text={t.expired}
-            live
-            testID="signed-out-expired"
-          />
-        )}
-        {reason === "restarted" && (
-          <Notice
-            tone="warning"
-            text={t.restarted}
-            live
-            testID="signed-out-restarted"
-          />
-        )}
-        {login.isError && (
-          <Notice tone="danger" text={t.failed} live testID="login-failed" />
-        )}
-
-        <Card>
-          <Txt variant="section" accessibilityRole="header">
-            {t.title}
-          </Txt>
-          <Txt variant="small" muted>
-            {t.hint}
-          </Txt>
-          {view === "noServer" ? (
-            <StateBox title={t.noServer} testID="no-server" />
-          ) : view === "loading" ? (
-            <Skeleton rows={ROLE_COUNT} label={t.loading} />
-          ) : view === "waking" ? (
-            <View style={s.stack} testID="accounts-waking">
-              <Notice tone="info" text={t.waking} live />
-              <Skeleton rows={ROLE_COUNT} label={t.loading} />
-            </View>
-          ) : view === "error" ? (
-            <StateBox
-              title={t.error}
+          {reason === "expired" && (
+            <Notice
+              tone="warning"
+              text={t.expired}
               live
-              testID="accounts-error"
-              action={
-                <Btn
-                  label={t.retry}
-                  variant="outline"
-                  onPress={() => void accounts.refetch()}
-                />
-              }
+              testID="signed-out-expired"
             />
-          ) : view === "empty" ? (
-            <StateBox
-              title={t.empty}
-              text={t.emptyHint}
-              testID="accounts-empty"
-            />
-          ) : (
-            <View style={s.stack}>
-              {list.map((a) => (
-                <Btn
-                  key={a.userId}
-                  label={
-                    pendingId === a.userId
-                      ? t.signingIn(a.label)
-                      : t.as(a.label)
-                  }
-                  busy={pendingId === a.userId}
-                  disabled={login.isPending}
-                  onPress={() => press(a.userId)}
-                  testID={`login-${a.role}`}
-                  wide
-                />
-              ))}
-            </View>
           )}
-        </Card>
+          {reason === "restarted" && (
+            <Notice
+              tone="warning"
+              text={t.restarted}
+              live
+              testID="signed-out-restarted"
+            />
+          )}
+          {login.isError && (
+            <Notice tone="danger" text={t.failed} live testID="login-failed" />
+          )}
 
-        <Txt variant="small" muted>
-          {messages.sharedNotice}
-        </Txt>
+          <Card>
+            <View style={s.panel}>
+              <View style={s.head}>
+                <Txt variant="title">{t.title}</Txt>
+                <Txt variant="small" muted>
+                  {t.hint}
+                </Txt>
+              </View>
+              {view === "noServer" ? (
+                <StateBox title={t.noServer} testID="no-server" />
+              ) : view === "loading" ? (
+                <Skeleton rows={ROLE_COUNT} label={t.loading} />
+              ) : view === "waking" ? (
+                <View style={s.stack} testID="accounts-waking">
+                  <Notice tone="info" text={t.waking} live />
+                  <Skeleton rows={ROLE_COUNT} label={t.loading} />
+                </View>
+              ) : view === "error" ? (
+                <StateBox
+                  title={t.error}
+                  live
+                  testID="accounts-error"
+                  action={
+                    <Btn
+                      label={t.retry}
+                      variant="outline"
+                      onPress={() => void accounts.refetch()}
+                    />
+                  }
+                />
+              ) : view === "empty" ? (
+                <StateBox
+                  title={t.empty}
+                  text={t.emptyHint}
+                  testID="accounts-empty"
+                />
+              ) : (
+                <View style={s.stack}>
+                  {list.map((a, i) => (
+                    <Btn
+                      key={a.userId}
+                      variant={i === 0 ? "primary" : "outline"}
+                      label={
+                        pendingId === a.userId
+                          ? t.signingIn(a.label)
+                          : t.as(a.label)
+                      }
+                      busy={pendingId === a.userId}
+                      disabled={login.isPending}
+                      onPress={() => press(a.userId)}
+                      testID={`login-${a.role}`}
+                      wide
+                    />
+                  ))}
+                </View>
+              )}
+              <Txt testID="shared-notice">{t.shared}</Txt>
+            </View>
+          </Card>
+        </View>
       </ScrollView>
     </SafeAreaView>
   )
@@ -161,7 +159,19 @@ export function LoginScreen({
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ink.background },
-  body: { padding: size.gut, gap: size.sec },
-  brand: { gap: size["c-g"] },
+  // FocusPage 칸 — 화면 높이를 채우고 한 열을 가운데(위아래 sec · 좌우 gut)
+  body: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: FOCUS.padV,
+    paddingHorizontal: FOCUS.padH,
+  },
+  // 한 열 — 위 줄 · 얼럿 · 패널 사이 space-4 · 최대 폭 focus-max
+  main: { width: "100%", maxWidth: FOCUS.max, gap: FOCUS.gap },
+  // 패널 안 — 머리 · 단추 · 끝 줄 사이 k(kui Panel · Stack) · 머리 안 제목 · 설명 사이 k(.kui-focus-head)
+  panel: { gap: size.k },
+  head: { gap: size.k },
+  // 단추 줄 — Stack tight(c-g)
   stack: { gap: size["c-g"] },
 })

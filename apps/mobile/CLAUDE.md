@@ -13,6 +13,7 @@
 - React Native라 kriedombu-ui 부품을 쓸 수 없어 `src/ui/parts.tsx`에 짝을 만든다. 짝의 크기 · 여백 · 모서리 · 글자 크기는 **재서** 맞춘다(토큰 역할로 짐작하지 않음 — 짐작한 「같음」 여섯이 틀렸다)
   - Btn ↔ Button(compact) · Chip ↔ StatusTabs 칩 · Card ↔ Panel · Notice ↔ Alert · Badge ↔ StatusBadge · StateBox ↔ EmptyState · ErrorState · 알림 줄 ↔ List variant="card" 줄 · Sheet ↔ BottomSheet · 아래 탭 ↔ BottomNav(v0.13.0 웹 부품 — K-19 · 탭 칸 56 · 여백 0/4 · 가운데 · 막대 높이에 위 선 두께를 더함 · D-072 · 고른 탭은 아이콘 뒤 nav-active 알약 · 누름 물결은 탭 칸 안 — `PlatformPressable` borderless 끔 · D-068) · 전원은 RN `Switch`(kriedombu-ui Switch 짝 — 켜짐은 보고한 상태 · 접근 이름은 기기 이름 · D-068)
   - 짝을 바꾸면 `pnpm capture:mobile-pairs`(웹 개발 전용 쪽 `apps/web/src/design/pairs/`를 재서 `CAPTURE_DIR`의 모바일 값과 견줌)로 다시 잰다
+- M-0 로그인은 어드민 · 웹 S-1(FocusPage center)과 같은 꼴 — 세로 가운데 한 열(`theme.ts` `FOCUS` · 최대 폭 tokens `fixed.focus-max`) · 위 한 줄 → 얼럿 → `Card` 안 제목 h1 · 설명 · 단추(첫째 primary · 나머지 outline) · 끝 줄. 역할 카드로 바꾸지 않는다(사용자 지시 · D-082)
 - 쓰임 구분: 화면 전체의 빈 · 오류는 `StateBox`(점선 상자 · 다시 시도 단추는 `action`) · 화면 위 한 줄 알림(세대 바뀜 · 전체 상태 실패 · 명령 진행)은 `Notice`(단추는 `action` 안에)
 - 시트 안 칩 줄은 `ChipRow inSheet`(시트 여백 dlg만 — 줄 여백 gut를 두 번 넣지 않음 · check:mobile-web 「가로 줄 여백」)
 - 접근성 상태는 `aria-*`로(`accessibilityState` 금지 — react-native-web이 DOM에 옮기지 않음 · 린트가 막음 · D-053). 칩(하나 고르기)은 `radio` + `aria-checked` · 칩 줄은 `radiogroup`

@@ -518,11 +518,12 @@ const s = StyleSheet.create({
   chipRowOuter: { marginVertical: CHIP_TOUCH.pull },
   chipRowSheet: { marginHorizontal: -size.dlg },
   chipRowSheetInner: { paddingHorizontal: size.dlg },
+  // kui Panel 짝 — 테두리는 Panel과 같은 separator(앞은 border #d5dadb — M-0을 어드민 S-1 패널과 재서 견줌 · D-082)
   card: {
     backgroundColor: ink.surface,
     borderRadius: corner["card-r"],
     borderWidth: 1,
-    borderColor: ink.border,
+    borderColor: ink.separator,
     padding: size["card-p"],
     gap: size["c-g"],
   },

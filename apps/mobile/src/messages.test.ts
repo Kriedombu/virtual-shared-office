@@ -12,6 +12,9 @@ function strings(x: unknown): string[] {
 test("MB-10 「지원자 개인 데모」 · 함께 쓰는 데모 한 줄", () => {
   expect(messages.demoNotice).toBe("지원자 개인 데모")
   expect(messages.sharedNotice).toContain("04:00")
+  // M-0 위 한 줄 · 패널 끝 함께 쓰는 줄 — 어드민 · 웹 S-1과 같은 꼴(D-082)
+  expect(messages.login.top).toContain(messages.demoNotice)
+  expect(messages.login.shared).toContain("함께 쓰는")
 })
 
 test("MB-11 범위는 하이픈 — 물결표 · 반각 물결을 쓰지 않는다", () => {

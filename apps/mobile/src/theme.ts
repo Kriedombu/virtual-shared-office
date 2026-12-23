@@ -46,6 +46,17 @@ export const SHEET_FIXED = {
 } as const
 
 /**
+ * 가운데 한 장(M-0 로그인) — kriedombu-ui FocusPage(center)와 같은 값(D-082): 한 열 최대 폭 `--kui-focus-max`(@vso/tokens `fixed` · 400 —
+ * 태블릿에서 패널이 좁게 가운데) · 위아래 여백 `--kui-sec` · 좌우 `--kui-gut` · 위 줄 · 얼럿 · 패널 사이 `--kui-space-4`
+ */
+export const FOCUS = {
+  max: fixed["focus-max"],
+  padV: size.sec,
+  padH: size.gut,
+  gap: space["space-4"],
+} as const
+
+/**
  * 칩 누르는 자리(판정 표 15 MB-17 — 보이는 높이 24 · 누르는 자리 40): 칩은 위아래 `slop`만큼 넓히고(hitSlop),
  * 칩 줄은 안쪽 위아래 여백을 `slop`으로 둔다 — React Native는 누르는 자리가 부모 뷰 경계를 넘으면 받지 않는다
  * (실기기에서 줄 안쪽 여백 4 = 누르는 자리 32였음 · 검증기록 15 §7). 바깥 여백 `pull`(음수)로 화면 배치는 예전(줄 안쪽 여백 space-1)과 같게

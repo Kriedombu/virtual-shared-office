@@ -937,3 +937,15 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 위반 주입(모두 빨강 → 되돌려 초록): ① 카드가 고리를 무시 → MB-69 빨강 ② 막이 누름 통과 → MB-69 「막 바깥을 눌렀더니 탭이 옮겨짐」 ②b 초점 되돌림 ref 제거 + 제목 초점 끔 → MB-71 「초점이 「데모 안내」 단추로 돌아오지 않음」 둘(나중에 · 마치기) · MB-70 「제목에 초점이 없음」 여덟 ③ 고리가 누름을 가로챔(`pointerEvents="none"` 뺌) → 「비운 곳의 스위치를 눌러도 명령이 나가지 않음」 · 「비운 곳의 기기 칸을 눌러도 시트가 열리지 않음」 ④ 막 색 옮김 뺌 → 「막이 보이지 않음 — 막 색 투명도 0」 아홉 · `theme.test.ts` 2건 빨강
 - 확인: 모바일 tsc 0 · eslint 0 · vitest · `expo export --platform web` 0 · `check:mobile-web` 0(화면 32)
 - 판정 표 15에 MB-68 - MB-72를 더함(플랜에 없는 줄 — [추가]) · 디자인 판정은 협업 요청 C-84
+
+## D-082 모바일 로그인(M-0)을 어드민 · 웹 로그인(S-1)과 같은 꼴로 (2026-12-23 · 사용자 「어드민 로그인 페이지 참고해서 동일하게 만들어. 그냥 로그인 페이지잖아. 모바일이랑 pc랑 모두 참고하고.」)
+
+- 정함: M-0을 S-1(어드민 `login/Login.tsx` · 웹 `login/Login.tsx` — kriedombu-ui `PlainFrame` + `FocusPage` center)과 같은 꼴로 — 화면 세로 가운데 한 열(위아래 sec · 좌우 gut) · 위 한 줄 「가상 공유오피스 모바일 · 지원자 개인 데모」 → notice 자리(로그인 시간 끝 · 재시작 · 들어가기 실패 얼럿) → 패널(Card ↔ Panel) 안 제목 h1 「모바일 데모 로그인」 · 설명(작은 회색 글) · 역할 단추 셋(첫째 primary · 나머지 outline · 폭 가득) · 패널 끝 함께 쓰는 데모 한 줄(어드민 · 웹과 같은 글). 상태 갈래(서버 없음 · 불러오는 중 · 깨어나는 중 · 오류 · 빈)는 단추 자리에 그대로 · testID는 그대로
+- 와이어프레임 고를 것 11(S-1 · M-0 역할 카드 셋 · 협업 요청 C-58 권고대로 승인)은 모바일에 하지 않는다 — 사용자가 직접 정한 것이 앞선다
+- 원인: 화면 정리 M-0은 「배치는 웹 S-1을 그대로 옮긴다」였지만 첫 구현이 FocusPage 꼴을 재지 않고 옮겨(위 왼쪽 큰 앱 이름 · 단추 셋 모두 primary · 함께 쓰는 줄이 패널 밖 · 세로 가운데 아님) C-58 승인 뒤에도 그 꼴 그대로였다
+- 태블릿 폭: 한 열 최대 폭은 FocusPage가 쓰는 `--kui-focus-max`(400)와 같은 토큰 — `@vso/tokens` `fixed`에 `focus-max`를 더함(`scripts/checks/check-tokens.mjs` `FIXED` · D-050의 「웹 최대 폭은 내지 않음」에서 이 하나만 뺌 · D-072 손잡이와 같은 길) · 앱은 `theme.ts` `FOCUS`(max · 위아래 sec · 좌우 gut · 사이 space-4)
+- 잰 값(360 × 780 · 어드민은 공개 주소 · 모바일은 웹 내보내기를 실제 simulator에 붙여 Playwright로): 위 줄 14/20 · 위 줄 → 패널 16 · 패널 안 여백 12 · 모서리 8 · 테두리 1 · 제목 20/28 Bold · 패널 위 → 제목 13 · 제목 → 설명 12 · 설명 12/16 muted · 설명 → 단추 12 · 단추 높이 32 · 모서리 4 · 단추 사이 8 · 단추 → 끝 줄 12 · 끝 줄 14/20 · 끝 줄 → 패널 끝 13 · 좌우 16 — 모두 같음. 패널 위아래 남은 높이가 같음(어드민 263/263 · 모바일 243/243 — 모바일은 단추가 하나 더라 패널이 40 큼). 1024 × 1366: 패널 폭 400 · 좌우 312/312 · 위아래 536/536
+- 어긋나 맞춘 것: 짝 `Card`의 테두리 색 — Panel은 `--separator`(#dce1e2) · Card는 `border`(#d5dadb)였음 → `ink.separator`(Card를 쓰는 M-1 기기 칸 · M-3 예약 카드도 함께 바뀜 — Card ↔ Panel 짝)
+- 맞추지 못한 것: 줄 바꿈 — kriedombu-ui는 `word-break: keep-all`(낱말 단위)인데 React Native `Text`에는 같은 것이 없어 한 낱말 안에서 끊김(「다른 사람 / 의」 · 태블릿 「제 / 어가」). iOS만 `lineBreakStrategyIOS="hangul-word"`가 있고 Android · react-native-web에는 없음 — 모든 화면의 `Txt`에 걸리는 일이라 이번에 고치지 않음
+- 확인: 모바일 tsc 0 · eslint 0 · vitest 0 · `expo export --platform web` 0 · `check:mobile-web` 0(화면 32 · axe 0) · `check:tokens` 0 · `gate:fast` 0
+- 판정 표 15 MB-18 배치 글을 고침([바뀜]) · 새 판정 요청은 만들지 않음(사용자가 직접 정함)

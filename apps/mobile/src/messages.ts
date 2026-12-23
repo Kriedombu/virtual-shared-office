@@ -67,7 +67,7 @@ const occupancy: Readonly<Record<OccupancyView, string>> = {
 export const messages = {
   appName: "가상 공유오피스",
   demoNotice: "지원자 개인 데모",
-  // 함께 쓰는 데모(정할 것 5 — 로그인 아래 한 줄 · 탭 화면 위 줄 밑 작은 한 줄)
+  // 함께 쓰는 데모(정할 것 5 — 탭 화면 위 줄 밑 작은 한 줄 · 로그인은 패널 끝 `login.shared` — D-082)
   sharedNotice: "다른 사람과 상태를 함께 씁니다 · 매일 04:00 초기화됩니다",
   kinds,
   metrics,
@@ -81,8 +81,12 @@ export const messages = {
 
   // ── M-0 데모 로그인 ──
   login: {
-    title: "데모 계정으로 들어갑니다",
-    hint: "역할을 고르면 바로 들어갑니다. 비밀번호는 없습니다",
+    // 어드민 · 웹 S-1과 같은 꼴(D-082) — 위 한 줄 · 패널 제목 · 설명 · 패널 끝 함께 쓰는 데모 한 줄
+    top: "가상 공유오피스 모바일 · 지원자 개인 데모",
+    title: "모바일 데모 로그인",
+    hint: "역할 단추를 누르면 그 역할로 들어갑니다. 비밀번호는 없습니다",
+    shared:
+      "이 데모는 방문자가 함께 쓰는 한 공간입니다. 다른 사람의 예약과 제어가 보일 수 있습니다",
     loading: "데모 계정을 불러오는 중입니다",
     empty: "데모 계정이 없습니다",
     emptyHint: "잠시 뒤 다시 시도해 주십시오",

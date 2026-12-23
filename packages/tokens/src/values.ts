@@ -156,7 +156,11 @@ export const motion = {
   "ease-out-css": [0, 0, 0.58, 1],
   "ease-enter": [0.2, 0.8, 0.2, 1],
 } as const
-export const fixed = { "sheet-handle-w": 36, "sheet-handle-h": 4 } as const
+export const fixed = {
+  "sheet-handle-w": 36,
+  "sheet-handle-h": 4,
+  "focus-max": 400,
+} as const
 export const color = {
   light: {
     background: "#ecfdff",
