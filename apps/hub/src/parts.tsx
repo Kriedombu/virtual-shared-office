@@ -46,6 +46,14 @@ export function ServerNotice({ status }: { readonly status: ServerStatus }) {
   }
 }
 
+/** 데스크톱 칸 시안(개발 서버에서만 ?desk=b|c|d — 고른 뒤 지움) · 기본은 권고 a */
+export type DeskSian = "a" | "b" | "c" | "d"
+const deskParam = import.meta.env.DEV
+  ? new URLSearchParams(location.search).get("desk")
+  : null
+export const deskSian: DeskSian =
+  deskParam === "b" || deskParam === "c" || deskParam === "d" ? deskParam : "a"
+
 export type AppId = "web" | "admin" | "kiosk" | "mobile" | "desktop"
 
 /** 앱마다 여는 단추 — 첫째는 채운 단추, 나머지는 테두리 */
@@ -85,27 +93,40 @@ export function AppButtons({ app }: { readonly app: AppId }) {
         </ButtonGroup>
       )
     case "mobile":
-      return <MobileWays />
+      return (
+        <ButtonGroup align="start">
+          <ButtonLink href={urls.mobile}>{t.apps.mobile.browser}</ButtonLink>
+          <ButtonLink variant="outline" href={urls.apk}>
+            {t.apps.mobile.apk}
+          </ButtonLink>
+          <ButtonLink variant="outline" href={urls.iosSim}>
+            {t.apps.mobile.iosSim}
+          </ButtonLink>
+        </ButtonGroup>
+      )
     case "desktop":
       return (
         <ButtonGroup align="start">
           <ButtonLink variant="outline" href={demoLink(urls.kiosk, "trial")}>
             {t.apps.desktop.open}
           </ButtonLink>
-          <ButtonLink
-            variant="outline"
-            href={`${urls.repo}#readme`}
-            target="_blank"
-          >
-            {t.apps.desktop.local}
-          </ButtonLink>
+          {/* 실행 명령을 칸 안에 보이는 시안(a · c)에서는 「로컬에서 띄우는 법」 링크가 겹쳐 뺌 */}
+          {(deskSian === "b" || deskSian === "d") && (
+            <ButtonLink
+              variant="outline"
+              href={`${urls.repo}#readme`}
+              target="_blank"
+            >
+              {t.apps.desktop.local}
+            </ButtonLink>
+          )}
         </ButtonGroup>
       )
   }
 }
 
-/** 모바일 길 넷(H-1.5) — QR 그림 옆에 설명 · 손으로 칠 주소 · 단추(사용자 2026-12-24 「qr은 카드로 만들지마」 · 가로로 길게) */
-function MobileWays() {
+/** 모바일 길(H-1.5) — QR 그림 옆에 설명 · 손으로 칠 주소(사용자 2026-12-24 「qr은 카드로 만들지마」 · 가로로 길게). 단추는 AppButtons가 카드 끝에 */
+export function MobileWays() {
   const m = t.apps.mobile
   return (
     <Row gap="card" align="start">
@@ -121,15 +142,6 @@ function MobileWays() {
           <CodeBlock lang={m.addressLang} copyLabel={m.copy}>
             {urls.expoGo}
           </CodeBlock>
-          <ButtonGroup align="start">
-            <ButtonLink href={urls.mobile}>{m.browser}</ButtonLink>
-            <ButtonLink variant="outline" href={urls.apk}>
-              {m.apk}
-            </ButtonLink>
-            <ButtonLink variant="outline" href={urls.iosSim}>
-              {m.iosSim}
-            </ButtonLink>
-          </ButtonGroup>
         </Stack>
       </div>
     </Row>
