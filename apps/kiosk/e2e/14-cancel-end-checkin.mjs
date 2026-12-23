@@ -106,12 +106,26 @@ export async function run(ctx) {
   })
 
   // ── KI-77 지금 끝내기(화면) ──
+  // 목록 다시 받기(GET /api/reservations)를 1.5초 늦춘다 — 이 단말 표시(mine)가 다시 받기가 아니라 예약 응답에서 와야
+  // 예약 직후 「지금 끝내기」 · 「취소」가 곧바로 보인다(D-087 — 고치기 전 firefox 동시 6에서 24번 중 3번 「check-in,extend」뿐 · 늦음을 주입해 늘 재현)
+  const RESERVATIONS = /\/api\/reservations(?:\?|$)/
+  const slowList = async (route) => {
+    if (route.request().method() === "GET")
+      await new Promise((ok) => setTimeout(ok, 1500))
+    await route.continue().catch(() => {})
+  }
+  await page.route(RESERVATIONS, slowList)
   const m1 = await book30(page)
+  // 실시간 사건(공용 칸)이 오기까지만 기다리고, 그 뒤 한 번 읽는다
+  await ctx.waitFor("KI-77 내 예약이 K-2에 진행 중으로 보임", async () =>
+    ["busy", "awaiting"].includes((await ctx.doorView(page)).band)
+  )
   const v1 = await ctx.doorView(page)
   ctx.check(
     ["end", "cancel"].every((p) => v1.actions.some((a) => a.part === p)),
     `KI-77 · KI-56 내 진행 중 예약에 단추가 없음 — ${v1.actions.map((a) => a.part).join(",")}`
   )
+  await page.unroute(RESERVATIONS, slowList)
   const fin = await confirm(page, "end", "finish", "KI-77 지금 끝내기")
   ctx.check(
     fin.text.includes("이 예약을 지금 끝냅니까?") &&
