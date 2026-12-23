@@ -127,6 +127,24 @@ describe("notify-os.native — 거절을 밖으로 내지 않음(D-068)", () => 
     await expect(os.request()).resolves.toBe("denied")
   })
 
+  test("NT-15 android 13+ — 아직 묻지 않아 꺼짐(denied · 다시 물을 수 있음)이면 묻는 단추 · 더 물을 수 없으면 설정으로", async () => {
+    native.get = () =>
+      Promise.resolve({ granted: false, status: "denied", canAskAgain: true })
+    native.ask = () =>
+      Promise.resolve({ granted: false, status: "denied", canAskAgain: false })
+    const os = await load()
+    await expect(os.permission()).resolves.toBe("undetermined")
+    await expect(os.request()).resolves.toBe("denied")
+  })
+
+  test("NT-15 ios — 거절(denied)은 canAskAgain과 관계없이 설정으로", async () => {
+    native.os = "ios"
+    native.get = () =>
+      Promise.resolve({ granted: false, status: "denied", canAskAgain: true })
+    const os = await load()
+    await expect(os.permission()).resolves.toBe("denied")
+  })
+
   test("ios — 채널을 만들지 않음", async () => {
     native.os = "ios"
     native.channel = NPE

@@ -55,6 +55,10 @@ function toPermission(
 ): NotifyPermission {
   if (p.granted) return "granted"
   if (p.status === "undetermined" && p.canAskAgain) return "undetermined"
+  // Android 13+: expo-notifications는 알림이 꺼져 있으면(아직 묻지 않은 때도) status를 denied로 준다
+  // (getPermissionsWithPromiseImplApi33 — !areNotificationsEnabled → DENIED) → 물을 수 있는지는 canAskAgain으로 본다.
+  // 한 번 거절해도 다시 물을 수 있고, 두 번 거절하면 canAskAgain false → 설정으로(NT-15 · 검증기록 20 §5-2)
+  if (Platform.OS === "android" && p.canAskAgain) return "undetermined"
   return "denied"
 }
 
