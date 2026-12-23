@@ -69,8 +69,6 @@ export async function run(ctx) {
   const { page: w2 } = await ctx.open()
   await ctx.signIn(w2, ctx.bases.web, "admin")
   await ctx.openControl(w2, ctx.bases.web, LIGHT)
-  await ctx.injectFault(ctx.api, LIGHT, "slow-response")
-  const pending = await ctx.powerFor(w2, "on", "accepted")
 
   // ── AD-15 · AD-25 ──
   const admin = await ctx.tokenOf(ctx.api, "admin")
@@ -82,6 +80,10 @@ export async function run(ctx) {
   const hold = await ctx.holdRoute(page, "**/api/state")
   const dialog = await openReset(ctx, page)
   await ctx.wide(ctx, page, "AD-15 확인 대화상자")
+  // 끝나지 않은 명령은 「초기화하기」 바로 앞에 만든다 — slow-response(3초) 반영이 초기화보다 먼저 오면 「알 수 없음」이 아니라 반영 확인으로
+  // 끝난다. 앞에 두면 사이의 대화상자 폭 셋 검사가 3초를 넘길 수 있었다(검증기록 13 §11-15 — 늦춤을 주입해 빨강 확인)
+  await ctx.injectFault(ctx.api, LIGHT, "slow-response")
+  const pending = await ctx.powerFor(w2, "on", "accepted")
   await dialog.getByRole("button", { name: "초기화하기" }).click()
   await page
     .locator('[data-part="syncing"]')

@@ -137,6 +137,12 @@ async function settled(ctx, page, id, part, what) {
     const g = await geometry(page, part)
     return g.id === id && g.measured && covers(g.hole, g.target, g.view)
   })
+  // 카드 · 밝힌 칸 · 어두운 막의 옮김(app.css transition 0.2초)이 끝날 때까지 — 옮기는 도중 잠깐 멈춘 그림을 끝으로 보지 않게(web 52와 같음 · 검증기록 13 §11-15)
+  await ctx.motionDone(
+    page,
+    '[data-part="tour"]',
+    `AD-76 ${what} ${id} 옮김 끝`
+  )
   let prev = ""
   await ctx.waitFor(`AD-76 ${what} ${id} 자리 멈춤`, async () => {
     const g = JSON.stringify(await geometry(page, part))
@@ -152,6 +158,12 @@ async function stepTo(ctx, page, id) {
   for (let i = 0; i < STEPS.length + 1; i += 1) {
     const now = await stepOf(page)
     if (now === id) return
+    // 옮겨 가는 도중의 카드를 누르면 포인터를 뗀 곳이 단추 밖이 되어 누름이 취소된다
+    await ctx.motionDone(
+      page,
+      '[data-part="tour"]',
+      `AD-76 ${now} 다음 누르기 전 옮김 끝`
+    )
     await card(page)
       .locator('[data-part="tour-next"],[data-part="tour-start"]')
       .click()
@@ -276,6 +288,11 @@ export async function run(ctx) {
   ctx.check(
     (await finish.innerText()).trim() === "마치기",
     `AD-76 마지막 단계 단추 「${(await finish.innerText()).trim()}」`
+  )
+  await ctx.motionDone(
+    page,
+    '[data-part="tour"]',
+    "AD-76 마치기 누르기 전 옮김 끝"
   )
   await finish.click()
   await card(page).waitFor({ state: "detached" })

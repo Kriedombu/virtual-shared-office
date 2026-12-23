@@ -152,6 +152,15 @@ export async function run(ctx) {
 
   // ── W2-20 (가) 관리자 「초기화」 ──
   await ctx.openControl(page, ctx.base, LIGHT)
+  // W2-33에서 늦춘 「켜기」(very-slow-response)가 기기와 화면 보고에 반영될 때까지 — 반영이 아래 읽기(oppositePower)와 누르기 사이에 끼면
+  // Switch가 그때 보고의 반대를 내 목표와 다른 명령이 된다(CI 웹킷은 모듈이 빨라 늦춤이 끝나기 전에 여기 닿음 · 검증기록 13 §11-15)
+  await ctx.waitFor(
+    "W2-20 앞 — W2-33 명령이 기기 · 화면에 반영됨",
+    async () =>
+      (await ctx.deviceNow(ctx.api, LIGHT)).state.values.power === "on" &&
+      (await ctx.powerState(page))?.power === "on",
+    { timeout: 30_000 }
+  )
   const reset = async (how) => {
     await ctx.injectFault(ctx.api, LIGHT, "slow-response")
     // 앞 W2-33 명령이 늦게 반영돼 켜져 있을 수 있음 — Switch는 보고의 반대만 냄(D-068)

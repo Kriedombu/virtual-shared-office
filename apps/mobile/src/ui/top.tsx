@@ -9,6 +9,7 @@ import { messages } from "../messages.ts"
 import { connectionLine } from "../model/connection.ts"
 import { ink, size } from "../theme.ts"
 import { Btn, Notice, Txt } from "./parts.tsx"
+import { ReleaseNotice } from "./release.tsx"
 import { TourOpen, TourTarget } from "./tour.tsx"
 
 const t = messages.connection
@@ -86,6 +87,8 @@ export function TopBar({ title }: { readonly title: string }) {
           }
         />
       )}
+      {/* 풀리기 전 앱 안 알림(B13 — MB-77) — 세 탭 같은 자리 */}
+      <ReleaseNotice />
       {state.stateFailed && (
         <Notice
           tone="danger"

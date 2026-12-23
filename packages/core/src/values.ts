@@ -31,7 +31,7 @@ export const NEXT_RESERVATION_KEEP_MS = 15 * MINUTE
 export const NO_SHOW_RELEASE_MS = 10 * MINUTE
 /** R2 — 사람 계정 예약의 시작 · 종료 칸(00 · 15 · 30 · 45분 · 초 · 밀리초 0) · 연장 분의 단위 */
 export const BOOKING_STEP_MS = 15 * MINUTE
-/** R4 — 한 번에 예약할 수 있는 길이(연장 뒤 길이 포함) */
+/** R1 — 한 번에 예약할 수 있는 길이(연장 뒤 길이 포함) */
 export const BOOKING_MAX_LENGTH_MS = 4 * 60 * MINUTE
 /** R3 — 시작 날짜(Asia/Seoul)가 오늘부터 이 날수 안(오늘이 첫날 — 오늘 + 6일까지) */
 export const BOOKING_DAYS_AHEAD = 7

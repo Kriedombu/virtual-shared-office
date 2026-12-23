@@ -71,7 +71,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 만들기(사람 계정 — 키오스크는 403) · 겹침 검사와 만들기가 한 덩어리
-         * @description 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 400(예약 규칙 R1-R4 — 15분 칸 · 지난 시각 · 오늘부터 7일 · 4시간) → 409(1.5.0)
+         * @description 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 400(예약 규칙 R1-R4 — 4시간 · 15분 칸 · 오늘부터 7일 · 지난 시각) → 409(1.5.0)
          */
         post: operations["createReservation"];
         delete?: never;
@@ -111,7 +111,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 연장 — 사람 계정은 1-1440분 · 15분 단위 · 연장 뒤 4시간까지 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
-         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403(키오스크는 층 입구 단말이거나(읽기만 — 1.8.0) 맡은 방이 아니거나 단말의 할 수 있는 일 `abilities.extend`가 꺼짐 — 1.7.0) → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403(키오스크는 층 입구 단말이거나(읽기만 — 1.8.0) 맡은 방이 아니거나 단말의 할 수 있는 일 `abilities.extend`가 꺼짐 — 1.7.0) → 400(분 · 사람 계정은 예약 규칙 R2 · R1) → 409(연장 한도 · 겹침)
          */
         post: operations["extendReservation"];
         delete?: never;
@@ -760,7 +760,7 @@ export interface components {
             message: string;
         };
         /**
-         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · 단말의 할 수 있는 일 `abilities` 꼴이 틀림(1.7.0) · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오 · BAD_RULE 자동화 규칙 칸 값(errors[] — 이름 1-40자 · 시각 HH:MM · 분 1-240 정수 · 대상 방 하나 이상 · 기기 종류 조명 · 냉난방 · 콘센트 하나 이상 · 1.9.0). R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
+         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · 단말의 할 수 있는 일 `abilities` 꼴이 틀림(1.7.0) · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R4) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R1) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오 · BAD_RULE 자동화 규칙 칸 값(errors[] — 이름 1-40자 · 시각 HH:MM · 분 1-240 정수 · 대상 방 하나 이상 · 기기 종류 조명 · 냉난방 · 콘센트 하나 이상 · 1.9.0). R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
          * @enum {string}
          */
         BadRequestCode: "BAD_REQUEST" | "BAD_TIME" | "BAD_ORDER" | "BAD_STEP" | "BAD_PAST" | "BAD_RANGE" | "BAD_LENGTH" | "BAD_MINUTES" | "BAD_ROLE" | "BAD_ZONE" | "BAD_SCENARIO" | "BAD_RULE";

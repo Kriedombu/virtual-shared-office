@@ -709,7 +709,7 @@ export function rowSegments(bars: readonly Bar[]): Segment[] {
   return out
 }
 
-/** 빈 칸을 고를 수 없는 까닭 — 지난 시각(칸 시작이 서버 지금 앞 · R1) · 오늘부터 7일 밖(R3) */
+/** 빈 칸을 고를 수 없는 까닭 — 지난 시각(칸 시작이 서버 지금 앞 · R4) · 오늘부터 7일 밖(R3) */
 export type Blocked = "past" | "range"
 
 const SEOUL_MS = 9 * 60 * 60_000
