@@ -11,6 +11,7 @@ import {
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -42,6 +43,16 @@ const HEADING_TWO = {
   role: "heading",
   ...({ "aria-level": 2 } as object),
 } as const
+
+/**
+ * 낱말 단위 줄바꿈(MB-81 — kriedombu-ui `word-break: keep-all` · `overflow-wrap: anywhere`와 같게 · 「다른 사람 / 의」처럼 낱말 안에서 끊던 결함 — D-082).
+ * 웹 내보내기는 CSS 둘(react-native-web이 그대로 옮김 · RN 형 정의에는 없는 웹 전용 값), iOS는 `lineBreakStrategyIOS="hangul-word"`.
+ * Android는 React Native에 같은 값이 없다(Android 13 LineBreakConfig를 내보내지 않음 — 운영체제 줄바꿈 그대로)
+ */
+export const WORD_BREAK: object =
+  Platform.OS === "web"
+    ? { wordBreak: "keep-all", overflowWrap: "anywhere" }
+    : {}
 
 /** 글꼴을 불러왔는가 — 못 불렀으면 시스템 글꼴(MB-14) */
 export const FontsReady = createContext(false)
@@ -103,12 +114,14 @@ export function Txt({
   return (
     <Text
       {...rest}
+      lineBreakStrategyIOS="hangul-word"
       {...(variant === "title"
         ? HEADING_ONE
         : rest.accessibilityRole === "header"
           ? HEADING_TWO
           : {})}
       style={[
+        WORD_BREAK,
         s[variant],
         muted && s.muted,
         fonts && { fontFamily: FONT[variant === "title" ? "title" : role] },

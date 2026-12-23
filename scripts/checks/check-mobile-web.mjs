@@ -9,6 +9,8 @@
 // 화면마다: 가로 스크롤 0(문서 · 세로 스크롤 칸) · axe 위반 0 · 누르는 대상 24px 이상(WCAG 2.5.8 — MB-17) · 페이지 오류 0 ·
 //   1초마다 바뀌는 값 자리(보고 상태 · 연결 줄)가 라이브 영역 안에 없음(MB-29)
 //   · 가로로 미는 줄(칩 줄)은 화면 끝에서 끝까지 · 첫 항목은 글 여백(gut)에서(시트 안에서 여백이 두 번 들던 결함 — 검증기록 15)
+//   · 보이는 글은 모두 낱말 단위 줄바꿈(word-break keep-all · overflow-wrap anywhere — MB-81 · kriedombu-ui와 같은 값)
+// 체크인 · 자동 해제 · 풀리기 전 알림 · 지금 끝내기(MB-73 - MB-78 — 시험 시계를 옮김 · 토큰 수명 안에서 두 묶음) · 방 단위 「모두 끄기」(MB-79 · MB-80)
 // 백그라운드 실행 없음 — 띄운 정적 서버 둘 · simulator는 끝에서 모두 닫는다(레포 CLAUDE.md 「금지 사항」)
 import { spawn } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -20,6 +22,7 @@ import { partSize, sheetParts } from "../lib/part-size.mjs"
 import { startStatic } from "../lib/static-vercel.mjs"
 import { readConfig, withServer } from "../deploy/vercel-config.mjs"
 import { density } from "../../packages/tokens/src/values.ts"
+import { toSeoulIso } from "../../packages/core/src/reservation.ts"
 
 const MOBILE = join(ROOT, "apps/mobile")
 const WIDTH = 360
@@ -170,6 +173,22 @@ async function measure(page, AxeBuilder, where, failures) {
         if (Math.abs(off) > 1)
           icons.push(`${title.textContent?.slice(0, 20)} ${off.toFixed(1)}px`)
       }
+      // 낱말 단위 줄바꿈(MB-81) — 글을 바로 품은 보이는 칸마다(감춘 탭 · 크기 0은 뺌)
+      const breaks = []
+      for (const el of document.querySelectorAll("body *")) {
+        if (el.closest("svg") !== null) continue
+        const own = [...el.childNodes].some(
+          (n) => n.nodeType === 3 && n.textContent.trim() !== ""
+        )
+        if (!own) continue
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 || r.height === 0) continue
+        const s = getComputedStyle(el)
+        if (s.wordBreak !== "keep-all" || s.overflowWrap !== "anywhere")
+          breaks.push(
+            `「${el.textContent.trim().slice(0, 20)}」 ${s.wordBreak} · ${s.overflowWrap}`
+          )
+      }
       // 페이지 언어(WCAG 3.1.1) — Expo 웹 내보내기는 앱 설정 web.lang이 없으면 en이었다(판정 표 16 길 1)
       return {
         scroll,
@@ -178,6 +197,7 @@ async function measure(page, AxeBuilder, where, failures) {
         live,
         widths,
         icons,
+        breaks,
         lang: document.documentElement.lang,
       }
     },
@@ -201,6 +221,10 @@ async function measure(page, AxeBuilder, where, failures) {
     failures.push(`${where}: 얼럿 아이콘이 제목 첫 줄 가운데에서 어긋남 — ${i}`)
   for (const id of geo.live)
     failures.push(`${where}: 값 자리가 라이브 영역 안 — ${id}(MB-29)`)
+  if (geo.breaks.length > 0)
+    failures.push(
+      `${where}: 낱말 단위 줄바꿈이 아닌 글 ${geo.breaks.length}곳(MB-81) — ${geo.breaks.slice(0, 3).join(" / ")}`
+    )
   for (const v of axe.violations)
     failures.push(
       `${where}: axe ${v.id} — ${v.nodes.length}곳 · ${v.nodes[0]?.target.join(" ")} · ${v.nodes[0]?.any[0]?.message ?? ""}`
@@ -212,6 +236,7 @@ async function measure(page, AxeBuilder, where, failures) {
     rows: geo.rows.length,
     axe: axe.violations.length,
     live: geo.live.length,
+    breaks: geo.breaks.length,
   })
 }
 
@@ -764,6 +789,224 @@ async function main() {
       await c.p.getByTestId(`login-${role}`).click()
     }
 
+    // ── M-3 체크인 · 자동 해제 · 풀리기 전 알림 · 지금 끝내기(MB-73 - MB-78) ──
+    // 시험 시계를 옮긴다 — 로그인 토큰도 서버 시계로 끝나므로(TOKEN_TTL) 묶음마다 새로 들어가 토큰 수명 안에서 본다.
+    // 회의실 C 인원 0(재실 「있음」 보고가 자동 체크인하지 않게 — 웹 W3-74 꼴) · 시드 C(뜬 때 +120분)와 겹치지 않는 가장 이른 15분 칸
+    const rsvApi = simApi(sim.url)
+    await rsvApi.reset()
+    await rsvApi.setPeople("room-c", 0)
+    // 일반 사용자의 시드 예약(회의실 A — 뜬 때 +20분)을 취소한다 — 「오늘」 카드 · 풀리기 전 알림이 이 묶음의 예약 하나만 가리키게
+    {
+      const { token } = await rsvApi.login("demo-user")
+      for (const x of (await rsvApi.reservations(token)).reservations)
+        if (x.createdBy?.id === "demo-user" && !x.cancelled)
+          await rsvApi.cancel(token, x.id)
+    }
+    const MIN = 60_000
+    const serverNow = async () => Date.parse((await rsvApi.clock()).now)
+    const nextSlot = (ms) => Math.ceil(ms / (15 * MIN)) * (15 * MIN)
+    const shiftTo = async (ms) => rsvApi.shift(ms - (await serverNow()))
+    const reserveC = async (start) =>
+      (
+        await rsvApi.reserve((await rsvApi.login("demo-user")).token, {
+          roomId: "room-c",
+          title: "모바일 체크인",
+          startAt: toSeoulIso(start),
+          endAt: toSeoulIso(start + 30 * MIN),
+        })
+      ).reservation
+    const signInUser = async (c) => {
+      await c.p.goto(site.url, { waitUntil: "domcontentloaded" })
+      await c.p.getByTestId("login-user").click()
+      await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+      await c.p.getByTestId("tab-rooms").click()
+    }
+    const textOf = (c, id) => shown(c.p, id).innerText()
+
+    // (가) 체크인 전 → 자동 해제(MB-73 · MB-74) — 시작 + 1분에 들어가 「체크인 전 — n분 뒤 자동 해제」 → 시작 + 10분에 서버가 풀면
+    //     그 실시간 사건에서 목록을 다시 받아 「자동 해제」(오늘 카드 · 단추 없음 — 주기 요청 없이)
+    {
+      const S = nextSlot((await serverNow()) + MIN)
+      const r = await reserveC(S)
+      await shiftTo(S + MIN)
+      const c = await page()
+      await signInUser(c)
+      // 첫 보고(서버 시각)가 오기 전에는 휴대폰 시계라 「예약됨」일 수 있다 — 「체크인 전」이 될 때까지
+      await shown(c.p, "today-status")
+        .filter({ hasText: "체크인 전" })
+        .waitFor({ timeout: STEP_MS })
+        .catch(() => undefined)
+      const before = await textOf(c, "today-status")
+      if (!/^체크인 전 — (8|9)분 뒤 자동 해제$/.test(before))
+        failures.push(`M-3 체크인 전: 상태 「${before}」(MB-74 — 8-9분)`)
+      if ((await textOf(c, `status-${r.id}`)) !== before)
+        failures.push("M-3 체크인 전: 목록 상태가 오늘 카드와 다름(MB-74)")
+      for (const id of ["today-checkin", "today-finish", "today-extend"])
+        if ((await shown(c.p, id).count()) !== 1)
+          failures.push(`M-3 체크인 전: 「${id}」 단추 없음(MB-75 · MB-76)`)
+      await measure(c.p, AxeBuilder, "M-3 체크인 전", failures)
+      const gets = []
+      c.p.on("request", (q) => {
+        if (q.method() === "GET" && q.url().endsWith("/api/reservations"))
+          gets.push(Date.now())
+      })
+      await shiftTo(S + 10 * MIN + 2_000)
+      await shown(c.p, `status-${r.id}`)
+        .filter({ hasText: "자동 해제" })
+        .filter({ hasNotText: "체크인 전" })
+        .waitFor({ timeout: STEP_MS })
+        .catch(async () =>
+          failures.push(
+            `M-3 자동 해제: 상태 「${await textOf(c, `status-${r.id}`).catch(() => "없음")}」(MB-74 — 실시간 사건으로 다시 받아 「자동 해제」)`
+          )
+        )
+      if (gets.length === 0)
+        failures.push("M-3 자동 해제: 목록을 다시 받지 않음(MB-74)")
+      if ((await shown(c.p, "today-card").count()) !== 0)
+        failures.push("M-3 자동 해제: 「오늘」 카드(입장권)가 남음(MB-74)")
+      for (const a of ["checkin", "finish", "extend", "cancel"])
+        if ((await shown(c.p, `${a}-${r.id}`).count()) !== 0)
+          failures.push(`M-3 자동 해제: 「${a}」 단추가 남음(MB-75)`)
+      await measure(c.p, AxeBuilder, "M-3 자동 해제", failures)
+      if (c.errors.length > 0)
+        failures.push(`M-3 자동 해제: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
+    // (나) 풀리기 전 알림 → 알림에서 체크인 → 지금 끝내기(MB-75 - MB-77)
+    {
+      const S = nextSlot((await serverNow()) + MIN)
+      const r = await reserveC(S)
+      await shiftTo(S + 4 * MIN)
+      const c = await page()
+      await signInUser(c)
+      await shown(c.p, "today-status")
+        .filter({ hasText: "체크인 전" })
+        .waitFor({ timeout: STEP_MS })
+      if ((await shown(c.p, "release-soon").count()) !== 0)
+        failures.push("M-3 풀리기 전 알림: 5분 전보다 일찍 뜸(MB-77)")
+      // 풀릴 시각 5분 전(시작 + 5분)을 지남 → 위 줄 알림 한 번
+      await shiftTo(S + 5 * MIN + 5_000)
+      await shown(c.p, "release-soon").waitFor({ timeout: STEP_MS })
+      const soon = await textOf(c, "release-soon")
+      if (!soon.includes("5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오"))
+        failures.push(`M-3 풀리기 전 알림: 글 「${soon}」(MB-77)`)
+      await measure(c.p, AxeBuilder, "M-3 풀리기 전 알림", failures)
+      // 다른 탭 위 줄에도(웹 W-1 · W-2에서도 뜨는 토스트와 같게)
+      await c.p.getByTestId("tab-control").click()
+      await shown(c.p, "release-soon")
+        .waitFor({ timeout: STEP_MS })
+        .catch(() =>
+          failures.push("M-3 풀리기 전 알림: M-1 위 줄에 없음(MB-77)")
+        )
+      // 알림의 「체크인」 — 빨리 두 번 눌러도 요청 하나
+      const before = c.posts.length
+      await shown(c.p, "release-check-in").dblclick()
+      await shown(c.p, "release-result").waitFor({ timeout: STEP_MS })
+      const done = await textOf(c, "release-result")
+      if (!done.includes("체크인했습니다"))
+        failures.push(`M-3 알림 체크인: 결과 「${done}」(MB-77)`)
+      const ins = c.posts
+        .slice(before)
+        .filter((u) => u.endsWith("/check-in")).length
+      if (ins !== 1)
+        failures.push(`M-3 알림 체크인 두 번 누름: 요청 ${ins}번(1이어야 함)`)
+      await c.p.getByTestId("tab-rooms").click()
+      await shown(c.p, "today-status")
+        .filter({ hasText: "사용 중" })
+        .waitFor({ timeout: STEP_MS })
+        .catch(async () =>
+          failures.push(
+            `M-3 체크인 뒤: 상태 「${await textOf(c, "today-status")}」(MB-75 — 사용 중)`
+          )
+        )
+      if ((await shown(c.p, "today-checkin").count()) !== 0)
+        failures.push("M-3 체크인 뒤: 「체크인」 단추가 남음(MB-75)")
+      await measure(c.p, AxeBuilder, "M-3 체크인 뒤", failures)
+      // 지금 끝내기 — 확인 시트 → 빨리 두 번 눌러도 요청 하나 → 끝 = 서버 지금 · 오늘 카드가 사라짐(MB-76)
+      await shown(c.p, "today-finish").click()
+      await dialogOpen(c.p)
+      await measure(c.p, AxeBuilder, "M-3 지금 끝내기 확인", failures)
+      const fBefore = c.posts.length
+      await c.p.getByTestId("finish-confirm").dblclick()
+      await shown(c.p, "room-result")
+        .filter({ hasText: "끝냈습니다" })
+        .waitFor({ timeout: STEP_MS })
+        .catch(async () =>
+          failures.push(
+            `M-3 지금 끝내기: 결과 「${await textOf(c, "room-result").catch(() => "없음")}」(MB-76)`
+          )
+        )
+      const fins = c.posts
+        .slice(fBefore)
+        .filter((u) => u.endsWith("/finish")).length
+      if (fins !== 1)
+        failures.push(`M-3 지금 끝내기 두 번 누름: 요청 ${fins}번(1이어야 함)`)
+      const ended = (
+        await rsvApi.reservations((await rsvApi.login("demo-user")).token)
+      ).reservations.find((x) => x.id === r.id)
+      if (ended === undefined || Date.parse(ended.endAt) >= S + 30 * MIN)
+        failures.push(
+          `M-3 지금 끝내기: 서버 끝 시각 ${ended?.endAt ?? "없음"}(MB-76 — 지금으로 당겨져야 함)`
+        )
+      await shown(c.p, "today-card")
+        .waitFor({ state: "detached", timeout: STEP_MS })
+        .catch(() =>
+          failures.push("M-3 지금 끝내기: 「오늘」 카드가 남음(MB-76)")
+        )
+      await measure(c.p, AxeBuilder, "M-3 지금 끝낸 뒤", failures)
+      if (c.errors.length > 0)
+        failures.push(`M-3 알림 · 지금 끝내기: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+    await rsvApi.setPeople("room-c", null)
+
+    // ── M-1 방 단위 「모두 끄기」(MB-79 · MB-80 — 웹 W2-54 꼴) ──
+    // 방 A의 제어 기기마다 명령 하나(빨리 두 번 눌러도) · /api/state appliedSeq 기기마다 +1 · 다 끝나면 요약 한 줄 · 타일마다 꺼짐
+    {
+      const admin = await rsvApi.login("demo-admin")
+      const c = await page()
+      await signIn(c)
+      await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+      await c.p.getByTestId("room-room-a").click()
+      await c.p
+        .locator('[data-testid^="reported-"]')
+        .first()
+        .waitFor({ timeout: STEP_MS })
+      const ids = await c.p
+        .locator('[data-testid^="tile-"]')
+        .filter({ visible: true })
+        .evaluateAll((els) =>
+          els.map((e) => e.getAttribute("data-testid").slice("tile-".length))
+        )
+      const seqs = async () => {
+        const st = await rsvApi.state(admin.token)
+        return ids.map(
+          (id) => st.devices.find((d) => d.id === id)?.state?.appliedSeq
+        )
+      }
+      const s0 = await seqs()
+      await shown(c.p, "room-off").dblclick()
+      await shown(c.p, "room-summary").waitFor({ timeout: STEP_MS })
+      const sum = await textOf(c, "room-summary")
+      if (sum !== `반영 확인 ${ids.length} · 실패 0 · 시간 초과 0`)
+        failures.push(
+          `M-1 방 모두 끄기: 요약 「${sum}」(MB-79 — 기기 ${ids.length}대)`
+        )
+      const s1 = await seqs()
+      if (ids.length === 0 || s1.some((v, i) => v !== s0[i] + 1))
+        failures.push(
+          `M-1 방 모두 끄기: appliedSeq 기기마다 +1이 아님 — ${JSON.stringify(s0)} → ${JSON.stringify(s1)}(MB-79 · MB-80 두 번 누름)`
+        )
+      for (const id of ids)
+        if ((await textOf(c, `reported-${id}`)) !== "꺼짐")
+          failures.push(`M-1 방 모두 끄기: ${id} 보고가 꺼짐이 아님(MB-79)`)
+      await measure(c.p, AxeBuilder, "M-1 방 모두 끄기", failures)
+      if (c.errors.length > 0)
+        failures.push(`M-1 방 모두 끄기: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
     // M-1 빈 — 볼 수 있는 기기가 없음(가짜 서버 응답)
     {
       const c = await page()
@@ -799,6 +1042,10 @@ async function main() {
       for (const ws of [...sockets]) await ws.close()
       await shown(c.p, "connection-lost").waitFor({ timeout: STEP_MS })
       await measure(c.p, AxeBuilder, "M-1 끊김", failures)
+      // 방 단위 단추도 잠김(MB-80 — 웹 W2-55 다 「연결이 끊겨 제어할 수 없습니다」와 같은 잠금)
+      for (const id of ["room-on", "room-off"])
+        if ((await shown(c.p, id).getAttribute("aria-disabled")) !== "true")
+          failures.push(`M-1 끊김: 「${id}」가 열림(MB-80 — 잠겨야 함)`)
       await c.p.getByTestId("tab-rooms").click()
       await c.p.getByTestId("book-open").waitFor({ timeout: STEP_MS })
       // 끊긴 채 그린 M-3에서 단추 상태를 읽는다(같은 그림의 값 — 로컬로 넘어가기 10초 전)

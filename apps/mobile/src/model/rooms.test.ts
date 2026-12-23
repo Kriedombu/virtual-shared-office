@@ -19,14 +19,25 @@ import {
   earliestStart,
   lineOf,
   myReservations,
+  actionsOf,
+  inNoticeWindow,
+  mineSignature,
+  releaseCandidates,
+  releaseMinutes,
+  releaseNoticeKey,
   roomErrorOf,
+  serverNowOf,
   shiftStart,
+  statusOf,
+  statusView,
   ticketGone,
   ticketPayload,
   todayCard,
+  RELEASE_NOTICE_MS,
 } from "./rooms.ts"
 
 const H = 60 * 60 * 1000
+const M = 60 * 1000
 const reservation = (
   id: string,
   start: number,
@@ -78,7 +89,7 @@ describe("MB-41 내 예약", () => {
       }),
       kiosk,
     ]
-    expect(myReservations(list, "demo-user").map((r) => r.id)).toEqual([
+    expect(myReservations(list, "demo-user", T0).map((r) => r.id)).toEqual([
       "r1",
       "r2",
     ])
@@ -86,13 +97,17 @@ describe("MB-41 내 예약", () => {
 
   test("MB-39 줄 — 방 이름 · 한국 시간 「14:00-15:00」 · 날짜 묶음", () => {
     const start = seoulInstant("2026-12-18", "15:00")
-    const a = lineOf(reservation("r1", start, start + H), name)
+    const a = lineOf(reservation("r1", start, start + H), name, T0)
     expect(a).toMatchObject({
       room: "Room A",
       day: "2026-12-18",
       time: "15:00-16:00",
     })
-    const b = lineOf(reservation("r2", start + 24 * H, start + 25 * H), name)
+    const b = lineOf(
+      reservation("r2", start + 24 * H, start + 25 * H),
+      name,
+      T0
+    )
     expect(byDay([a, b]).map((g) => [g.day, g.lines.length])).toEqual([
       ["2026-12-18", 1],
       ["2026-12-19", 1],
@@ -100,14 +115,22 @@ describe("MB-41 내 예약", () => {
   })
 
   test("MB-39 「오늘」 카드 — 지금보다 늦게 끝나는 오늘 예약 가운데 가장 가까운 것", () => {
-    const past = lineOf(reservation("past", T0 - 2 * H, T0 - H), name)
-    const next = lineOf(reservation("next", T0 + H, T0 + 2 * H), name)
+    const past = lineOf(reservation("past", T0 - 2 * H, T0 - H), name, T0)
+    const next = lineOf(reservation("next", T0 + H, T0 + 2 * H), name, T0)
     const tomorrow = lineOf(
       reservation("tomorrow", T0 + 24 * H, T0 + 25 * H),
-      name
+      name,
+      T0
     )
     expect(todayCard([past, next, tomorrow], T0)?.id).toBe("next")
     expect(todayCard([tomorrow], T0)).toBeUndefined()
+    // 자동 해제된 예약은 「오늘」 카드가 되지 않음(입장권 없음 — MB-74)
+    const released = lineOf(
+      reservation("released", T0 - M, T0 + H, { status: "released" }),
+      name,
+      T0
+    )
+    expect(todayCard([released, next], T0)?.id).toBe("next")
   })
 })
 
@@ -189,6 +212,190 @@ describe("MB-41 · MB-42 거절 · 오류 글", () => {
     ).toBe("auth")
     expect(roomErrorOf(new ApiError({ kind: "timeout" }))).toBe("network")
     expect(roomErrorOf(new Error("x"))).toBe("other")
+  })
+
+  test("MB-75 체크인 · 지금 끝내기 거절 글 — 시작 전(op마다 다름) · 자동 해제 · 끝남", () => {
+    expect(roomErrorOf(problem(409, "NOT_STARTED"), "checkIn")).toBe(
+      "notStarted"
+    )
+    expect(roomErrorOf(problem(409, "NOT_STARTED"), "finish")).toBe(
+      "notStartedFinish"
+    )
+    expect(roomErrorOf(problem(409, "RELEASED"), "checkIn")).toBe("released")
+    expect(roomErrorOf(problem(409, "ENDED"), "finish")).toBe("gone")
+    expect(messages.rooms.errors.notStartedFinish).toContain(
+      messages.rooms.cancel
+    )
+  })
+})
+
+describe("MB-73 - MB-78 체크인 · 자동 해제 · 지금 끝내기 · 풀리기 전 알림", () => {
+  const start = T0 + 15 * M
+  const end = start + H
+
+  test("MB-73 상태는 서버 응답 + 서버 시각 — 시작 · 끝만 시각으로 옮기고 체크인 · 자동 해제 · 취소는 서버 값", () => {
+    const r = reservation("r", start, end)
+    expect(statusOf(r, T0)).toBe("scheduled")
+    // 목록을 받은 뒤 시작이 지나면 다시 받지 않아도 「체크인 전」
+    expect(statusOf(r, start)).toBe("awaitingCheckIn")
+    expect(statusOf(r, start + 20 * M)).toBe("awaitingCheckIn")
+    expect(
+      statusOf(
+        reservation("r", start, end, {
+          checkIn: { at: toSeoulIso(start + M), by: "user" },
+        }),
+        start + 2 * M
+      )
+    ).toBe("inUse")
+    // 서버가 뜬 때 이미 진행 중이던 예약 — 서버가 inUse라 하면 그대로(S-59)
+    expect(
+      statusOf(reservation("r", start, end, { status: "inUse" }), start + M)
+    ).toBe("inUse")
+    expect(
+      statusOf(reservation("r", start, end, { status: "released" }), start + M)
+    ).toBe("released")
+    expect(statusOf(r, end)).toBeUndefined()
+    expect(
+      statusOf(reservation("r", start, end, { cancelled: true }), T0)
+    ).toBe(undefined)
+    // 내 예약 목록: 자동 해제는 그 시간이 끝날 때까지 남고 · 끝나면 빠짐
+    const released = reservation("rel", start, end, { status: "released" })
+    expect(myReservations([released], "demo-user", start + M)).toHaveLength(1)
+    expect(myReservations([released], "demo-user", end)).toHaveLength(0)
+  })
+
+  test("MB-73 서버 시각 — 가장 늦은 보고 + 그 뒤 흐른 휴대폰 시간 · 보고 없으면 휴대폰 시계", () => {
+    expect(serverNowOf(1_000, null, 0)).toBe(1_000)
+    expect(serverNowOf(10_000, 500_000, 9_000)).toBe(501_000)
+    // 받은 때보다 휴대폰 시계가 앞이면(시계를 돌림) 되돌아가지 않음
+    expect(serverNowOf(8_000, 500_000, 9_000)).toBe(500_000)
+  })
+
+  test("MB-74 「체크인 전 — n분 뒤 자동 해제」 — n은 풀릴 시각(서버 값 · 없으면 시작 + 10분) − 서버 지금 · 분 올림 · 0 아래 없음", () => {
+    const l = lineOf(reservation("r", start, end), name, start + M)
+    expect(l.releaseAt).toBe(start + 10 * M)
+    expect(statusView(l, start + M)).toEqual({
+      text: "체크인 전 — 9분 뒤 자동 해제",
+      tone: "warning",
+    })
+    expect(releaseMinutes(start + 10 * M, start + M + 1)).toBe(9)
+    expect(releaseMinutes(start + 10 * M, start + 10 * M + 5)).toBe(0)
+    const served = lineOf(
+      reservation("r", start, end, {
+        status: "awaitingCheckIn",
+        releaseAt: toSeoulIso(start + 7 * M),
+      }),
+      name,
+      start + M
+    )
+    expect(served.releaseAt).toBe(start + 7 * M)
+    const kinds = (["scheduled", "inUse", "released"] as const).map((st) =>
+      statusView({ ...l, status: st }, start)
+    )
+    expect(kinds).toEqual([
+      { text: "예약됨", tone: "neutral" },
+      { text: "사용 중", tone: "info" },
+      { text: "자동 해제", tone: "neutral" },
+    ])
+  })
+
+  test("MB-75 · MB-76 단추 — 체크인은 체크인 전에만 · 지금 끝내기는 시작 뒤에만(시작 전은 취소) · 자동 해제는 없음", () => {
+    expect(actionsOf({ status: "scheduled" })).toEqual(["extend", "cancel"])
+    expect(actionsOf({ status: "awaitingCheckIn" })).toEqual([
+      "checkIn",
+      "finish",
+      "extend",
+      "cancel",
+    ])
+    expect(actionsOf({ status: "inUse" })).toEqual([
+      "finish",
+      "extend",
+      "cancel",
+    ])
+    expect(actionsOf({ status: "released" })).toEqual([])
+  })
+
+  test("MB-74 다시 받기 사건 — 내 예약의 ID:수정 순번 지문 · 남의 예약 · 체크인(순번 그대로)은 지문을 바꾸지 않음", () => {
+    const a = reservation("a", start, end)
+    const other = reservation("o", start, end, {
+      createdBy: { kind: "user", id: "demo-admin" },
+    })
+    const base = mineSignature([a, other], "demo-user")
+    expect(base).toBe("a:1")
+    expect(
+      mineSignature(
+        [reservation("a", start, end, { revision: 2 })],
+        "demo-user"
+      )
+    ).not.toBe(base)
+    expect(
+      mineSignature(
+        [
+          reservation("a", start, end, {
+            checkIn: { at: toSeoulIso(start), by: "user" },
+          }),
+          reservation("o", start, end, {
+            revision: 5,
+            createdBy: { kind: "user", id: "demo-admin" },
+          }),
+        ],
+        "demo-user"
+      )
+    ).toBe(base)
+    expect(mineSignature([null, 3], "demo-user")).toBe("")
+  })
+
+  test("MB-77 풀리기 전 알림 후보 — 내가 만든 · 취소 · 체크인 · 사용 중 · 끝 · 자동 해제 아님 · 꼴 모르는 값은 건넘", () => {
+    const mine = reservation("mine", start, end)
+    const list: unknown[] = [
+      mine,
+      reservation("other", start, end, {
+        createdBy: { kind: "user", id: "demo-admin" },
+      }),
+      reservation("cancelled", start, end, { cancelled: true }),
+      reservation("checked", start, end, {
+        checkIn: { at: toSeoulIso(start), by: "occupancy" },
+      }),
+      reservation("used", start, end, { status: "inUse" }),
+      reservation("released", start, end, { status: "released" }),
+      reservation("terminal", start, end, {
+        createdBy: { kind: "terminal", id: "demo-user" },
+      }),
+      null,
+      "x",
+      { id: 1 },
+    ]
+    const c = releaseCandidates(list, "demo-user")
+    expect(c).toEqual([
+      {
+        id: "mine",
+        roomId: "room-a",
+        startAt: start,
+        releaseAt: start + 10 * M,
+      },
+    ])
+    const one = c[0]!
+    // 때 — 풀릴 시각 − 5분 ≤ 지금 < 풀릴 시각
+    expect(inNoticeWindow(one, one.releaseAt - RELEASE_NOTICE_MS - 1)).toBe(
+      false
+    )
+    expect(inNoticeWindow(one, one.releaseAt - RELEASE_NOTICE_MS)).toBe(true)
+    expect(inNoticeWindow(one, one.releaseAt - 1)).toBe(true)
+    expect(inNoticeWindow(one, one.releaseAt)).toBe(false)
+    expect(RELEASE_NOTICE_MS).toBe(5 * M)
+    // 한 번만 — 세대마다 다른 열쇠
+    expect(releaseNoticeKey("g1", "mine")).not.toBe(
+      releaseNoticeKey("g2", "mine")
+    )
+  })
+
+  test("MB-77 알림 글 — 웹 토스트와 같은 글 · 「자동 해제」(옛 말 「풀림」을 쓰지 않음)", () => {
+    expect(messages.rooms.releaseSoon("10:00", "회의실 A")).toBe(
+      "10:00 회의실 A 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오"
+    )
+    expect(messages.rooms.checkedIn("10:03", "회의실 A")).toBe(
+      "10:03 회의실 A에 체크인했습니다"
+    )
   })
 })
 
