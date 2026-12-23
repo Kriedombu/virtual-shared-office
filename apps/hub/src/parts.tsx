@@ -3,12 +3,11 @@ import {
   Alert,
   ButtonGroup,
   ButtonLink,
-  CardGrid,
   Code,
-  LinkCard,
   Photo,
   Prose,
   RetryButton,
+  Row,
   Stack,
 } from "kriedombu-ui"
 import { demoLink, urls } from "./config.ts"
@@ -31,14 +30,8 @@ export function ServerNotice({ status }: { readonly status: ServerStatus }) {
         />
       )
     case "ready":
-      return (
-        <Alert
-          tone="success"
-          live="status"
-          title={t.server.ready}
-          description={t.server.readyText}
-        />
-      )
+      // 준비되면 알림을 걷는다(사용자 2026-12-24 「서버가 준비되었습니다는 지워」)
+      return null
     case "unreachable":
       return (
         <Alert
@@ -111,33 +104,33 @@ export function AppButtons({ app }: { readonly app: AppId }) {
   }
 }
 
-/** 모바일 길 넷(H-1.5) — QR은 카드 하나(CardGrid 작은 카드 · 크기는 패키지가 정함). 카드가 곧 exps:// 링크라 휴대폰에서는 누르면 Expo Go로 열린다(업계 대조 H7) */
+/** 모바일 길 넷(H-1.5) — QR 그림 옆에 설명 · 손으로 칠 주소 · 단추(사용자 2026-12-24 「qr은 카드로 만들지마」 · 가로로 길게) */
 function MobileWays() {
   const m = t.apps.mobile
   return (
-    <Stack gap="item">
-      <CardGrid size="sm" photoRatio="1:1">
-        <LinkCard
-          href={urls.expoGo}
-          title={m.expoGo}
-          description={m.qrCaption}
-          media={<Photo src="/shots/mobile-expo-go-qr.png" alt={m.qrAlt} />}
-        />
-      </CardGrid>
-      <Prose>
-        <p>
-          {m.address} <Code>{urls.expoGo}</Code>
-        </p>
-      </Prose>
-      <ButtonGroup align="start">
-        <ButtonLink href={urls.mobile}>{m.browser}</ButtonLink>
-        <ButtonLink variant="outline" href={urls.apk}>
-          {m.apk}
-        </ButtonLink>
-        <ButtonLink variant="outline" href={urls.iosSim}>
-          {m.iosSim}
-        </ButtonLink>
-      </ButtonGroup>
-    </Stack>
+    <Row gap="card" align="start">
+      <div className="hub-qr">
+        <Photo src="/shots/mobile-expo-go-qr.png" alt={m.qrAlt} ratio="1:1" />
+      </div>
+      <div className="hub-grow">
+        <Stack gap="item">
+          <Prose>
+            <p>{m.qrCaption}</p>
+            <p>
+              {m.address} <Code>{urls.expoGo}</Code>
+            </p>
+          </Prose>
+          <ButtonGroup align="start">
+            <ButtonLink href={urls.mobile}>{m.browser}</ButtonLink>
+            <ButtonLink variant="outline" href={urls.apk}>
+              {m.apk}
+            </ButtonLink>
+            <ButtonLink variant="outline" href={urls.iosSim}>
+              {m.iosSim}
+            </ButtonLink>
+          </ButtonGroup>
+        </Stack>
+      </div>
+    </Row>
   )
 }

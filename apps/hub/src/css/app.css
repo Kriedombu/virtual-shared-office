@@ -1,1 +1,28 @@
-/* 앱 CSS — 패키지 부품을 덮지 않는다(5-2절 1번). 지금은 규칙이 없다 */
+/* 앱 CSS — 패키지 부품을 덮지 않는다(5-2절 1번). 앱이 만든 감쌈(div)에만 규칙을 준다. 간격은 패키지 토큰
+   - .hub-row · .hub-cell: 같은 줄 앱 카드의 높이를 맞춘다(사용자 2026-12-24). Columns는 칸을 위쪽 정렬로 둬 높이가 내용마다 달라진다 —
+     Columns가 같은 높이 옵션을 갖게 되면 Columns로 바꾼다(docs/kriedombu-ui-요청.md K-29). 줄 안 칸은 늘 같은 높이이고(flex 줄의 기본 늘임),
+     칸 안 패널은 칸 높이를 채운다(grid 칸의 기본 늘임). 좁아지면 미디어 쿼리 없이 줄을 바꾼다(flex-wrap)
+   - .hub-qr · .hub-grow: QR 그림의 너비(그림은 패키지 Photo 1:1이 칸을 채움) · 그 옆 글이 남은 너비를 채워 QR과 나란히 선다(좁으면 아래로) */
+.hub-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kui-space-4);
+}
+
+.hub-cell {
+  display: grid;
+  flex: 1 1 18rem;
+}
+
+.hub-cell[data-wide] {
+  flex: 2 1 28rem;
+}
+
+.hub-qr {
+  flex: none;
+  inline-size: 9rem;
+}
+
+.hub-grow {
+  flex: 1 1 16rem;
+}

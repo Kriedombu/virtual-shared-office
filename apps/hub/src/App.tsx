@@ -26,15 +26,10 @@ export function App() {
       tools={[{ href: urls.repo, label: t.source, icon: <CodeIcon /> }]}
       top={{ label: t.siteNotice, text: t.shared, shortText: t.sharedShort }}
       footer={{
-        groups: [
-          {
-            title: t.footer.docs,
-            links: [
-              { href: `${urls.repo}#readme`, label: t.footer.readme },
-              { href: doc("docs/judgement"), label: t.footer.judgement },
-              { href: doc("docs/decisions.md"), label: t.footer.decisions },
-            ],
-          },
+        links: [
+          { href: `${urls.repo}#readme`, label: t.footer.readme },
+          { href: doc("docs/judgement"), label: t.footer.judgement },
+          { href: doc("docs/decisions.md"), label: t.footer.decisions },
         ],
         lines: [t.footer.line],
       }}
@@ -49,7 +44,7 @@ export function App() {
             href: demoLink(urls.web, "user"),
           },
           secondaryAction: { label: t.hero.secondary, href: urls.repo },
-          media: { src: "/shots/web-dashboard.png", alt: t.hero.mediaAlt },
+          media: { src: "/shots/hero-dashboard.png", alt: t.hero.mediaAlt },
         }}
         notice={<ServerNotice status={status} />}
       >

@@ -19,8 +19,6 @@ export const messages = {
     wakingTitle: "서버를 깨우는 중입니다",
     waking: (s: number) =>
       `무료 서버라 15분 넘게 쓰지 않으면 잠듭니다. 깨우는 데 약 50초 걸립니다(${s}초 지남). 앱은 지금 열어도 됩니다.`,
-    ready: "서버가 준비되었습니다",
-    readyText: "어느 앱이든 바로 열립니다.",
     unreachableTitle: "서버에 닿지 않습니다",
     unreachable:
       "잠시 뒤 다시 시도해 주세요. 앱 화면은 열리지만 기기 상태가 보이지 않을 수 있습니다.",
@@ -71,7 +69,6 @@ export const messages = {
     trial: "체험 단말로 시작",
   },
   footer: {
-    docs: "문서",
     readme: "README",
     judgement: "판정 표",
     decisions: "결정 기록",
