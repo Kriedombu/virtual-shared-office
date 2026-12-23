@@ -4,13 +4,14 @@ import { expect, test } from "vitest"
 import { messages } from "./messages.ts"
 import { REVERTS, revertText } from "./model.ts"
 
-// 공개 레포의 판정 표 · README — 문구 둘(AD-13) · 다시 뜰 때의 표(AD-14)를 그 글과 맞춰 본다
+// 공개 레포의 판정 표 · README 자세히 — 문구 둘(AD-13) · 다시 뜰 때의 표(AD-14)를 그 글과 맞춰 본다
+// (다시 뜰 때의 표는 README 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」이 요약만 두고 docs/README-자세히.md 같은 제목 절로 옮겼다)
 const DOCS = import.meta.glob<string>(
-  ["../../../docs/judgement/10-admin.md", "../../../README.md"],
+  ["../../../docs/judgement/10-admin.md", "../../../docs/README-자세히.md"],
   { query: "?raw", import: "default", eager: true }
 )
 const judgement = DOCS["../../../docs/judgement/10-admin.md"] ?? ""
-const readme = DOCS["../../../README.md"] ?? ""
+const readme = DOCS["../../../docs/README-자세히.md"] ?? ""
 
 /** 모든 글 — 함수는 흉내 값으로 불러 글을 얻는다(세대 글은 slice를 부르므로 흉내 값은 글로) */
 function texts(
@@ -74,9 +75,9 @@ test("AD-13 문구 둘이 판정 표(플랜 452행)의 글자 그대로", () => 
   )
 })
 
-test("AD-14 「재시작되면 돌아가는 것」 줄이 README 표(플랜 3장 3번)와 같다", () => {
-  // README 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」(제목은 플랜 487행 글 그대로) 표의 줄 → 이 패널의 줄 · 그 줄이 초기 데이터로 복구인지 삭제됨인지
-  // (제목은 판정 표 13 DR-43 · 루트 `pnpm check:readme`가 지킨다 — 제목을 바꾸면 그 검사가 먼저 빨강)
+test("AD-14 「재시작되면 돌아가는 것」 줄이 README 자세히 표(플랜 3장 3번)와 같다", () => {
+  // docs/README-자세히.md 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」(제목은 플랜 487행 글 그대로) 표의 줄 → 이 패널의 줄 · 그 줄이 초기 데이터로 복구인지 삭제됨인지
+  // (README의 같은 제목은 판정 표 13 DR-43 · 루트 `pnpm check:readme`가 지킨다 · 자세히 쪽 제목 · 표 자리가 바뀌면 아래 toBeTruthy가 빨강)
   const table = readme
     .split("## 서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것")[1]
     ?.split("\n\n")[2]

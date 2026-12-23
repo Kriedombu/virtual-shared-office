@@ -1,7 +1,7 @@
 // 모바일 디자인을 사람이 직접 보고 찍는 실행기 — `pnpm design:mobile ios`(기본) · `pnpm design:mobile android`
-// ios: iPhone 18 Pro 시뮬레이터를 켜고 앱(README 길 4 빌드)이 없으면 받아 깐 뒤 엶. 화면 찍기는 기기 창(Simulator · Xcode 27은 DeviceHub)에서 Cmd+S(바탕화면에 PNG)
-// android: 360×800 에뮬레이터(AVD spike_360x800_api36)를 켜고 앱(README 길 3 설치 파일)이 없으면 받아 깐 뒤 엶. 찍기는 에뮬레이터 옆 막대의 사진기 단추
-// 빌드 주소는 README 「모바일 보는 길 넷」의 길 3 · 4 링크 한 곳에서 읽는다. 앱은 실행할 때 채널 preview 업데이트를 받아 다음 실행에 쓰므로 두 번 연다
+// ios: iPhone 18 Pro 시뮬레이터를 켜고 앱(README 「공개 주소」 표의 iOS 시뮬레이터 빌드)이 없으면 받아 깐 뒤 엶. 화면 찍기는 기기 창(Simulator · Xcode 27은 DeviceHub)에서 Cmd+S(바탕화면에 PNG)
+// android: 360×800 에뮬레이터(AVD spike_360x800_api36)를 켜고 앱(README 「공개 주소」 표의 Android 설치 파일)이 없으면 받아 깐 뒤 엶. 찍기는 에뮬레이터 옆 막대의 사진기 단추
+// 빌드 주소는 README 「공개 주소」 표의 .apk · .tar.gz 링크에서 읽는다(README 안 첫 링크 — 같은 주소가 docs/README-자세히.md 「모바일 보는 길 넷」에도 있음). 앱은 실행할 때 채널 preview 업데이트를 받아 다음 실행에 쓰므로 두 번 연다
 // 끝: ios는 열고 바로 끝남 · android는 에뮬레이터 창을 닫거나 Ctrl+C로 끝남. 성공 · 실패 모두 알림 도우미(GATE_NOTIFY · 없으면 홈의 .claude/hooks/notify-done.sh)
 import { spawn, spawnSync } from "node:child_process"
 import {
@@ -63,7 +63,10 @@ async function ios() {
   const has = sh("xcrun", ["simctl", "get_app_container", dev.udid, BID])
   if (has.status !== 0) {
     const url = link("tar\\.gz")
-    if (!url) throw new Error("README에서 길 4 빌드 주소를 찾지 못했습니다")
+    if (!url)
+      throw new Error(
+        "README 「공개 주소」 표에서 iOS 시뮬레이터 빌드 주소를 찾지 못했습니다"
+      )
     const tgz = join(work, "app.tar.gz")
     download(url, tgz)
     const dir = join(work, "x")
@@ -119,7 +122,9 @@ async function android() {
   if (!a("shell", "pm", "path", BID).stdout.includes("package:")) {
     const url = link("apk")
     if (!url)
-      throw new Error("README에서 길 3 설치 파일 주소를 찾지 못했습니다")
+      throw new Error(
+        "README 「공개 주소」 표에서 Android 설치 파일 주소를 찾지 못했습니다"
+      )
     const apk = join(work, "app.apk")
     download(url, apk)
     if (a("install", "-r", apk).status) throw new Error("설치 실패")
