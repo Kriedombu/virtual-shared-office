@@ -298,7 +298,7 @@ export function Anomalies({
   }
 
   return (
-    <Panel data-part="anomalies">
+    <Panel data-part="anomalies" data-tour="live-anomaly live-ack">
       <Disclosure
         title={a.title}
         subtitle={

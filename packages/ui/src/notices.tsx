@@ -223,25 +223,25 @@ export type SharedDemoText = {
   readonly shortText: string
 }
 
-/** web 서랍 본문의 글 — 함께 쓰는 공간 글 · 되돌리는 법(앱이 넘김 — U-14) */
+/** kiosk Drawer 본문의 글 — 함께 쓰는 공간 글 · 되돌리는 법(앱이 넘김 — U-14) */
 export type SharedDemoPanelText = {
-  /** 함께 쓰는 한 공간이라는 것 — 서랍 안은 줄을 바꿔 다 보이므로 넓은 글 하나(짧은 글은 한 줄 띠의 것 — SharedDemoText) */
+  /** 함께 쓰는 한 공간이라는 것 — Drawer 안은 줄을 바꿔 다 보이므로 넓은 글 하나(짧은 글은 한 줄 띠의 것 — SharedDemoText) */
   readonly text: string
   /** 되돌리는 법 한 줄 — 매일 04:00(Asia/Seoul) 처음 상태로 · 관리자의 처음 상태로 단추 */
   readonly reset: string
 }
 
 /**
- * web — 페이지 머리의 「데모 안내」 단추가 여는 서랍(kriedombu-ui `Drawer`)의 본문(D-037 — 본문 맨 위 카드를 없앰).
+ * kiosk — 「데모 안내」 단추가 여는 kriedombu-ui `Drawer`의 본문(D-037 — 본문 맨 위 카드를 없앰 · web은 D-077부터 둘러보기라 쓰지 않음).
  * 차례: 함께 쓰는 공간 글 → 시나리오 안내 자리(children — 앱이 그림) → 되돌리는 법.
- * 서랍 · 머리 배지 · 단추 · 열림 저장은 앱이 정한다 — 이 부품은 본문만
+ * Drawer · 머리 배지 · 단추 · 열림 저장은 앱이 정한다 — 이 부품은 본문만
  */
 export function SharedDemoPanel({
   t,
   children,
 }: {
   readonly t: SharedDemoPanelText
-  /** 시나리오 안내(웹 W1-52) */
+  /** 시나리오 안내(키오스크 데모 안내) */
   readonly children?: ReactNode
 }) {
   return (

@@ -54,12 +54,12 @@ async function main() {
             .first()
             .waitFor({ timeout: STEP_MS })
         }
-        // 처음 들어오면 열리는 「데모 안내」 서랍(W1-11)은 닫고 찍는다 — 화면 본문이 대표 화면이다
+        // 처음 들어오면 뜨는 「데모 안내」 첫 안내 카드(W1-11 · D-077)는 닫고 찍는다 — 화면 본문이 대표 화면이다
         const guide = page.getByRole("dialog", { name: "데모 안내" })
         if (await guide.isVisible()) {
           await page.keyboard.press("Escape")
           await guide.waitFor({ state: "hidden", timeout: STEP_MS })
-          // 서랍이 돌려준 초점의 고리(키보드로 닫아 보임)를 그림에 남기지 않음 — 상단 바의 빈 자리를 한 번 눌러
+          // 안내 카드가 돌려준 초점의 고리(키보드로 닫아 보임)를 그림에 남기지 않음 — 상단 바의 빈 자리를 한 번 눌러
           // 입력 방식을 포인터로 바꾼다(React Aria는 키보드로 옮긴 초점에만 고리를 그림 · blur만으로는 늦게 돌아온 초점에 고리가 남았다)
           await page.waitForTimeout(300)
           await page.mouse.click(760, 30)

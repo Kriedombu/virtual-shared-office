@@ -1,22 +1,157 @@
-// 판정 표 07 W1-52 — 데모 시나리오 안내(W1-11 「데모 안내」 Drawer 안 · D-037 · D-065 · 엔진 셋 +3폭)
-// 시나리오 셋(① 실시간 관제 ② 명령과 실제 상태 ③ 사용자 웹 → 관리자 웹 → 키오스크 반영) · 시나리오마다 해 볼 것 3-5줄 · 줄마다 설명 한 줄 ·
-// 웹 안 화면 줄은 앱 안 이동(페이지를 새로 부르지 않음) · 관리자 웹 · 키오스크 줄은 새 탭 · 일반 사용자에게 관리자 줄 안내 · 되돌리는 법 한 줄
-// 개발 기록은 싣지 않음(D-065): 판정 표 링크 · 판정 ID · 「확인할 것」 머리말 · 「다 봄」 체크 상자가 Drawer에 없다
-// W1-62(D-071): 「회의실 예약」 줄 하나에만 「예시 보기」 → 예시 대화상자(GIF · 멈춤 ↔ 재생 · 움직임 줄이기면 멈춘 채 · Esc로 닫으면 Drawer가 남음)
-// Drawer는 모달 — 웹 안 화면 줄을 누르면 앱 안 이동과 함께 Drawer가 닫혀 옮겨 간 화면을 바로 쓸 수 있다(메뉴를 누르려고 Drawer를 닫지 않음)
-export const name = "W1-52 데모 시나리오 안내"
+// 판정 표 07 W1-52 · W1-62 — 데모 안내 둘러보기(스포트라이트 투어 · D-077 — 사용자 「오버레이가 뜨고 봐야하는 곳은 오버레이가 비어있고 옆에 설명이 뜨면」)
+// 첫 안내(함께 쓰는 공간 · 시나리오 셋 · 되돌리는 법) → 시나리오 줄마다: 그 화면으로 앱 안 이동(페이지를 새로 부르지 않음) · 볼 곳만 밝히고 나머지는 어둡게 덮음 ·
+//   밝힌 곳은 눌러 볼 수 있고 어두운 곳은 누름을 막음 · 설명 카드는 밝힌 곳 옆(가리지 않음 · 360은 아래에 붙임) · 단계가 바뀌면 카드 제목으로 초점 ·
+//   「n / 10」 · 이전 · 다음 · 마치기 · 닫기 · Esc · 관리자 웹 · 키오스크 단계는 새 탭 링크(밝힐 곳 없음) · 일반 사용자에게 관리자 줄 안내 ·
+//   볼 곳이 화면에 없으면 「그 화면으로 가기」 · 개발 기록 없음(D-065)
+// W1-62(D-071): 「회의실 예약」 단계에만 「예시 보기」 → 예시 대화상자(GIF · 멈춤 ↔ 재생 · 움직임 줄이기면 멈춘 채 · Esc로 닫으면 둘러보기로 돌아옴)
+export const name = "W1-52 · W1-62 데모 안내 둘러보기"
 
 const card = (page) => page.getByRole("dialog", { name: "데모 안내" })
-const step = (page, id) => card(page).locator(`[data-step="${id}"]`)
+const stepOf = (page) =>
+  page.locator('[data-part="tour"]').getAttribute("data-tour-step")
 
 const example = (page) =>
   page.getByRole("dialog", { name: "예시: 회의실 예약" })
 
-/** 예시 대화상자 — 연 때 재생(움직임 줄이기면 멈춘 채) · 그림을 받음 · 멈춤 ↔ 재생 · Esc로 닫으면 Drawer가 남음 */
+/** 단계마다 가는 곳(주소) — 관리자 웹 · 키오스크는 이동하지 않음 */
+const STEPS = [
+  ["live-refresh", "/dashboard"],
+  ["live-anomaly", "/dashboard"],
+  ["live-ack", "/dashboard"],
+  ["live-drop", "/control?device=room-a-light-1"],
+  ["command-on", "/control?device=room-a-light-1"],
+  ["command-timeout", "/control?device=room-a-light-1"],
+  ["command-retry", "/control?device=room-a-light-1"],
+  ["flow-book", "/rooms"],
+  ["flow-admin", undefined],
+  ["flow-kiosk", undefined],
+]
+const ADMIN_ONLY = new Set(["live-ack", "flow-admin"])
+
+/** 둘러보기 그림 — 밝힌 칸 · 짚은 요소 · 카드 · 초점 · 누름이 닿는 곳 */
+function geometry(page) {
+  return page.evaluate(() => {
+    const tour = document.querySelector('[data-part="tour"]')
+    const id = tour?.getAttribute("data-tour-step") ?? null
+    const box = (el) => {
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }
+    }
+    const targets = [
+      ...document.querySelectorAll(`[data-tour~="${id}"]`),
+    ].filter((e) => {
+      const r = e.getBoundingClientRect()
+      return r.width > 0 && r.height > 0
+    })
+    const holeEl = document.querySelector('[data-part="tour-hole"]')
+    const cardEl = document.querySelector('[data-part="tour-card"]')
+    const hole = box(holeEl)
+    const cardBox = box(cardEl)
+    const target = box(targets[0])
+    const inside = (p, b) =>
+      b !== null &&
+      p.x >= b.left &&
+      p.x <= b.right &&
+      p.y >= b.top &&
+      p.y <= b.bottom
+    // 밝힌 칸 가운데를 누르면 짚은 요소 안 · 밝힌 칸 밖(카드도 아닌 곳)을 누르면 어둡게 덮은 조각
+    let reach = null
+    if (hole !== null) {
+      const el = document.elementFromPoint(
+        (hole.left + hole.right) / 2,
+        (hole.top + hole.bottom) / 2
+      )
+      reach = el !== null && targets.some((t) => t.contains(el))
+    }
+    const corners = [
+      { x: 2, y: 2 },
+      { x: innerWidth - 2, y: 2 },
+      { x: 2, y: innerHeight - 2 },
+      { x: innerWidth - 2, y: innerHeight - 2 },
+    ].filter((p) => !inside(p, hole) && !inside(p, cardBox))
+    const blocked = corners.every(
+      (p) =>
+        document.elementFromPoint(p.x, p.y)?.getAttribute("data-part") ===
+        "tour-shade"
+    )
+    const active = document.activeElement
+    // 볼 곳이 기기 카드(비모달 팝오버) 안 — 초점은 그 카드에(밖으로 옮기면 카드가 닫힘)
+    const popover = targets[0]?.closest('[role="dialog"]') ?? null
+    return {
+      inPopover: popover !== null,
+      focusInPopover: popover !== null && popover.contains(active),
+      id,
+      side: tour?.getAttribute("data-side") ?? null,
+      hole,
+      target,
+      card: cardBox,
+      measured: cardEl?.getAttribute("data-measured") === "true",
+      reach,
+      blocked: corners.length > 0 && blocked,
+      focus:
+        active !== null &&
+        cardEl !== null &&
+        cardEl.contains(active) &&
+        /^H[2-6]$/.test(active.tagName),
+      view: { width: innerWidth, height: innerHeight },
+      path: location.pathname + location.search,
+    }
+  })
+}
+
+/** 밝힌 칸이 짚은 요소(화면 안으로 자른 크기)를 감싸는지 */
+const covers = (outer, inner, view) =>
+  outer !== null &&
+  inner !== null &&
+  outer.top <= Math.max(0, inner.top) + 1 &&
+  outer.left <= Math.max(0, inner.left) + 1 &&
+  outer.bottom >= Math.min(view.height, inner.bottom) - 1 &&
+  outer.right >= Math.min(view.width, inner.right) - 1
+const overlaps = (a, b) =>
+  a !== null &&
+  b !== null &&
+  a.left < b.right - 1 &&
+  b.left < a.right - 1 &&
+  a.top < b.bottom - 1 &&
+  b.top < a.bottom - 1
+
+/** 밝힌 칸이 짚은 요소를 감싸고 카드가 제자리를 잡을 때까지(스크롤 · 팝오버가 열리는 움직임 뒤) */
+async function settled(ctx, page, id, what) {
+  await ctx.waitFor(`W1-52 ${what} ${id} 볼 곳 밝힘`, async () => {
+    const g = await geometry(page)
+    return g.id === id && g.measured && covers(g.hole, g.target, g.view)
+  })
+  // 같은 그림이 두 번 이어지면 멈춘 것(부드러운 스크롤 · 위치 옮김 끝)
+  let prev = ""
+  await ctx.waitFor(`W1-52 ${what} ${id} 자리 멈춤`, async () => {
+    const g = JSON.stringify(await geometry(page))
+    const same = g === prev
+    prev = g
+    return same
+  })
+  return geometry(page)
+}
+
+/** 다음을 눌러 그 단계까지 */
+async function stepTo(ctx, page, id) {
+  for (let i = 0; i < STEPS.length + 1; i += 1) {
+    const now = await stepOf(page)
+    if (now === id) return
+    await card(page)
+      .locator('[data-part="tour-next"],[data-part="tour-start"]')
+      .click()
+    await ctx.waitFor(
+      `W1-52 ${now} 다음 단계로`,
+      async () => (await stepOf(page)) !== now
+    )
+  }
+  throw new Error(`W1-52 ${id} 단계에 닿지 못함`)
+}
+
+/** 예시 대화상자 — 연 때 재생(움직임 줄이기면 멈춘 채) · 그림을 받음 · 멈춤 ↔ 재생 · Esc로 닫으면 둘러보기로 돌아옴 */
 async function checkExample(ctx, page, { reduced }) {
-  await step(page, "flow-book")
-    .getByRole("button", { name: "예시 보기" })
-    .click()
+  await card(page).locator('[data-part="guide-example-open"]').click()
   await example(page).waitFor()
   const img = example(page).locator("img")
   const media = async () =>
@@ -54,155 +189,216 @@ async function checkExample(ctx, page, { reduced }) {
   await expectState(!reduced, "한 번 더 누름")
   await page.keyboard.press("Escape")
   await ctx.waitFor(
-    "W1-62 Esc로 예시 대화상자 닫힘",
-    async () => (await example(page).count()) === 0
+    "W1-62 Esc로 예시 대화상자 닫힘 · 둘러보기로 돌아옴",
+    async () =>
+      (await example(page).count()) === 0 &&
+      (await card(page).count()) === 1 &&
+      (await stepOf(page)) === "flow-book"
   )
 }
 
 export async function run(ctx) {
   const { page } = await ctx.open()
   await ctx.signIn(page, ctx.base, "admin")
-  const expand = (p) => ctx.openDemoGuide(p)
-  await expand(page)
+  await page.evaluate(() => {
+    window.__vsoNoReload = true
+  })
+  await ctx.openDemoGuide(page)
 
-  // ── 시나리오 셋 · 줄 수 · 줄마다 설명 한 줄(줄 글 뒤에 설명이 붙음) ──
-  const scenarios = await card(page)
-    .locator("[data-scenario]")
-    .evaluateAll((els) =>
-      els.map((e) => {
-        const rows = [...e.querySelectorAll("[data-step]")]
-        return {
-          id: e.getAttribute("data-scenario"),
-          steps: rows.length,
-          described: rows.filter((r) => {
-            const title = r.querySelector("a")?.textContent ?? ""
-            return r.textContent.replace(title, "").trim().length > 0
-          }).length,
-        }
-      })
-    )
+  // ── 첫 안내 — 함께 쓰는 공간 · 시나리오 셋 · 되돌리는 법 · 화면 전체를 덮음 · 초점은 카드 제목 · 개발 기록 없음(D-065) ──
+  const intro = await geometry(page)
   ctx.check(
-    scenarios.map((s) => s.id).join() === "live,command,flow",
-    `W1-52 시나리오 ${scenarios.map((s) => s.id).join(" · ")}`
+    intro.id === "intro" && intro.side === "center" && intro.hole === null,
+    `W1-52 첫 안내 — 단계 ${intro.id} · 자리 ${intro.side} · 밝힌 칸 ${JSON.stringify(intro.hole)}`
   )
-  for (const s of scenarios) {
-    ctx.check(
-      s.steps >= 3 && s.steps <= 5,
-      `W1-52 ${s.id} 해 볼 것 ${s.steps}줄`
-    )
-    ctx.check(s.described === s.steps, `W1-52 ${s.id} 설명이 빠진 줄`)
-  }
-  const cardText = await card(page).innerText()
+  ctx.check(intro.focus, "W1-52 첫 안내 — 초점이 카드 제목에 없음")
+  ctx.check(intro.blocked, "W1-52 첫 안내 — 어두운 곳이 누름을 막지 않음")
+  const introText = await card(page).innerText()
   for (const want of [
     "① 실시간 관제",
     "② 명령과 실제 상태",
     "③ 사용자 웹 → 관리자 웹 → 키오스크 반영",
     "되돌리는 법",
   ])
-    ctx.check(cardText.includes(want), `W1-52 Drawer에 「${want}」 없음`)
+    ctx.check(introText.includes(want), `W1-52 첫 안내에 「${want}」 없음`)
+  await ctx.wide(ctx, page, "W1-52 첫 안내")
 
-  // ── 개발 기록 없음(D-065) — 판정 표 글 · 판정 ID · 「확인할 것」 · 「다 봄」 · 체크 상자 · 판정 표 파일 링크 ──
+  // ── 시나리오 줄 열 — 다음을 눌러 끝까지 ──
+  const seen = []
+  const texts = []
+  for (const [i, [id, path]] of STEPS.entries()) {
+    await stepTo(ctx, page, id)
+    if (path !== undefined)
+      await ctx.waitFor(
+        `W1-52 ${id} ${path}로 앱 안 이동`,
+        async () =>
+          (await page.evaluate(() => location.pathname + location.search)) ===
+          path
+      )
+    const text = await card(page).innerText()
+    texts.push(text)
+    ctx.check(
+      text.includes(`${i + 1} / ${STEPS.length}`),
+      `W1-52 ${id} 카드에 「${i + 1} / ${STEPS.length}」 없음`
+    )
+    ctx.check(
+      !text.includes("관리자로 들어가면"),
+      `W1-52 관리자에게 ${id} 줄 안내가 보인다`
+    )
+    if (path === undefined) {
+      const g = await geometry(page)
+      ctx.check(
+        g.hole === null && g.side === "center" && g.blocked,
+        `W1-52 ${id} — 밝힌 칸 ${JSON.stringify(g.hole)} · 자리 ${g.side}(웹 밖 단계는 가운데 카드)`
+      )
+      const a = card(page).locator('[data-part="tour-external"]')
+      ctx.check(
+        (await a.getAttribute("target")) === "_blank",
+        `W1-52 ${id} 링크가 새 탭이 아님`
+      )
+      seen.push(`${id} 새 탭`)
+    } else {
+      const g = await settled(ctx, page, id, "1280")
+      ctx.check(
+        g.reach,
+        `W1-52 ${id} 밝힌 칸 가운데를 누르면 짚은 요소에 닿지 않음`
+      )
+      ctx.check(g.blocked, `W1-52 ${id} 어두운 곳이 누름을 막지 않음`)
+      ctx.check(
+        !overlaps(g.card, g.hole),
+        `W1-52 ${id} 카드(${g.side})가 밝힌 곳을 가림 — 카드 ${JSON.stringify(g.card)} · 칸 ${JSON.stringify(g.hole)}`
+      )
+      // 초점은 카드 제목 — 볼 곳이 기기 카드(비모달 팝오버) 안이면 그 카드에 남아도 됨(팝오버는 초점이 밖으로 나가면 닫혀 앱이 빼앗지 않음)
+      ctx.check(
+        g.focus || (g.inPopover && g.focusInPopover),
+        `W1-52 ${id} 초점이 카드 제목에도 볼 곳이 든 기기 카드에도 없음`
+      )
+      seen.push(`${id} ${g.side}`)
+    }
+    if (id === "live-refresh") await ctx.wide(ctx, page, "W1-52 볼 곳 밝힘")
+    // W1-62 — 「회의실 예약」 단계에만 「예시 보기」
+    const opens = await card(page)
+      .locator('[data-part="guide-example-open"]')
+      .count()
+    ctx.check(
+      opens === (id === "flow-book" ? 1 : 0),
+      `W1-62 ${id} 「예시 보기」 ${opens}개`
+    )
+    if (id === "flow-book") await checkExample(ctx, page, { reduced: false })
+  }
+  const all = [introText, ...texts].join("\n")
   for (const [what, re] of [
     ["판정 표", /판정 표/],
     ["판정 ID", /\b[A-Z]{1,2}\d?-\d+\b/],
     ["확인할 것", /확인할 것/],
     ["다 봄", /다 봄/],
   ])
-    ctx.check(!re.test(cardText), `W1-52 Drawer에 개발 기록 「${what}」`)
-  ctx.check(
-    (await card(page).getByRole("checkbox").count()) === 0,
-    "W1-52 Drawer에 체크 상자가 남음"
-  )
-  const links = await card(page)
-    .locator("a")
-    .evaluateAll((els) => els.map((a) => a.getAttribute("href") ?? ""))
-  ctx.check(
-    links.length > 0 &&
-      !links.some((h) => /docs\/judgement|github\.com/.test(h)),
-    `W1-52 Drawer 링크 ${links.length}개 — 판정 표 링크가 남음 ${links.filter((h) => /judgement/.test(h)).join(" ")}`
-  )
-  // 관리자 웹 · 키오스크 줄 — 새 탭
-  for (const id of ["flow-admin", "flow-kiosk"]) {
-    const a = step(page, id).locator("a").first()
-    ctx.check(
-      (await a.getAttribute("target")) === "_blank",
-      `W1-52 ${id} 줄이 새 탭이 아님`
-    )
-  }
-  await ctx.wide(ctx, page, "W1-52 Drawer 열림")
+    ctx.check(!re.test(all), `W1-52 둘러보기에 개발 기록 「${what}」`)
 
-  // ── W1-62 예시 GIF(D-071) — 「회의실 예약」 줄 하나에만 「예시 보기」 · 대화상자 · 멈춤 · 재생 · 닫으면 Drawer로 ──
-  const exampleOpeners = card(page).getByRole("button", { name: "예시 보기" })
+  // 마지막 단계 — 「마치기」로 닫고 이 브라우저에 기억 · 페이지를 새로 부르지 않았음
+  const finish = card(page).locator('[data-part="tour-next"]')
   ctx.check(
-    (await exampleOpeners.count()) === 1 &&
-      (await step(page, "flow-book")
-        .getByRole("button", { name: "예시 보기" })
-        .count()) === 1,
-    `W1-62 「예시 보기」 ${await exampleOpeners.count()}개(회의실 예약 줄 하나여야 함)`
+    (await finish.innerText()).trim() === "마치기",
+    `W1-52 마지막 단계 단추 「${(await finish.innerText()).trim()}」`
   )
-  await checkExample(ctx, page, { reduced: false })
+  await finish.click()
+  await card(page).waitFor({ state: "detached" })
   ctx.check(
-    (await card(page).count()) === 1,
-    "W1-62 예시 대화상자를 닫은 뒤 Drawer가 닫힘"
+    (await page.evaluate(() => window.__vsoNoReload === true)) === true,
+    "W1-52 둘러보는 동안 페이지를 새로 불렀다"
+  )
+  ctx.check(
+    (await page.evaluate(
+      (k) => localStorage.getItem(k),
+      ctx.DEMO_GUIDE_CLOSED.key
+    )) === ctx.DEMO_GUIDE_CLOSED.value,
+    "W1-52 마치기 뒤 이 브라우저에 기억하지 않았다"
   )
 
-  // ── 웹 안 화면 줄 → 앱 안 이동(페이지를 새로 부르지 않음) ──
+  // ── 이전 · 볼 곳이 없을 때 「그 화면으로 가기」 · Esc ──
+  await page
+    .getByRole("link", { name: "관제 대시보드", exact: true })
+    .first()
+    .click()
+  await ctx.waitLive(page)
+  await ctx.openDemoGuide(page)
+  await stepTo(ctx, page, "live-anomaly")
+  await card(page).locator('[data-part="tour-prev"]').click()
+  await ctx.waitFor(
+    "W1-52 이전 — 앞 단계로",
+    async () => (await stepOf(page)) === "live-refresh"
+  )
+  await settled(ctx, page, "live-refresh", "이전")
+  // 앱 안 이동으로 볼 곳이 없는 화면에 감 → 찾지 못함 안내 · 「그 화면으로 가기」로 돌아와 다시 밝힘
   await page.evaluate(() => {
-    window.__vsoNoReload = true
+    history.pushState(null, "", "/rooms")
+    dispatchEvent(new Event("vso:navigate"))
   })
-  for (const [id, path] of [
-    ["live-drop", "/control"],
-    ["flow-book", "/rooms"],
-  ]) {
-    await expand(page)
-    await step(page, id).locator("a").first().click()
-    await page.waitForURL(new RegExp(`${path}(\\?|$)`))
-    await ctx.waitScreen(page, path)
-    ctx.check(
-      await page.evaluate(() => window.__vsoNoReload === true),
-      `W1-52 ${id} 줄이 페이지를 새로 불렀다`
-    )
-    // 앱 안 이동이면 Drawer가 닫힌다(모달이 옮겨 간 화면을 덮지 않음)
-    await ctx.waitFor(
-      `W1-52 ${id} 줄로 옮긴 뒤 Drawer 닫힘`,
-      async () => (await card(page).count()) === 0
-    )
-    // 「실시간 끊김」 줄은 시연용 조명 카드를 연 채로 도면 제어에 닿는다 — 기기 카드는 비모달 팝오버(D-038)라 연 채 메뉴를 한 번에 누른다
-    if (path === "/control")
-      await page.locator('[data-part="device-detail"]').waitFor()
-    await page
-      .getByRole("link", { name: "관제 대시보드", exact: true })
-      .first()
-      .click()
-    await ctx.waitLive(page)
-  }
+  const retry = card(page).locator('[data-part="tour-retry"]')
+  await retry.waitFor()
+  ctx.check(
+    (await card(page).locator('[data-part="tour-missing"]').count()) === 1,
+    "W1-52 볼 곳이 없는데 찾지 못함 안내가 없다"
+  )
+  await retry.click()
+  await settled(ctx, page, "live-refresh", "그 화면으로 가기")
+  ctx.check(
+    (await card(page).locator('[data-part="tour-missing"]').count()) === 0,
+    "W1-52 다시 밝혔는데 찾지 못함 안내가 남음"
+  )
+  await page.keyboard.press("Escape")
+  await card(page).waitFor({ state: "detached" })
 
-  // ── W1-62 움직임 줄이기 — 예시를 멈춘 채로 엶 ──
-  const { page: calm } = await ctx.open({ reducedMotion: "reduce" })
-  await ctx.signIn(calm, ctx.base, "user")
-  await expand(calm)
-  await checkExample(ctx, calm, { reduced: true })
-  await calm.context().close()
+  // ── 360 — 카드는 위나 아래에 붙고 화면 안 · 밝힌 곳을 가리지 않음 ──
+  const { height } = page.viewportSize()
+  await page.setViewportSize({ width: 360, height })
+  await ctx.openDemoGuide(page)
+  for (const id of ["live-refresh", "command-on", "flow-book"]) {
+    await stepTo(ctx, page, id)
+    const g = await settled(ctx, page, id, "360")
+    ctx.check(
+      g.side === "dock" &&
+        g.card.left >= 0 &&
+        g.card.right <= g.view.width &&
+        g.card.bottom <= g.view.height,
+      `W1-52 360 ${id} 카드 ${g.side} ${JSON.stringify(g.card)}(위나 아래에 붙어 화면 안이어야 함)`
+    )
+    ctx.check(
+      !overlaps(g.card, g.hole),
+      `W1-52 360 ${id} 카드가 밝힌 곳을 가림 — 칸 ${JSON.stringify(g.hole)} · 카드 ${JSON.stringify(g.card)}`
+    )
+    ctx.check(g.reach, `W1-52 360 ${id} 밝힌 칸 가운데가 짚은 요소에 닿지 않음`)
+  }
+  await ctx.closeDemoGuide(page)
+  await page.setViewportSize({ width: 1280, height })
 
   // ── 일반 사용자 — 관리자 줄 안내 ──
   const { page: user } = await ctx.open()
   await ctx.signIn(user, ctx.base, "user")
-  await expand(user)
-  for (const id of ["flow-admin", "live-ack"])
+  await ctx.openDemoGuide(user)
+  for (const [id] of STEPS) {
+    await stepTo(ctx, user, id)
+    const note = await card(user)
+      .locator('[data-part="tour-needs-admin"]')
+      .count()
     ctx.check(
-      (await step(user, id).innerText()).includes(
-        "관리자로 들어가면 해 볼 수 있습니다"
-      ),
-      `W1-52 일반 사용자 ${id} 줄에 안내가 없다`
+      note === (ADMIN_ONLY.has(id) ? 1 : 0),
+      `W1-52 일반 사용자 ${id} 관리자 안내 ${note}개`
     )
-  // 관리자 창의 Drawer는 앱 안 이동 뒤 닫혀 있다 — 다시 열어 견줌
-  await expand(page)
-  ctx.check(
-    !(await step(page, "flow-admin").innerText()).includes("관리자로 들어가면"),
-    "W1-52 관리자에게 관리자 줄 안내가 보인다"
-  )
+    if (id === "flow-admin") break
+  }
   await ctx.wide(ctx, user, "W1-52 일반 사용자 안내")
+  await user.context().close()
+
+  // ── W1-62 움직임 줄이기 — 예시를 멈춘 채로 엶 ──
+  const { page: calm } = await ctx.open({ reducedMotion: "reduce" })
+  await ctx.signIn(calm, ctx.base, "user")
+  await ctx.openDemoGuide(calm)
+  await stepTo(ctx, calm, "flow-book")
+  await checkExample(ctx, calm, { reduced: true })
+  await calm.context().close()
+
   ctx.note(
-    `W1-52 시나리오 ${scenarios.map((s) => `${s.id} ${s.steps}줄`).join(" · ")} · 링크 ${links.length}개(판정 표 0) · 앱 안 이동 2 · 개발 기록 없음 · 예시 GIF 1(멈춤 · 재생 · 움직임 줄이기)`
+    `W1-52 둘러보기 ${STEPS.length}단계 — ${seen.join(" · ")} · 360 아래 붙임 · 이전 · 찾지 못함 → 그 화면으로 · Esc · 예시 GIF(멈춤 · 재생 · 움직임 줄이기)`
   )
 }

@@ -1,5 +1,5 @@
 // W-2 도면 제어 — AdminFrame 안 OverviewPage(폭 꽉 참) + 기기 카드 · 방 카드(D-034 · 와이어프레임 1절 2번 A · 2절 W-2)
-// 제목 · 배지 「함께 쓰는 데모」 · 「데모 안내」 단추(서랍 — W1-11 · D-037 · shell/DemoPage.tsx) · 설명 한 줄(W2-56) → 본문 알림(연결 모드 · 다시 맞춤 · 세대 · 권한) → 위 왼쪽 층 고르기 · 위 오른쪽 방 칠하기(상태 · 재실)와 보기(도면 · 표)
+// 제목 · 배지 「함께 쓰는 데모」 · 「데모 안내」 단추(둘러보기 — W1-11 · D-077 · shell/Tour.tsx) · 설명 한 줄(W2-56) → 본문 알림(연결 모드 · 다시 맞춤 · 세대 · 권한) → 위 왼쪽 층 고르기 · 위 오른쪽 방 칠하기(상태 · 재실)와 보기(도면 · 표)
 // → 흰 카드 안 도면(머리 오른쪽 확대 · 축소 · 맞춤 · 배율 글 / 방 칠 · 방 이름 단추 + 레이어 글 · 기기 표시 = 종류 아이콘 + 상태 점 + 장애 표시) → 범례
 // 기기를 누르면 기기 카드 · 방 이름을 누르면 방 카드(I2 — 기기마다 목표 상태 명령) — 둘 다 폭과 관계없이 비모달 팝오버(D-038 · 판정 표 08 사람이 정할 것 7-9번)
 // 원칙(판정 표 08): 기기 표시 · 방 칠은 보고한 상태만(W2-1) · 명령 진행은 따로(W2-2) · 끊김 · 다시 맞추는 중은 제어 잠금(W2-33 · W2-34 — 카드 안에도 W2-52) ·
@@ -1191,7 +1191,7 @@ function DeviceDetail({
       <DetailList items={items} data-part="card-reported" />
       <CardNotices state={state} offline={offline} controls={controls} />
       {controls && (
-        <Stack gap="item" data-part="controls">
+        <Stack gap="item" data-part="controls" data-tour="command-on">
           <ControlLock locked={snap.controlsLocked}>
             <PowerSwitch
               name={name}
@@ -1225,7 +1225,7 @@ function DeviceDetail({
         </Stack>
       )}
       {controls && (
-        <Stack gap="tight" data-part="progress">
+        <Stack gap="tight" data-part="progress" data-tour="command-retry">
           {latest === undefined ? (
             <CommandProgress text={t.noCommand} tone="neutral" />
           ) : (
@@ -1285,6 +1285,7 @@ function DeviceDetail({
           }
           headingLevel={3}
           data-part="fault-fold"
+          data-tour="live-drop command-timeout"
         >
           <FaultControls
             deviceId={device.id}

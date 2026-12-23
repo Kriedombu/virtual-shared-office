@@ -1,5 +1,5 @@
 // W-1 관제 대시보드 — AdminFrame 안 OverviewPage(width full)(화면 정리 W-1 · 와이어프레임 W-1 · 판정 표 07 W1-54)
-// 영역(위에서부터): 헤더(제목 · 배지 「함께 쓰는 데모」 · 「데모 안내」 단추 → 서랍 W1-11 · W1-52 — D-037 · 설명 한 줄 W1-53 · meta 「1초마다 갱신 · 마지막 갱신 hh:mm:ss」 W1-22)
+// 영역(위에서부터): 헤더(제목 · 배지 「함께 쓰는 데모」 · 「데모 안내」 단추 → 둘러보기 W1-11 · W1-52 — D-037 · D-077 · 설명 한 줄 W1-53 · meta 「1초마다 갱신 · 마지막 갱신 hh:mm:ss」 W1-22)
 //   → notice(연결 모드 · 다시 맞추는 중 · 이상 요약 · 성공 + 경고 · 세대 · 권한 · 재시작) → 수치 카드 여섯
 //   → Split aside(전력 추이 / 보조 칸: 이상 목록 ▾ · 기준 ▾ — 둘 다 접힘) → 방 카드 두 열(넷 — W1-61) → 기기 표(맨 아래 — D-034 1번)
 // 머리는 shell/DemoPage.tsx(OverviewPage + 배지 · 단추 · 서랍 — W-2 · W-3과 같은 부품) · W-1만 첫 방문에 서랍이 저절로 열림(first)
@@ -418,6 +418,7 @@ function Tiles({
   return (
     <LiveStatTiles
       label={t.tiles.label}
+      data-tour="live-refresh"
       stats={stats}
       formatValue={numberText}
     />

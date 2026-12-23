@@ -1,5 +1,5 @@
 // W-3 회의실 예약 · 재실 — AdminFrame 안 OverviewPage(폭 꽉 참 — D-033 · D-034 · 판정 표 09 W3-1)
-// 머리(제목 · 배지 「함께 쓰는 데모」 · 제목 아래 한 줄 · 보조 단추 「데모 안내」(서랍 — W1-11 · D-037 · shell/DemoPage.tsx) · 주 단추 「예약하기」) → notice(연결 · 다시 맞추는 중 · 세대 · 권한 · 로컬 · 「서버가 잠들면…」) →
+// 머리(제목 · 배지 「함께 쓰는 데모」 · 제목 아래 한 줄 · 보조 단추 「데모 안내」(둘러보기 — W1-11 · D-077 · shell/Tour.tsx) · 주 단추 「예약하기」) → notice(연결 · 다시 맞추는 중 · 세대 · 권한 · 로컬 · 「서버가 잠들면…」) →
 // 날짜 줄(‹ · 오늘 · › · 날짜 단추 · 오른쪽 구역) → 탭 「시간표」 · 「도면」 → 시간표 격자(좁은 폭은 방 카드) → 내 예약(오늘)
 // 예약 상세 · 방 상세는 대화상자(W3-64 · W3-65) · 방 상세는 주소 `?room=` · 고른 날짜 · 탭 · 구역도 주소(`?date=&view=&zone=` — W3-51 점검 2)
 // 데이터: 재실 · 기기는 실시간 스냅숏, 예약(실행 기록 · 손 조작 칸 · 상태)은 REST — 실행 기록 · 체크인은 실시간으로 오지 않아 2초마다 다시 받고,
@@ -537,12 +537,14 @@ export function Rooms({
               },
             ]}
             data-part="rooms-tabs"
+            // 데모 안내 둘러보기(D-077) — 넓으면 시간표 · 좁으면 아래 「예약하기」 막대(시간표가 화면보다 길어 밝힌 곳이 화면 전체가 됨)
+            data-tour={wide === false ? undefined : "flow-book"}
           />
           {wide !== false && my}
         </Stack>
       </div>
       {wide === false && (
-        <StickyBar position="sticky" data-part="book-bar">
+        <StickyBar position="sticky" data-part="book-bar" data-tour="flow-book">
           <Button
             variant="primary"
             fullWidth

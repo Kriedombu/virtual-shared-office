@@ -339,14 +339,14 @@ if (paintSpans.length) {
   process.exit(2)
 }
 
-// 데모 안내 서랍의 저장 키 · 값(ctx.open이 미리 넣음)이 앱과 같은지 — 다르면 모든 모듈이 W-1에서 열린 서랍(모달)에 막힌다(W1-11 · D-037)
-const demoSource = readFileSync(join(WEB, "src/shell/DemoPage.tsx"), "utf8")
+// 데모 안내 둘러보기의 저장 키 · 값(ctx.open이 미리 넣음)이 앱과 같은지 — 다르면 모든 모듈이 W-1에서 열린 둘러보기(화면을 덮음)에 막힌다(W1-11 · D-077)
+const demoSource = readFileSync(join(WEB, "src/shell/Tour.tsx"), "utf8")
 if (
   !demoSource.includes(`"${helpers.DEMO_GUIDE_CLOSED.key}"`) ||
   !demoSource.includes(`"${helpers.DEMO_GUIDE_CLOSED.value}"`)
 ) {
   console.error(
-    `데모 안내 저장 키 · 값(${helpers.DEMO_GUIDE_CLOSED.key} = ${helpers.DEMO_GUIDE_CLOSED.value})이 apps/web/src/shell/DemoPage.tsx에 없습니다 — scripts/lib/flow-helpers.mjs DEMO_GUIDE_CLOSED를 맞춥니다`
+    `데모 안내 저장 키 · 값(${helpers.DEMO_GUIDE_CLOSED.key} = ${helpers.DEMO_GUIDE_CLOSED.value})이 apps/web/src/shell/Tour.tsx에 없습니다 — scripts/lib/flow-helpers.mjs DEMO_GUIDE_CLOSED를 맞춥니다`
   )
   process.exit(2)
 }
@@ -734,7 +734,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     note: (text) => notes.push(`${where} — ${text}`),
     /**
      * 새 문맥 · 페이지(모듈 끝에서 닫힘) — 콘솔 오류 · 페이지 오류를 모은다.
-     * demoGuide: 기본은 데모 안내 서랍을 닫아 본 브라우저(W-1 첫 방문의 저절로 열림을 건너뜀) · "first"면 첫 방문 그대로(04 · 52 — W1-11)
+     * demoGuide: 기본은 데모 안내를 닫아 본 브라우저(W-1 첫 방문에 저절로 뜨는 첫 안내 카드를 건너뜀) · "first"면 첫 방문 그대로(04 · 52 — W1-11)
      */
     async open({ demoGuide = "closed", ...options } = {}) {
       const context = await browser.newContext({

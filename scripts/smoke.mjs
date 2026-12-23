@@ -127,7 +127,7 @@ async function browse(urls) {
             .getByText("서버 연결", { exact: true })
             .first()
             .waitFor({ timeout: STEP_MS })
-          // 「지원자 개인 데모」 또는 함께 쓰는 데모 배지 — web W-2 · W-3은 배지 「함께 쓰는 데모」가 늘 보이고 글은 「데모 안내」 서랍 안(아래 층 W1-11 · D-037)
+          // 「지원자 개인 데모」 또는 함께 쓰는 데모 배지 — web W-2 · W-3은 배지 「함께 쓰는 데모」가 늘 보이고 글은 「데모 안내」 둘러보기 카드 안(아래 층 W1-11 · D-077)
           const text = await page.locator("body").innerText()
           if (!/지원자 개인 데모|함께 쓰는 데모/.test(text))
             bad.push(

@@ -267,7 +267,10 @@ export async function run(ctx) {
   )
   const help = await page.locator('[data-part="threshold-help"]').innerText()
   for (const want of ["50㎍/㎥", "40-60%", "18-28℃", "150W", "5초", "30초"])
-    ctx.check(help.includes(want), `W1-55 기준에 「${want}」 없음`)
+    ctx.check(
+      help.includes(want),
+      `W1-55 기준에 「${want}」 없음 — 읽은 글 「${help.replace(/\s+/g, " ").slice(0, 400)}」`
+    )
   await fold("threshold-help").click()
 
   // 이상 기록 30건을 펼쳐도 보조 칸은 전력 추이 높이 안 — 칸 안에서 스크롤 · 키보드로 닿음

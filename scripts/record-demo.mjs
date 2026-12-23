@@ -587,13 +587,13 @@ async function main() {
           "배지 「함께 쓰는 데모」"
         )
         const drawer = webPage.getByRole("dialog", { name: "데모 안내" })
-        await see(drawer, "「데모 안내」 서랍")
+        await see(drawer, "「데모 안내」 첫 안내 카드")
         await see(
           drawer.getByText(/지원자 개인 데모/),
-          "서랍의 「지원자 개인 데모」"
+          "안내 카드의 「지원자 개인 데모」"
         )
         await win.caption(
-          "사용자 웹 — 관제 대시보드 · 「서버 연결」 · 「데모 안내」 서랍(지원자 개인 데모)"
+          "사용자 웹 — 관제 대시보드 · 「서버 연결」 · 「데모 안내」 첫 안내 카드(지원자 개인 데모)"
         )
       }
     )
@@ -601,12 +601,12 @@ async function main() {
     await step(
       10,
       "web",
-      "0:10 사용자 웹 — 서랍을 닫고 수치 카드 · 마지막 갱신",
-      "사용자 웹 — 서랍을 닫고 수치 카드와 「마지막 갱신」을 봅니다",
+      "0:10 사용자 웹 — 데모 안내를 닫고 수치 카드 · 마지막 갱신",
+      "사용자 웹 — 데모 안내를 닫고 수치 카드와 「마지막 갱신」을 봅니다",
       async (win) => {
         const drawer = webPage.getByRole("dialog", { name: "데모 안내" })
         const close = drawer.getByRole("button", { name: /닫기/ }).first()
-        if ((await close.count()) > 0) await win.press(close, "서랍 닫기")
+        if ((await close.count()) > 0) await win.press(close, "데모 안내 닫기")
         else await webPage.keyboard.press("Escape")
         await drawer.waitFor({ state: "detached", timeout: WAIT })
         const line = () =>

@@ -19,6 +19,8 @@ export type LiveStat = {
 }
 
 export type LiveStatTilesProps = {
+  /** 앱 표지(`data-*` — 데모 안내 둘러보기의 짚을 곳 등)는 StatTiles 루트로 넘긴다 */
+  readonly [data: `data-${string}`]: string | undefined
   /** 묶음 이름(목록의 읽는 이름) */
   readonly label: string
   readonly stats: readonly LiveStat[]
@@ -51,6 +53,7 @@ export function LiveStatTiles({
   label,
   stats,
   formatValue,
+  ...data
 }: LiveStatTilesProps) {
   const tiles: StatTile[] = stats.map((s) => ({
     id: s.id,
@@ -59,5 +62,12 @@ export function LiveStatTiles({
     unit: s.unit,
     hint: hintOf(s),
   }))
-  return <StatTiles label={label} tiles={tiles} formatValue={formatValue} />
+  return (
+    <StatTiles
+      {...data}
+      label={label}
+      tiles={tiles}
+      formatValue={formatValue}
+    />
+  )
 }

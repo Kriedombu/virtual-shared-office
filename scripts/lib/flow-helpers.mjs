@@ -289,9 +289,9 @@ export const SCREEN_MARK = {
 }
 
 /**
- * 데모 안내 서랍(W1-11 · D-037) — W-1은 첫 방문에 서랍(모달)이 저절로 열리고, 닫으면 이 저장 키에 값을 적어 다시 열지 않는다.
- * 실행기 `ctx.open`은 이 값을 미리 넣어 「닫아 본 브라우저」로 시작한다(열린 서랍이 W-1 조작을 막지 않게 — 한 곳). 첫 방문을 보는 모듈(04 · 52)만
- * `ctx.open({ demoGuide: "first" })`. 키 · 값은 앱 `apps/web/src/shell/DemoPage.tsx` `DEMO_CARD_KEY` · readClosed와 같아야 한다 — 실행기가 시작 때 맞춰 본다
+ * 데모 안내 둘러보기(W1-11 · D-077) — W-1은 첫 방문에 둘러보기(화면을 덮는 투어)가 저절로 열리고, 닫으면 이 저장 키에 값을 적어 다시 열지 않는다.
+ * 실행기 `ctx.open`은 이 값을 미리 넣어 「닫아 본 브라우저」로 시작한다(열린 둘러보기가 W-1 조작을 막지 않게 — 한 곳). 첫 방문을 보는 모듈(04)만
+ * `ctx.open({ demoGuide: "first" })`. 키 · 값은 앱 `apps/web/src/shell/Tour.tsx` `DEMO_CARD_KEY` · readClosed와 같아야 한다 — 실행기가 시작 때 맞춰 본다
  */
 export const DEMO_GUIDE_CLOSED = {
   key: "vso-web-demo-card",
@@ -436,28 +436,28 @@ async function settleInView(locator, timeout) {
   )
 }
 
-/** 데모 안내 서랍(대화상자 「데모 안내」) */
+/** 데모 안내 둘러보기의 설명 카드(비모달 대화상자 「데모 안내」 — D-077) */
 export const demoDrawer = (page) =>
   page.getByRole("dialog", { name: "데모 안내" })
 
 /**
- * 머리의 「데모 안내」 단추로 서랍을 연다 — 보조 단추가 하나라 좁은 폭에서도 「더보기」로 접지 않는다(kriedombu-ui v0.10.1 · 장부 K-6).
- * 이미 열려 있으면 그대로. 서랍 안 시나리오 안내가 보일 때까지
+ * 머리의 「데모 안내」 단추로 둘러보기를 연다(첫 안내부터) — 보조 단추가 하나라 좁은 폭에서도 「더보기」로 접지 않는다(kriedombu-ui v0.10.1 · 장부 K-6).
+ * 이미 열려 있으면 그대로. 카드가 제자리를 잡을 때까지(크기를 재기 전 첫 그림은 투명)
  */
 export async function openDemoGuide(page) {
-  const drawer = demoDrawer(page)
-  if ((await drawer.count()) === 0)
+  const card = demoDrawer(page)
+  if ((await card.count()) === 0)
     await page.locator('[data-part="demo-guide-open"]').click()
-  await drawer.locator('[data-part="demo-guide"]').waitFor()
-  return drawer
+  await page.locator('[data-part="tour-card"][data-measured="true"]').waitFor()
+  return card
 }
 
-/** 서랍을 Esc로 닫고 문서에서 빠질 때까지 */
+/** 둘러보기를 카드의 닫기 단추로 닫고 문서에서 빠질 때까지 */
 export async function closeDemoGuide(page) {
-  const drawer = demoDrawer(page)
-  if ((await drawer.count()) === 0) return
-  await page.keyboard.press("Escape")
-  await drawer.waitFor({ state: "detached" })
+  const card = demoDrawer(page)
+  if ((await card.count()) === 0) return
+  await card.locator('[data-part="tour-close"]').click()
+  await card.waitFor({ state: "detached" })
 }
 
 /** 주소의 화면 표지가 보일 때까지 */
@@ -1376,7 +1376,8 @@ async function walkList(page, list, target, what) {
 /**
  * 접힌 칸(Disclosure — data-part)을 펼침 · 이미 펼쳐져 있으면 그대로. 펼친 안은 그다음에 읽는다.
  * 펼침 = 단추 aria-expanded true + 그 칸(aria-controls)의 hidden이 풀림 — React Aria 접힌 칸은 hidden="until-found"(content-visibility: hidden)라
- * 안의 요소는 접혀도 문서에 있고, aria-expanded가 먼저 바뀐 그 사이에 읽으면 innerText가 빈다(웹킷 51 W1-55 「50㎍/㎥ 없음」)
+ * 안의 요소는 접혀도 문서에 있고, aria-expanded가 먼저 바뀐 그 사이에 읽으면 innerText가 빈다(웹킷 51 W1-55 「50㎍/㎥ 없음」).
+ * hidden이 풀린 뒤에도 웹킷은 잠깐 그리지 않는다 — 읽히는 글(innerText)이 생길 때까지 기다린다(2026-12-23 고치기 전 5번에 2-4번 실패)
  */
 export async function openFold(page, part) {
   const trigger = page
@@ -1396,10 +1397,12 @@ async function foldOpened(trigger, what) {
         const panel = document.getElementById(
           t.getAttribute("aria-controls") ?? ""
         )
+        // hidden이 풀린 뒤에도 웹킷은 잠깐 그 칸을 그리지 않아(content-visibility) innerText가 빈다 — 글이 있는 칸은 읽히는 글이 생길 때까지
         return (
           t.getAttribute("aria-expanded") === "true" &&
           panel !== null &&
-          !panel.hasAttribute("hidden")
+          !panel.hasAttribute("hidden") &&
+          (panel.textContent.trim() === "" || panel.innerText.trim() !== "")
         )
       }),
     { timeout: 5_000 }

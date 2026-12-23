@@ -1,8 +1,8 @@
 // 판정 표 07 W1-11 · W1-12 · W1-13 · W1-15 — web 셸(엔진 셋 +3폭 · 다크 axe와 렌더 검사는 크롬)
 // W1-11 데모 안내(D-033 · D-034 2번 · D-037 머리로 옮김) — 화면마다 페이지 머리에 제목 옆 배지 「함께 쓰는 데모」(늘 보임 · tone 세 화면 같음) +
-//   보조 단추 「데모 안내」 → 오른쪽 서랍 하나(함께 쓰는 데모 글 · 시나리오 셋(W1-52) · 되돌리는 법 — 시나리오 안내가 서랍 밖에 따로 없음) ·
-//   본문에 안내 카드 없음 · 위 밴드 · 푸터 없음 · W-1 첫 방문에만 서랍이 저절로 한 번 열림 · 닫으면 이 브라우저에 기억 ·
-//   W-2 · W-3은 첫 방문이어도 닫힌 채 · 360(부모 480 아래)은 단추가 「더보기」 안 — 그 메뉴 항목으로도 같은 서랍
+//   보조 단추 「데모 안내」 → 둘러보기 첫 안내(함께 쓰는 데모 글 · 시나리오 셋(W1-52) · 되돌리는 법 — 화면 전체를 덮는 설명 카드 · D-077) ·
+//   본문에 안내 카드 없음 · 위 밴드 · 푸터 없음 · W-1 첫 방문에만 둘러보기가 저절로 한 번 열림 · 닫으면 이 브라우저에 기억 ·
+//   W-2 · W-3은 첫 방문이어도 닫힌 채 · 360도 단추 그대로(장부 K-6)
 // W1-12 AdminFrame — 사이드 메뉴 셋 · 모드 메뉴(라이트 기본) · 사람 행 메뉴(역할 이름 · 로그아웃) · 시드 청록 테마 · compact · radius base · 좁으면 드로어
 // W1-13 모드 메뉴로 다크 → S-1 · W-1 axe 위반 0(크롬)
 // W1-15 kriedombu-ui 렌더 검사(checkRender — 빌드 결과를 띄워서) S-1 · W-1 · 자리 화면 위반 0(크롬)
@@ -25,6 +25,11 @@ const TEXT =
 const BADGE = "함께 쓰는 데모"
 const OLD_FOOTER = "지원자 개인 데모 · 가상 공유오피스 IoT 기기 관제"
 const RESET = "되돌리는 법: 매일 04:00(한국 시간)"
+const SCENARIOS = [
+  "① 실시간 관제",
+  "② 명령과 실제 상태",
+  "③ 사용자 웹 → 관리자 웹 → 키오스크 반영",
+]
 
 async function render(ctx, page, where) {
   if (ctx.engine !== "chromium") return
@@ -66,20 +71,29 @@ function headOf(page) {
   }, BADGE)
 }
 
-/** 서랍 안 — 함께 쓰는 데모 글 · 시나리오 셋 · 되돌리는 법 · 서랍이 하나 */
+/** 둘러보기 첫 안내 — 함께 쓰는 데모 글 · 시나리오 셋 · 되돌리는 법 · 설명 카드가 하나 · 짚을 곳 없이 화면 전체를 덮음(D-077) */
 async function drawerHas(ctx, page, where) {
-  const drawer = ctx.demoDrawer(page)
-  const text = (await drawer.innerText()) ?? ""
+  const card = ctx.demoDrawer(page)
+  const text = (await card.innerText()) ?? ""
   ctx.check(
-    (await drawer.count()) === 1,
-    `W1-11 ${where} 데모 안내 서랍이 하나가 아니다`
+    (await card.count()) === 1,
+    `W1-11 ${where} 데모 안내 카드가 하나가 아니다`
   )
-  ctx.check(text.includes(TEXT), `W1-11 ${where} 서랍에 함께 쓰는 데모 글 없음`)
   ctx.check(
-    (await drawer.locator("[data-scenario]").count()) === 3,
-    `W1-11 ${where} 서랍 안 시나리오가 셋이 아니다`
+    text.includes(TEXT),
+    `W1-11 ${where} 첫 안내에 함께 쓰는 데모 글 없음`
   )
-  ctx.check(text.includes(RESET), `W1-11 ${where} 서랍 안 되돌리는 법이 없다`)
+  for (const sc of SCENARIOS)
+    ctx.check(
+      text.includes(sc),
+      `W1-11 ${where} 첫 안내에 시나리오 「${sc}」 없음`
+    )
+  ctx.check(text.includes(RESET), `W1-11 ${where} 첫 안내에 되돌리는 법이 없다`)
+  ctx.check(
+    (await page.locator('[data-part="tour-hole"]').count()) === 0 &&
+      (await page.locator('[data-part="tour-shade"]').count()) === 1,
+    `W1-11 ${where} 첫 안내가 화면 전체를 덮지 않는다`
+  )
 }
 
 /** W1-11 한 화면 — 머리 배지 · 단추 · 본문 카드 없음 · 서랍(360에서도 단추 그대로 — 장부 K-6) · 좁으면 사이드 드로어(W1-12) */

@@ -69,6 +69,19 @@ describe("U-2 실시간 수치 카드(StatTiles 위)", () => {
     expect(container.textContent).toContain("kW")
   })
 
+  test("U-2 앱 표지(data-*)는 묶음 루트에 남는다(데모 안내 둘러보기가 짚을 곳 — D-077)", () => {
+    const { container } = render(
+      <LiveStatTiles
+        label="관제 값"
+        stats={stats(1)}
+        data-tour="live-refresh"
+      />
+    )
+    const root = container.querySelector('[data-tour="live-refresh"]')
+    expect(root).not.toBeNull()
+    expect(root?.textContent).toContain("전력 사용량")
+  })
+
   test("U-2 기준을 넘으면 경고 배지 — 아이콘 + 글(색만으로 말하지 않음)", () => {
     render(<LiveStatTiles label="관제 값" stats={stats(1)} />)
     const badge = screen
@@ -487,7 +500,7 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
   const reset =
     "되돌리는 법: 매일 04:00(한국 시간)에 초기화되고, 관리자는 「초기화」 단추로 되돌릴 수 있습니다."
 
-  test("U-9 web 서랍 본문 · kiosk 띠 · admin 얼럿이 앱의 글을 그대로 싣고, 띠는 좁은 폭의 짧은 글을 따로 싣는다", () => {
+  test("U-9 kiosk Drawer 본문 · kiosk 띠 · admin 얼럿이 앱의 글을 그대로 싣고, 띠는 좁은 폭의 짧은 글을 따로 싣는다", () => {
     const { container } = render(
       <>
         <SharedDemoPanel t={{ text: t.text, reset }} />
@@ -510,7 +523,7 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
     expect(strip?.textContent).toContain(t.shortText)
   })
 
-  test("U-9 web 서랍 본문은 글 → 시나리오 자리 → 되돌리는 법 차례이고, 머리 · 접는 겉 없이 넘긴 글만 그린다", () => {
+  test("U-9 kiosk Drawer 본문은 글 → 시나리오 자리 → 되돌리는 법 차례이고, 머리 · 접는 겉 없이 넘긴 글만 그린다", () => {
     const { container } = render(
       <SharedDemoPanel t={{ text: t.text, reset }}>
         <ul data-part="slot">
@@ -531,7 +544,7 @@ describe("U-9 「함께 쓰는 데모」 안내", () => {
     expect(
       panel?.querySelector('[data-part="shared-demo-reset"]')?.textContent
     ).toBe(reset)
-    // 서랍이 제목(머리)을 가진다 — 본문에 제목 · 펼치기 단추가 없다(앞 SharedDemoCard의 Panel + Disclosure)
+    // Drawer가 제목(머리)을 가진다 — 본문에 제목 · 펼치기 단추가 없다(앞 SharedDemoCard의 Panel + Disclosure)
     expect(panel?.querySelectorAll("h1, h2, h3, h4, button").length).toBe(0)
     expect(panel?.textContent).toBe(`${t.text}시나리오${reset}`)
   })

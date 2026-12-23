@@ -21,11 +21,6 @@ export function navigate(
   dispatchEvent(new Event(EVENT))
 }
 
-/** 주소가 옮겨질 때마다(앱 안 이동 · 뒤로 가기) — 같은 주소로 다시 가도 알린다. 데모 안내 서랍이 앱 안 이동에 닫힐 때 쓴다(W1-11 · D-037) */
-export function subscribeNavigation(fn: () => void): () => void {
-  return subscribe(fn)
-}
-
 function subscribe(fn: () => void): () => void {
   addEventListener("popstate", fn)
   addEventListener(EVENT, fn)
