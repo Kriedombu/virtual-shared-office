@@ -36,15 +36,18 @@ export function useServerStatus(serverUrl: string): ServerStatus {
     // 화면 초 세기만 — 요청은 한 번이다
     const tick = setInterval(() => setElapsed(Date.now() - started), 1_000)
     const stop = setTimeout(() => ctrl.abort(), GIVE_UP_MS)
+    // 걷힌 요청(다시 시도 · StrictMode)의 결과는 버린다 — 새 요청의 상태를 덮지 않게. 한도로 끊은 것은 「닿지 않음」
+    let gone = false
     fetch(`${serverUrl}/api/demo-accounts`, { signal: ctrl.signal })
-      .then((r) => setOutcome(r.ok ? "ok" : "failed"))
-      .catch(() => setOutcome("failed"))
+      .then((r) => !gone && setOutcome(r.ok ? "ok" : "failed"))
+      .catch(() => !gone && setOutcome("failed"))
       .finally(() => {
         clearInterval(tick)
         clearTimeout(stop)
-        setElapsed(Date.now() - started)
+        if (!gone) setElapsed(Date.now() - started)
       })
     return () => {
+      gone = true
       ctrl.abort()
       clearInterval(tick)
       clearTimeout(stop)
