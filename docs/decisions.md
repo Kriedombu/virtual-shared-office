@@ -949,3 +949,36 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 맞추지 못한 것: 줄 바꿈 — kriedombu-ui는 `word-break: keep-all`(낱말 단위)인데 React Native `Text`에는 같은 것이 없어 한 낱말 안에서 끊김(「다른 사람 / 의」 · 태블릿 「제 / 어가」). iOS만 `lineBreakStrategyIOS="hangul-word"`가 있고 Android · react-native-web에는 없음 — 모든 화면의 `Txt`에 걸리는 일이라 이번에 고치지 않음
 - 확인: 모바일 tsc 0 · eslint 0 · vitest 0 · `expo export --platform web` 0 · `check:mobile-web` 0(화면 32 · axe 0) · `check:tokens` 0 · `gate:fast` 0
 - 판정 표 15 MB-18 배치 글을 고침([바뀜]) · 새 판정 요청은 만들지 않음(사용자가 직접 정함)
+
+## D-083 관리자 웹에 운영 기록 화면 둘(A-7 오늘 회의실 사용 · A-8 제어 기록)과 데모 안내 둘러보기 (2026-12-24 · 업계 대조 B12 · I7 · D2 — D-030 판정 「권고대로」로 포함 · 화면 정리 A-7 · A-8 · G-1)
+
+- 만든 것(서버 · 계약 몫은 앞 커밋 1bf1ae9 — 계약 1.11.0 CR-12)
+  - 메뉴 일곱(와이어프레임 ④ 차례): 서버 상태 · **오늘 회의실 사용** · 사용자 · 권한 · 단말 · **제어 기록** · 자동화 규칙 · 제안
+  - A-7 오늘 회의실 사용(`screens/Usage.tsx` · `GET /api/usage/today` — 관리자 · 운영자): 수치 카드 넷(예약 시간 합 · 재실 있음 시간 합 · 자동 해제된 예약 · 갱신 시각) · 방마다 표(오늘 예약 · 예약 시간 · 재실 있음 시간 · 자동 해제 · 예약 대비 재실 막대 — 예약 시간이 없으면 「예약 시간 없음」) · 좁은 폭은 방 카드 · 「세는 방법」 안내 · 상태 갈래(로딩 · 빈 · 오류 + 다시 시도 · 403 거절 · 오프라인 마지막 값 · 재시작 뒤 「집계를 처음부터 다시 셉니다」)
+  - A-8 제어 기록(`screens/ControlLog.tsx` · `GET /api/admin/control-log` — 관리자만): 표 20줄씩(시각 · 누가 · 기기 · 목표 · 결과 · 구분 — 새것 먼저 · 최근 100건) · 거르기 셋(검색 · 기간 · 누가 — 기간 · 쪽 · 고른 줄은 주소 `?period=` · `?page=` · `?entry=`) · 시각 링크 → 오른쪽 Drawer 상세(실패 이유는 서버 코드 대신 문장 — D-065) · 운영자는 요청하지 않고 거절 화면(서버도 403 — 층마다 따로) · 상태 갈래는 A-7과 같은 꼴 · 재시작 뒤 「제어 기록을 비웠습니다」
+  - 데모 안내 둘러보기(`shell/Tour.tsx` · `tour.ts` · `guide.ts` · `demo.ts` — 사용자 웹 D-077과 같은 꼴 · 앱끼리 가져다 쓰지 않아 옮겨 씀): 화면 일곱 머리에 배지 「함께 쓰는 데모」 + 「데모 안내」 · A-1 첫 방문에 저절로 한 번(닫으면 이 브라우저에 기억 — `localStorage` `vso-admin-demo-card`) · 첫 안내(시나리오 셋 · 되돌리는 법) → 줄 여덟(서버 상태 수치 · 초기화 · 제어 기록 · 자동화 규칙 · 제안 · 오늘 회의실 사용 · 사용자 · 권한 · 단말) · 막 네 조각이 누름을 막고 밝힌 곳은 그대로 눌러 봄 · 카드 자리 오른쪽 → 왼쪽 → 아래 → 위(640 미만은 위나 아래에 붙임) · 처음 상태(목록 빈 상태)도 짚을 곳이 있음 · 운영자에게는 관리자 줄 안내 · 판정 표 링크 · 「다 봄」 표시는 두지 않음(D-065 — 화면 정리 G-1의 그 둘을 웹과 같이 뺌)
+  - 서버 상태(A-1) 「재시작되면 돌아가는 것」 표 · README 「다시 뜬 뒤」 표에 제어 기록 · 오늘 회의실 사용 집계 「삭제됨」 두 줄(AD-14)
+  - simulator: 브로커 발행 허가에서 거절한 명령 토픽(권한 범위 밖 — PUBACK 135)도 제어 기록 한 줄(`connections.ts` `onDenied` → `intake.ts` `onClientDenied` · S-67) — 화면이 보내는 실제 MQTT 길의 거절이 기록에 빠지던 것
+- 판정 표: 10에 절 「운영 기록 · 데모 안내」 AD-70 - AD-77 [추가] · 03 S-67 서술 · 증거는 `10-admin-검증기록.md` §19 · §18
+- 막는 검사: 흐름 모듈 `apps/admin/e2e/20-usage.mjs` · `21-control-log.mjs` · `22-demo-guide.mjs`(엔진 셋 +3폭 · 다크 axe · 상태 갈래는 크롬) · 단위 `model.test.ts` · `shell/tour.test.ts` · simulator `ops-log.test.ts` · 실행기가 둘러보기 저장 키를 앱과 맞춰 봄(다르면 모든 admin 모듈이 저절로 열린 카드에 막힘)
+- 위반 주입 열(검증기록 §19 표): 모두 빨강 → 되돌려 초록 · 부하 크롬 `REPEAT=10 WORKERS=3` 40/40
+- 디자인 판정은 협업 요청 C-85(권고안으로 진행) · 독립 검증 AD-77은 C-27
+
+## D-084 감사 무시에 domutils 3.2.2 여섯을 더함 — css-what 셋(D-051)과 같은 길 · 같은 까닭 (2026-12-24 · `pnpm gate` `check:audit` 빨강)
+
+- 출처: 이 세션 `gate:checks`의 `pnpm audit --prod` 1 — domutils 3.2.2(고친 판 4.1.0)의 GHSA-42h4-gpjh-8xhf · GHSA-67qx-9g9r-35qr(high) · GHSA-qx47-vpjg-465w · GHSA-f3vc-4w2g-4762 · GHSA-5pwf-qwq7-cwxj · GHSA-pvqx-4ghw-x6gp(medium). 모두 2026-12-22 공개 — 앞 게이트(2026-12-21) 뒤에 감사 목록에 올라왔고, 이번 변경(D-083)과 무관
+- 들어오는 길(감사 경로): apps/mobile → react-native-svg 15.16.0 · react-native-qrcode-svg → css-select 5.2.2 → domutils ^3 — D-051의 css-what 셋과 같은 하나뿐인 길(`react-native-svg/css` SVG CSS 읽기)
+- 닿는 조건: 여섯 모두 공격자가 만든 깊거나 넓은 문서를 domutils에 읽혀야 한다(권고 요약 — removeSubsets · getFeed · find · findAll · 글 뽑기 · findOne · 위치 견줌). 이 길에서 읽는 문서는 앱이 만든 QR SVG뿐이고, 그 길(`logoSVG` · `react-native-svg/css`)도 앱이 부르지 않는다(린트가 막음 — D-051)
+- 묶지 않은 까닭: 고친 판 4.1.0 이상은 ESM 전용(`type: module`)이고 css-select 5는 CJS로 require한다 — css-what 8.1.0과 같은 까닭(D-051)
+- 바꾼 것: `pnpm-workspace.yaml` `audit.ignore`에 여섯 · `scripts/checks/check-boundary.mjs` 모바일 웹 내보내기에 `node_modules/domutils/`가 없어야 함(css-what · css-select 옆) · `apps/mobile/eslint.config.mjs` 금지 까닭 글
+- 막는 검사: `check:audit` 0(무시 9) · `check:boundary` — 위반 주입: 같은 규칙을 ios 번들에 걸면 「경계 위반 — node_modules/domutils/」(ios 번들 지도에 실제로 그 경로가 있음 — 패턴이 헛돌지 않음) → 되돌림 · cmp 같음
+- 지울 때: react-native-svg가 css-select 6 이상(domutils 4)을 받게 되면 css-what 셋과 함께 목록을 지운다
+- 승인은 협업 요청 C-86(권고안으로 진행 — C-40과 같은 꼴)
+
+## D-085 gitleaks가 Expo Go 업데이트 목록의 자산 해시를 비밀로 읽음 — 그 두 파일의 그 꼴만 허용 (2026-12-24 · `pnpm gate` `check:secrets` 빨강)
+
+- 출처: 이 세션 `gate:checks`의 `gitleaks dir . --redact` 1 — 35건 모두 `generic-api-key` · 모두 `apps/mobile/dist-deploy/virtual-shared-office-mobile/go/ios.json`(17) · `android.json`(18). 그 폴더는 2026-12-23 `pnpm deploy:mobile`(D-074 — Expo Go용 자체 호스팅 업데이트)이 만든 git 밖 빌드 결과라 앞 게이트(2026-12-21)와 CI(새로 받은 작업 트리)에는 없었다
+- 원인: 업데이트 목록의 자산마다 `"key"`가 자산 내용 해시(16진수 32자리 — 21개 모두 잼)이고, 칸 이름 `key` + 높은 엔트로피 값이라 기본 규칙에 걸림. 비밀이 아니라 공개 주소로 내보내는 파일의 칸
+- 고침(`.gitleaks.toml`): `generic-api-key` 허용을 하나 더 — 조건 AND(경로 `apps/mobile/dist-deploy/<프로젝트>/go/(ios|android).json` 그리고 일치 글이 `key":"<16진수 32자리>"`). `.gitleaksignore` 지문은 다시 내보낼 때마다 해시가 바뀌어 쓸 수 없음(판정 표 잠금 해시 허용 — 판정 표 05 A-13과 같은 까닭)
+- 위반 주입(임시 폴더 · 값은 실행 때 무작위): 허용한 경로의 같은 파일에 `"apiKey"` 40자 → 잡힘 · 다른 경로의 같은 해시 꼴 → 잡힘 · 허용한 경로의 해시 → 빠짐(2건 · 종료 1)
+- 확인: `gitleaks dir . --redact` 0

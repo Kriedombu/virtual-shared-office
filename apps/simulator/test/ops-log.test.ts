@@ -149,6 +149,40 @@ describe("S-67 제어 기록 — 사람 · 자동화 · 권한 거절 · 누가 
     expect(log.entries.at(-1)!.commandId).toBe("c-person")
   })
 
+  test("S-67 실제 MQTT 길의 권한 거절(브로커 발행 허가 — PUBACK 135)도 한 줄 · 같은 ID로 다시 보내도 한 줄 · 꼴이 틀린 것 · 다른 세대 · 맞지 않는 목표는 남기지 않음", async () => {
+    // 운영자(윤서진)는 동쪽 구역만 — 서쪽 회의실 C 기기는 브로커가 발행 허가에서 거절해 접수에 닿지 않는다(화면이 보내는 길)
+    const { server } = await start({ at: at("10:00") })
+    const token = await login(server, "demo-operator")
+    const c = await connect(server, token)
+    const gen = generationOf(server)
+    const send = (commandId: string, target: unknown, generation = gen) =>
+      command(c, "room-c-light-1", { commandId, target, generation })
+    expect(await send("c-west", { power: "on" })).toBe(135)
+    expect(await send("c-west", { power: "on" })).toBe(135)
+    expect(await send("c-west-stale", { power: "on" }, "old-generation")).toBe(
+      135
+    )
+    expect(await send("c-west-bad", { setpoint: 22 })).toBe(135)
+    expect(await send("bad id!", { power: "on" })).toBe(135)
+    const log = await controlLog(server, await login(server, "demo-admin"))
+    expect(log.entries.map((e) => e.commandId)).toEqual(["c-west"])
+    expect(log.entries[0]).toMatchObject({
+      actor: {
+        kind: "person",
+        id: "demo-operator",
+        name: "윤서진",
+        role: "operator",
+      },
+      cause: null,
+      deviceId: "room-c-light-1",
+      roomId: "room-c",
+      target: { power: "on" },
+      seq: null,
+      result: "rejected",
+      reason: "FORBIDDEN",
+    })
+  })
+
   test("S-67 예약 시작 · 종료 자동화 줄 — 까닭에 예약 ID · 제목", async () => {
     // 시드 rsv-seed-1(회의실 A · 뜬 때 + 20분 - + 80분 · 「주간 회의」)
     const { server, clock } = await start({ at: at("10:00") })

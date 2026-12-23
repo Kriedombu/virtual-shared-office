@@ -56,6 +56,7 @@ import {
   useLiveView,
   type LiveView,
 } from "../shell/page.tsx"
+import { useDemoHead } from "../shell/demo.ts"
 import type { AutomationRule } from "../types.ts"
 import { RulesNote } from "./Rules.tsx"
 
@@ -162,6 +163,7 @@ function RuleFormScreen({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const rules = useRules(api)
+  const demo = useDemoHead()
   // 409 뒤 서버 값으로 다시 그릴 때마다 오른다 — 양식을 새로 붙인다(AR-10)
   const [epoch, setEpoch] = useState(0)
   // 한 번 연 규칙 — 저장 뒤 목록을 다시 받아 그 규칙이 없어져도(다시 떠 시드로 · 404) 양식을 떼지 않는다:
@@ -180,7 +182,7 @@ function RuleFormScreen({
     rules.error.failure.kind === "forbidden"
   if (forbidden)
     return (
-      <FormPage layout="one" header={header} notice={notices()}>
+      <FormPage layout="one" {...demo(header)} notice={notices()}>
         <ErrorState
           variant="card"
           level={2}
@@ -207,7 +209,7 @@ function RuleFormScreen({
   const list = rules.data?.rules
   if (list === undefined)
     return rules.isError ? (
-      <FormPage layout="one" header={header} notice={notices()}>
+      <FormPage layout="one" {...demo(header)} notice={notices()}>
         <ErrorState
           variant="card"
           level={2}
@@ -221,7 +223,7 @@ function RuleFormScreen({
     ) : (
       <FormPage
         layout="one"
-        header={header}
+        {...demo(header)}
         notice={notices()}
         loading={{ label: ru.formLoading, "data-part": "rule-loading" }}
       >
@@ -231,7 +233,7 @@ function RuleFormScreen({
   const rule = found ?? opened
   if (rule === undefined)
     return (
-      <FormPage layout="one" header={header} notice={notices()}>
+      <FormPage layout="one" {...demo(header)} notice={notices()}>
         <ErrorState
           variant="card"
           level={2}
@@ -281,6 +283,7 @@ function Editor({
 }) {
   const { data, local, state } = view
   const client = useQueryClient()
+  const demo = useDemoHead()
   const scope = api.scope()
   const create = useCreateRule(api)
   const update = useUpdateRule(api)
@@ -489,16 +492,18 @@ function Editor({
       )}
       <FormPage
         layout="one"
-        header={{
-          title: rule === undefined ? ru.newTitle : ru.editTitle,
-          description: ru.formDescription,
-          meta:
-            baseRevision === undefined
-              ? undefined
-              : ru.revision(String(baseRevision)),
-        }}
+        {...demo(
+          {
+            title: rule === undefined ? ru.newTitle : ru.editTitle,
+            description: ru.formDescription,
+            meta:
+              baseRevision === undefined
+                ? undefined
+                : ru.revision(String(baseRevision)),
+          },
+          [{ label: ru.cancel, href: paths.rules }]
+        )}
         primaryAction={primaryAction}
-        secondaryActions={[{ label: ru.cancel, href: paths.rules }]}
         notice={notices(extra)}
       >
         <Stack gap="card">

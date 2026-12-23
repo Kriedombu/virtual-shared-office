@@ -381,9 +381,11 @@ if (
   process.exit(2)
 }
 // admin 저장 키(세션 · 화면 모드)가 앱과 같은지 — 다르면 AD-3 · AD-58 · AD-59(저장소에 넣는 시험)가 아무것도 넣지 않은 채 돈다
+// 데모 안내를 닫아 본 표시(D-083)가 다르면 모든 admin 모듈이 A-1에서 저절로 열린 둘러보기(화면을 덮음)에 막힌다
 for (const [file, key] of [
   ["src/session.ts", adminHelpers.ADMIN_KEYS.session],
   ["src/config.ts", adminHelpers.ADMIN_KEYS.theme],
+  ["src/shell/Tour.tsx", adminHelpers.ADMIN_KEYS.demoGuide],
 ])
   if (!readFileSync(join(ADMIN, file), "utf8").includes(`"${key}"`)) {
     console.error(
@@ -734,7 +736,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     note: (text) => notes.push(`${where} — ${text}`),
     /**
      * 새 문맥 · 페이지(모듈 끝에서 닫힘) — 콘솔 오류 · 페이지 오류를 모은다.
-     * demoGuide: 기본은 데모 안내를 닫아 본 브라우저(W-1 첫 방문에 저절로 뜨는 첫 안내 카드를 건너뜀) · "first"면 첫 방문 그대로(04 · 52 — W1-11)
+     * demoGuide: 기본은 데모 안내를 닫아 본 브라우저(W-1 · A-1 첫 방문에 저절로 뜨는 첫 안내 카드를 건너뜀) · "first"면 첫 방문 그대로(04 · 52 — W1-11 · admin 22 — AD-76)
      */
     async open({ demoGuide = "closed", ...options } = {}) {
       const context = await browser.newContext({
@@ -744,15 +746,26 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       })
       contexts.push(context)
       quietClose(context)
+      // 사용자 웹 · 관리자 웹의 키 둘을 함께(출처마다 자기 키만 읽음 · 관리자 웹은 A-1 첫 방문에 열림 — D-083)
       if (demoGuide !== "first")
-        await context.addInitScript(({ key, value }) => {
-          try {
-            if (localStorage.getItem(key) === null)
-              localStorage.setItem(key, value)
-          } catch {
-            // about:blank 등 저장소가 없는 문서
+        await context.addInitScript(
+          ({ keys, value }) => {
+            try {
+              for (const key of keys)
+                if (localStorage.getItem(key) === null)
+                  localStorage.setItem(key, value)
+            } catch {
+              // about:blank 등 저장소가 없는 문서
+            }
+          },
+          {
+            keys: [
+              helpers.DEMO_GUIDE_CLOSED.key,
+              adminHelpers.ADMIN_KEYS.demoGuide,
+            ],
+            value: helpers.DEMO_GUIDE_CLOSED.value,
           }
-        }, helpers.DEMO_GUIDE_CLOSED)
+        )
       // 그림마다 크기를 바꾸는 ResizeObserver 고리 — 두 엔진 모두 알림이 남을 때마다 window 오류 사건을 내지만 Playwright 페이지 오류로는
       // 크로뮴은 0번 · 웹킷은 한 번만 온다(잼: 2초 고리 — 크로뮴 사건 120 · pageerror 0 / 웹킷 pageerror 1). 페이지 안에서 세어 RESIZE_LOOP_MAX를 넘으면 한 번 알린다
       // (주입: 그림마다 크기를 바꾸는 고리 → 크로뮴 · 웹킷 모두 1 · 한 번만 바꿈 → 모두 0)

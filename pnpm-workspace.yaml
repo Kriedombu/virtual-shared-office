@@ -65,11 +65,19 @@ overrides:
 # 고친 판 8.1.0은 ESM 전용이고 css-select 5는 CJS로 require한다 — overrides로 묶으면 그 모듈이 깨진다.
 # ios · android 번들에는 QR 라이브러리 로고 부품(react-native-qrcode-svg LogoSVG)이 끌고 들어오나 logoSVG를 넘길 때만 CSS를 읽는다 — 앱은 logoSVG · react-native-svg/css를 쓰지 않는다(apps/mobile 린트가 막음) · 웹 번들에 없음은 check:boundary가 본다
 # react-native-svg가 css-select 6 이상을 받게 되면 이 목록을 지운다
+# domutils 3.2.2 여섯(2026-12-22 공개 · high 2 · medium 4 — 모두 공격자가 만든 깊거나 넓은 문서를 읽혀야 닿음 · D-084 · 협업 요청 C-86): 같은 길(css-select 5 → domutils ^3).
+# 고친 판 4.1.0 이상은 ESM 전용(type module)이라 css-what과 같은 까닭으로 묶지 않는다. 웹 번들에 없음은 check:boundary가 본다
 audit:
   ignore:
     - GHSA-4x64-245j-54h4
     - GHSA-2xp8-p559-r942
     - GHSA-9j36-46c5-8qff
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr
+    - GHSA-qx47-vpjg-465w
+    - GHSA-f3vc-4w2g-4762
+    - GHSA-5pwf-qwq7-cwxj
+    - GHSA-pvqx-4ghw-x6gp
 
 # pnpm 최소 공개 기간 안의 Expo SDK 58 패키지(첫날 확인 scratch/mono와 같은 목록)
 minimumReleaseAgeExclude:

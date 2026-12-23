@@ -40,6 +40,7 @@ import {
   useLiveView,
   type LiveView,
 } from "../shell/page.tsx"
+import { useDemoHead } from "../shell/demo.ts"
 import type { AutomationRule } from "../types.ts"
 
 const ru = messages.rules
@@ -87,6 +88,7 @@ function RuleListScreen({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const { settled, local, offline, data, state } = view
+  const demo = useDemoHead()
   const client = useQueryClient()
   const scope = api.scope()
   const rules = useRules(api)
@@ -292,7 +294,7 @@ function RuleListScreen({
   return (
     <ListPage
       width="full"
-      header={{ title: ru.title, description: ru.description }}
+      {...demo({ title: ru.title, description: ru.description })}
       primaryAction={
         forbidden ? undefined : { label: ru.create, href: ruleHref() }
       }

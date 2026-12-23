@@ -48,8 +48,10 @@ export const messages = {
     navGroup: "관리",
     nav: {
       status: "서버 상태",
+      usage: "오늘 회의실 사용",
       users: "사용자 · 권한",
       terminals: "단말",
+      controlLog: "제어 기록",
       rules: "자동화 규칙",
       suggestions: "제안",
     },
@@ -66,6 +68,79 @@ export const messages = {
     // 좁은 폭(부모 640 이하 — kiosk 띠와 같은 기준)의 짧은 글(AD-7 「좁은 폭은 짧은 글」) — 제목이 「함께 쓰는 데모」라 되풀이하지 않는다
     short:
       "지원자 개인 데모 · 방문자가 함께 쓰는 공간이며 매일 04:00(한국 시간)에 초기화됩니다",
+    // 페이지 머리 배지 + 보조 단추 「데모 안내」 → 둘러보기(사용자 웹 D-077과 같은 꼴 · D-083)
+    badge: "함께 쓰는 데모",
+    open: "데모 안내",
+    guideTitle: "데모 안내",
+  },
+
+  // 데모 안내 둘러보기(D-083 — 사용자 웹 D-077과 같은 꼴: 첫 안내 카드 → 단계마다 볼 곳을 밝혀 옆 카드에 설명). 줄의 순서 · 가는 곳은 shell/guide.ts
+  guide: {
+    reset:
+      "되돌리는 법: 매일 04:00(한국 시간)에 초기화됩니다. 관리자는 서버 상태 화면의 초기화 단추로 언제든 되돌릴 수 있습니다",
+    needsAdmin: "관리자로 들어가면 해 볼 수 있습니다",
+    scenarios: {
+      server: "① 함께 쓰는 서버 상태",
+      control: "② 명령과 실제 상태 · 자동화",
+      flow: "③ 사용자 웹 → 관리자 웹 → 키오스크 반영",
+    },
+    steps: {
+      "server-tiles": {
+        text: "서버 상태의 수치 카드에서 초기화 회차와 활성 연결을 봅니다",
+        check:
+          "다른 브라우저가 데모에 들어오면 활성 연결이 늘고, 초기화하면 초기화 회차가 바뀝니다",
+      },
+      "server-reset": {
+        text: "관리자로 초기화 단추를 눌러 확인 창을 엽니다",
+        check:
+          "확인 창에 끊길 연결 수가 보이고, 초기화하면 모든 화면이 새 초기화 회차로 동기화합니다",
+      },
+      "control-log": {
+        text: "제어 기록에서 최근 명령을 봅니다",
+        check:
+          "사람이 보낸 명령과 자동화가 보낸 명령이 누가 칸으로 나뉘고, 결과는 기기 응답에 따라 접수됨에서 반영 확인 · 실패 · 시간 초과로 바뀝니다",
+      },
+      "control-rules": {
+        text: "자동화 규칙 목록에서 규칙의 마지막 실행을 봅니다",
+        check:
+          "규칙이 켜고 끈 기기는 제어 기록에 자동화로 남고, 이유 칸에 규칙 이름이 보입니다",
+      },
+      "control-suggestions": {
+        text: "제안 목록에서 모의 분석 결과로 만든 규칙 수정 제안을 봅니다",
+        check:
+          "승인하기 전에는 규칙이 바뀌지 않고, 승인하면 규칙 목록에 바로 나타납니다",
+      },
+      "flow-usage": {
+        text: "오늘 회의실 사용에서 방마다 예약 시간과 재실 있음 시간을 봅니다",
+        check:
+          "사용자 웹에서 만든 예약과 자동 해제된 예약이 방마다 예약 시간 · 자동 해제 수에 더해집니다",
+      },
+      "flow-users": {
+        text: "사용자 · 권한에서 운영자의 담당 구역을 바꿔 봅니다",
+        check:
+          "그 사용자의 연결이 끊겼다가 새 권한으로 다시 연결되어, 사용자 웹에서 보이는 기기가 바뀝니다",
+      },
+      "flow-terminal": {
+        text: "단말에서 키오스크 등록 코드를 만듭니다",
+        check: "키오스크가 그 코드로 등록되면 이 목록에 등록됨으로 보입니다",
+      },
+    },
+  },
+
+  // 데모 안내 둘러보기 단추 · 카드(사용자 웹과 같은 글)
+  tour: {
+    introLead:
+      "단계마다 볼 곳을 밝히고 옆에 설명합니다. 밝힌 곳은 그대로 눌러 해 볼 수 있습니다",
+    start: "둘러보기 시작",
+    skip: "나중에",
+    prev: "이전",
+    next: "다음",
+    done: "마치기",
+    close: "그만 보기",
+    count: (n: number, total: number) => `${n} / ${total}`,
+    missing:
+      "이 화면에서 볼 곳을 찾지 못했습니다. 그 화면으로 가면 다시 밝힙니다",
+    goThere: "그 화면으로 가기",
   },
 
   // ── S-1 데모 로그인(admin 몫 — 판정 표 10 AD-1-AD-5) ──
@@ -188,6 +263,8 @@ export const messages = {
       rules: "자동화 규칙",
       suggestions: "승인형 제안",
       commands: "명령 기록",
+      controlLog: "제어 기록",
+      usage: "오늘 회의실 사용 집계",
       automation: "자동화 기록",
       tokens: "사용자 토큰",
       faults: "장애 주입",
@@ -654,6 +731,177 @@ export const messages = {
     goneTitle: (n: number) =>
       `서버가 재시작되어 초기 데이터에 없는 단말 ${n}개가 사라졌습니다`,
     gone: "목록은 초기 데이터의 단말입니다",
+  },
+
+  // ── 화면 A-7 오늘 회의실 사용(업계 대조 B12 · D-083) ──
+  usage: {
+    title: "오늘 회의실 사용",
+    description:
+      "오늘 00:00부터 지금까지 방마다 예약 시간 · 재실 있음 시간 · 자동 해제된 예약을 셉니다. 서버가 재시작되면 그때부터 다시 셉니다",
+    meta: (date: string, since: string, until: string) =>
+      `${date} · ${since}부터 ${until}까지`,
+    loading: "오늘 회의실 사용을 불러오는 중입니다",
+    tilesLabel: "오늘 합계",
+    tiles: {
+      reserved: "예약 시간 합",
+      present: "재실 있음 시간 합",
+      released: "자동 해제된 예약",
+      updated: "갱신 시각",
+      unitCount: "건",
+    },
+    minutes: (m: number) => {
+      const h = Math.floor(m / 60)
+      const r = m % 60
+      return h === 0 ? `${r}분` : r === 0 ? `${h}시간` : `${h}시간 ${r}분`
+    },
+    tableLabel: "방마다 오늘 사용",
+    cols: {
+      room: "방",
+      reservations: "오늘 예약",
+      reserved: "예약 시간",
+      present: "재실 있음 시간",
+      released: "자동 해제",
+      ratio: "예약 대비 재실",
+    },
+    count: (n: number) => `${n}건`,
+    ratioName: (room: string) => `${room} 예약 대비 재실`,
+    ratioValue: (pct: number) => `${pct}%`,
+    noReservation: "예약 시간 없음",
+    noteTitle: "세는 방법",
+    notes: [
+      "예약 시간은 지금까지 지난 몫만 셉니다. 자동 해제된 예약은 해제된 때까지 셉니다",
+      "재실 있음 시간은 재실 센서가 사람이 있다고 본 시간입니다",
+      "서버가 재시작되거나 초기화되면 새 초기화 회차의 시작 시각부터 다시 셉니다",
+    ],
+    revertedTitle: "집계를 처음부터 다시 셉니다",
+    reverted: "데모가 초기화되어 새 초기화 회차의 시작 시각부터 다시 셉니다",
+    paused: "연결이 끊겨 집계 갱신이 멈췄습니다. 마지막으로 받은 값입니다",
+    localTitle: "오프라인 모드 중에는 서버 집계를 받지 못합니다",
+    local:
+      "마지막으로 받은 값입니다. 서버에 다시 연결되면 서버 값으로 동기화합니다",
+    empty: "오늘 셀 회의실이 없습니다",
+    emptyHint: "초기 데이터에 회의실이 있으면 여기에 방마다 줄이 생깁니다",
+    loadFailedTitle: "오늘 회의실 사용을 받지 못했습니다",
+    loadFailed:
+      "서버가 집계 요청에 응답하지 않았습니다. 다시 시도를 누르면 다시 받습니다",
+    forbiddenTitle: "관리자와 운영자만 볼 수 있습니다",
+    forbidden: "오늘 회의실 사용은 관리자와 운영자만 볼 수 있습니다",
+    retry: "다시 시도",
+  },
+
+  // ── 화면 A-8 제어 기록(업계 대조 I7 · D-083) ──
+  controlLog: {
+    title: "제어 기록",
+    description:
+      "서버가 받은 기기 명령 최근 100건입니다. 누가 어떤 기기에 무엇을 보냈고 결과가 어땠는지 봅니다",
+    meta: (n: number, limit: number) => `${n}건 · 최근 ${limit}건까지`,
+    loading: "제어 기록을 불러오는 중입니다",
+    listLabel: "제어 기록",
+    filterLabel: "제어 기록 거르기",
+    searchLabel: "기기 · 사람 검색",
+    searchPlaceholder: "기기나 사람 이름",
+    periodLabel: "기간",
+    period: {
+      all: "전체",
+      hour: "최근 1시간",
+      tenMinutes: "최근 10분",
+    },
+    actorLabel: "누가",
+    actorAll: "모두",
+    resultCount: (n: number) => `${n}건`,
+    pageLabel: "제어 기록 쪽",
+    cols: {
+      at: "시각",
+      actor: "누가",
+      device: "기기",
+      target: "목표",
+      result: "결과",
+      kind: "구분",
+    },
+    kinds: {
+      person: "사람",
+      automation: "자동화",
+      terminal: "단말",
+    },
+    automationName: "자동화",
+    terminalName: "단말",
+    lounge: "라운지",
+    deviceKinds: {
+      light: "조명",
+      hvac: "냉난방",
+      outlet: "콘센트",
+      envSensor: "환경 센서",
+      occupancySensor: "재실 센서",
+    },
+    deviceName: (place: string, kind: string, no?: number) =>
+      no === undefined ? `${place} ${kind}` : `${place} ${kind} ${no}`,
+    personName: (name: string, role: string) => `${name} · ${role}`,
+    results: {
+      accepted: "접수됨",
+      responded: "응답 받음",
+      applied: "반영 확인",
+      failed: "실패",
+      timedOut: "시간 초과",
+      rejected: "거절됨",
+    },
+    reasons: {
+      FORBIDDEN: "권한이 없어 서버가 받지 않았습니다",
+      fault: "기기가 실패로 답했습니다",
+      unsupported: "기기가 받을 수 없는 목표입니다",
+    } as Readonly<Record<string, string>>,
+    reasonOther: "기기가 실패로 답했습니다",
+    targets: {
+      on: "켜기",
+      off: "끄기",
+      setpoint: (n: string) => `설정 온도 ${n}°C`,
+    },
+    causes: {
+      start: (title: string) => `예약 시작 · ${title}`,
+      end: (title: string) => `예약 종료 · ${title}`,
+      release: (title: string) => `예약 자동 해제 · ${title}`,
+      emptyOff: (rule: string) => `재실 0명 끄기 · ${rule}`,
+      openingTime: (rule: string) => `영업 시작 · ${rule}`,
+    },
+    unknownName: "이름 없음",
+    detailTitle: "제어 기록 상세",
+    close: "닫기",
+    detail: {
+      at: "시각",
+      actor: "누가",
+      kind: "구분",
+      cause: "이유",
+      device: "기기",
+      room: "방",
+      target: "목표",
+      result: "결과",
+      resultAt: "결과 시각",
+      reason: "실패 이유",
+      commandId: "명령 ID",
+      seq: "명령 순번",
+    },
+    none: "없음",
+    noteTitle: "제어 기록",
+    notes: [
+      "사람과 자동화가 보낸 명령 최근 100건을 새것부터 보입니다. 권한이 없어 거절된 명령도 남습니다",
+      "결과는 기기 응답에 따라 바뀝니다. 시간 초과 뒤에 늦게 온 응답은 결과를 바꾸지 않습니다",
+      "서버가 재시작되거나 초기화되면 기록이 비워집니다",
+    ],
+    revertedTitle: "제어 기록을 비웠습니다",
+    reverted: "데모가 초기화되어 새 초기화 회차의 기록부터 보입니다",
+    paused: "연결이 끊겨 기록 갱신이 멈췄습니다. 마지막으로 받은 기록입니다",
+    localTitle: "오프라인 모드 중에는 서버 기록을 받지 못합니다",
+    local:
+      "마지막으로 받은 기록입니다. 서버에 다시 연결되면 서버 값으로 동기화합니다",
+    empty: "아직 제어 기록이 없습니다",
+    emptyHint:
+      "사용자 웹이나 자동화가 기기에 명령을 보내면 여기에 한 줄씩 남습니다",
+    noMatch: "조건에 맞는 기록이 없습니다",
+    loadFailedTitle: "제어 기록을 받지 못했습니다",
+    loadFailed:
+      "서버가 기록 요청에 응답하지 않았습니다. 다시 시도를 누르면 다시 받습니다",
+    forbiddenTitle: "관리자만 볼 수 있습니다",
+    forbidden: "제어 기록은 관리자만 볼 수 있습니다",
+    retry: "다시 시도",
   },
 
   // 좁은 폭(부모 800 아래)에서 상세만 보일 때 목록으로 돌아가는 링크(ListDetailPage 예제 꼴)
