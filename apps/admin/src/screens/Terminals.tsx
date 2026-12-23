@@ -68,6 +68,7 @@ import {
   useLiveView,
   type LiveView,
 } from "../shell/page.tsx"
+import { useDemoHead } from "../shell/demo.ts"
 import { terminalState, terminalTone } from "../status.ts"
 import type { AdminStatus, Terminal } from "../types.ts"
 
@@ -104,6 +105,7 @@ export function Terminals({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const view = useLiveView(live)
+  const demo = useDemoHead()
   const gate = LiveGate({
     live,
     sessions,
@@ -116,7 +118,7 @@ export function Terminals({
     return (
       <OverviewPage
         width="full"
-        header={{ title: tm.title, description: tm.description }}
+        {...demo({ title: tm.title, description: tm.description })}
         notice={commonNotices(view, session)}
       >
         <ErrorState
@@ -143,6 +145,7 @@ function AdminTerminals({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const { settled, local, offline, data } = view
+  const demo = useDemoHead()
   const client = useQueryClient()
   const terminals = useAdminTerminals(api)
   const status = useQuery({
@@ -315,7 +318,7 @@ function AdminTerminals({
   return (
     <>
       <ListDetailPage
-        header={{ title: tm.title, description: tm.description }}
+        {...demo({ title: tm.title, description: tm.description })}
         primaryAction={{
           label: tm.issue,
           onPress: () => {

@@ -63,6 +63,12 @@ export type ConnectionDeps = {
   /** 앞단 프록시가 붙인 X-Forwarded-For의 첫 주소를 믿을지(공개 배포에서만) */
   readonly trustProxy: boolean
   readonly onCommand: (session: Session, packet: AedesPublishPacket) => void
+  /** 발행 허가에서 거절한 발행(빈도 한도 뒤 · 권한 판정) — 접수기가 권한 거절을 제어 기록에 남긴다(S-67) */
+  readonly onDenied?: (
+    session: Session,
+    packet: PublishPacket,
+    reason: string
+  ) => void
   readonly log: (event: string, fields?: Record<string, unknown>) => void
 }
 
@@ -228,6 +234,7 @@ export class Connections {
           connectionId: s.connectionId,
           topic: packet.topic,
         })
+        this.deps.onDenied?.(s, packet, verdict.reason)
         return verdict.reason
       },
 

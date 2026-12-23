@@ -7,7 +7,13 @@ import {
   CODE_TTL_MS,
   codeDue,
   codeNow,
+  controlActorText,
+  controlCauseText,
+  controlDeviceName,
+  controlReasonText,
+  controlTargetText,
   deviceCounts,
+  filterControl,
   faultRows,
   permissionRows,
   ruleActionText,
@@ -15,16 +21,27 @@ import {
   ruleFieldMessages,
   ruleRunText,
   ruleTargetText,
+  seoulHm,
   seoulHms,
   serverNow,
   suggestionCompare,
   suggestionDone,
   suggestionRan,
   suggestionValueText,
+  usageMinutesText,
+  usageRatio,
+  usageTotals,
   zoneSummary,
   zonesOf,
 } from "./model.ts"
-import type { AutomationRule, FaultBoard, Suggestion } from "./types.ts"
+import type {
+  AutomationRule,
+  ControlEntry,
+  FaultBoard,
+  RoomUsage,
+  RoomUsageReport,
+  Suggestion,
+} from "./types.ts"
 
 const device = (
   id: string,
@@ -494,4 +511,187 @@ test("SG-17 「적용한 규칙으로 돌았습니다」는 서버 실행 기록
   expect(suggestionRan(APPLIED, rule(2, "2026-12-22T08:30:00+09:00"))).toMatch(
     /12월 22일 오전 8:30/
   )
+})
+
+// ── 오늘 회의실 사용(A-7 · 판정 표 10 AD-71 · D-083) ─────────────────
+
+const usageRoom = (
+  over: Partial<RoomUsage> & { readonly roomId: string }
+): RoomUsage => ({
+  name: over.roomId,
+  reservations: 0,
+  reservedMinutes: 0,
+  presentMinutes: 0,
+  releasedCount: 0,
+  ...over,
+})
+
+test("AD-71 합계는 방 넷의 합 · 예약 대비 재실은 예약 시간이 있을 때만(막대는 예약 시간까지 · 글은 100% 넘을 수 있음)", () => {
+  const report: RoomUsageReport = {
+    generation: "g",
+    startedAt: "2026-12-17T09:00:00+09:00",
+    date: "2026-12-17",
+    since: "2026-12-17T09:00:00+09:00",
+    until: "2026-12-17T11:00:00+09:00",
+    rooms: [
+      usageRoom({ roomId: "room-a", reservedMinutes: 10, releasedCount: 1 }),
+      usageRoom({ roomId: "room-b", reservedMinutes: 60, presentMinutes: 45 }),
+      usageRoom({ roomId: "room-c", releasedCount: 1 }),
+      usageRoom({ roomId: "room-d", reservedMinutes: 20, presentMinutes: 30 }),
+    ],
+  }
+  expect(usageTotals(report)).toEqual({
+    reserved: 90,
+    present: 75,
+    released: 2,
+  })
+  expect(usageRatio(report.rooms[0]!)).toEqual({ value: 0, max: 10, pct: 0 })
+  expect(usageRatio(report.rooms[1]!)).toEqual({ value: 45, max: 60, pct: 75 })
+  expect(usageRatio(report.rooms[2]!)).toBeUndefined()
+  expect(usageRatio(report.rooms[3]!)).toEqual({ value: 20, max: 20, pct: 150 })
+  expect([0, 45, 60, 135].map(usageMinutesText)).toEqual([
+    "0분",
+    "45분",
+    "1시간",
+    "2시간 15분",
+  ])
+  expect(seoulHm("2026-12-17T02:05:09Z")).toBe("11:05")
+})
+
+// ── 제어 기록(A-8 · 판정 표 10 AD-73 · D-083) ────────────────────────
+
+const entry = (over: Partial<ControlEntry> & { readonly id: string }) =>
+  ({
+    at: "2026-12-17T10:00:00+09:00",
+    actor: {
+      kind: "person",
+      id: "demo-admin",
+      name: "정하늘",
+      role: "admin",
+    },
+    cause: null,
+    deviceId: "room-a-light-1",
+    deviceKind: "light",
+    roomId: "room-a",
+    target: { power: "on" },
+    commandId: "c-1",
+    seq: 1,
+    result: "applied",
+    reason: null,
+    resultAt: "2026-12-17T10:00:01+09:00",
+    ...over,
+  }) as ControlEntry
+
+test("AD-73 누가 · 이유 · 기기 · 목표 · 실패 이유 글 — 서버 코드는 그대로 싣지 않음", () => {
+  const person = entry({ id: "1" })
+  const auto = entry({
+    id: "2",
+    actor: {
+      kind: "automation",
+      id: "system-automation",
+      name: null,
+      role: null,
+    },
+    cause: {
+      kind: "openingTime",
+      reservationId: null,
+      reservationTitle: null,
+      ruleId: "rule-opening",
+      ruleName: "영업 시작",
+    },
+    target: { power: "off" },
+  })
+  const kiosk = entry({
+    id: "3",
+    actor: { kind: "terminal", id: "kiosk-room-a", name: null, role: null },
+    deviceId: "lounge-hvac-2",
+    deviceKind: "hvac",
+    roomId: null,
+    target: { setpoint: 23 },
+    result: "failed",
+    reason: "fault",
+  })
+  expect([person, auto, kiosk].map(controlActorText)).toEqual([
+    "정하늘 · 관리자",
+    "자동화",
+    "단말",
+  ])
+  expect(controlCauseText(person)).toBeUndefined()
+  expect(controlCauseText(auto)).toBe("영업 시작 · 영업 시작")
+  expect(
+    controlCauseText(
+      entry({
+        id: "4",
+        cause: {
+          kind: "release",
+          reservationId: "rsv-x",
+          reservationTitle: null,
+          ruleId: null,
+          ruleName: null,
+        },
+      })
+    )
+  ).toBe("예약 자동 해제 · 이름 없음")
+  expect([person, auto, kiosk].map(controlTargetText)).toEqual([
+    "켜기",
+    "끄기",
+    "설정 온도 23°C",
+  ])
+  expect(controlDeviceName(person, roomsOffice)).toBe("회의실 A 조명 1")
+  expect(controlDeviceName(kiosk, roomsOffice)).toBe("라운지 냉난방 2")
+  expect(controlReasonText(person)).toBeUndefined()
+  expect(controlReasonText(kiosk)).toBe("기기가 실패로 답했습니다")
+  expect(controlReasonText(entry({ id: "5", reason: "FORBIDDEN" }))).toBe(
+    "권한이 없어 서버가 받지 않았습니다"
+  )
+  expect(controlReasonText(entry({ id: "6", reason: "SOMETHING_NEW" }))).toBe(
+    "기기가 실패로 답했습니다"
+  )
+})
+
+test("AD-72 거르기 — 기간(서버 시각 어림 기준) · 누가 · 검색(기기 · 누가 · 이유) · 차례는 서버 그대로", () => {
+  const now = Date.parse("2026-12-17T10:30:00+09:00")
+  const rows = [
+    entry({ id: "new", at: "2026-12-17T10:25:00+09:00" }),
+    entry({
+      id: "auto",
+      at: "2026-12-17T10:00:00+09:00",
+      actor: {
+        kind: "automation",
+        id: "system-automation",
+        name: null,
+        role: null,
+      },
+      cause: {
+        kind: "start",
+        reservationId: "rsv-seed-1",
+        reservationTitle: "주간 회의",
+        ruleId: null,
+        ruleName: null,
+      },
+    }),
+    entry({
+      id: "old",
+      at: "2026-12-17T08:00:00+09:00",
+      deviceKind: "outlet",
+      deviceId: "room-b-outlet-3",
+      roomId: "room-b",
+    }),
+  ]
+  const ids = (o: Partial<Parameters<typeof filterControl>[1]>) =>
+    filterControl(rows, {
+      period: "all",
+      actor: undefined,
+      query: "",
+      now,
+      data: roomsOffice,
+      ...o,
+    }).map((e) => e.id)
+  expect(ids({})).toEqual(["new", "auto", "old"])
+  expect(ids({ period: "tenMinutes" })).toEqual(["new"])
+  expect(ids({ period: "hour" })).toEqual(["new", "auto"])
+  expect(ids({ actor: "automation" })).toEqual(["auto"])
+  expect(ids({ query: "주간 회의" })).toEqual(["auto"])
+  expect(ids({ query: "콘센트" })).toEqual(["old"])
+  expect(ids({ query: " 정하늘 " })).toEqual(["new", "old"])
 })

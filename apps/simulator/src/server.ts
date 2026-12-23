@@ -196,6 +196,8 @@ export async function startServer(
     trustProxy: options.trustProxy ?? false,
     onCommand: (session, packet) =>
       late.intake?.onClientCommand(session, packet),
+    onDenied: (session, packet, reason) =>
+      late.intake?.onClientDenied(session, packet, reason),
     log,
   })
   const broker = await createBroker({
