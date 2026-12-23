@@ -43,3 +43,6 @@ playwright-report/
 .perf-runs/
 # 세션이 찍은 웹 시연 녹화(pnpm record:demo — 영상은 레포에 넣지 않음 · 판정 표 13 DR-54 · D-064)
 .record-runs/
+
+# wrangler 로컬 상태(wrangler dev · deploy가 만듦 — D-080)
+.wrangler/
