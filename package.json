@@ -48,6 +48,7 @@
     "record:demo": "node scripts/record-demo.mjs",
     "mobile:phone": "node scripts/mobile-phone.mjs",
     "desktop:kiosk": "node scripts/desktop-kiosk.mjs",
+    "design:mobile": "node scripts/design-mobile.mjs",
     "check:flow": "node scripts/check-flow-engines.mjs",
     "check:flow:chromium": "ENGINES=chromium node scripts/check-flow-engines.mjs",
     "check:flow:firefox": "ENGINES=firefox node scripts/check-flow-engines.mjs",
