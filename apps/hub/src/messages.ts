@@ -28,21 +28,21 @@ export const messages = {
     },
     admin: {
       title: "관리자 웹",
-      who: "관리자 · 운영자 — PC",
+      who: "관리자 · 운영자 — PC · 휴대폰 브라우저",
       what: "서버 상태 · 사용자 권한 · 단말 · 자동화 규칙 · 승인형 제안 · 제어 기록",
     },
     kiosk: {
       title: "회의실 키오스크",
-      who: "회의실 문 앞 태블릿(가로)",
+      who: "회의실 문 앞 태블릿(가로) — PC · 휴대폰 브라우저로도 봄",
       what: "지금 예약 · 다음 예약 · 그 자리에서 예약 · 연장 · 체크인",
     },
     mobile: {
       title: "모바일 앱",
-      who: "입주자 — 휴대폰",
+      who: "입주자 — 휴대폰 · PC 브라우저",
       what: "기기 제어 · 이상 알림 · 회의실 예약과 QR 입장권",
       qrAlt: "Expo Go로 여는 QR 코드",
       qrCaption:
-        "휴대폰 카메라로 찍으면 Expo Go에서 열립니다(Expo Go 앱이 필요합니다).",
+        "휴대폰 카메라로 찍으면 Expo Go에서 열립니다(Expo Go 앱이 필요합니다). iPhone · iPad는 이 길로 엽니다.",
       address: "QR이 안 되면 Expo Go에 아래 주소를 넣습니다.",
       addressLang: "Expo Go 주소",
       copy: "Expo Go 주소 복사",

@@ -3,6 +3,8 @@
      Columns가 같은 높이 옵션을 갖게 되면 Columns로 바꾼다(docs/kriedombu-ui-요청.md K-29). 줄 안 칸은 늘 같은 높이이고(flex 줄의 기본 늘임),
      칸 안 패널은 칸 높이를 채운다(grid 칸의 기본 늘임). 좁아지면 미디어 쿼리 없이 줄을 바꾼다(flex-wrap)
    - .hub-body: 패널 안 글 · 단추를 묶어 남은 높이를 채우고 단추를 카드 끝에 둔다(사이는 패널의 간격을 물려받음)
+   - .hub-notice: 서버 상태 알림의 아이콘 자리를 제목 줄 높이에 맞춤 — compact에서 아이콘 자리 24px · 제목 줄 20px · 윗선 맞춤이라 2px 아래로 처짐.
+     패키지 부품을 앱에서 고치는 유일한 예외(D-005 예외 — 사용자 2026-12-24 지시) · kriedombu-ui K-31이 고쳐지면 지움
    - .hub-qr · .hub-grow: QR 그림의 너비(그림은 패키지 Photo 1:1이 칸을 채움) · 그 옆 글이 남은 너비를 채워 QR과 나란히 선다(좁으면 아래로) */
 .hub-row {
   display: flex;
@@ -34,4 +36,10 @@
   flex-direction: column;
   justify-content: space-between;
   gap: inherit;
+}
+
+/* kui-allow overrides: K-31 — compact에서 Alert 아이콘 자리 24px가 제목 줄 20px보다 높아 2px 처짐 · 사용자 2026-12-24 지시 · 회신 뒤 지움 */
+.hub-notice .kui-alert-icon {
+  block-size: var(--kui-b-lh);
+  padding-block: 0;
 }
