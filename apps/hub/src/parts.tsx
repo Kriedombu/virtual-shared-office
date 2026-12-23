@@ -30,15 +30,8 @@ export function ServerNotice({ status }: { readonly status: ServerStatus }) {
         />
       )
     case "ready":
-      // 함께 쓰는 데모 · 초기화 안내는 위 띠가 아니라 여기에(사용자 2026-12-24 「서버 정상이라는 메시지 … 거기에 넣는게」)
-      return (
-        <Alert
-          tone="success"
-          live="status"
-          title={t.server.ready}
-          description={t.shared}
-        />
-      )
+      // 준비되면 서버 이야기 대신 함께 쓰는 데모 · 초기화 안내 한 줄(사용자 2026-12-24 「서버가 준비되었습니다 없애고 초기화 안내만」 → 「a로」)
+      return <Alert tone="info" live="status" title={t.shared} />
     case "unreachable":
       return (
         <Alert
