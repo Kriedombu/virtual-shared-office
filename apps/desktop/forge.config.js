@@ -8,9 +8,9 @@
 import { FuseV1Options, FuseVersion } from "@electron/fuses"
 import { MakerZIP } from "@electron-forge/maker-zip"
 import { FusesPlugin } from "@electron-forge/plugin-fuses"
-import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { PLATFORMS, ZIP_PLATFORMS } from "./platform.mjs"
 import { parseKioskOrigin } from "./src/policy.js"
 
 const { productName } = JSON.parse(
@@ -75,8 +75,7 @@ export default {
         buildConfigJson(process.env.VSO_DESKTOP_KIOSK_URL)
       )
     },
-    // 묶은 뒤 — Fuse를 뒤집어 서명이 깨진 Electron Framework만 ad-hoc(신원 없음 — 서명 · 공증이 아님)으로 다시 서명하고 확인한다.
-    // 앱 실행 파일은 Electron이 준 링커 서명 그대로 둔다 — 키체인 접근 허용이 그 해시에 묶여, 앱 코드만 바꿔 다시 묶어도 그대로다(DT-34)
+    // 묶은 뒤 — 운영체제마다 할 일(platform.mjs afterPackage — 맥은 Fuse가 든 Electron Framework만 ad-hoc 다시 서명 · DT-34)
     postPackage: async (
       /** @type {unknown} */ _config,
       /** @type {{ outputPaths: string[], platform: string }} */ {
@@ -84,18 +83,12 @@ export default {
         platform,
       }
     ) => {
-      if (platform !== "darwin") return
-      for (const out of outputPaths) {
-        const framework = join(
-          out,
-          `${productName}.app/Contents/Frameworks/Electron Framework.framework`
-        )
-        execFileSync("codesign", ["--sign", "-", "--force", framework])
-        execFileSync("codesign", ["--verify", "--strict", framework])
-      }
+      const spec = PLATFORMS[platform]
+      if (!spec) return
+      for (const out of outputPaths) spec.afterPackage(out, productName)
     },
   },
-  makers: [new MakerZIP({}, ["darwin"])],
+  makers: [new MakerZIP({}, ZIP_PLATFORMS)],
   plugins: [
     new FusesPlugin({
       version: FuseVersion.V1,

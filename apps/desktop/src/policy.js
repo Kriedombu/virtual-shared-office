@@ -159,7 +159,7 @@ export const FORBIDDEN_ROLES = new Set([
   "windowmenu",
 ])
 
-/** 막을 단축키(정할 것 11번 — Cmd+W · Cmd+Q · Cmd+M · Cmd+H · Ctrl+Cmd+F) — 메뉴 항목의 accelerator로 걸리면 안 됨 */
+/** 막을 단축키(정할 것 11번 — 창 닫기 · 끝내기 · 최소화 · 숨기기 · 전체 화면 전환. CmdOrCtrl은 맥 Cmd · Windows · Linux Ctrl, Ctrl+Cmd+F는 맥 전체 화면) — 메뉴 항목의 accelerator로 걸리면 안 됨 */
 export const FORBIDDEN_ACCELERATORS = [
   "CmdOrCtrl+W",
   "CmdOrCtrl+Q",

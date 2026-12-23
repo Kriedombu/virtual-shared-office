@@ -4,6 +4,7 @@ import { createServer } from "node:net"
 import { join } from "node:path"
 import { check, waitFor } from "../../../scripts/lib/flow-helpers.mjs"
 import * as k from "../../../scripts/lib/flow-kiosk.mjs"
+import { HOST, PLATFORMS } from "../platform.mjs"
 import { CREDENTIAL_FILE, RETRY_STEPS_MS } from "../src/values.js"
 import { filesContaining, tag, tempDir } from "./harness.mjs"
 
@@ -59,7 +60,8 @@ export const lifeCases = (L) => {
         const file = join(ud, CREDENTIAL_FILE)
         const a = await ctx.launch({ userData: ud })
         await waitK1(a.page)
-        // 개발 층은 Playwright 로더가 --use-mock-keychain을 더해 가짜 키체인을 쓰고, 묶음 층은 운영체제 키체인을 쓴다(검증 기록 12 §15)
+        // 개발 층은 Playwright 로더가 --use-mock-keychain을 더해 가짜 저장소를 쓰고, 묶음 층은 운영체제 보안 저장소를 쓴다(검증 기록 12 §15 —
+        // 저장소 이름은 platform.mjs secureStore · 칸이 빈 운영체제는 「운영체제 보안 저장소」로 적는다)
         const keychain = await a.app.evaluate(({ app }) =>
           app.commandLine.hasSwitch("use-mock-keychain") ? "가짜" : "운영체제"
         )
@@ -124,7 +126,7 @@ export const lifeCases = (L) => {
           `${T(32)} 폐기 뒤 다시 띄웠는데 자격을 꺼냄`
         )
         ctx.note(
-          `${T(30)} 키체인 ${keychain} · 암호문 ${CREDENTIAL_FILE} · 다시 띄움 → K-2(회의실 C) · ${T(31)} 렌더러 저장소 0 · 폴더 · 기록에 원문 0 · ${T(32)} 폐기 → 지움 → K-1`
+          `${T(30)} 보안 저장소 ${keychain === "가짜" ? "가짜" : (PLATFORMS[HOST]?.secureStore ?? "운영체제 보안 저장소")} · 암호문 ${CREDENTIAL_FILE} · 다시 띄움 → K-2(회의실 C) · ${T(31)} 렌더러 저장소 0 · 폴더 · 기록에 원문 0 · ${T(32)} 폐기 → 지움 → K-1`
         )
         await c.close()
       },

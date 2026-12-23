@@ -1,10 +1,10 @@
 // 묶은 앱의 Fuses 검사(판정 표 12 DT-24 · 정할 것 10번) — `pnpm --filter @vso/desktop check:fuses`(묶은 뒤) · 묶은 앱 시험(packed.mjs)이 먼저 부른다
 // ① `@electron/fuses read --app <배포판>`이 찍은 값 = forge.config.js APPROVED_FUSES · 시험 갈래는 TEST_ONLY_FUSES 하나만 다름
-// ② Fuse를 뒤집어 다시 서명한 Electron Framework의 서명이 깨지지 않음(검증 기록 12 §13 — 깨지면 보안 저장소가 암호화를 거절)
+// ② 묶은 앱 서명(운영체제마다 — platform.mjs checkSigned · 맥: Fuse를 뒤집어 다시 서명한 Electron Framework가 깨지지 않음 — 검증 기록 12 §13)
 // ③ 실행으로 확인: ELECTRON_RUN_AS_NODE=1로 띄워도 Node로 돌지 않음 · NODE_OPTIONS --require가 먹지 않음 · --inspect로 Node 검사기가 열리지 않음 ·
 //    app.asar 안 파일 한 바이트를 바꾸면 띄우지 않음(asar 무결성)
 // 띄운 앱은 이 스크립트가 기다렸다가 끝낸다(백그라운드 없음). 앱이 뜨면 키오스크 창이 잠깐 화면을 덮는다
-import { execFileSync, spawn, spawnSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import {
   cpSync,
   mkdtempSync,
@@ -13,23 +13,25 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 import { APPROVED_FUSES, TEST_ONLY_FUSES } from "../forge.config.js"
+import { platformSpec } from "../platform.mjs"
 
 const DESKTOP = join(import.meta.dirname, "..")
 const { productName } = JSON.parse(
   readFileSync(join(DESKTOP, "package.json"), "utf8")
 )
-/** @param {"release" | "test"} pack */
+/** 묶은 앱 자리(운영체제마다 — platform.mjs) @param {"release" | "test"} pack */
 export const appPath = (pack) =>
   join(
     DESKTOP,
-    `dist-pack/${pack}/${productName}-darwin-${process.arch}/${productName}.app`
+    `dist-pack/${pack}`,
+    platformSpec().bundle(productName, process.arch)
   )
-/** @param {string} app */
-export const exePath = (app) => join(app, `Contents/MacOS/${productName}`)
+/** 묶은 앱의 실행 파일(운영체제마다 — platform.mjs) @param {string} app */
+export const exePath = (app) => platformSpec().exe(app, productName)
 
 // `electron-fuses` 명령(패키지 bin) — 패키지가 내보내는 진입점(dist/index.js) 옆
 const fusesBin = join(
@@ -135,33 +137,10 @@ export async function checkFuses({ note = (t) => console.log(t) } = {}) {
         `DT-24 시험 갈래 Fuses가 배포판과 「${Object.keys(TEST_ONLY_FUSES).join(" · ")}」 밖에서도 다름 — ${[...dt, ...beyond].join(" · ")}`
       )
 
-    // ② Fuse가 든 Electron Framework 서명
-    for (const app of [release, test]) {
-      try {
-        execFileSync(
-          "codesign",
-          [
-            "--verify",
-            "--strict",
-            join(app, "Contents/Frameworks/Electron Framework.framework"),
-          ],
-          { stdio: "pipe" }
-        )
-      } catch (e) {
-        fail(
-          `DT-24 Electron Framework 서명이 깨짐(${app.includes("/test/") ? "시험" : "배포판"}) — ${String(/** @type {{ stderr?: Buffer }} */ (e).stderr ?? e).trim()}`
-        )
-      }
-      // 앱 실행 파일은 Electron이 준 링커 서명 그대로여야 한다 — 앱 전체를 다시 서명하면 봉인이 깨져 보안 저장소가 암호화를 거절한다(검증 기록 §13)
-      // codesign -dv는 설명을 표준 오류로 찍는다
-      const desc = spawnSync("codesign", ["-dv", app], {
-        encoding: "utf8",
-      }).stderr
-      if (!/flags=\S*linker-signed/.test(desc))
-        fail(
-          `DT-24 앱 실행 파일이 링커 서명이 아님(${app.includes("/test/") ? "시험" : "배포판"}) — ${desc.match(/flags=\S+/)?.[0] ?? desc.trim().slice(0, 200)}`
-        )
-    }
+    // ② 묶은 앱 서명(운영체제마다 — platform.mjs checkSigned · 맥은 Fuse가 든 Electron Framework ad-hoc · 앱 실행 파일 링커 서명)
+    for (const app of [release, test])
+      for (const why of platformSpec().checkSigned(app))
+        fail(`DT-24 ${why}(${app.includes("/test/") ? "시험" : "배포판"})`)
 
     // ③ 실행으로 확인 — 앱 데이터 폴더는 임시 폴더(운영체제 기본 자리를 건드리지 않음)
     const exe = exePath(release)
@@ -209,9 +188,9 @@ export async function checkFuses({ note = (t) => console.log(t) } = {}) {
       )
 
     // asar 무결성 — 배포판을 임시 폴더에 옮겨 app.asar 안 build-config.json의 한 바이트를 바꿈(머리글은 그대로)
-    const copy = join(work, `${productName}.app`)
+    const copy = join(work, basename(release))
     cpSync(release, copy, { recursive: true, verbatimSymlinks: true })
-    const asar = join(copy, "Contents/Resources/app.asar")
+    const asar = platformSpec().asar(copy)
     const bytes = readFileSync(asar)
     const marker = '{"kioskUrl":"'
     const at = bytes.indexOf(marker)
@@ -240,8 +219,10 @@ export async function checkFuses({ note = (t) => console.log(t) } = {}) {
 }
 
 if (import.meta.main) {
-  if (process.platform !== "darwin") {
-    console.error("묶은 앱 검사는 macOS에서만 돈다(판정 표 12 DT-3)")
+  try {
+    platformSpec()
+  } catch (e) {
+    console.error(`묶은 앱 검사 — ${/** @type {Error} */ (e).message}`)
     process.exit(2)
   }
   const failures = await checkFuses()
