@@ -917,7 +917,7 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 만든 것: `scripts/deploy/health-worker/`(`worker.mjs` 시작 모듈 — 기본 export만 · `ping.mjs` 한 차례 — `GET <SERVER_URL>/api/demo-accounts` · 90초까지 기다림 · 두 번 · 200이 아니면 던져 대시보드에 실패로 남김 · `wrangler.jsonc` — 예약 `*/14 * * * *` · `SERVER_URL` = targets · workers.dev · 미리 보기 주소 끔 · 관측 켬) · `scripts/deploy/cloudflare.mjs`(`pnpm deploy:health` — 로그인 확인 · 주소 견줌 · `wrangler deploy` · 공개 서버 200 · 끝 알림 · wrangler 판은 이 파일 한 곳 `wrangler@4.177.0`)
 - GitHub: `.github/workflows/health-check.yml`에서 예약을 빼고 손으로 부르는 진단(`workflow_dispatch`)만 남김. 서버 스스로 헬스체크(D-078)는 그대로 — 깨어 있는 동안 몫, Worker는 잠든 서버도 깨움
 - 찾은 결함: Workers 실행 환경은 시작 모듈의 이름 붙은 export를 모두 진입점으로 읽는다 — 상수를 내보내자 로컬 workerd가 「Incorrect type for map entry 'PATH'」로 시작하지 못함 → 시작 모듈은 기본 export 하나 · 로직은 `ping.mjs`(시험이 시작 모듈 export가 `default` 하나인지 봄)
-- 잰 것: 로컬 workerd(`wrangler dev --test-scheduled`)에서 예약 실행 한 번 → 실제 공개 서버 200(211ms) · 바깥 fetch 404. 실제 Cloudflare 배포는 사람 로그인 뒤
+- 잰 것: 로컬 workerd(`wrangler dev --test-scheduled`)에서 예약 실행 한 번 → 실제 공개 서버 200(211ms) · 바깥 fetch 404. 실제 Cloudflare: 사람이 `pnpm cf:login` 뒤 세션이 `pnpm deploy:health`(0 · 예약 `*/14 * * * *` 등록 · 판 `62ef5a6d`) → `wrangler tail`로 2026-12-23 13:14 UTC(22:14 한국 시간) 예약 실행을 받음 — 공개 서버 200(199ms)
 - 막는 검사: `check:wake` — CI schedule은 모두 빨강(헬스체크 파일이어도) · 예약이 든 wrangler 설정은 이 파일 하나 · 예약 `*/14` 하나(다른 예약 · 예약 둘 · 다른 설정 · toml 빨강) · 시험 `scripts/deploy/health-worker.test.mjs` 4건 · `check-wake.test.mjs` 바꾼 2건
 - 함께 바뀜: 판정 표 13 DR-7 · README · 레포 `CLAUDE.md` · simulator `CLAUDE.md` · `self-health.ts` · `health-check.mjs` 머리 주석
 - 출처: Cloudflare Workers 한도(https://developers.cloudflare.com/workers/platform/limits/ — 무료 예약 5개) · Cron Triggers(https://developers.cloudflare.com/workers/configuration/cron-triggers/)
