@@ -469,7 +469,7 @@ apps/desktop   ──> (패키지 없음 — kiosk 주소를 띄우는 껍데기
 ### 설치 — 서명 · 공증 없음
 
 - 서명 · 공증을 하지 않습니다(Apple 개발자 유료 계정이 필요합니다). 설치 파일은 zip 하나(`pnpm --filter @vso/desktop make` — 안에 `VsoKiosk.app`)입니다
-- 묶을 때 띄울 kiosk 주소(https 출처 하나)를 넣습니다: `VSO_DESKTOP_KIOSK_URL=<https 출처> pnpm --filter @vso/desktop make`. https가 아니거나 이 기계 주소면 묶지 않습니다. 묶은 앱은 실행 중에 주소를 바꾸지 않습니다
+- 묶을 때 띄울 kiosk 주소(https 출처 하나)를 넣습니다: `VSO_DESKTOP_KIOSK_URL=<https 출처> pnpm --filter @vso/desktop make`. 공개 키오스크 주소로 묶어 바로 열려면 레포 뿌리에서 `pnpm desktop:kiosk`(zip · 앱 경로를 찍고 앱을 엶 — 닫기는 운영체제 강제 종료). https가 아니거나 이 기계 주소면 묶지 않습니다. 묶은 앱은 실행 중에 주소를 바꾸지 않습니다
 - 묶은 앱은 Electron Fuses로 Node 실행 길(`ELECTRON_RUN_AS_NODE` · `NODE_OPTIONS` · `--inspect`)을 닫고, 앱 코드(asar)를 고치면 뜨지 않습니다. 다만 서명이 없어 운영체제가 `Info.plist`를 지켜 주지 않습니다(검증 기록 §13)
 - 내려받은 파일처럼 격리 속성을 붙여 푼 앱은 Gatekeeper 평가(`spctl --assess`)가 거절했습니다(서명이 ad-hoc · 팀 ID 없음)
 - 내려받은 설치 파일을 처음 열 때 운영체제가 막는 문구 · 막히는 환경 · 실제로 열 수 있었던 길은 사람이 깔아 본 뒤 그대로 적습니다(보지 않은 길은 적지 않습니다 — 사람 확인 전)
