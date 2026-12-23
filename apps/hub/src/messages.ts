@@ -58,6 +58,10 @@ export const messages = {
       what: "키오스크 화면을 Electron 창으로 띄운 앱입니다. 공개 설치 파일은 없어 레포에서 띄웁니다.",
       open: "키오스크 웹으로 열기",
       local: "로컬에서 띄우는 법",
+      shotsText:
+        "왼쪽은 처음 켤 때의 단말 등록, 오른쪽은 등록 뒤 문 앞 현황판입니다.",
+      shotRegister: "데스크톱 앱 첫 화면 — 키오스크 단말 등록",
+      shotDoor: "데스크톱 앱 문 앞 현황판 — 회의실 사용 중 · 오늘 일정",
     },
   },
   roles: {
