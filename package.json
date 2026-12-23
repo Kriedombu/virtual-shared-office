@@ -37,6 +37,7 @@
     "deploy:admin": "node scripts/deploy/vercel.mjs admin",
     "deploy:kiosk": "node scripts/deploy/vercel.mjs kiosk",
     "deploy:mobile": "node scripts/deploy/vercel.mjs mobile",
+    "deploy:hub": "node scripts/deploy/vercel.mjs hub",
     "deploy:server": "node scripts/deploy/render.mjs",
     "render:login": "render login",
     "cf:login": "npx --yes wrangler@4.177.0 login",

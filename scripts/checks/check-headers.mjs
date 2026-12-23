@@ -5,15 +5,15 @@
 //   3. Permissions-Policy — 카메라 · 마이크 · 위치 끔
 //   4. 문서 · 안쪽 주소는 200 · HTML · 앱 뿌리(`<div id="root">`)
 // 사용:
-//   로컬(게이트 `pnpm check:headers` — 빌드 뒤): 빌드 폴더(web dist · admin dist-demo · kiosk dist)를 앱의 vercel.json대로 내는 로컬 정적 서버(scripts/lib/static-vercel.mjs)에 대고 본다
+//   로컬(게이트 `pnpm check:headers` — 빌드 뒤): 빌드 폴더(web dist · admin dist-demo · kiosk dist · hub dist)를 앱의 vercel.json대로 내는 로컬 정적 서버(scripts/lib/static-vercel.mjs)에 대고 본다
 //   공개 주소(배포 뒤 한 번 · 사람이 부름): `pnpm public:headers`(= `--public` — 주소는 scripts/deploy/targets.mjs) — 게이트 · CI에 넣지 않는다
-//     주소가 다르면 `--web <주소> --admin <주소> --kiosk <주소> --server <Render 주소>`로 하나씩 덮는다
+//     주소가 다르면 `--web <주소> --admin <주소> --kiosk <주소> --hub <주소> --server <Render 주소>`로 하나씩 덮는다
 // 위반 주입: vercel.json에서 머리글 하나를 빼거나 CSP에 'unsafe-eval'을 넣으면 빨강(검증기록 13)
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 
-import { APPS, SERVER_URL } from "../deploy/targets.mjs"
+import { APPS, DEPLOY, HUB, SERVER_URL } from "../deploy/targets.mjs"
 import { ROOT } from "../deploy/vercel-config.mjs"
 import { startStatic } from "../lib/static-vercel.mjs"
 
@@ -132,7 +132,7 @@ export async function checkApp(name, base, serverUrl) {
   return bad
 }
 
-/** 앱 셋 — [{ name, url }] · 문제 목록 */
+/** 앱 셋 · 허브 — [{ name, url }] · 문제 목록 */
 export async function checkHeaders(targets, serverUrl) {
   const bad = []
   for (const t of targets)
@@ -145,6 +145,7 @@ export const LOCAL_DIST = {
   web: join(ROOT, APPS.web.dir, "dist"),
   admin: join(ROOT, APPS.admin.dir, "dist-demo"),
   kiosk: join(ROOT, APPS.kiosk.dir, "dist"),
+  hub: join(ROOT, HUB.dir, "dist"),
 }
 
 async function main() {
@@ -154,24 +155,31 @@ async function main() {
       web: { type: "string" },
       admin: { type: "string" },
       kiosk: { type: "string" },
+      hub: { type: "string" },
       server: { type: "string" },
     },
   })
   // --public: 주소를 scripts/deploy/targets.mjs에서(따로 준 주소가 앞섬)
   if (values.public) {
-    for (const name of ["web", "admin", "kiosk"])
-      values[name] ??= APPS[name].url
+    for (const name of ["web", "admin", "kiosk", "hub"])
+      values[name] ??= DEPLOY[name].url
     values.server ??= SERVER_URL
   }
   let bad
   const started = Date.now()
-  if (values.web || values.admin || values.kiosk || values.server) {
-    const missing = ["web", "admin", "kiosk", "server"].filter(
+  if (
+    values.web ||
+    values.admin ||
+    values.kiosk ||
+    values.hub ||
+    values.server
+  ) {
+    const missing = ["web", "admin", "kiosk", "hub", "server"].filter(
       (k) => !values[k]
     )
     if (missing.length > 0) {
       console.error(
-        `주소가 빠졌습니다: ${missing.join(" · ")} — --web --admin --kiosk --server를 모두 줍니다`
+        `주소가 빠졌습니다: ${missing.join(" · ")} — --web --admin --kiosk --hub --server를 모두 줍니다`
       )
       process.exit(2)
     }
@@ -182,7 +190,10 @@ async function main() {
       })
     )
     bad = await checkHeaders(
-      ["web", "admin", "kiosk"].map((name) => ({ name, url: values[name] })),
+      ["web", "admin", "kiosk", "hub"].map((name) => ({
+        name,
+        url: values[name],
+      })),
       values.server
     )
   } else {
@@ -196,7 +207,7 @@ async function main() {
           process.exit(2)
         }
         const config = JSON.parse(
-          readFileSync(join(ROOT, APPS[name].dir, "vercel.json"), "utf8")
+          readFileSync(join(ROOT, DEPLOY[name].dir, "vercel.json"), "utf8")
         )
         servers.push({ name, ...(await startStatic(dir, config)) })
       }
@@ -212,7 +223,7 @@ async function main() {
     process.exit(1)
   }
   console.log(
-    `check-headers: 통과 — 앱 셋 · 응답마다 CSP · 머리글 다섯 · Permissions-Policy · SPA 되돌림 · ${ms}ms`
+    `check-headers: 통과 — 앱 셋 · 허브 · 응답마다 CSP · 머리글 다섯 · Permissions-Policy · SPA 되돌림 · ${ms}ms`
   )
 }
 
