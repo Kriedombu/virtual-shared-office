@@ -53,8 +53,8 @@ export const messages = {
     },
     desktop: {
       title: "데스크톱 키오스크",
-      who: "회의실 앞 PC · 무인 단말",
-      what: "키오스크 화면을 Electron 창으로 띄운 앱입니다. 공개 설치 파일은 없어 레포에서 띄웁니다.",
+      who: "회의실 앞 맥 · 무인 단말",
+      what: "키오스크 화면을 Electron 창으로 띄운 맥 앱입니다. 공개 설치 파일은 없어 레포에서 띄웁니다. Windows · Linux에서는 키오스크 웹으로 같은 화면을 봅니다.",
       open: "키오스크 웹으로 열기",
       local: "로컬에서 띄우는 법",
       traits: [
