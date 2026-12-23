@@ -1,10 +1,8 @@
 // 데모 허브(H-1) 문구 한 곳 — 합니다체 · 범위는 하이픈
 export const messages = {
   appName: "가상 공유오피스 데모",
-  siteNotice: "사이트 안내",
   shared:
     "이 데모는 방문자가 함께 쓰는 한 공간입니다. 매일 04:00(한국 시간)과 서버가 잠들었다 깨어날 때 초기화됩니다.",
-  sharedShort: "함께 쓰는 데모 · 매일 04:00 초기화",
   source: "소스 코드(GitHub)",
   hero: {
     eyebrow: "지원자 개인 데모",
@@ -19,6 +17,7 @@ export const messages = {
     wakingTitle: "서버를 깨우는 중입니다",
     waking: (s: number) =>
       `무료 서버라 15분 넘게 쓰지 않으면 잠듭니다. 깨우는 데 약 50초 걸립니다(${s}초 지남). 앱은 지금 열어도 됩니다.`,
+    ready: "서버가 준비되었습니다",
     unreachableTitle: "서버에 닿지 않습니다",
     unreachable:
       "잠시 뒤 다시 시도해 주세요. 앱 화면은 열리지만 기기 상태가 보이지 않을 수 있습니다.",
@@ -48,7 +47,9 @@ export const messages = {
       qrAlt: "Expo Go로 여는 QR 코드",
       qrCaption:
         "휴대폰 카메라로 찍으면 Expo Go에서 열립니다(Expo Go 앱이 필요합니다).",
-      address: "QR이 안 되면 Expo Go에 이 주소를 넣습니다",
+      address: "QR이 안 되면 Expo Go에 아래 주소를 넣습니다.",
+      addressLang: "Expo Go 주소",
+      copy: "Expo Go 주소 복사",
       browser: "브라우저로 열기",
       expoGo: "Expo Go로 열기",
       apk: "Android 설치 파일",
@@ -73,20 +74,5 @@ export const messages = {
     judgement: "판정 표",
     decisions: "결정 기록",
     line: "지원자 개인 데모입니다. 실제 서비스와 관계없습니다.",
-  },
-  sian: {
-    personaHeading: "누구로 볼까요",
-    tenant: {
-      title: "회의실을 쓰는 입주자",
-      text: "자리에서 기기를 끄고, 회의실을 예약하고, 휴대폰으로 입장권을 엽니다.",
-    },
-    manager: {
-      title: "공간을 운영하는 관리자",
-      text: "서버와 단말 상태를 보고, 사용자 권한과 자동화 규칙을 바꿉니다.",
-    },
-    visitor: {
-      title: "회의실 앞을 지나는 사람",
-      text: "문 앞 태블릿에서 지금 비었는지 보고 그 자리에서 예약합니다.",
-    },
   },
 } as const

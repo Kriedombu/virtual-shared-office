@@ -1,9 +1,9 @@
-// 허브 조각 — 서버 상태 줄(H-1.3) · 앱마다 역할 단추(H-1.4) · 모바일 길 넷(H-1.5). 시안 A · B · C가 함께 쓴다
+// 허브 조각 — 서버 상태 줄(H-1.3) · 앱마다 역할 단추(H-1.4) · 모바일 길 넷(H-1.5)
 import {
   Alert,
   ButtonGroup,
   ButtonLink,
-  Code,
+  CodeBlock,
   Photo,
   Prose,
   RetryButton,
@@ -30,8 +30,15 @@ export function ServerNotice({ status }: { readonly status: ServerStatus }) {
         />
       )
     case "ready":
-      // 준비되면 알림을 걷는다(사용자 2026-12-24 「서버가 준비되었습니다는 지워」)
-      return null
+      // 함께 쓰는 데모 · 초기화 안내는 위 띠가 아니라 여기에(사용자 2026-12-24 「서버 정상이라는 메시지 … 거기에 넣는게」)
+      return (
+        <Alert
+          tone="success"
+          live="status"
+          title={t.server.ready}
+          description={t.shared}
+        />
+      )
     case "unreachable":
       return (
         <Alert
@@ -116,10 +123,11 @@ function MobileWays() {
         <Stack gap="item">
           <Prose>
             <p>{m.qrCaption}</p>
-            <p>
-              {m.address} <Code>{urls.expoGo}</Code>
-            </p>
+            <p>{m.address}</p>
           </Prose>
+          <CodeBlock lang={m.addressLang} copyLabel={m.copy}>
+            {urls.expoGo}
+          </CodeBlock>
           <ButtonGroup align="start">
             <ButtonLink href={urls.mobile}>{m.browser}</ButtonLink>
             <ButtonLink variant="outline" href={urls.apk}>

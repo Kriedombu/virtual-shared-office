@@ -15,10 +15,6 @@
 
 ## 건드리지 말 것
 
-- 앱 CSS로 패키지 부품을 덮지 않는다(`src/css/app.css`는 비어 있다). 크기 · 색 숫자를 코드에 쓰지 않는다(린트)
+- 앱 CSS로 패키지 부품을 덮지 않는다(`src/css/app.css`는 앱 감쌈 배치만 — 같은 높이 줄 · 카드 끝 단추 · QR 폭). 크기 · 색 숫자를 코드에 쓰지 않는다(린트)
 - 주소는 `src/config.ts` 한 곳. 출처는 `scripts/deploy/targets.mjs` · README 모바일 길
 - 문구는 `src/messages.ts` 한 곳(합니다체)
-
-## 시안
-
-- `src/sian/`(B · C)는 디자인 판정용이다. 개발 서버에서만 `?sian=b | c`로 보이고, 판정이 끝나면 지운다(협업 요청 C-85)
