@@ -39,3 +39,8 @@ export const doc = (path: string): string => `${urls.repo}/blob/main/${path}`
 /** 역할 단추가 여는 주소 — 앱이 ?demo=<역할>을 받아 같은 데모 로그인을 바로 한다(업계 대조 H2) */
 export const demoLink = (base: string, role: string): string =>
   `${base}/?demo=${role}`
+
+/** README 데스크톱 절(「## 데스크톱 키오스크 앱(apps/desktop)」의 GitHub 앵커 — 퍼센트 꼴) */
+export const desktopDoc = doc(
+  "README.md#%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1-%ED%82%A4%EC%98%A4%EC%8A%A4%ED%81%AC-%EC%95%B1appsdesktop"
+)

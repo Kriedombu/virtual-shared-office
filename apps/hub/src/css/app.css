@@ -3,7 +3,6 @@
      Columns가 같은 높이 옵션을 갖게 되면 Columns로 바꾼다(docs/kriedombu-ui-요청.md K-29). 줄 안 칸은 늘 같은 높이이고(flex 줄의 기본 늘임),
      칸 안 패널은 칸 높이를 채운다(grid 칸의 기본 늘임). 좁아지면 미디어 쿼리 없이 줄을 바꾼다(flex-wrap)
    - .hub-body: 패널 안 글 · 단추를 묶어 남은 높이를 채우고 단추를 카드 끝에 둔다(사이는 패널의 간격을 물려받음)
-   - .hub-shots: 데스크톱 카드의 창 그림 둘을 나란히(카드가 좁으면 한 줄에 하나)
    - .hub-qr · .hub-grow: QR 그림의 너비(그림은 패키지 Photo 1:1이 칸을 채움) · 그 옆 글이 남은 너비를 채워 QR과 나란히 선다(좁으면 아래로) */
 .hub-row {
   display: flex;
@@ -35,10 +34,4 @@
   flex-direction: column;
   justify-content: space-between;
   gap: inherit;
-}
-
-.hub-shots {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: var(--kui-space-3);
 }

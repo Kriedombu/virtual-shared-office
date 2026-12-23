@@ -10,7 +10,7 @@ import {
   Row,
   Stack,
 } from "kriedombu-ui"
-import { demoLink, urls } from "./config.ts"
+import { demoLink, desktopDoc, urls } from "./config.ts"
 import { messages } from "./messages.ts"
 import type { ServerStatus } from "./server.ts"
 
@@ -45,14 +45,6 @@ export function ServerNotice({ status }: { readonly status: ServerStatus }) {
       )
   }
 }
-
-/** 데스크톱 칸 시안(개발 서버에서만 ?desk=b|c|d — 고른 뒤 지움) · 기본은 권고 a */
-export type DeskSian = "a" | "b" | "c" | "d"
-const deskParam = import.meta.env.DEV
-  ? new URLSearchParams(location.search).get("desk")
-  : null
-export const deskSian: DeskSian =
-  deskParam === "b" || deskParam === "c" || deskParam === "d" ? deskParam : "a"
 
 export type AppId = "web" | "admin" | "kiosk" | "mobile" | "desktop"
 
@@ -110,16 +102,9 @@ export function AppButtons({ app }: { readonly app: AppId }) {
           <ButtonLink variant="outline" href={demoLink(urls.kiosk, "trial")}>
             {t.apps.desktop.open}
           </ButtonLink>
-          {/* 실행 명령을 칸 안에 보이는 시안(a · c)에서는 「로컬에서 띄우는 법」 링크가 겹쳐 뺌 */}
-          {(deskSian === "b" || deskSian === "d") && (
-            <ButtonLink
-              variant="outline"
-              href={`${urls.repo}#readme`}
-              target="_blank"
-            >
-              {t.apps.desktop.local}
-            </ButtonLink>
-          )}
+          <ButtonLink variant="outline" href={desktopDoc} target="_blank">
+            {t.apps.desktop.local}
+          </ButtonLink>
         </ButtonGroup>
       )
   }

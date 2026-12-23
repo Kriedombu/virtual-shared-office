@@ -59,16 +59,9 @@ export const messages = {
       local: "로컬에서 띄우는 법",
       traits: [
         "화면 전체를 잠급니다(닫기 Option+Cmd+Esc).",
-        "등록 정보를 맥 키체인에 둡니다.",
+        "등록 정보를 암호화해 둡니다(열쇠는 맥 키체인).",
         "서버가 끊기면 스스로 다시 엽니다.",
       ],
-      runLang: "맥 터미널 · 레포를 받은 폴더에서",
-      runCommand: "pnpm install && pnpm desktop:kiosk",
-      runCopy: "실행 명령 복사",
-      shotsText:
-        "왼쪽은 처음 켤 때의 단말 등록, 오른쪽은 등록 뒤 문 앞 현황판입니다.",
-      shotRegister: "데스크톱 앱 첫 화면 — 키오스크 단말 등록",
-      shotDoor: "데스크톱 앱 문 앞 현황판 — 회의실 사용 중 · 오늘 일정",
     },
   },
   roles: {
