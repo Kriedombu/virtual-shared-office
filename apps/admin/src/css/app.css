@@ -33,13 +33,9 @@
   opacity: 0;
 }
 
-/* 둘러보는 동안 페이지 스크롤 잠금(Tour.tsx) — 스크롤 막대가 있던 화면은 그 자리를 남김 */
+/* 둘러보는 동안 페이지 스크롤 잠금(Tour.tsx — 사라진 스크롤 막대 폭은 Tour가 오른쪽 안 여백으로 채움) */
 html[data-tour-open] {
   overflow: hidden;
-}
-
-html[data-tour-open="scroll"] {
-  scrollbar-gutter: stable;
 }
 
 /* 처음 열 때는 제자리에서 나타남(옅게 → 짙게) · 단계를 옮길 때만 앞 자리 → 다음 자리로 옮김(Tour.tsx MOVE_MS) — 그 밖에는 그림마다 바로 따라감 */

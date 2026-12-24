@@ -218,14 +218,18 @@ export function TourProvider({
   }, [])
   const open = index !== undefined
   // 여는 동안 페이지 스크롤을 잠금(어두운 막 위 휠 · 터치로 화면이 밀려 팝오버가 닫히지 않게) — 짚은 곳 보이기(scrollIntoView)는 그대로 됨.
-  // 스크롤 막대가 있던 화면은 그 자리를 남겨 옆으로 밀리지 않게
+  // 사라진 스크롤 막대 폭만큼 오른쪽 안 여백을 줘 내용이 옆으로 밀리지 않게(React Aria usePreventScroll의 padding 꼴).
+  // scrollbar-gutter: stable은 쓰지 않음 — 남긴 막대 자리를 fixed 막이 덮지 못해 그 띠가 밝게 남고 누름도 막지 못함(CI 리눅스 크롬 · 검증기록 09 §7-9)
   useEffect(() => {
     if (!open) return
     const root = document.documentElement
-    root.dataset.tourOpen =
-      root.scrollHeight > root.clientHeight ? "scroll" : "fit"
+    const bar = innerWidth - root.clientWidth
+    const before = root.style.paddingRight
+    root.dataset.tourOpen = ""
+    if (bar > 0) root.style.paddingRight = `${bar}px`
     return () => {
       delete root.dataset.tourOpen
+      root.style.paddingRight = before
     }
   }, [open])
   const api = useMemo<TourApi>(

@@ -1049,7 +1049,7 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 고침(`apps/web/src/shell/Tour.tsx` · `apps/admin/src/shell/Tour.tsx` — 관리자 웹은 사용자 웹을 옮긴 같은 꼴이라 같이 · 모바일 `apps/mobile/src/ui/tour.tsx`는 애니메이션이 없어 ① ② ③이 없음):
   1. 단계를 옮기면 앞 단계의 카드 자리 · 크기 · 밝힌 칸을 넘겨받아 거기서 출발 · 볼 곳이 150ms 그대로일 때(팝오버가 열리는 움직임 · 부드러운 스크롤 끝 — 누름 감쌈 STEADY_STILL_MS와 같은 값 · 1.5초 넘으면 그대로) 한 번만 옮김(`--kui-motion-slow-01` · `--kui-ease-enter` · driver.js `animate` 꼴). 그 밖(스크롤 · 창 크기 · 펼침)은 그림마다 바로 따라감. 멈춤 재기는 rAF와 함께 50ms 타이머로도(rAF는 바뀐 그림이 없으면 돌지 않거나 느려짐)
   2. 처음 열 때는 볼 곳이 멈춘 뒤 제자리에서 나타남(옅게 → 짙게만)
-  3. 어두운 막 누름 · 휠 · 터치 이동은 아무것도 하지 않음(React Joyride `disableOverlayClose` 꼴) · 둘러보는 동안 페이지 스크롤 잠금(`html[data-tour-open]` — 스크롤 막대가 있던 화면은 그 자리를 남김) · 막을 눌러도 초점이 옮겨 가지 않음
+  3. 어두운 막 누름 · 휠 · 터치 이동은 아무것도 하지 않음(React Joyride `disableOverlayClose` 꼴) · 둘러보는 동안 페이지 스크롤 잠금(`html[data-tour-open]` — 사라진 스크롤 막대 폭만큼 오른쪽 안 여백 · React Aria `usePreventScroll` 꼴. `scrollbar-gutter: stable`은 남긴 자리를 막이 덮지 못해 쓰지 않음 — CI 리눅스 크롬에서 드러남) · 막을 눌러도 초점이 옮겨 가지 않음
   4. 짚은 곳 안 단추가 연 목록(`aria-expanded` + `aria-controls` — Select 목록 팝오버)을 밝힌 칸에 합침
   5. 멈춤 판정을 `data-still`로 드러냄 — 시험이 자리 잡음을 그것으로 기다림
 - 막는 시험: web 52 · admin 22에 움직임 단언(공용 `recordTourMotion` · `tourMotionProblems` — 처음 엶은 보이는 그림이 모두 제자리 · 옮김은 앞 자리에서 출발해 끝 자리까지 한 줄) · web 52 기기 카드 단계(막 누름 · 휠 뒤 카드 남음 · 연 목록까지 밝힘 · 창 1000×700에 따라감) · 360 스크롤 잠금. 위반 주입 다섯(앞 자리 넘겨받기 · 막 누름 막기 · 목록 합치기 · 멈춤 기다리기 · 스크롤 잠금을 하나씩 뺌) 모두 빨강 · 옛 코드 빨강(처음 엶) — 검증기록 09 §7-9
