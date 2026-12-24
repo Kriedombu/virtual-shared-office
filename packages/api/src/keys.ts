@@ -28,6 +28,10 @@ export const queryKeys = {
   rules: (scope: string) => [ROOT, scope, "rules"] as const,
   /** 승인형 제안(계약 1.10.0 — 판정 표 19) */
   suggestions: (scope: string) => [ROOT, scope, "suggestions"] as const,
+  /** 오늘 회의실 사용(계약 1.11.0 — 판정 표 05 A-27) */
+  todayUsage: (scope: string) => [ROOT, scope, "usage", "today"] as const,
+  /** 관리자 — 제어 기록(계약 1.11.0 — 판정 표 05 A-27) */
+  controlLog: (scope: string) => [ROOT, scope, "admin", "controlLog"] as const,
 }
 
 export type QueryKeyName = keyof typeof queryKeys

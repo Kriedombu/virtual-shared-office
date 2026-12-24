@@ -3,10 +3,18 @@
 // 서버 안(명령 줄 · 기기로 넘기는 명령 · 서버 쪽 기록)은 기록 열쇠(주체 범위 + 명령 ID — core recordKey)로 가린다.
 // 다른 주체가 같은 명령 ID를 써도 섞이지 않는다(판정 표 B-8). 화면에 내는 응답에는 화면이 보낸 명령 ID를 싣는다
 // 검토 모드에서는 화면 명령의 접수 응답(과 그 뒤 기기로 넘기기)을 MOCK_SLOW_MS만큼 늦춘다(B-14) — 자동화 명령은 늦추지 않는다
-import type { AedesPublishPacket } from "aedes"
-import { sendCommand, stepCommand, topics, type Principal } from "@vso/core"
+import type { AedesPublishPacket, PublishPacket } from "aedes"
+import {
+  sendCommand,
+  stepCommand,
+  targetFits,
+  topics,
+  type Principal,
+  type Target,
+} from "@vso/core"
 import {
   intakeCommand,
+  recordKey,
   takeNext,
   type DeviceCommand,
   type DeviceResponse,
@@ -14,6 +22,7 @@ import {
   type IntakeResult,
 } from "@vso/core/sim"
 import type { Bus } from "./bus.ts"
+import type { ControlActor, ControlCause } from "./control-log.ts"
 import type { Clock } from "./clock.ts"
 import type { CommandRejectReason } from "./contract-types.ts"
 import type { Connections, Session } from "./connections.ts"
@@ -131,7 +140,7 @@ export class Intake {
   }
 
   /**
-   * 접수 — 화면 명령과 예약 자동화가 같은 길을 탄다.
+   * 접수 — 화면 명령과 예약 자동화가 같은 길을 탄다. cause는 자동화가 낸 명령의 까닭(제어 기록 — 계약 1.11.0 · S-67).
    * 같은 주체 · 같은 ID · 같은 내용이면 처음 결과(접수 · 거절)를 그대로(순번 안 오름) · 다른 내용이면 IDEMPOTENCY_KEY_REUSED · 세대가 다르면 거절(기기로 넘기지 않음)
    * 응답(과 새 접수의 기기로 넘기기)은 화면 명령(origin 있음)이면 늦춤을 거친다 — 접수 → 응답 차례는 그대로
    */
@@ -143,7 +152,8 @@ export class Intake {
       target: unknown
       generation: string
     },
-    origin?: string
+    origin?: string,
+    cause?: ControlCause
   ): SubmitResult {
     const store = this.deps.store()
     const now = this.deps.clock.now()
@@ -173,6 +183,9 @@ export class Intake {
         deviceId: req.deviceId,
         ...(origin === undefined ? {} : { connectionId: origin }),
       })
+      // 제어 기록 — 권한 거절(그 기기 · 목표는 맞음 · core가 기록한 거절)만 한 줄. 같은 열쇠로 다시 보낸 거절은 더하지 않음(S-67)
+      if (reason === "FORBIDDEN" && store.devices.has(req.deviceId))
+        this.logForbidden(principal, req, now, cause)
       const generation = store.generation
       later(() =>
         this.respond(origin, {
@@ -196,15 +209,22 @@ export class Intake {
         generation: a.generation,
         at: now,
       })
-      store.commands.set(
-        a.key,
-        stepCommand(sent, {
-          type: "accepted",
-          at: now,
-          generation: a.generation,
-          seq: a.seq,
-        })
-      )
+      const record = stepCommand(sent, {
+        type: "accepted",
+        at: now,
+        generation: a.generation,
+        seq: a.seq,
+      })
+      // 제어 기록 줄을 먼저 — recordCommand가 그 줄의 사본을 함께 넣는다(S-67 · S-68)
+      store.controlLog.add(a.key, {
+        at: now,
+        actor: this.actorOf(principal),
+        cause: cause ?? null,
+        deviceId: a.deviceId,
+        target: a.target,
+        commandId: a.commandId,
+      })
+      store.recordCommand(a.key, record)
       this.markManual(principal, a.deviceId, now)
       this.deps.trace?.mark(a.commandId, a.deviceId, "accepted")
     }
@@ -223,6 +243,87 @@ export class Intake {
       if (!duplicate) this.dispatch(a.deviceId)
     })
     return result
+  }
+
+  /**
+   * 브로커가 발행 허가에서 명령 토픽을 거절함(권한 범위 밖 — core authorizePublish 「scope」 · PUBACK 135). 화면 · 실제 연결의 권한 거절은
+   * 여기서 끝나 접수(submit)에 닿지 않으므로 제어 기록 한 줄은 여기서 남긴다(S-67 — 접수 안 권한 거절과 같은 줄 · 같은 열쇠는 한 번).
+   * 기록하지 않는 것: 꼴이 틀린 명령 ID · 다른 세대 · 그 기기에 맞지 않는 목표(접수의 기록하지 않는 거절 · INVALID_TARGET과 같게)
+   */
+  onClientDenied(
+    session: Session,
+    packet: Pick<PublishPacket, "topic" | "payload">,
+    reason: string
+  ): void {
+    if (reason !== "scope") return
+    const [, kind, deviceId] = packet.topic.split("/")
+    if (kind !== "cmd" || deviceId === undefined) return
+    let body: unknown
+    try {
+      body = JSON.parse(packet.payload.toString())
+    } catch {
+      return
+    }
+    const msg = (
+      typeof body === "object" && body !== null ? body : {}
+    ) as Partial<Record<keyof CommandMessage, unknown>>
+    const store = this.deps.store()
+    const device = store.devices.get(deviceId)
+    if (
+      typeof msg.commandId !== "string" ||
+      !COMMAND_ID.test(msg.commandId) ||
+      msg.generation !== store.generation ||
+      device === undefined ||
+      !targetFits(device.kind, msg.target)
+    )
+      return
+    this.logForbidden(
+      session.principal,
+      { commandId: msg.commandId, deviceId, target: msg.target },
+      this.deps.clock.now()
+    )
+  }
+
+  /** 제어 기록 — 권한 거절 한 줄(접수 안 거절 · 브로커 발행 허가 거절이 같은 꼴) */
+  private logForbidden(
+    principal: Principal,
+    req: {
+      readonly commandId: string
+      readonly deviceId: string
+      readonly target: unknown
+    },
+    at: number,
+    cause?: ControlCause
+  ): void {
+    this.deps.store().controlLog.add(recordKey(principal, req.commandId), {
+      at,
+      actor: this.actorOf(principal),
+      cause: cause ?? null,
+      deviceId: req.deviceId,
+      target: req.target as Target,
+      commandId: req.commandId,
+      rejected: "FORBIDDEN",
+    })
+  }
+
+  /** 제어 기록의 「누가」 — 사람 계정은 시드 이름 · 역할 · 자동화는 이름 없음(까닭은 cause) · 단말은 단말 이름 */
+  private actorOf(principal: Principal): ControlActor {
+    const store = this.deps.store()
+    if (principal.role === "kiosk")
+      return {
+        kind: "terminal",
+        id: principal.terminalId,
+        name: store.terminals.get(principal.terminalId)?.name ?? null,
+        role: null,
+      }
+    if (principal.role === "admin" && principal.userId === AUTOMATION_ID)
+      return { kind: "automation", id: AUTOMATION_ID, name: null, role: null }
+    return {
+      kind: "person",
+      id: principal.userId,
+      name: store.accounts.get(principal.userId)?.name ?? null,
+      role: principal.role,
+    }
   }
 
   /** 사람이 예약 중인 방의 기기를 조작함 — 그 예약이 끝날 때까지 손 조작이 앞선다(D-010 4번) */
@@ -267,7 +368,7 @@ export class Intake {
     // response.commandId는 기록 열쇠 — 화면에는 그 명령의 화면 명령 ID로 낸다
     const rec = store.commands.get(response.commandId)
     if (rec !== undefined)
-      store.commands.set(
+      store.recordCommand(
         response.commandId,
         stepCommand(rec, {
           type: "response",

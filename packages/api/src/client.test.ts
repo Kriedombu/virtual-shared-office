@@ -231,6 +231,63 @@ describe("AD-21 서버 상태 클라이언트(계약 1.7.0)", () => {
   })
 })
 
+describe("A-27 운영 기록 클라이언트(계약 1.11.0)", () => {
+  test("A-27 getTodayUsage는 GET /api/usage/today · adminListControlLog는 GET /api/admin/control-log(cache: no-store · 키 없음 · 본문 없음 · 인증 머리글) · 401은 auth · 403은 forbidden", async () => {
+    const f = fakeFetch(
+      reply(200, {
+        generation: "g",
+        startedAt: "2026-12-17T09:00:00+09:00",
+        date: "2026-12-17",
+        since: "2026-12-17T09:00:00+09:00",
+        until: "2026-12-17T10:00:00+09:00",
+        rooms: [],
+      }),
+      reply(200, {
+        generation: "g",
+        startedAt: "2026-12-17T09:00:00+09:00",
+        limit: 100,
+        entries: [],
+      }),
+      reply(401, problem(401, "UNAUTHORIZED")),
+      reply(403, problem(403, "FORBIDDEN"))
+    )
+    const api = client(f.fetch)
+    expect((await api.getTodayUsage()).date).toBe("2026-12-17")
+    expect((await api.adminListControlLog()).limit).toBe(100)
+    expect((await failure(api.getTodayUsage())).kind).toBe("auth")
+    expect((await failure(api.adminListControlLog())).kind).toBe("forbidden")
+    expect(
+      f.calls
+        .slice(0, 2)
+        .map((c) => [
+          c.init.method,
+          c.url.slice("http://sim.test".length),
+          c.init.cache,
+          c.init.headers["idempotency-key"],
+          c.init.body,
+          c.init.headers.authorization,
+        ])
+    ).toEqual([
+      [
+        "GET",
+        "/api/usage/today",
+        "no-store",
+        undefined,
+        undefined,
+        `Bearer ${TOKEN}`,
+      ],
+      [
+        "GET",
+        "/api/admin/control-log",
+        "no-store",
+        undefined,
+        undefined,
+        `Bearer ${TOKEN}`,
+      ],
+    ])
+  })
+})
+
 describe("A-25 이상 기록 클라이언트(계약 1.6.0)", () => {
   test("A-25 listAnomalies는 GET /api/anomalies(cache: no-store · 키 없음) · ackAnomaly는 POST /api/anomalies/{id}/ack(경로 인코딩 · 키 머리글 · 본문 없음)", async () => {
     const f = fakeFetch(reply(200, { generation: "g", anomalies: [] }))

@@ -22,3 +22,15 @@ export const suggestionTone = toneMap<SuggestionTone>({
   applied: "success",
   rejected: "neutral",
 })
+
+/** 제어 기록 결과(계약 ControlResult · D-083) — 반영 확인 · 진행 중 · 실패 · 시간 초과 · 거절 */
+export const controlTone = toneMap<
+  "accepted" | "responded" | "applied" | "failed" | "timedOut" | "rejected"
+>({
+  accepted: "info",
+  responded: "info",
+  applied: "success",
+  failed: "danger",
+  timedOut: "warning",
+  rejected: "neutral",
+})

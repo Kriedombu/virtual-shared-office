@@ -55,6 +55,7 @@ import {
   useLiveView,
   type LiveView,
 } from "../shell/page.tsx"
+import { useDemoHead } from "../shell/demo.ts"
 import type { Account, AdminStatus } from "../types.ts"
 
 const u = messages.users
@@ -79,6 +80,7 @@ export function Users({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const view = useLiveView(live)
+  const demo = useDemoHead()
   const gate = LiveGate({
     live,
     sessions,
@@ -91,7 +93,7 @@ export function Users({
     return (
       <OverviewPage
         width="full"
-        header={{ title: u.title, description: u.description }}
+        {...demo({ title: u.title, description: u.description })}
         notice={commonNotices(view, session)}
       >
         <ErrorState
@@ -118,6 +120,7 @@ function AdminUsers({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const { settled, local, offline, data, state } = view
+  const demo = useDemoHead()
   const accounts = useAdminAccounts(api)
   const status = useQuery({
     queryKey: queryKeys.adminStatus(api.scope()),
@@ -230,7 +233,7 @@ function AdminUsers({
 
   return (
     <ListDetailPage
-      header={{ title: u.title, description: u.description }}
+      {...demo({ title: u.title, description: u.description })}
       notice={commonNotices(view, session, extra)}
       list={{ label: u.listLabel, children: listBody }}
       detail={{

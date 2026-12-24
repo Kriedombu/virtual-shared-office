@@ -27,6 +27,7 @@ import { messages } from "../messages.ts"
 import { navigate, paths } from "../router.ts"
 import type { Session, SessionStore } from "../session.ts"
 import type { OfficeData, RealtimeSnapshot } from "../types.ts"
+import { useDemoHead } from "./demo.ts"
 
 const c = messages.connection
 const l = messages.login
@@ -112,9 +113,9 @@ export function LiveGate({
     )
   if (state.stateFailed)
     return (
-      <OverviewPage
-        width="full"
-        header={{ title, description }}
+      <StateFailedPage
+        title={title}
+        description={description}
         notice={
           <SharedDemoAlert
             title={messages.sharedDemo.title}
@@ -133,9 +134,33 @@ export function LiveGate({
           live
           data-part="state-failed"
         />
-      </OverviewPage>
+      </StateFailedPage>
     )
   return null
+}
+
+/** 전체 상태 실패 화면의 머리 — 배지 · 「데모 안내」도 다른 화면과 같게(D-083) */
+function StateFailedPage({
+  title,
+  description,
+  notice,
+  children,
+}: {
+  readonly title: string
+  readonly description: string
+  readonly notice: ReactNode
+  readonly children: ReactNode
+}) {
+  const demo = useDemoHead()
+  return (
+    <OverviewPage
+      width="full"
+      {...demo({ title, description })}
+      notice={notice}
+    >
+      {children}
+    </OverviewPage>
+  )
 }
 
 /**

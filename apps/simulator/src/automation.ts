@@ -28,6 +28,7 @@ import {
   type RuleDeviceKind,
 } from "@vso/core"
 import type { Clock, TimerGroup } from "./clock.ts"
+import type { ControlCause } from "./control-log.ts"
 import { AUTOMATION, type Intake } from "./intake.ts"
 import type {
   AutomationEntry,
@@ -137,7 +138,8 @@ export class Automation {
         const c = this.command(
           d.id,
           "on",
-          `auto-open-${rule.id}-r${rule.revision}-${day}-${d.id}`
+          `auto-open-${rule.id}-r${rule.revision}-${day}-${d.id}`,
+          { kind: "openingTime", ruleId: rule.id }
         )
         if (c) commands.push(c)
       }
@@ -252,14 +254,20 @@ export class Automation {
   private command(
     deviceId: string,
     power: Power,
-    commandId: string
+    commandId: string,
+    cause: ControlCause
   ): AutomationEntry["commands"][number] | undefined {
-    const result = this.deps.intake.submit(AUTOMATION, {
-      commandId,
-      deviceId,
-      target: { power },
-      generation: this.deps.store.generation,
-    })
+    const result = this.deps.intake.submit(
+      AUTOMATION,
+      {
+        commandId,
+        deviceId,
+        target: { power },
+        generation: this.deps.store.generation,
+      },
+      undefined,
+      cause
+    )
     return result.ok ? { deviceId, commandId, power } : undefined
   }
 
@@ -278,7 +286,8 @@ export class Automation {
       const c = this.command(
         d.id,
         "on",
-        `auto-start-${r.id}-r${r.revision}-${d.id}`
+        `auto-start-${r.id}-r${r.revision}-${d.id}`,
+        { kind: "start", reservationId: r.id }
       )
       if (c) commands.push(c)
     }
@@ -315,7 +324,8 @@ export class Automation {
         const c = this.command(
           d.id,
           "off",
-          `auto-end-${r.id}-r${r.revision}-${d.id}`
+          `auto-end-${r.id}-r${r.revision}-${d.id}`,
+          { kind: "end", reservationId: r.id }
         )
         if (c) commands.push(c)
       }
@@ -355,7 +365,8 @@ export class Automation {
         const c = this.command(
           d.id,
           "off",
-          `auto-release-${r.id}-r${r.revision}-${d.id}`
+          `auto-release-${r.id}-r${r.revision}-${d.id}`,
+          { kind: "release", reservationId: r.id }
         )
         if (c) commands.push(c)
       }
@@ -404,19 +415,25 @@ export class Automation {
         if (this.emptyOffDone.get(key) === start) continue
         this.emptyOffDone.set(key, start)
         const commands: AutomationEntry["commands"][number][] = []
+        // 그때 진행 중인 예약 — 실행 기록 · 제어 기록의 까닭에 함께 붙인다
+        const active = store.activeReservation(roomId, now)
         for (const d of this.roomDevices(roomId, rule.kinds)) {
           if (this.powerOf(d.id) !== "on") continue
           const c = this.command(
             d.id,
             "off",
-            `auto-empty-${rule.id}-${roomId}-${start}-${d.id}`
+            `auto-empty-${rule.id}-${roomId}-${start}-${d.id}`,
+            {
+              kind: "emptyOff",
+              ruleId: rule.id,
+              ...(active === undefined ? {} : { reservationId: active.id }),
+            }
           )
           if (c) commands.push(c)
         }
         if (commands.length === 0) continue
         const note = `재실 0명 ${rule.condition.minutes}분 — 끔`
         // 그때 진행 중인 예약에 붙인다 — 화면은 예약마다 실행 기록을 그린다(판정 표 09 W3-16 · [추가])
-        const active = store.activeReservation(roomId, now)
         store.logAutomation({
           at: now,
           generation: store.generation,

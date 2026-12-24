@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import type { Live, LiveState } from "./live.ts"
+import { serverNowOf } from "./model/rooms.ts"
 import type { Session, SessionStore } from "./session.ts"
 
 export type AppCtx = {
@@ -53,4 +54,11 @@ export function useNow(): number {
     return () => clearInterval(id)
   }, [])
   return now
+}
+
+/** 서버 시각(가장 늦은 기기 보고 + 그 뒤 흐른 시간 — 보고가 없으면 휴대폰 시계) — 예약 상태 · 남은 분 · 풀리기 전 알림(MB-73 · MB-77) */
+export function useServerNow(): number {
+  const now = useNow()
+  const state = useLive()
+  return serverNowOf(now, state.serverNow, state.receivedAt)
 }

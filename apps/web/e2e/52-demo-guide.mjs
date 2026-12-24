@@ -116,12 +116,61 @@ const overlaps = (a, b) =>
   a.top < b.bottom - 1 &&
   b.top < a.bottom - 1
 
+/**
+ * 카드가 밝힌 칸을 가렸을 때의 증거(CI 웹킷에서만 남 · 검증기록 13 §11-15) — 카드 자리는 placeCard(칸 · 카드 크기 · 간격)로 그린다.
+ * 그린 값(인라인 style) · 실제 상자 · offset 크기 · 간격 토큰 · 움직임 · 화면 갱신(requestAnimationFrame)이 도는지를 한 줄로
+ */
+function placeEvidence(page) {
+  return page.evaluate(async () => {
+    const card = document.querySelector('[data-part="tour-card"]')
+    const ring = document.querySelector('[data-part="tour-hole"]')
+    const tour = document.querySelector('[data-part="tour"]')
+    if (!card || !ring) return "카드 · 칸 없음"
+    const cs = getComputedStyle(card)
+    const r = card.getBoundingClientRect()
+    let frames = 0
+    const t0 = performance.now()
+    await new Promise((done) => {
+      const tick = () => {
+        frames += 1
+        if (performance.now() - t0 < 300) requestAnimationFrame(tick)
+        else done()
+      }
+      requestAnimationFrame(tick)
+      setTimeout(done, 600)
+    })
+    return JSON.stringify({
+      side: tour?.getAttribute("data-side"),
+      styleLeft: card.style.left,
+      styleTop: card.style.top,
+      rectLeft: r.left,
+      rectWidth: r.width,
+      offsetWidth: card.offsetWidth,
+      offsetHeight: card.offsetHeight,
+      ringStyle: `${ring.style.left} ${ring.style.top} ${ring.style.width} ${ring.style.height}`,
+      gap: cs.getPropertyValue("--kui-k").trim(),
+      position: cs.position,
+      transform: cs.transform,
+      transition: cs.transitionProperty + " " + cs.transitionDuration,
+      animation: `${cs.animationName} ${cs.animationPlayState}`,
+      framesIn300ms: frames,
+      view: `${innerWidth}x${innerHeight}`,
+    })
+  })
+}
+
 /** 밝힌 칸이 짚은 요소를 감싸고 카드가 제자리를 잡을 때까지(스크롤 · 팝오버가 열리는 움직임 뒤) */
 async function settled(ctx, page, id, what) {
   await ctx.waitFor(`W1-52 ${what} ${id} 볼 곳 밝힘`, async () => {
     const g = await geometry(page)
     return g.id === id && g.measured && covers(g.hole, g.target, g.view)
   })
+  // 카드 · 밝힌 칸 · 어두운 막의 옮김(app.css transition 0.2초)이 끝날 때까지 — 옮기는 도중 잠깐 멈춘 그림을 끝으로 보지 않게
+  await ctx.motionDone(
+    page,
+    '[data-part="tour"]',
+    `W1-52 ${what} ${id} 옮김 끝`
+  )
   // 같은 그림이 두 번 이어지면 멈춘 것(부드러운 스크롤 · 위치 옮김 끝)
   let prev = ""
   await ctx.waitFor(`W1-52 ${what} ${id} 자리 멈춤`, async () => {
@@ -138,6 +187,12 @@ async function stepTo(ctx, page, id) {
   for (let i = 0; i < STEPS.length + 1; i += 1) {
     const now = await stepOf(page)
     if (now === id) return
+    // 옮겨 가는 도중의 카드를 누르면 포인터를 뗀 곳이 단추 밖이 되어 누름이 취소된다(Tour.tsx 주석 · 위 settled와 같은 까닭)
+    await ctx.motionDone(
+      page,
+      '[data-part="tour"]',
+      `W1-52 ${now} 다음 누르기 전 옮김 끝`
+    )
     await card(page)
       .locator('[data-part="tour-next"],[data-part="tour-start"]')
       .click()
@@ -266,7 +321,7 @@ export async function run(ctx) {
       ctx.check(g.blocked, `W1-52 ${id} 어두운 곳이 누름을 막지 않음`)
       ctx.check(
         !overlaps(g.card, g.hole),
-        `W1-52 ${id} 카드(${g.side})가 밝힌 곳을 가림 — 카드 ${JSON.stringify(g.card)} · 칸 ${JSON.stringify(g.hole)}`
+        `W1-52 ${id} 카드(${g.side})가 밝힌 곳을 가림 — 카드 ${JSON.stringify(g.card)} · 칸 ${JSON.stringify(g.hole)}${overlaps(g.card, g.hole) ? ` · 증거 ${await placeEvidence(page)}` : ""}`
       )
       // 초점은 카드 제목 — 볼 곳이 기기 카드(비모달 팝오버) 안이면 그 카드에 남아도 됨(팝오버는 초점이 밖으로 나가면 닫혀 앱이 빼앗지 않음)
       ctx.check(
@@ -300,6 +355,11 @@ export async function run(ctx) {
   ctx.check(
     (await finish.innerText()).trim() === "마치기",
     `W1-52 마지막 단계 단추 「${(await finish.innerText()).trim()}」`
+  )
+  await ctx.motionDone(
+    page,
+    '[data-part="tour"]',
+    "W1-52 마치기 누르기 전 옮김 끝"
   )
   await finish.click()
   await card(page).waitFor({ state: "detached" })
@@ -365,7 +425,7 @@ export async function run(ctx) {
     )
     ctx.check(
       !overlaps(g.card, g.hole),
-      `W1-52 360 ${id} 카드가 밝힌 곳을 가림 — 칸 ${JSON.stringify(g.hole)} · 카드 ${JSON.stringify(g.card)}`
+      `W1-52 360 ${id} 카드가 밝힌 곳을 가림 — 칸 ${JSON.stringify(g.hole)} · 카드 ${JSON.stringify(g.card)}${overlaps(g.card, g.hole) ? ` · 증거 ${await placeEvidence(page)}` : ""}`
     )
     ctx.check(g.reach, `W1-52 360 ${id} 밝힌 칸 가운데가 짚은 요소에 닿지 않음`)
   }

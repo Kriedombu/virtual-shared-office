@@ -18,6 +18,9 @@ import type { SessionAccount } from "./session.ts"
 import type {
   Account,
   AutomationRule,
+  ControlEntry,
+  RoomUsage,
+  RoomUsageReport,
   FaultBoard,
   OfficeData,
   RuleRun,
@@ -30,6 +33,8 @@ const u = messages.users
 const tm = messages.terminals
 const ru = messages.rules
 const sg = messages.suggestions
+const us = messages.usage
+const cl = messages.controlLog
 
 /** 「HH:MM:SS」(Asia/Seoul) — 읽지 못하는 글이면 undefined */
 export function seoulHms(iso: string | null | undefined): string | undefined {
@@ -243,6 +248,9 @@ export const REVERTS: readonly RevertRow[] = [
   // 승인형 제안(판정 표 19 SG-18 — 시드 제안 셋 · 이력 사라짐)
   { id: "suggestions", kind: "seed" },
   { id: "commands", kind: "gone" },
+  // 제어 기록 · 오늘 회의실 사용 집계(D-083 — 서버 메모리 · 새 초기화 회차의 시작 시각부터 다시)
+  { id: "controlLog", kind: "gone" },
+  { id: "usage", kind: "gone" },
   { id: "automation", kind: "gone" },
   { id: "tokens", kind: "gone" },
   { id: "faults", kind: "gone" },
@@ -527,3 +535,156 @@ export const overlapRooms = (
   roomIds: readonly string[],
   data: OfficeData | undefined
 ): string => ruleTargetText({ roomIds: [...roomIds] }, data)
+
+// ── 오늘 회의실 사용(A-7 · D-083) ─────────────────────────────────
+
+/** 방 넷의 합 — 수치 카드 줄(A-7.1) */
+export function usageTotals(report: RoomUsageReport): {
+  readonly reserved: number
+  readonly present: number
+  readonly released: number
+} {
+  let reserved = 0
+  let present = 0
+  let released = 0
+  for (const r of report.rooms) {
+    reserved += r.reservedMinutes
+    present += r.presentMinutes
+    released += r.releasedCount
+  }
+  return { reserved, present, released }
+}
+
+/**
+ * 예약 대비 재실(칸 안 막대 — A-7.2). 예약 시간이 0이면 없음(나눌 수 없음).
+ * pct는 반올림 · 100을 넘을 수 있음(예약 없이 있은 시간) — 막대는 예약 시간까지만 채움
+ */
+export function usageRatio(room: RoomUsage):
+  | {
+      readonly value: number
+      readonly max: number
+      readonly pct: number
+    }
+  | undefined {
+  if (room.reservedMinutes <= 0) return undefined
+  return {
+    value: Math.min(room.presentMinutes, room.reservedMinutes),
+    max: room.reservedMinutes,
+    pct: Math.round((room.presentMinutes / room.reservedMinutes) * 100),
+  }
+}
+
+/** 「HH:MM」(Asia/Seoul) */
+export function seoulHm(iso: string): string {
+  return seoulHms(iso)?.slice(0, 5) ?? ""
+}
+
+// ── 제어 기록(A-8 · D-083) ────────────────────────────────────────
+
+/** 기기 이름 — 방(없으면 라운지) + 종류 + 번호(사용자 웹 관제와 같은 이름) */
+export function controlDeviceName(
+  e: Pick<ControlEntry, "deviceId" | "deviceKind" | "roomId">,
+  data: OfficeData | undefined
+): string {
+  const place =
+    e.roomId === null
+      ? cl.lounge
+      : data === undefined
+        ? messages.unknownRoom
+        : roomNameOf(data, e.roomId, messages.unknownRoom)
+  const no = /-(\d+)$/.exec(e.deviceId)
+  return cl.deviceName(
+    place,
+    cl.deviceKinds[e.deviceKind],
+    no ? Number(no[1]) : undefined
+  )
+}
+
+/** 누가 — 사람은 이름 · 역할 · 자동화 · 단말은 이름 */
+export function controlActorText(e: Pick<ControlEntry, "actor">): string {
+  const a = e.actor
+  if (a.kind === "automation") return cl.automationName
+  if (a.kind === "terminal") return a.name ?? cl.terminalName
+  return a.role === null
+    ? (a.name ?? cl.unknownName)
+    : cl.personName(a.name ?? cl.unknownName, messages.roles[a.role])
+}
+
+/** 자동화의 이유 — 규칙 이름 · 예약 제목(지워졌으면 「이름 없음」). 사람 명령이면 없음 */
+export function controlCauseText(
+  e: Pick<ControlEntry, "cause">
+): string | undefined {
+  const c = e.cause
+  if (c === null) return undefined
+  const title = c.reservationTitle ?? cl.unknownName
+  const rule = c.ruleName ?? cl.unknownName
+  switch (c.kind) {
+    case "start":
+      return cl.causes.start(title)
+    case "end":
+      return cl.causes.end(title)
+    case "release":
+      return cl.causes.release(title)
+    case "emptyOff":
+      return cl.causes.emptyOff(rule)
+    case "openingTime":
+      return cl.causes.openingTime(rule)
+  }
+}
+
+/** 목표 — 켜기 · 끄기 · 설정 온도 */
+export function controlTargetText(e: Pick<ControlEntry, "target">): string {
+  const t = e.target
+  if ("power" in t) return t.power === "on" ? cl.targets.on : cl.targets.off
+  return cl.targets.setpoint(String(t.setpoint))
+}
+
+/** 실패 · 거절 이유 — 서버 코드는 화면에 그대로 싣지 않음(D-065) */
+export function controlReasonText(
+  e: Pick<ControlEntry, "reason">
+): string | undefined {
+  if (e.reason === null) return undefined
+  return cl.reasons[e.reason] ?? cl.reasonOther
+}
+
+/** 기간의 길이(ms) — 전체는 없음 */
+export const CONTROL_PERIOD_MS: Readonly<
+  Record<"all" | "hour" | "tenMinutes", number | undefined>
+> = { all: undefined, hour: 60 * 60_000, tenMinutes: 10 * 60_000 }
+
+/** 한 쪽 줄 수 — 최근 100건을 다섯 쪽으로 */
+export const CONTROL_PAGE_SIZE = 20
+
+/**
+ * 거르기 — 기간(지금 서버 시각 어림 기준) · 누가(사람 · 자동화 · 단말) · 검색(기기 이름 · 누가 글 · 이유 글).
+ * 차례는 서버 그대로(새것 먼저)
+ */
+export function filterControl(
+  entries: readonly ControlEntry[],
+  opts: {
+    readonly period: "all" | "hour" | "tenMinutes"
+    readonly actor: ControlEntry["actor"]["kind"] | undefined
+    readonly query: string
+    readonly now: number
+    readonly data: OfficeData | undefined
+  }
+): readonly ControlEntry[] {
+  const span = CONTROL_PERIOD_MS[opts.period]
+  const q = opts.query.trim()
+  return entries.filter((e) => {
+    if (span !== undefined) {
+      const at = parseInstant(e.at)
+      if (at === undefined || at < opts.now - span) return false
+    }
+    if (opts.actor !== undefined && e.actor.kind !== opts.actor) return false
+    if (q === "") return true
+    return [
+      controlDeviceName(e, opts.data),
+      controlActorText(e),
+      controlCauseText(e) ?? "",
+    ].some((t) => t.includes(q))
+  })
+}
+
+/** 오늘 사용 · 제어 기록이 쓰는 이름 글(us — 수치 카드 단위) */
+export const usageMinutesText = (m: number): string => us.minutes(m)

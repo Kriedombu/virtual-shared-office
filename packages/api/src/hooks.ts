@@ -106,6 +106,20 @@ export const useSuggestions = (api: ApiClient) =>
     queryFn: ({ signal }) => api.listSuggestions({ signal }),
   })
 
+/** 오늘 회의실 사용(계약 1.11.0 · 관리자 · 운영자) — 다시 받는 간격은 앱이 정한다(MQTT 토픽 없음) */
+export const useTodayUsage = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.todayUsage(api.scope()),
+    queryFn: ({ signal }) => api.getTodayUsage({ signal }),
+  })
+
+/** 제어 기록(계약 1.11.0 · 관리자만) — 다시 받는 간격은 앱이 정한다(MQTT 토픽 없음) */
+export const useControlLog = (api: ApiClient) =>
+  useQuery({
+    queryKey: queryKeys.controlLog(api.scope()),
+    queryFn: ({ signal }) => api.adminListControlLog({ signal }),
+  })
+
 // ── 명령 ──────────────────────────────────────────────────────────
 
 type Attempt<I> = { readonly input: I; readonly key: string }
@@ -146,9 +160,11 @@ function useCommand<I, R>(
   return { ...mutation, submit, retry }
 }
 
+// 예약이 바뀌면 오늘 회의실 사용(예약 분 · 풀린 수)도 다시 받음(A-27)
 const reservationKeys = (scope: string) => [
   queryKeys.reservations(scope),
   queryKeys.state(scope),
+  queryKeys.todayUsage(scope),
 ]
 
 export const useCreateReservation = (api: ApiClient) =>

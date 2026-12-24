@@ -5,7 +5,7 @@
 //   3. 시험 약속이 닫혀 있음 — scripts/checks/check-review-off.mjs <서버>(DR-8)
 //   4. REST — 데모 계정 목록 · 로그인 · `/api/state` 200 · 허용 출처(앱 셋)에 CORS 머리글 · 다른 출처엔 없음
 //   5. MQTT over WebSocket — CONNECT(MQTT 5 · 토큰) → CONNACK 0 → DISCONNECT(DR-17)
-//   6. 브라우저(chromium) — web 「관리자로 들어가기」 → 관제 · 도면 제어 · 회의실 예약 / admin 「관리자로 들어가기」 → 서버 상태 /
+//   6. 브라우저(chromium) — web 「관리자로 들어가기」 → 관제 · 도면 제어 · 회의실 예약 / admin 「관리자로 들어가기」 → 서버 상태 · 오늘 회의실 사용 · 제어 기록(D-083) /
 //      kiosk 「문 앞 현황판으로 시작」 → 현황판. 화면마다 「서버 연결」 · 「지원자 개인 데모」가 보이고 CSP 위반 · 페이지 오류 0(DR-9 · DR-11 · DR-23 일부)
 // 사용:
 //   배포 뒤: `pnpm smoke:public`(= `--public` — 주소는 scripts/deploy/targets.mjs · 다르면 `--web <주소> --admin <주소> --kiosk <주소> --server <Render 주소>`로 덮음)
@@ -163,6 +163,8 @@ async function browse(urls) {
     ])
     await visit("admin", urls.admin, [
       ["서버 상태", enter("관리자로 들어가기")],
+      ["오늘 회의실 사용", go(urls.admin, "/usage")],
+      ["제어 기록", go(urls.admin, "/control-log")],
     ])
     await visit("kiosk", urls.kiosk, [
       ["문 앞 현황판", enter("문 앞 현황판으로 시작")],

@@ -42,6 +42,7 @@ import {
   LiveGate,
   useLiveView,
 } from "../shell/page.tsx"
+import { useDemoHead } from "../shell/demo.ts"
 import { useReset, type ResetDone } from "./reset.ts"
 
 const s = messages.status
@@ -99,6 +100,7 @@ export function Status({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const view = useLiveView(live)
+  const demo = useDemoHead({ first: true })
   const { snap, offline, local, settled, data } = view
   const isAdmin = session?.account.role === "admin"
   const client = useQueryClient()
@@ -209,7 +211,7 @@ export function Status({
     return (
       <OverviewPage
         width="full"
-        header={header}
+        {...demo(header)}
         primaryAction={primaryAction}
         notice={notice}
         loading={{ label: s.loading, "data-part": "status-loading" }}
@@ -276,7 +278,7 @@ export function Status({
     return (
       <OverviewPage
         width="full"
-        header={header}
+        {...demo(header)}
         primaryAction={primaryAction}
         notice={notice}
       >
@@ -296,7 +298,7 @@ export function Status({
   return (
     <OverviewPage
       width="full"
-      header={header}
+      {...demo(header)}
       primaryAction={primaryAction}
       notice={notice}
     >

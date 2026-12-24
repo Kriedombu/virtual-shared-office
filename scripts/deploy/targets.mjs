@@ -65,8 +65,20 @@ export const MOBILE = {
   csp: "src/csp.mts",
 }
 
-/** Vercel에 올리는 것 모두 — 앱 셋 + 모바일 웹 내보내기 */
-export const DEPLOY = { ...APPS, mobile: MOBILE }
+/**
+ * 데모 허브(H-1 · 앱 다섯을 여는 입구 한 쪽) — 화면 흐름 E2E · 로컬 공개 꼴이 도는 앱 셋(APPS)과 따로 둔다(로그인 · 실시간이 없는 정적 쪽).
+ * 프로젝트 이름은 레포 이름 그대로 — 기본 주소가 레포 이름 주소가 되게(협업 요청 C-89 첫 배포 승인 뒤 `pnpm deploy:hub --create`)
+ */
+export const HUB = {
+  dir: "apps/hub",
+  pkg: "@vso/hub",
+  project: "virtual-shared-office",
+  url: "https://virtual-shared-office.vercel.app",
+  mode: undefined,
+}
+
+/** Vercel에 올리는 것 모두 — 앱 셋 + 모바일 웹 내보내기 + 허브 */
+export const DEPLOY = { ...APPS, mobile: MOBILE, hub: HUB }
 
 /** simulator가 REST CORS를 허용할 출처 — render.yaml ALLOWED_ORIGINS와 같아야 한다(vercel-config 시험) */
 export const ORIGINS = Object.values(DEPLOY).map((a) => a.url)

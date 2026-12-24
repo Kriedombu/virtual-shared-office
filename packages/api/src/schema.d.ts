@@ -71,7 +71,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 만들기(사람 계정 — 키오스크는 403) · 겹침 검사와 만들기가 한 덩어리
-         * @description 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 400(예약 규칙 R1-R4 — 15분 칸 · 지난 시각 · 오늘부터 7일 · 4시간) → 409(1.5.0)
+         * @description 차례 401 → 400 · 413(본문) → 403(키오스크) → 400(시각) → 404(회의실) → 400(예약 규칙 R1-R4 — 4시간 · 15분 칸 · 오늘부터 7일 · 지난 시각) → 409(1.5.0)
          */
         post: operations["createReservation"];
         delete?: never;
@@ -111,7 +111,7 @@ export interface paths {
         put?: never;
         /**
          * 예약 연장 — 사람 계정은 1-1440분 · 15분 단위 · 연장 뒤 4시간까지 · 키오스크는 맡은 방 · 한 번에 30분 · 예약 하나에 2번까지
-         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403(키오스크는 층 입구 단말이거나(읽기만 — 1.8.0) 맡은 방이 아니거나 단말의 할 수 있는 일 `abilities.extend`가 꺼짐 — 1.7.0) → 400(분 · 사람 계정은 예약 규칙 R2 · R4) → 409(연장 한도 · 겹침)
+         * @description 차례 401 → 400 · 413(본문) → 404 → 409(취소됨 · 풀림 · 끝남) → 403(키오스크는 층 입구 단말이거나(읽기만 — 1.8.0) 맡은 방이 아니거나 단말의 할 수 있는 일 `abilities.extend`가 꺼짐 — 1.7.0) → 400(분 · 사람 계정은 예약 규칙 R2 · R1) → 409(연장 한도 · 겹침)
          */
         post: operations["extendReservation"];
         delete?: never;
@@ -590,6 +590,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/usage/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 오늘 회의실 사용(1.11.0) — 방마다 예약 시간 · 재실 있음 시간 · 풀린 예약 수 · 오늘(Asia/Seoul) · 서버 세대 안(관리자 · 운영자)
+         * @description 「오늘」은 서버 지금의 Asia/Seoul 날짜(`date`). 셈 구간은 [`since`, `until`) — `since` = 오늘 00:00과 서버가 뜬 때(`startedAt`) 가운데 늦은 쪽 · `until` = 서버 지금.
+         *     서버가 다시 뜨면(처음 상태로 · 매일 04:00 · 다시 뜸) 새 세대의 뜬 때부터 다시 센다 — 앞 세대의 사용은 남기지 않는다(메모리에만 둠).
+         *     - `reservations` 오늘 예약 수 — 취소한 예약은 빼고 [`since`, 오늘 24:00)에 걸친 예약(앞으로 남은 예약 포함 · 풀린 예약 포함)
+         *     - `reservedMinutes` 지금까지 지난 예약 분 — 예약 [시작, 종료)와 셈 구간이 겹친 길이 · 취소한 예약은 빼고 · 풀린 예약은 풀린 때(시작 + 10분)까지 · 지금 끝내기는 바뀐 종료까지
+         *     - `presentMinutes` 재실 표시가 「있음」이던 분 — 서버가 재실 표시(core occupancyView — 재실 센서 보고 · 유효 30초)가 바뀔 때마다 시각 차례로 쌓은 기록에서 셈. 「알 수 없음」 · 「없음」은 세지 않는다
+         *     - `releasedCount` 풀린 때가 셈 구간 안인 예약 수(체크인이 없어 풀림 — 계약 1.5.0)
+         *     분은 방마다 내림(초 나머지는 버림). 관리자 · 운영자(core `canViewRoomUsage` — 방 넷 모두 · 운영자의 맡은 구역과 상관없음) · 일반 사용자 · 키오스크는 403. 실시간(MQTT) 토픽은 없다 — 화면이 다시 받는다
+         */
+        get: operations["getTodayUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/control-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 제어 기록(1.11.0 · 관리자만) — 최근 100건 · 누가 · 기기 · 목표 · 결과 · 자동화인지 사람인지 · 서버 세대 안
+         * @description 서버가 받은 기기 명령의 기록이다 — 사람의 명령(MQTT 명령 토픽)과 자동화의 명령(예약 시작 · 종료 · 풀림 · 재실 0명 끄기 · 영업 시작 규칙)이 같은 접수 길을 탄다.
+         *     줄은 서버가 새로 접수한 명령마다 하나(같은 주체 · 같은 명령 ID · 같은 내용으로 다시 보낸 것은 줄을 더하지 않음) · 서버가 권한으로 거절한 명령(`FORBIDDEN` — 그 기기 · 목표는 맞음)도 한 줄(`result` rejected).
+         *     결과는 서버 쪽 명령 기록(core 제어 상태 모델)을 따라 고쳐진다 — accepted 접수됨(기기 응답 기다림) → responded 기기가 받음(반영 확인 기다림) → applied 반영 확인 · failed 기기가 실패로 답함 · timedOut 단계마다 기다리는 시간(응답 5초 · 반영 5초)이 지남 — 끝난 결과는 늦게 온 응답 · 보고로 바뀌지 않는다(core 제어 상태 모델 · 화면의 명령 진행과 같음).
+         *     중복 기록(10분)과 따로 남는다 — 10분이 지나도 줄은 그대로. 100건을 넘으면 가장 오래된 줄부터 버린다. 처음 상태로 · 매일 04:00 · 다시 뜸에서 비운다(새 세대).
+         *     차례: 새것 먼저(`at` 내림 · 같으면 늦게 받은 것 먼저). 관리자만(core `canViewControlLog`) — 운영자 · 일반 사용자 · 키오스크는 403. 실시간(MQTT) 토픽은 없다 — 화면이 다시 받는다
+         */
+        get: operations["adminListControlLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/review/reset": {
         parameters: {
             query?: never;
@@ -710,7 +760,7 @@ export interface components {
             message: string;
         };
         /**
-         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · 단말의 할 수 있는 일 `abilities` 꼴이 틀림(1.7.0) · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R1) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R4) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오 · BAD_RULE 자동화 규칙 칸 값(errors[] — 이름 1-40자 · 시각 HH:MM · 분 1-240 정수 · 대상 방 하나 이상 · 기기 종류 조명 · 냉난방 · 콘센트 하나 이상 · 1.9.0). R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
+         * @description 순서가 우선순위. BAD_REQUEST 본문이 JSON 객체가 아님 · 시계 칸을 함께 보냄 · 단말의 할 수 있는 일 `abilities` 꼴이 틀림(1.7.0) · BAD_TIME 시간대가 적힌 ISO 8601이 아님 · BAD_ORDER 종료가 시작보다 늦지 않음 · BAD_STEP 사람 계정 예약의 시작 · 종료가 15분 칸이 아님 · 연장 분이 15의 배수가 아님(R2) · BAD_PAST 시작이 서버 지금보다 앞(R4) · BAD_RANGE 시작 날짜(Asia/Seoul)가 오늘부터 7일 밖(R3) · BAD_LENGTH 길이 4시간 넘음 · 연장 뒤 길이 포함(R1) · BAD_MINUTES 연장 · 즉시 예약 분 · BAD_ROLE 역할 · BAD_ZONE 구역 · BAD_SCENARIO 모르는 장애 시나리오 · BAD_RULE 자동화 규칙 칸 값(errors[] — 이름 1-40자 · 시각 HH:MM · 분 1-240 정수 · 대상 방 하나 이상 · 기기 종류 조명 · 냉난방 · 콘센트 하나 이상 · 1.9.0). R1-R4는 사람 계정의 만들기 · 바꾸기(바뀐 값에만) · 연장에만 — 키오스크 즉시 예약 · 키오스크 연장 · 시드 예약은 보지 않는다(1.5.0)
          * @enum {string}
          */
         BadRequestCode: "BAD_REQUEST" | "BAD_TIME" | "BAD_ORDER" | "BAD_STEP" | "BAD_PAST" | "BAD_RANGE" | "BAD_LENGTH" | "BAD_MINUTES" | "BAD_ROLE" | "BAD_ZONE" | "BAD_SCENARIO" | "BAD_RULE";
@@ -1457,6 +1507,99 @@ export interface components {
             rule: components["schemas"]["AutomationRule"];
             /** @description 같은 방에 같은 목표 상태로 켜진 다른 규칙이 있는 방 ID(경고) */
             overlaps: string[];
+        };
+        /** @description 방 하나의 오늘 사용(셈 규칙은 `getTodayUsage`) */
+        RoomUsage: {
+            roomId: string;
+            name: string;
+            /** @description 오늘 예약 수(취소 빼고 · 남은 것 포함) */
+            reservations: number;
+            /** @description 지금까지 지난 예약 분 */
+            reservedMinutes: number;
+            /** @description 재실 「있음」이던 분 */
+            presentMinutes: number;
+            /** @description 풀린 때가 셈 구간 안인 예약 수 */
+            releasedCount: number;
+        };
+        RoomUsageReport: {
+            generation: string;
+            startedAt: components["schemas"]["SeoulTime"];
+            /**
+             * Format: date
+             * @description 오늘(Asia/Seoul) YYYY-MM-DD
+             */
+            date: string;
+            /** @description 셈 구간 시작 — 오늘 00:00과 서버가 뜬 때 가운데 늦은 쪽 */
+            since: components["schemas"]["SeoulTime"];
+            /** @description 셈 구간 끝 = 서버 지금 */
+            until: components["schemas"]["SeoulTime"];
+            rooms: components["schemas"]["RoomUsage"][];
+        };
+        /**
+         * @description person 사람 계정 · automation 서버 자동화 · terminal 키오스크 단말(키오스크는 기기를 조작할 수 없어 늘 rejected)
+         * @enum {string}
+         */
+        ControlActorKind: "person" | "automation" | "terminal";
+        ControlActor: {
+            kind: components["schemas"]["ControlActorKind"];
+            /** @description 사용자 ID · 단말 ID · 자동화는 system-automation */
+            id: string;
+            /** @description 데모 계정 이름 · 단말 이름 — 자동화는 null(무엇이 냈는지는 `cause`) */
+            name: string | null;
+            /** @description 사람 계정의 역할 — 자동화 · 단말은 null */
+            role: components["schemas"]["Role"] | null;
+        };
+        /**
+         * @description start 예약 시작 · end 예약 종료 · release 체크인이 없어 풂 · emptyOff 재실 0명 규칙 · openingTime 영업 시작 규칙
+         * @enum {string}
+         */
+        ControlCauseKind: "start" | "end" | "release" | "emptyOff" | "openingTime";
+        /** @description 자동화가 낸 명령의 까닭 — 사람 · 단말의 명령이면 줄의 `cause`가 null */
+        ControlCause: {
+            kind: components["schemas"]["ControlCauseKind"];
+            /** @description 예약 시작 · 종료 · 풀림 — 재실 0명 끄기는 그때 진행 중인 예약(없으면 null) */
+            reservationId: string | null;
+            reservationTitle: string | null;
+            /** @description 재실 0명 · 영업 시작 규칙 — 예약 작업은 null */
+            ruleId: string | null;
+            ruleName: string | null;
+        };
+        /**
+         * @description accepted 접수됨(기기 응답 기다림) · responded 기기가 받음(반영 확인 기다림) · applied 반영 확인 · failed 기기가 실패로 답함 · timedOut 기다리는 시간이 지남 · rejected 서버가 접수 앞에서 거절(`reason` FORBIDDEN)
+         * @enum {string}
+         */
+        ControlResult: "accepted" | "responded" | "applied" | "failed" | "timedOut" | "rejected";
+        ControlEntry: {
+            /** @description 세대 안 줄 ID `ctl-<번호>` */
+            id: string;
+            /** @description 서버가 받은 때 */
+            at: components["schemas"]["SeoulTime"];
+            actor: components["schemas"]["ControlActor"];
+            cause: components["schemas"]["ControlCause"] | null;
+            deviceId: string;
+            deviceKind: components["schemas"]["DeviceKind"];
+            /** @description 기기가 선 방 — 공용 기기는 null */
+            roomId: string | null;
+            target: components["schemas"]["Target"];
+            /** @description 명령을 낸 쪽이 매긴 명령 ID */
+            commandId: string;
+            /** @description 그 기기의 명령 순번 — 거절이면 null */
+            seq: number | null;
+            result: components["schemas"]["ControlResult"];
+            /** @description rejected면 거절 코드(CommandRejectionCode) · failed면 기기가 준 까닭 · 그 밖에는 null */
+            reason: string | null;
+            /** @description 지금 결과가 된 때(시간 초과는 기다림이 끝난 때) */
+            resultAt: components["schemas"]["SeoulTime"];
+        };
+        ControlLog: {
+            generation: string;
+            startedAt: components["schemas"]["SeoulTime"];
+            /**
+             * @description 남기는 줄 수
+             * @constant
+             */
+            limit: 100;
+            entries: components["schemas"]["ControlEntry"][];
         };
         TestClock: {
             /**
@@ -2640,6 +2783,50 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["SuggestionRejected"];
+        };
+    };
+    getTodayUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 오늘 회의실 사용(방 차례는 시드 방 차례) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomUsageReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    adminListControlLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 제어 기록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlLog"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     testReset: {

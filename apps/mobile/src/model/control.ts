@@ -233,3 +233,83 @@ export function setpointSteps(current: number | null): {
 }
 
 export const SETPOINT_RANGE = t.setpointRange(SETPOINT_MIN, SETPOINT_MAX)
+
+// ── 방 단위 「모두 켜기」 · 「모두 끄기」(I2 — 웹 W-2 방 카드 W2-54 · W2-55와 같은 규칙) ─────────────────
+
+/** 방 단위로 낸 명령 한 묶음 — 낸 때(앱 시계) · 기기마다 명령 ID(보내지 못한 기기는 ID 없음) */
+export type RoomBatch = {
+  readonly room: string
+  readonly target: Target
+  readonly at: number
+  readonly entries: readonly {
+    readonly deviceId: string
+    readonly commandId?: string
+  }[]
+}
+
+export type RoomSummary = {
+  readonly applied: number
+  readonly failed: number
+  readonly timedOut: number
+  readonly unknown: number
+  /** 아직 끝나지 않은 명령 수 */
+  readonly pending: number
+}
+
+/**
+ * 묶음의 끝 상태 셈 — 기기마다 묶음을 낸 뒤의 가장 새 명령(시트의 「다시 시도」는 그 기기만 새 명령 ID — 웹 W2-55 라) ·
+ * 보내지 못한 기기(명령 없음)는 실패로 셈 · 기록은 서버 · 로컬 가운데 늦은 쪽(웹 `roomSummary`와 같은 셈)
+ */
+export function batchSummary(
+  batch: RoomBatch,
+  server: ReadonlyMap<string, CommandRecord>,
+  local: ReadonlyMap<string, CommandRecord>
+): RoomSummary {
+  let applied = 0
+  let failed = 0
+  let timedOut = 0
+  let unknown = 0
+  let pending = 0
+  for (const e of batch.entries) {
+    const latest = latestCommand(e.deviceId, server, local)
+    const own =
+      e.commandId === undefined
+        ? undefined
+        : (server.get(e.commandId) ?? local.get(e.commandId))
+    const rec =
+      latest !== undefined && latest.rec.sentAt >= batch.at ? latest.rec : own
+    const s =
+      rec === undefined
+        ? e.commandId === undefined
+          ? "refused"
+          : undefined
+        : rec.status
+    if (s === "applied") applied += 1
+    else if (s === "failed" || s === "refused") failed += 1
+    else if (s === "timedOut") timedOut += 1
+    else if (s === "unknown") unknown += 1
+    else pending += 1
+  }
+  return { applied, failed, timedOut, unknown, pending }
+}
+
+/** 끝 요약 한 줄(「반영 확인 5 · 실패 0 · 시간 초과 0」 · 알 수 없음이 있으면 덧붙임) — 아직 끝나지 않았으면 null */
+export function summaryLine(sum: RoomSummary): {
+  readonly text: string
+  readonly tone: "success" | "warning"
+} | null {
+  if (sum.pending > 0) return null
+  const base = t.room.summary(sum.applied, sum.failed, sum.timedOut)
+  const text =
+    sum.unknown > 0
+      ? `${base}${VALUE_SEP}${t.room.summaryUnknown(sum.unknown)}`
+      : base
+  return {
+    text,
+    tone: sum.failed + sum.timedOut + sum.unknown === 0 ? "success" : "warning",
+  }
+}
+
+/** 같은 목표인가(진행 중 단추 표시 — 켜기 묶음이면 「모두 켜기」만 처리 중) */
+export const sameTarget = (a: Target, b: Target): boolean =>
+  "power" in a && "power" in b ? a.power === b.power : false

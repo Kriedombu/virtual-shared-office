@@ -1,5 +1,6 @@
 // 화면 A-6 승인형 제안 — AdminFrame + ListPage + 오른쪽 Drawer(wide) + ConfirmDialog(화면 정리 A-6 · 판정 표 19 SG-1 - SG-27)
-// 배치: 와이어프레임 고를 것 7A(목록 위에 덮는 오른쪽 서랍) · 8A(상태 탭 「새 제안 · 처리됨」(건수) — 처리됨 줄에 결과 · 누가 · 언제) · 시안 대장 A-6 ②(옆 상세 + 결정 줄 — D13 · D16)
+// 배치: 와이어프레임 고를 것 7A(목록 위에 덮는 오른쪽 서랍 — Drawer wide 640 · C-58 · C-77) · 8A(상태 탭 「새 제안 · 처리됨」(건수) — 처리됨 표 칸 결과 · 처리한 사람 · 처리한 때 · C-59).
+//   시안 대장 A-6 ②(옆 상세 + 결정 줄 — D13 · D16)는 ListDetailPage에 notice 자리가 없어 쓰지 않음(K-23 · D-060) — 결정(승인 · 거절)은 서랍 안 단추 줄 + 확인 대화상자 · 이력은 Timeline 대신 처리 한 줄(C-64)
 // - 제안 = 시드에 고정한 모의 분석 결과(가상 운영 데이터). 화면 어디에도 「AI」라고 쓰지 않는다(SG-2 · 사람이 정할 것 2번)
 // - 승인은 서버가 적용과 한 덩어리로 한다 — 응답의 규칙 · 제안으로 그린다(낙관적으로 먼저 그리지 않음). 결과를 모르는 실패 뒤 다시 누르면 같은 키(SG-14)
 // - 승인 · 거절은 관리자만(운영자는 보기만 — 잠금은 화면 몫일 뿐 서버가 403으로 다시 본다 · SG-13 · SG-22) · 로컬 시뮬레이션 · 동기화 중 잠금(SG-24)
@@ -65,6 +66,7 @@ import {
   useLiveView,
   type LiveView,
 } from "../shell/page.tsx"
+import { useDemoHead } from "../shell/demo.ts"
 import { suggestionTone } from "../status.ts"
 import type {
   AutomationRule,
@@ -128,6 +130,7 @@ function SuggestionScreen({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const { settled, local, offline, data, state } = view
+  const demo = useDemoHead()
   const isAdmin = session?.account.role === "admin"
   const client = useQueryClient()
   const scope = api.scope()
@@ -374,7 +377,7 @@ function SuggestionScreen({
   return (
     <ListPage
       width="full"
-      header={{ title: sg.title, description: sg.description }}
+      {...demo({ title: sg.title, description: sg.description })}
       notice={commonNotices(view, session, extra)}
     >
       {body}

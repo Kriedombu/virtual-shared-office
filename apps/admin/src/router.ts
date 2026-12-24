@@ -1,6 +1,7 @@
 // 주소 — History API 하나(데모 로그인 + 화면 셋). kriedombu-ui AriaRouter · NavLocation이 이 이동과 지금 주소를 쓴다(web `router.ts` 꼴)
 // 화면 A-2 · A-3은 고른 사용자 · 단말을 주소 `?user=` · `?terminal=`에 둔다 — 새로고침 · 뒤로 가기 뒤에도 고른 것이 남는다(AD-41 점검 2)
 // 화면 A-5는 만들기 `/rules/new` · 고치기 `/rules/edit?rule=` — 고치던 규칙이 주소에 남는다(판정 표 18 AR-40 점검 2)
+// 화면 A-8은 고른 줄 `?entry=` · 기간 `?period=` · 쪽 `?page=` — 새로고침 뒤에도 남는다(D-083)
 // 화면 A-6은 상태 탭 `?tab=done`(처리됨) · 고른 제안 `?suggestion=` — 새로고침 뒤에도 고른 제안이 남는다(판정 표 19 SG-25 점검 2)
 import { useSyncExternalStore } from "react"
 
@@ -13,6 +14,8 @@ export const paths = {
   ruleNew: "/rules/new",
   ruleEdit: "/rules/edit",
   suggestions: "/suggestions",
+  usage: "/usage",
+  controlLog: "/control-log",
 } as const
 
 const EVENT = "vso:navigate"
@@ -84,4 +87,38 @@ export function suggestionsHref(
   if (suggestionId !== undefined) q.set("suggestion", suggestionId)
   const qs = q.toString()
   return qs === "" ? paths.suggestions : `${paths.suggestions}?${qs}`
+}
+
+/** 화면 A-8 기간 — 전체(기본) · 최근 1시간 · 최근 10분 */
+export type ControlPeriod = "all" | "hour" | "tenMinutes"
+
+export type ControlLogQuery = {
+  readonly entry?: string
+  readonly period?: ControlPeriod
+  readonly page?: number
+}
+
+/** 화면 A-8 주소 — 고른 줄 `?entry=` · 기간 `?period=`(전체면 뺌) · 쪽 `?page=`(1쪽이면 뺌) */
+export function controlLogHref(q: ControlLogQuery = {}): string {
+  const p = new URLSearchParams()
+  if (q.period !== undefined && q.period !== "all") p.set("period", q.period)
+  if (q.page !== undefined && q.page > 1) p.set("page", String(q.page))
+  if (q.entry !== undefined) p.set("entry", q.entry)
+  const qs = p.toString()
+  return qs === "" ? paths.controlLog : `${paths.controlLog}?${qs}`
+}
+
+/** 주소의 A-8 조건 — 모르는 값은 기본으로 */
+export function controlLogQuery(search: string): Required<
+  Omit<ControlLogQuery, "entry">
+> & {
+  readonly entry: string | undefined
+} {
+  const period = pickOf(search, "period")
+  const page = Number(pickOf(search, "page") ?? "1")
+  return {
+    entry: pickOf(search, "entry"),
+    period: period === "hour" || period === "tenMinutes" ? period : "all",
+    page: Number.isInteger(page) && page > 0 ? page : 1,
+  }
 }

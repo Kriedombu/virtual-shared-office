@@ -196,6 +196,8 @@ export async function startServer(
     trustProxy: options.trustProxy ?? false,
     onCommand: (session, packet) =>
       late.intake?.onClientCommand(session, packet),
+    onDenied: (session, packet, reason) =>
+      late.intake?.onClientDenied(session, packet, reason),
     log,
   })
   const broker = await createBroker({
@@ -224,6 +226,7 @@ export async function startServer(
     const now = clock.now()
     const view = occupancyView(occ, now)
     w.lastView.set(roomId, view)
+    w.store.markPresence(roomId, view === "present", now)
     const sensor = devices.find(
       (d) => d.kind === "occupancySensor" && d.roomId === roomId
     )
@@ -285,7 +288,7 @@ export async function startServer(
         generation: s.generation,
         appliedSeq: s.appliedSeq,
       })
-      w.store.commands.set(id, next)
+      w.store.recordCommand(id, next)
       if (next.status === "applied" && rec.status !== "applied")
         applied.push(next.commandId)
     }

@@ -1,6 +1,6 @@
 # packages/api — REST 클라이언트와 훅
 
-- 역할: 진입점 둘 — `.`(React 없는 REST 클라이언트 · 조회 키 · 계약 타입: 웹 앱 셋과 모바일) · `./hooks`(TanStack Query 훅: 웹 앱 셋만). 판정 표 `docs/judgement/05-api.md`(A-1-A-18)
+- 역할: 진입점 둘 — `.`(React 없는 REST 클라이언트 · 조회 키 · 계약 타입: 웹 앱 셋과 모바일) · `./hooks`(TanStack Query 훅: 웹 앱 셋만). 판정 표 `docs/judgement/05-api.md`(A-1-A-18 · [추가] A-19-A-27)
 - 가져다 써도 되는 것: packages/core. React · TanStack Query는 peer로만 선언하고 개발 의존은 catalog `web` 판(D-002). `.` 진입점은 React · TanStack Query · Node 내장 모듈 금지 — 린트가 막는다(`eslint.config.js` · A-5)
 - 건드리면 안 되는 곳: apps/\* · core 밖의 packages/\* · 레포 루트 `contract/`(계약은 계약 변경 절차로만 — 아래)
 - 모바일 번들에 `./hooks`가 들어가면 `pnpm check:boundary`가 막는다
@@ -22,6 +22,6 @@
 
 ## 시험
 
-- Vitest 단위 · 가짜 fetch · 가짜 타이머: `client.test.ts`(A-6 · A-7 · A-8 · A-18) · `keys.test.ts`(A-12) · `types.test.ts`(A-1c · A-4 — 형 검사가 판정)
+- Vitest 단위 · 가짜 fetch · 가짜 타이머: `client.test.ts`(A-6 · A-7 · A-8 · A-18 · 운영 기록 A-27) · `keys.test.ts`(A-12 · A-27) · `types.test.ts`(A-1c · A-4 — 형 검사가 판정)
 - `hooks.test.ts`는 `// @vitest-environment happy-dom` · `@testing-library/react` `renderHook`(A-11 · A-18). 개발 의존 `@testing-library/react` · `@testing-library/dom` · `happy-dom` · `react-dom`(catalog `web`)
 - 실제 서버에 붙이는 통합 시험은 apps/simulator `test/api-client.test.ts` · `test/contract.test.ts`

@@ -9,16 +9,19 @@ import { check, waitFor } from "./flow-helpers.mjs"
 
 /** S-1 admin 단추 둘의 역할 이름 */
 export const ADMIN_ROLE = { admin: "관리자", operator: "운영자" }
-/** admin 출처 sessionStorage 세션 키 · 모드 저장 키(apps/admin/src/session.ts · config.ts와 같아야 함 — 실행기가 시작 때 맞춰 봄) */
+/** admin 출처 sessionStorage 세션 키 · 모드 저장 키 · 데모 안내를 닫아 본 표시(apps/admin/src/session.ts · config.ts · shell/Tour.tsx와 같아야 함 — 실행기가 시작 때 맞춰 봄) */
 export const ADMIN_KEYS = {
   session: "vso-admin-session",
   theme: "vso-admin-theme",
+  demoGuide: "vso-admin-demo-card",
 }
-/** 메뉴 다섯 — 주소 · 이름(apps/admin/src/messages.ts shell.nav · 자동화 규칙은 판정 표 18 AR-1 · 제안은 19 SG-1) */
+/** 메뉴 일곱 — 주소 · 이름(apps/admin/src/messages.ts shell.nav · 자동화 규칙은 판정 표 18 AR-1 · 제안은 19 SG-1 · 오늘 회의실 사용 · 제어 기록은 D-083 — 와이어프레임 ④ 순서) */
 export const ADMIN_NAV = {
   "/status": "서버 상태",
+  "/usage": "오늘 회의실 사용",
   "/users": "사용자 · 권한",
   "/terminals": "단말",
+  "/control-log": "제어 기록",
   "/rules": "자동화 규칙",
   "/suggestions": "제안",
 }
@@ -64,6 +67,21 @@ export async function waitAdmin(page, timeout = 20_000) {
             q('[data-part="rules-loading"]') === null &&
             q(
               '[data-part="rules-table"], [data-part="rules-empty"], [data-part="rules-failed"], [data-part="rules-forbidden"]'
+            ) !== null
+          )
+        // A-7 · A-8(D-083): 표 · 빈 · 받기 실패 · 거절 가운데 하나(스켈레톤 없음)
+        if (p === "/usage")
+          return (
+            q('[data-part="usage-loading"]') === null &&
+            q(
+              '[data-part="usage-table"], [data-part="usage-empty"], [data-part="usage-failed"], [data-part="usage-forbidden"]'
+            ) !== null
+          )
+        if (p === "/control-log")
+          return (
+            q('[data-part="control-log-loading"]') === null &&
+            q(
+              '[data-part="control-log-table"], [data-part="control-log-empty"], [data-part="control-log-failed"], [data-part="control-log-forbidden"]'
             ) !== null
           )
         if (p === "/suggestions")

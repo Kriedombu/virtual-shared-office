@@ -236,3 +236,49 @@ describe("A-25 이상 기록 클라이언트(계약 1.6.0)", () => {
     )
   })
 })
+
+describe("A-27 운영 기록 클라이언트(계약 1.11.0)", () => {
+  test("A-27 실제 서버 — getTodayUsage(운영자 · 관리자) · adminListControlLog(관리자 · 접수한 명령 한 줄) · 운영자 제어 기록 forbidden · 일반 사용자 오늘 사용 forbidden", async () => {
+    const { server } = await start()
+    const anon = clientFor(server, null)
+    const admin = clientFor(server, (await anon.login("demo-admin")).token)
+    const operator = clientFor(
+      server,
+      (await anon.login("demo-operator")).token
+    )
+    const user = clientFor(server, (await anon.login("demo-user")).token)
+    const usage = await operator.getTodayUsage()
+    expect(usage.generation).toBe(server.world().store.generation)
+    expect(usage.rooms.map((r) => r.roomId)).toEqual([
+      "room-a",
+      "room-b",
+      "room-c",
+      "room-d",
+    ])
+    expect((await admin.getTodayUsage()).date).toBe(usage.date)
+    expect((await failure(user.getTodayUsage())).failure).toMatchObject({
+      kind: "forbidden",
+      status: 403,
+    })
+    server.intake.submit(
+      { role: "admin", userId: "demo-admin" },
+      {
+        commandId: "c-api-1",
+        generation: server.world().store.generation,
+        deviceId: "room-a-light-1",
+        target: { power: "on" },
+      }
+    )
+    await server.idle()
+    const log = await admin.adminListControlLog()
+    expect(log.limit).toBe(100)
+    expect(log.entries[0]).toMatchObject({
+      commandId: "c-api-1",
+      deviceId: "room-a-light-1",
+      actor: { kind: "person", id: "demo-admin", role: "admin" },
+    })
+    expect(
+      (await failure(operator.adminListControlLog())).failure
+    ).toMatchObject({ kind: "forbidden", status: 403 })
+  })
+})

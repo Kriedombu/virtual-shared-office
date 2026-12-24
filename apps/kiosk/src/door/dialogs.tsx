@@ -7,7 +7,12 @@
 //   ConfirmDialog에는 까닭 칸이 없어(isConfirmDisabled뿐) 오류 자리에 미리 보이고 누르면 거절(장부 K-25)
 // - 보내지 않고 닫는 바닥 단추는 FormDialog 기본 「취소」 · ×는 「{제목} 닫기」(장부 K-18) — ConfirmDialog는 ×가 없어 「닫기」 그대로
 // - 서버가 거절하면 대화상자를 닫지 않고 그 까닭(서버 판정이 기준 — 화면의 사전 검사를 빼도 같은 거절)
-import { isApiError, newIdempotencyKey, type ApiClient } from "@vso/api"
+import {
+  isApiError,
+  newIdempotencyKey,
+  type ApiClient,
+  type KioskReservation,
+} from "@vso/api"
 import {
   ConfirmDialog,
   Field,
@@ -157,7 +162,12 @@ export function BookDialog({
   readonly actions: DoorActions
   readonly lock: Lock
   readonly api: ApiClient
-  readonly onDone: (b: { readonly start: number; readonly end: number }) => void
+  /** reservation — 응답의 예약(이 단말 표시 mine · 상태 — 다시 받기 전에 얹음 · D-087) */
+  readonly onDone: (b: {
+    readonly start: number
+    readonly end: number
+    readonly reservation: KioskReservation
+  }) => void
 }) {
   const first =
     actions.lengths.find(
@@ -196,7 +206,7 @@ export function BookDialog({
       attempt.setError({ title: d.failed, detail: d.failedDetail })
       throw new Error("shape")
     }
-    onDone({ start, end })
+    onDone({ start, end, reservation: r.reservation })
   }
 
   return (

@@ -187,7 +187,7 @@ describe("C-12 예약 규칙(R1-R4 · R5) · 예약 상태", () => {
     ])
   })
 
-  test("C-12 R1 BAD_PAST — 시작이 지금보다 앞", () => {
+  test("C-12 R4 BAD_PAST — 시작이 지금보다 앞", () => {
     expect(rules(at("07:45"), at("09:00"))).toEqual([
       { code: "BAD_PAST", field: "startAt" },
     ])
@@ -202,7 +202,7 @@ describe("C-12 예약 규칙(R1-R4 · R5) · 예약 상태", () => {
     )
   })
 
-  test("C-12 R4 BAD_LENGTH — 4시간 넘음 · 연장 뒤 길이 포함", () => {
+  test("C-12 R1 BAD_LENGTH — 4시간 넘음 · 연장 뒤 길이 포함", () => {
     expect(rules(at("09:00"), at("13:15"))).toEqual([
       { code: "BAD_LENGTH", field: "endAt" },
     ])

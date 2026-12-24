@@ -21,6 +21,13 @@ import {
 import { createLocalSimulator } from "@vso/realtime/sim"
 import type { Session, TerminalStore } from "./terminal.ts"
 import type { OfficeData } from "./types.ts"
+import {
+  askPoll,
+  beginPoll,
+  finishPoll,
+  POLL_IDLE,
+  type PollOrder,
+} from "./poll-order.ts"
 import { POLL_MS, RENEW_BEFORE_MS } from "./values.ts"
 
 /** DISCONNECT 0x98 Administrative action — 단말 폐기 · 재발급(simulator broker REASON.disconnectAdmin) */
@@ -124,6 +131,8 @@ export class Live {
   private tick: ReturnType<typeof setInterval> | undefined
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private polling = false
+  /** 명령 뒤 다시 받기의 차례(poll-order.ts — D-087) */
+  private order: PollOrder = POLL_IDLE
   private pollFailures = 0
   private needRenew = false
   private inCredentials = false
@@ -183,9 +192,23 @@ export class Live {
     return now
   }
 
-  /** 명령 뒤 곧바로 다시 받기(이 단말이 만든 예약 · 체크인 — 2초를 기다리지 않음) */
+  /** 명령 뒤 곧바로 다시 받기(이 단말이 만든 예약 · 체크인 — 2초를 기다리지 않음). 받는 중이면 끝난 뒤 곧바로 다시(D-087) */
   refreshReservations(): void {
-    this.schedulePoll(0)
+    const a = askPoll(this.order)
+    this.order = a.next
+    if (a.start) this.schedulePoll(0)
+  }
+
+  /** 이 단말이 방금 만든 예약(응답 — mine · 상태 포함)을 다시 받기 전에 얹는다 — 「지금 끝내기」 · 「취소」가 다음 받기를 기다리지 않음(D-087) */
+  acceptReservation(r: KioskReservation): void {
+    const byId = new Map(this.state.poll.byId)
+    byId.set(r.id, r)
+    this.state = { ...this.state, poll: { ...this.state.poll, byId } }
+    // 그림 차례를 기다리지 않고 곧바로 알린다 — 같은 손길의 대화상자 닫힘(React 상태)과 한 번에 그려
+    // 「닫혔는데 단추가 아직 없음」 틈을 없앤다(사람 손길 한 번에 한 번뿐 — 실시간 몰림과 무관)
+    this.published = this.state
+    for (const l of [...this.listeners]) l()
+    this.refreshReservations()
   }
 
   private session(): Session | undefined {
@@ -362,10 +385,18 @@ export class Live {
       return
     }
     this.polling = true
+    this.order = beginPoll(this.order)
     try {
       const body = await this.opts.api.listReservations()
       if (this.stopped) return
       this.pollFailures = 0
+      const done = finishPoll(this.order)
+      this.order = done.next
+      if (!done.accept) {
+        // 떠난 뒤 명령이 있었음 — 이 목록은 명령 앞 것일 수 있다(새 예약 · mine 없음). 쓰지 않고 곧바로 다시
+        this.schedulePoll(0)
+        return
+      }
       this.set({
         poll: {
           byId: new Map(
@@ -377,6 +408,7 @@ export class Live {
       })
       this.schedulePoll(POLL_MS)
     } catch (e) {
+      this.order = finishPoll(this.order).next
       if (this.stopped) return
       // 인증 거절은 갱신 쪽(renewing.ts · TerminalStore)이 K-1로 보낸다
       if (isApiError(e) && e.failure.kind === "auth") return

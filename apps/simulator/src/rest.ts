@@ -11,6 +11,10 @@ import {
   canManageRules,
   canDecideSuggestion,
   canViewSuggestions,
+  canViewControlLog,
+  canViewRoomUsage,
+  dayWindow,
+  roomUsage,
   applySuggestion,
   suggestionFinished,
   suggestionStale,
@@ -891,7 +895,7 @@ command(
     } else {
       if (!canEdit(p, r)) forbid()
       const m = body.minutes
-      // 1440 넘음은 예약 규칙(R4 — BAD_LENGTH가 enum에서 앞) 뒤에 본다
+      // 1440 넘음은 예약 규칙(R1 — BAD_LENGTH가 enum에서 앞) 뒤에 본다
       if (typeof m !== "number" || !Number.isInteger(m) || m <= 0)
         fail(400, "BAD_MINUTES", EXTEND_MINUTES, [
           {
@@ -1314,6 +1318,84 @@ route("GET", /^\/api\/admin\/status$/, async (ctx, req) => {
         terminalId: t.terminalId,
         ...openOf(`terminal:${t.terminalId}`),
       })),
+    },
+  ]
+})
+
+// ── 운영 기록(계약 1.11.0 · 업계 대조 B12 · I7 · 판정 표 03 S-67 - S-70) ──
+
+// 오늘 회의실 사용 — 관리자 · 운영자(core canViewRoomUsage). 오늘(Asia/Seoul) · 세대 안([오늘 00:00과 뜬 때 가운데 늦은 쪽, 지금)) · 방 차례는 시드
+route("GET", /^\/api\/usage\/today$/, async (ctx, req) => {
+  const p = authenticate(ctx, req)
+  if (!canViewRoomUsage(p)) forbid()
+  const { store } = ctx.world()
+  const now = ctx.clock.now()
+  const w = dayWindow(now, store.startedAt)
+  const all = [...store.reservations.values()]
+  return [
+    200,
+    {
+      generation: store.generation,
+      startedAt: toSeoulIso(store.startedAt),
+      date: w.date,
+      since: toSeoulIso(w.since),
+      until: toSeoulIso(w.until),
+      rooms: [...store.rooms.values()].map((room) => ({
+        roomId: room.id,
+        name: room.name,
+        ...roomUsage(
+          all.filter((r) => r.roomId === room.id),
+          store.presence.get(room.id) ?? [],
+          w
+        ),
+      })),
+    },
+  ]
+})
+
+// 제어 기록 — 관리자만(core canViewControlLog) · 새것 먼저 · 결과는 지금 기준(시간 초과 포함 — core controlResultOf)
+route("GET", /^\/api\/admin\/control-log$/, async (ctx, req) => {
+  if (!canViewControlLog(authenticate(ctx, req))) forbid()
+  const { store } = ctx.world()
+  const now = ctx.clock.now()
+  const reservationTitle = (id: string | undefined) =>
+    id === undefined ? null : (store.reservations.get(id)?.title ?? null)
+  const ruleName = (id: string | undefined) =>
+    id === undefined ? null : (store.rules.get(id)?.name ?? null)
+  return [
+    200,
+    {
+      generation: store.generation,
+      startedAt: toSeoulIso(store.startedAt),
+      limit: store.controlLog.limit,
+      entries: store.controlLog.view(now).map((e) => {
+        const device = store.devices.get(e.line.deviceId)
+        const c = e.line.cause
+        return {
+          id: e.line.id,
+          at: toSeoulIso(e.line.at),
+          actor: e.line.actor,
+          cause:
+            c === null
+              ? null
+              : {
+                  kind: c.kind,
+                  reservationId: c.reservationId ?? null,
+                  reservationTitle: reservationTitle(c.reservationId),
+                  ruleId: c.ruleId ?? null,
+                  ruleName: ruleName(c.ruleId),
+                },
+          deviceId: e.line.deviceId,
+          deviceKind: device?.kind ?? "light",
+          roomId: device?.roomId ?? null,
+          target: e.line.target,
+          commandId: e.line.commandId,
+          seq: e.seq,
+          result: e.result,
+          reason: e.reason,
+          resultAt: toSeoulIso(e.at),
+        }
+      }),
     },
   ]
 })

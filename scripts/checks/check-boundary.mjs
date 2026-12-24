@@ -15,6 +15,8 @@ const UI = "packages/ui/src"
 // 웹 번들(LogoSVG/index.js)에는 들어오지 않는다 — 여기서 본다
 const SVG_CSS = "node_modules/css-what/"
 const SVG_CSS_SELECT = "node_modules/css-select/"
+// css-select가 끄는 domutils — 감사에서 무시한 domutils 여섯(D-084)도 같은 길
+const SVG_DOMUTILS = "node_modules/domutils/"
 // 알림 패키지 — Expo 알림은 웹을 지원하지 않는다. 웹 내보내기는 아무것도 하지 않는 notify-os.ts만(판정 표 20 NT-17 · NT-22)
 const NOTIFICATIONS = "node_modules/expo-notifications/"
 
@@ -36,6 +38,7 @@ const RULES = [
     REALTIME_NATIVE,
     SVG_CSS,
     SVG_CSS_SELECT,
+    SVG_DOMUTILS,
     NOTIFICATIONS,
   ],
 ]

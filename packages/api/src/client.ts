@@ -289,6 +289,12 @@ export function createApiClient(options: ApiClientOptions) {
     /** GET /suggestions — 승인형 제안(계약 1.10.0 · 관리자 · 운영자 · 실시간 토픽 없음 — 다시 받는 간격은 앱 몫) */
     listSuggestions: (o?: RequestOptions) =>
       get<OkBody<"listSuggestions">>("/suggestions", o),
+    /** GET /usage/today — 오늘 회의실 사용(계약 1.11.0 · 관리자 · 운영자 · 다시 받는 간격은 앱 몫) */
+    getTodayUsage: (o?: RequestOptions) =>
+      get<OkBody<"getTodayUsage">>("/usage/today", o),
+    /** GET /admin/control-log — 제어 기록 최근 100건(계약 1.11.0 · 관리자만 · 다시 받는 간격은 앱 몫) */
+    adminListControlLog: (o?: RequestOptions) =>
+      get<OkBody<"adminListControlLog">>("/admin/control-log", o),
 
     // ── 로그인 · 단말 자격(명령이 아님 — 키 없음 · D-021) ──
     /** POST /login — 데모 로그인 */

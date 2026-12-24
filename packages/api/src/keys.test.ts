@@ -41,6 +41,34 @@ describe("A-12 조회 키", () => {
     )
   })
 
+  test("A-27 오늘 회의실 사용 키 · 제어 기록 키 — 범위 아래 · 서로 다르고 다른 키와 다름", () => {
+    expect(queryKeys.todayUsage("user:demo-admin")).toEqual([
+      "vso",
+      "user:demo-admin",
+      "usage",
+      "today",
+    ])
+    expect(queryKeys.controlLog("user:demo-admin")).toEqual([
+      "vso",
+      "user:demo-admin",
+      "admin",
+      "controlLog",
+    ])
+    for (const other of [
+      queryKeys.adminStatus,
+      queryKeys.adminAccounts,
+      queryKeys.reservations,
+      queryKeys.state,
+    ]) {
+      expect(queryKeys.todayUsage("user:demo-admin")).not.toEqual(
+        other("user:demo-admin")
+      )
+      expect(queryKeys.controlLog("user:demo-admin")).not.toEqual(
+        other("user:demo-admin")
+      )
+    }
+  })
+
   test("AD-21 서버 상태 키 — 범위 아래 「admin」 · 「status」 · 계정 · 단말 키와 다름", () => {
     expect(queryKeys.adminStatus("user:demo-admin")).toEqual([
       "vso",

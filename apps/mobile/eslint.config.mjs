@@ -3,11 +3,11 @@ import { mobileParts } from "@vso/config/eslint-parts"
 
 // 이 앱만의 막음 둘(D-051):
 // - 실시간 어댑터는 확장자 없이 가져온다 — 「./adapter.ts」로 적으면 Metro가 ios · android에서 adapter.native.ts를 고르지 못해 브라우저 어댑터가 들어간다(check:boundary가 본 일)
-// - SVG의 CSS 읽기에 닿지 않는다 — 감사에서 무시한 css-what 셋의 전제(QR 로고 logoSVG · react-native-svg/css 금지)
+// - SVG의 CSS 읽기에 닿지 않는다 — 감사에서 무시한 css-what 셋 · domutils 여섯의 전제(QR 로고 logoSVG · react-native-svg/css 금지)
 const ADAPTER_MESSAGE =
   "실시간 어댑터는 「./adapter」로(확장자 없이) — Metro가 플랫폼 파일(adapter.native.ts)을 고르게(D-051)"
 const SVG_CSS_MESSAGE =
-  "SVG의 CSS 읽기(react-native-svg/css · QR logoSVG)를 쓰지 않는다 — 감사에서 무시한 css-what 셋의 전제(D-051)"
+  "SVG의 CSS 읽기(react-native-svg/css · QR logoSVG)를 쓰지 않는다 — 감사에서 무시한 css-what 셋 · domutils 여섯의 전제(D-051)"
 // M-4 알림(판정 표 20 · D-061):
 // - 알림 파일도 확장자 없이 「./notify-os」로 — 웹 내보내기에 알림 패키지가 들어가지 않게(NT-22)
 // - 알림 패키지는 notify-os.native.ts 한 곳에서만 가져온다
