@@ -1,0 +1,31 @@
+# Playwright 브라우저 + 시스템 의존성 설치 — 워크플로는 이 동작으로만 부른다(scripts/ci/workflows.test.mjs)
+# `--with-deps`는 apt로 꾸러미 약 180개(webkit 221MB)를 받는다. 실행기 미러가 느린 날은 초당 수십 KB로 26분을 받다가
+# 작업이 시험 전에 끝났다(CI 51484225979 kiosk webkit · 51498926586 kiosk firefox — 검증기록 13 §11-16).
+# 받은 .deb를 캐시에 두고(실행기 이미지 판 · 엔진 · 잠금 파일마다) 캐시가 맞으면 미러에서 받지 않는다.
+# 저장은 설치 바로 뒤 — 뒤 단계(시험)가 실패해도 받은 꾸러미는 남는다(actions/cache 기본 저장은 작업이 성공할 때만)
+name: Playwright 설치(apt 캐시)
+description: Playwright 브라우저와 시스템 의존성을 설치한다 — apt 꾸러미는 캐시에서
+inputs:
+  engine:
+    description: chromium · firefox · webkit
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: echo "value=apt-playwright-${ImageOS}-${ImageVersion}-${{ inputs.engine }}-${{ hashFiles('pnpm-lock.yaml') }}" >> "$GITHUB_OUTPUT"
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.key.outputs.value }}
+    - shell: bash
+      env:
+        ENGINE: ${{ inputs.engine }}
+      run: bash scripts/ci/playwright-install.sh "$ENGINE"
+    - if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.key.outputs.value }}

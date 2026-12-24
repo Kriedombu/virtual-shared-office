@@ -363,6 +363,15 @@ DR-13 결론: 보이는 탭은 서버를 깨워 둔다 — REST 2초 주기(HTTP
   - 증거 줄: 52 겹침 실패에 `placeEvidence`(인라인 style · 실제 상자 · offset 크기 · 간격 토큰 · transition · animation · 300ms 동안 그림 수)를 붙인다 — 다음에 CI에서 나면 원인을 가른다
 - 다시 잼(주입 없이 · 로컬 맥): web 31 · 52 × 엔진 셋 × 2 · 동시 2쌍 12/12 · admin 05 · 22 같은 조건 12/12
 
+## 11-16. CI 흐름 작업이 「Playwright 설치」에서 26분 — apt 미러가 초당 수십 KB(바깥 장애 · 2026-12-24)
+
+- 증상: CI 51484225979 `flow (kiosk, webkit)`가 설치 단계에서 26분(앞선 실행은 작업 전체 9분) → 취소 · 그 작업만 다시 돌려 통과. 51498926586(readme-a) `flow (kiosk, firefox)`도 같은 단계에서 16분 넘게 멈춤
+- 증거(취소한 작업 기록): `--with-deps`가 꾸러미 181개 · 221MB를 받음(webkit — gcc-14 · gfortran · ffmpeg 라이브러리까지). 목록 갱신은 2초(8MB/s)였는데 꾸러미 내려받기는 `azure.archive.ubuntu.com`에서 3.5MB에 2분 40초 · 꾸러미 하나에 1-10분 — 미러 쪽 느림. 바깥 장애라 고칠 수 없음 → 내 쪽에서 받는다(전역 규칙 — 다른 쪽 결함은 임시로 받음)
+- 레퍼런스(웹 검색 — 업계 글): 흔한 대응은 브라우저 캐시(`~/.cache/ms-playwright`) · apt 꾸러미 캐시 · 공식 Playwright Docker 이미지(브라우저 · 의존성 든 컨테이너). Docker 이미지는 커널 기록(§11-14 segfault 증거 — `sudo dmesg`) · 시험 환경이 바뀌어 고르지 않음
+- 고친 구현: 동작 `.github/actions/playwright-install`(워크플로 세 곳 — 게이트 checks · 흐름 아홉 · flow-repeat가 이것만 부름) — 캐시 열쇠 = 실행기 이미지 판(`ImageOS` · `ImageVersion`) · 엔진 · `pnpm-lock.yaml` · 되살림 → `scripts/ci/playwright-install.sh` → 캐시가 없었으면 바로 저장(뒤 시험이 실패해도 남음 — `actions/cache` 기본 저장은 작업이 성공할 때만). 스크립트: apt 설정 `Dir::Cache::Archives`를 `~/apt-archives`로 · 받은 .deb를 지우지 않음 · 설치에 상한 15분(`timeout` — 넘으면 「설치 단계 시간 초과」로 그 작업만 빨리 끝남) · 끝에 실행기 사용자로 소유를 돌려 캐시에 넣을 수 있게
+- 막는 검사: `scripts/ci/workflows.test.mjs` — 워크플로가 설치 스크립트를 바로 부르면 빨강 · 동작은 되살림 → 스크립트 → 저장 차례. 위반 주입: flow-repeat를 스크립트 바로 부름으로 → 「flow-repeat.yml: 설치 스크립트를 바로 부름」 빨강 → 되돌려 초록
+- 재시험: push 뒤 flow-repeat 두 번(첫 회 캐시 없음 → 저장 · 둘째 회 캐시 맞음 — 설치 단계의 「있던 .deb n개」와 걸린 시간) · 게이트
+
 ## 12. 추적표 — 판정 줄 → 시험 · 증거
 
 | ID          | 결과                   | 시험 · 증거                                                                                                                         |

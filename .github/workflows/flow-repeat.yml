@@ -50,9 +50,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Playwright ${{ inputs.engine }} 설치
-        env:
-          ENGINE: ${{ inputs.engine }}
-        run: bash scripts/ci/playwright-install.sh "$ENGINE"
+        uses: ./.github/actions/playwright-install
+        with:
+          engine: ${{ inputs.engine }}
       - run: pnpm build
       - name: 흐름 ${{ inputs.app }} · ${{ inputs.engine }} · ${{ inputs.only }} × ${{ inputs.repeat }}
         env:

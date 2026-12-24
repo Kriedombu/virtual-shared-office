@@ -70,7 +70,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # 렌더 검사(kriedombu-ui render) · 부품 견본 쪽(check:ui)이 앱의 Playwright로 chromium을 연다
       - name: Playwright chromium 설치
-        run: bash scripts/ci/playwright-install.sh chromium
+        uses: ./.github/actions/playwright-install
+        with:
+          engine: chromium
       - run: pnpm gate:checks
 
   # 화면 흐름 E2E — 로컬 check:flow:<엔진> · check:flow:<앱>:<엔진>과 같은 실행기 · 같은 환경 변수
@@ -92,9 +94,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Playwright ${{ matrix.engine }} 설치
-        env:
-          ENGINE: ${{ matrix.engine }}
-        run: bash scripts/ci/playwright-install.sh "$ENGINE"
+        uses: ./.github/actions/playwright-install
+        with:
+          engine: ${{ matrix.engine }}
       # kiosk 흐름은 web · admin 빌드도 쓴다(apps/kiosk CLAUDE.md) — 앱 셋을 모두 빌드
       - run: pnpm build
       - name: 흐름 ${{ matrix.app }} · ${{ matrix.engine }}
