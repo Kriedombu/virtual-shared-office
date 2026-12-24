@@ -1,0 +1,2 @@
+# 줄 끝은 LF — Windows Git 기본(core.autocrlf=true)으로 받아도 prettier endOfLine: lf와 맞게(docs/desktop-os/windows.md §5-8 · §8-4)
+* text=auto eol=lf

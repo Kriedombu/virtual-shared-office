@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
 
 import { roleOverrides } from "../lib/theme-roles.mjs"
 
@@ -20,7 +21,9 @@ const HEAD = `/* 만든 파일 — 손으로 고치지 않는다. 값은 package
 // 옮길 값은 시드만으로 만든 테마에서 읽는다 — 패키지 함수는 kriedombu-ui를 의존으로 가진 앱 폴더에서 찾는다
 const app = new URL("apps/web/", root)
 const { createTheme } = await import(
-  createRequire(new URL("package.json", app)).resolve("kriedombu-ui/theme")
+  pathToFileURL(
+    createRequire(new URL("package.json", app)).resolve("kriedombu-ui/theme")
+  ).href
 )
 const base = createTheme({ seed })
 

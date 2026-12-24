@@ -123,7 +123,9 @@ async function made() {
   const tokens = JSON.parse(
     readFileSync(need.resolve("kriedombu-ui/tokens.json"), "utf8")
   )
-  const { createTheme } = await import(need.resolve("kriedombu-ui/theme"))
+  const { createTheme } = await import(
+    pathToFileURL(need.resolve("kriedombu-ui/theme")).href
+  )
   // 판은 앱이 고정한 태그(잠금 파일의 tarball 해시가 같이 고정한다)
   const spec = JSON.parse(readFileSync(app, "utf8")).dependencies[
     "kriedombu-ui"

@@ -4,11 +4,12 @@
 // 색을 새로 짓는 곳: 시드(브랜드 시드를 OKLCH에서 옮긴 값 · 이름 붙인 시드) · 셸 기운(row-hover 명도 그대로 채도만) · 중립 빌림(다른 시드가 낸 중립 역할) — 모두 kriedombu-ui 대비 · 면 검사를 거친다
 import { readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
 
 const root = new URL("../../../../../", import.meta.url)
 const require = createRequire(new URL("apps/web/package.json", root))
 const { createTheme, themeToCss } = await import(
-  require.resolve("kriedombu-ui/theme")
+  pathToFileURL(require.resolve("kriedombu-ui/theme")).href
 )
 const { seed: BRAND } = JSON.parse(
   readFileSync(new URL("packages/config/theme.json", root), "utf8")

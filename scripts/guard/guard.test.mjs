@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { devNull, tmpdir } from "node:os"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after, before, describe, test } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -28,10 +28,16 @@ const WORDLIST = [
 ].join("\n")
 
 let root
+// 바깥 git 설정을 읽지 않게 — os.devNull은 Windows에서 \\.\nul이라 git이 「Invalid argument」로 거부한다(docs/desktop-os/windows.md §4-1) → 빈 파일
+const emptyGitConfig = join(
+  mkdtempSync(join(tmpdir(), "guard-cfg-")),
+  "gitconfig"
+)
+writeFileSync(emptyGitConfig, "")
 const env = () => {
   const e = {
     ...process.env,
-    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_GLOBAL: emptyGitConfig,
     GIT_CONFIG_NOSYSTEM: "1",
   }
   delete e.GUARD_WORDS
