@@ -793,7 +793,7 @@ function Intro({
     >
       <Stack gap="tight">
         <Prose>
-          <p>{sd.text}</p>
+          <p>{tt.introText}</p>
         </Prose>
         <BulletList
           items={scenariosFor(role).map((sc) => scenarioLabel(role, sc.id))}
