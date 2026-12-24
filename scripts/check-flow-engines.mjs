@@ -242,6 +242,37 @@ if (bypassKeys.length) {
   process.exit(2)
 }
 
+// 칸의 읽어 주기(라이브 영역 [data-field-live] — 글자 수 넘침 「…자를 넘었습니다」 · 「…자 안입니다」)는 4초 뒤 치워진다(kriedombu-ui use-field-live).
+// 다른 단계를 거친 뒤 읽으면 느린 기계에서 이미 비어 있다(36 W3-52 — 리눅스 웹킷 0/20 · 검증기록 09 §7-7) → 채운 바로 뒤 ctx.fillAndHear로만.
+// ① [data-field-live]를 읽는 곳은 도우미 fillAndHear 하나 ② 모듈의 글자 수 알림 글은 fillAndHear( 인자 안에서만
+const LIVE_MARK = /data-field-live/g
+const COUNT_SAID = /자를 넘었습니다|자 안입니다/g
+const lateHears = flowSources.flatMap(([f, path]) => {
+  const src = readFileSync(path, "utf8")
+  const out = []
+  const marks = (src.match(LIVE_MARK) ?? []).length
+  if (marks !== (path === HELPERS ? 1 : 0))
+    out.push(
+      `${f}(data-field-live 읽기 ${marks}곳 — 도우미 fillAndHear 하나여야 함)`
+    )
+  if (path === HELPERS) return out
+  for (const m of src.matchAll(COUNT_SAID)) {
+    const head = src.slice(Math.max(0, m.index - 400), m.index)
+    const call = head.lastIndexOf("fillAndHear(")
+    if (call < 0 || head.slice(call).includes(")\n"))
+      out.push(
+        `${f}:${src.slice(0, m.index).split("\n").length}(글자 수 알림을 fillAndHear 밖에서 읽음)`
+      )
+  }
+  return out
+})
+if (lateHears.length) {
+  console.error(
+    `칸 읽어 주기를 늦게 읽는 곳 — 채운 바로 뒤 ctx.fillAndHear(칸, 값, 글)로 바꿉니다: ${lateHears.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 목록 · 표 안에서 옮기는 키(화살표 · Home · End · PageUp · PageDown)는 실제 초점을 보고 누르고, 누른 뒤 옮겨 간 것을 기다린 다음 다음 키를 누른다.
 // React Aria는 고른 칸 표시(data-focused)를 먼저 그리고 실제 초점은 뒤 효과에서 옮긴다 — 목록이 뜬 직후에는 초점이 팝오버(role=dialog) 자체에
 // 있어, data-focused만 보고 누른 화살표가 버려졌다(CI 웹킷 c484b1d 48 「시각 고르기 「18:00」 화살표 뒤 초점 옮김(57)」 · 검증기록 09 §7-5).

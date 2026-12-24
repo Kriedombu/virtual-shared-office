@@ -290,23 +290,34 @@ export async function run(ctx) {
     "W3-52 40자 제목이 그대로 저장되지 않음"
   )
   const before41 = posts.length
-  await book(ctx, page, {
+  const dialog41 = await ctx.bookForm(page, {
     room: "회의실 D",
-    title: `${forty}더`,
     startDate: day3,
     startTime: "08:30",
     endDate: day3,
     endTime: "09:00",
   })
-  // 글자 수 넘침은 패키지 Field가 「40자를 넘었습니다…」로 알리고(앱 글보다 앞섬) · 앱 검사가 보내기를 막음
-  await ctx.waitFor(
-    "W3-52 41자 막음",
-    async () =>
-      (await dialogOf(page)
-        .locator('[data-part="field-title"][data-invalid]')
-        .count()) === 1 &&
-      (await dialogText(page)).includes("40자를 넘었습니다")
+  // 글자 수 넘침은 패키지 Field가 넘친 순간 한 번 읽어 주고(4초 뒤 치움 — 친 바로 뒤에 봄 · ctx.fillAndHear)
+  // · 앱 검사가 보내기를 막음(남는 표시 — 글자 수 「41 / 40」 넘침 · 제목 칸 오류)
+  await ctx.fillAndHear(
+    dialog41.getByRole("textbox", { name: "제목" }),
+    `${forty}더`,
+    "40자를 넘었습니다"
   )
+  await dialog41.getByRole("button", { name: "예약", exact: true }).click()
+  await ctx.waitFor("W3-52 41자 막음", async () => {
+    const title = dialogOf(page).locator(
+      '[data-part="field-title"][data-invalid]'
+    )
+    return (
+      (await title.count()) === 1 &&
+      (
+        await title
+          .locator('[data-slot="character-count"][data-over]')
+          .allTextContents()
+      ).some((t) => t.includes("41 / 40"))
+    )
+  })
   ctx.check(posts.length === before41, "W3-52 41자인데 요청을 보냄")
   await ctx.closeDialogs(page)
   await book(ctx, page, {
