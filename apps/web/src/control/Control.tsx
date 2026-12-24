@@ -1190,8 +1190,13 @@ function DeviceDetail({
     <Stack gap="item" data-part="device-detail" data-device={device.id}>
       <DetailList items={items} data-part="card-reported" />
       <CardNotices state={state} offline={offline} controls={controls} />
+      {/* 5단계(시간 초과)는 장애 주입 칸과 이 스위치를 함께 밝힌다 — 장애를 건 뒤 조명을 꺼 봄(D-094) */}
       {controls && (
-        <Stack gap="item" data-part="controls" data-tour="command-on">
+        <Stack
+          gap="item"
+          data-part="controls"
+          data-tour="command-on command-timeout"
+        >
           <ControlLock locked={snap.controlsLocked}>
             <PowerSwitch
               name={name}
@@ -1289,7 +1294,7 @@ function DeviceDetail({
         >
           <FaultControls
             deviceId={device.id}
-            active={fault !== undefined}
+            active={fault}
             faults={faults}
             api={api}
           />
@@ -1478,15 +1483,23 @@ function FaultControls({
   api,
 }: {
   readonly deviceId: string
-  readonly active: boolean
+  /** 지금 걸린 장애 — 없으면 꺼짐 */
+  readonly active: FaultInfo | undefined
   readonly faults: FaultBoardView
   readonly api: ApiClient
 }) {
   const inject = useInjectFault(api)
   const clear = useClearFaults(api)
-  const [choice, setChoice] = useState<string>(
+  const [picked, setChoice] = useState<string>(
     faults.scenarios[0]?.name ?? RANDOM
   )
+  // 걸려 있는 동안 고르기 칸은 걸린 장애를 보인다 — 카드를 다시 열면 첫 줄(3초)로 돌아가 걸린 장애(8초)와 어긋났다(사용자 「드랍다운에는 3초로」 · D-094)
+  const choice =
+    active === undefined
+      ? picked
+      : active.source.kind === "scenario"
+        ? active.source.name
+        : RANDOM
   const [failed, setFailed] = useState(false)
   const pending = inject.isPending || clear.isPending
   const change = (on: boolean) => {
@@ -1509,11 +1522,11 @@ function FaultControls({
         ]}
         value={choice}
         onChange={(v) => setChoice(v ?? RANDOM)}
-        isDisabled={active || pending}
+        isDisabled={active !== undefined || pending}
         data-part="fault-scenario"
       />
       <Switch
-        isSelected={active}
+        isSelected={active !== undefined}
         isPending={pending}
         onChange={change}
         data-part="fault-switch"

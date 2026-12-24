@@ -9,6 +9,7 @@ import { messages } from "../messages.ts"
 import { paths, usePathname } from "../router.ts"
 import type { SessionAccount } from "../session.ts"
 import { AccountContext } from "./account.ts"
+import type { Prepare } from "./prep.ts"
 import { TourProvider } from "./Tour.tsx"
 
 const s = messages.shell
@@ -33,10 +34,13 @@ const CRUMB: Readonly<Record<string, string>> = {
 export function Shell({
   account,
   onSignOut,
+  prepare,
   children,
 }: {
   readonly account: SessionAccount
   readonly onSignOut: () => void
+  /** 데모 안내 단계 준비(prep.ts — 실시간 연결이 선 뒤에만) */
+  readonly prepare?: Prepare
   readonly children: ReactNode
 }) {
   const pathname = usePathname()
@@ -55,7 +59,7 @@ export function Shell({
         data-role={account.role}
       >
         <AccountContext.Provider value={account}>
-          <TourProvider>{children}</TourProvider>
+          <TourProvider prepare={prepare}>{children}</TourProvider>
         </AccountContext.Provider>
       </AdminFrame>
     </NavLocation>

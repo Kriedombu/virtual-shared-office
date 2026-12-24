@@ -1,2 +1,77 @@
 /* 앱 CSS — 패키지 부품을 덮지 않는다(5-2절 1번). 앱이 만든 감쌈(div)에만 규칙을 준다
    지금은 규칙이 없다 — 맨 위 줄의 칸 너비는 kriedombu-ui RowItem(v0.13.0 · 장부 K-17)이 맡는다 */
+
+/* 데모 안내 둘러보기(frame/Tour.tsx — 관리자 웹 app.css와 같은 규칙 · D-094) */
+/* 데모 안내 둘러보기(사용자 웹 D-077과 같은 꼴 · D-083 · shell/Tour.tsx) — 앱이 만든 겹침 층. 어둡게 덮는 네 조각(누름을 막음) · 밝힌 칸 테두리 · 설명 카드 자리.
+   겹침 순서는 HeroUI 오버레이 층 + 1(같은 층이면 나중에 뜬 팝오버가 카드를 덮음). 색은 HeroUI 가림막 · 초점 색 */
+.vso-tour-shade,
+.vso-tour-ring,
+.vso-tour-card {
+  position: fixed;
+  z-index: calc(var(--z-index-overlay) + 1);
+}
+
+.vso-tour-shade {
+  background: var(--backdrop);
+}
+
+.vso-tour-ring {
+  pointer-events: none;
+  border-radius: var(--kui-card-r);
+  box-shadow: 0 0 0 var(--kui-space-1) var(--focus);
+}
+
+.vso-tour-card {
+  box-sizing: border-box;
+  width: min(var(--kui-panel-w), calc(100vw - 2 * var(--kui-gut)));
+  max-height: calc(100dvh - 2 * var(--kui-gut));
+  overflow-y: auto;
+  border-radius: var(--kui-card-r);
+  box-shadow: var(--overlay-shadow);
+}
+
+/* 카드는 단계마다 초점을 받는다(낭독기가 단계 제목을 읽음) — 누를 수 없는 카드라 초점 고리는 두지 않고, Tab은 카드 안 첫 단추로(React Aria useDialog 꼴 · D-094) */
+.vso-tour-card:focus {
+  outline: none;
+}
+
+/* 첫 안내 시나리오 줄의 안 본 표시(점) — 본 줄은 kriedombu-ui StatusIcon 체크(요청 장부 K-33) */
+.vso-tour-disc {
+  display: inline-block;
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  background: radial-gradient(
+    circle closest-side,
+    currentcolor 40%,
+    transparent 46%
+  );
+}
+
+/* 카드 크기 · 볼 곳 자리를 모르는 첫 그림 — 보이지 않게(초점은 받도록 visibility가 아니라 투명) */
+.vso-tour-card[data-measured="false"] {
+  opacity: 0;
+}
+
+/* 둘러보는 동안 페이지 스크롤 잠금(Tour.tsx — 사라진 스크롤 막대 폭은 Tour가 오른쪽 안 여백으로 채움) */
+html[data-tour-open] {
+  overflow: hidden;
+}
+
+/* 처음 열 때는 제자리에서 나타남(옅게 → 짙게) · 단계를 옮길 때만 앞 자리 → 다음 자리로 옮김(Tour.tsx MOVE_MS) — 그 밖에는 그림마다 바로 따라감 */
+@media (prefers-reduced-motion: no-preference) {
+  .vso-tour-card {
+    transition: opacity var(--kui-motion-moderate-01) var(--kui-ease-out);
+  }
+
+  .vso-tour[data-moving="true"] .vso-tour-shade,
+  .vso-tour[data-moving="true"] .vso-tour-ring,
+  .vso-tour[data-moving="true"] .vso-tour-card {
+    transition:
+      top var(--kui-motion-slow-01) var(--kui-ease-enter),
+      left var(--kui-motion-slow-01) var(--kui-ease-enter),
+      width var(--kui-motion-slow-01) var(--kui-ease-enter),
+      height var(--kui-motion-slow-01) var(--kui-ease-enter),
+      opacity var(--kui-motion-moderate-01) var(--kui-ease-out);
+  }
+}

@@ -108,6 +108,7 @@ export function Floor({
 
   return (
     <Frame
+      screen="floor"
       data-part="floor"
       title={name === "" ? t.pageTitleLoading : t.pageTitle(name)}
       lead={lead}

@@ -257,6 +257,24 @@
   box-shadow: var(--overlay-shadow);
 }
 
+/* 카드는 단계마다 초점을 받는다(낭독기가 단계 제목을 읽음) — 누를 수 없는 카드라 초점 고리는 두지 않고, Tab은 카드 안 첫 단추로(React Aria useDialog 꼴 · D-094) */
+.vso-tour-card:focus {
+  outline: none;
+}
+
+/* 첫 안내 시나리오 줄의 안 본 표시(점) — 본 줄은 kriedombu-ui StatusIcon 체크 · 같은 칸 폭(요청 장부 K-33) */
+.vso-tour-disc {
+  display: inline-block;
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  background: radial-gradient(
+    circle closest-side,
+    currentcolor 40%,
+    transparent 46%
+  );
+}
+
 /* 카드 크기 · 볼 곳 자리를 모르는 첫 그림 — 보이지 않게(초점은 받도록 visibility가 아니라 투명) */
 .vso-tour-card[data-measured="false"] {
   opacity: 0;

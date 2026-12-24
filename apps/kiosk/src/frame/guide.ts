@@ -1,66 +1,66 @@
-// 데모 시나리오 안내(업계 대조 D2 · 판정 표 11 KI-1 — web · 관리자와 같은 시나리오 셋) — 화면 없는 표
-// 줄마다 가는 곳. 사용자 웹 · 관리자 웹은 새 탭(주소 밑은 config.ts) · 이 화면 줄은 링크 없음
-// 판정 표 링크는 두지 않는다(D-065 — 데모 화면에 개발 기록을 싣지 않음)
-import { messages } from "../messages.ts"
+// 데모 시나리오 안내(키오스크 몫 — 업계 대조 D2 · 판정 표 11 KI-1) — 화면 없는 표
+// - 단계형 둘러보기(사용자 2026-12-25 「키오스크 데모 안내는 이전처럼 사이드바네. 입주자 웹처럼 팝업형식으로 단계별이 좋지 않을까?」 · D-094):
+//   이 단말 화면(문 앞 현황판 · 층 입구 안내)의 볼 곳을 차례로 밝힌다. 줄마다 밝힐 곳은 그 화면 요소의 data-part(여럿이면 보이는 것 모두를 함께)
+// - 앞 꼴(Drawer 목록)은 입주자 웹 · 관리자 웹 줄을 옮겨 적었다 — 그 줄은 그 앱의 둘러보기가 맡고, 여기는 이 화면에서 볼 것과 입주자 웹 예약이 이 화면에 나타나는 줄만
+// - 판정 표 링크는 두지 않는다(D-065 — 데모 화면에 개발 기록을 싣지 않음)
+import type { messages } from "../messages.ts"
 
-export type StepId = keyof typeof messages.guide.steps
-export type ScenarioId = keyof typeof messages.guide.scenarios
+type Guide = (typeof messages)["guide"]
+export type StepId = keyof Guide["steps"]
+export type ScenarioId = keyof Guide["scenarios"]
 
-export type Target =
-  | { readonly kind: "web"; readonly path: string }
-  | { readonly kind: "admin" }
-  | { readonly kind: "here" }
+/** 단말 화면 — 문 앞 현황판 · 층 입구 안내 */
+export type Screen = "door" | "floor"
 
 export type GuideStep = {
   readonly id: StepId
-  readonly target: Target
+  /** 밝힐 곳 — 그 화면 요소의 data-part(보이는 것 모두를 함께 밝힘) */
+  readonly parts: readonly string[]
+  /** 다른 앱에서 해 볼 것 — 카드에 새 탭 링크(입주자 웹 주소 밑은 config.ts) */
+  readonly webPath?: string
 }
 
-export const SCENARIOS: readonly {
+export type Scenario = {
   readonly id: ScenarioId
   readonly steps: readonly GuideStep[]
-}[] = [
+}
+
+const DOOR: readonly Scenario[] = [
   {
-    id: "live",
+    id: "door-now",
     steps: [
-      {
-        id: "live-dashboard",
-        target: { kind: "web", path: "/dashboard" },
-      },
-      {
-        id: "live-occupancy",
-        target: { kind: "here" },
-      },
+      { id: "door-band", parts: ["band", "room-head"] },
+      { id: "door-facts", parts: ["room-facts"] },
     ],
   },
   {
-    id: "command",
-    steps: [
-      {
-        id: "command-on",
-        target: { kind: "web", path: "/control" },
-      },
-      {
-        id: "command-timeout",
-        target: { kind: "web", path: "/control" },
-      },
-    ],
+    id: "door-onsite",
+    steps: [{ id: "door-actions", parts: ["door-actions"] }],
   },
   {
-    id: "flow",
+    id: "door-flow",
+    steps: [{ id: "door-schedule", parts: ["schedule"], webPath: "/rooms" }],
+  },
+]
+
+const FLOOR: readonly Scenario[] = [
+  {
+    id: "floor-now",
+    steps: [{ id: "floor-plan", parts: ["floor-plan-panel"] }],
+  },
+  {
+    id: "floor-find",
+    steps: [{ id: "floor-list", parts: ["floor-list-panel"] }],
+  },
+  {
+    id: "floor-flow",
     steps: [
-      {
-        id: "flow-book",
-        target: { kind: "web", path: "/rooms" },
-      },
-      {
-        id: "flow-admin",
-        target: { kind: "admin" },
-      },
-      {
-        id: "flow-kiosk",
-        target: { kind: "here" },
-      },
+      { id: "floor-flow", parts: ["floor-list-panel"], webPath: "/rooms" },
     ],
   },
 ]
+
+/** 그 화면의 시나리오 */
+export function scenariosFor(screen: Screen): readonly Scenario[] {
+  return screen === "door" ? DOOR : FLOOR
+}

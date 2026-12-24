@@ -14,16 +14,18 @@
 //   처음 열 때는 제자리에서 나타나고, 단계를 옮기면 앞 단계의 카드 · 밝힌 칸 자리에서 출발해 볼 곳이 멈춘 뒤(팝오버가 열리는 움직임 · 부드러운 스크롤 끝) 한 번 옮긴다.
 //   그 뒤 스크롤 · 창 크기 · 펼침은 그림마다 바로 따라간다(옮김 애니메이션 없음)
 // - 어두운 막을 눌러도 밝힌 곳의 팝오버가 닫히지 않는다(React Aria 맨 위 층 표지 · React Joyride `disableOverlayClose` 꼴) · 여는 동안 페이지 스크롤을 잠근다
-// - 밝힌 곳 안에서 연 목록(Select 등 — 단추의 aria-controls)은 밝힌 칸에 함께 넣는다
+// - 밝힌 곳 안에서 연 목록(Select 등 — 단추의 aria-controls)은 밝힌 칸에 함께 넣는다 · 모달 대화상자가 열리면 밝힌 칸을 그 대화상자로(D-094)
+// - 첫 안내의 시나리오 줄을 누르면 그 시나리오 첫 단계로 · 본 시나리오는 체크 · 안 본 것은 점 · 단계 카드 「단계 목록」 · 「데모 안내」 단추 짚기는 처음 닫을 때 한 번 ·
+//   초점은 카드(role=dialog · tabIndex -1)로 — 사용자 웹 Tour.tsx와 같은 고침(D-094)
 // - 색 · 여백은 토큰(app.css `.vso-tour-*`) · 카드는 kriedombu-ui Panel · 단추 — 투어 부품이 없어 요청 장부 K-28
 import {
-  BulletList,
   Button,
   ButtonGroup,
   Panel,
   Prose,
   Row,
   Stack,
+  StatusIcon,
   useReducedMotion,
 } from "kriedombu-ui"
 import {
@@ -42,7 +44,7 @@ import { seoulDate } from "@vso/core"
 import { messages } from "../messages.ts"
 import { navigate } from "../router.ts"
 import type { SessionAccount } from "../session.ts"
-import { scenariosFor, type ScenarioId } from "./guide.ts"
+import { scenariosFor, type ScenarioId, type StepId } from "./guide.ts"
 import {
   TOUR_NARROW_PX,
   holeOf,
@@ -89,7 +91,55 @@ export const DEMO_CARD_KEY = "vso-admin-demo-card"
 /** 이 탭에서 저절로 띄운 계정(sessionStorage · 값 userId) — 로그인하고 들어간 첫 화면에서 한 번. 화면을 옮기거나 새로 고쳐도 · 같은 계정이 로그인 시간이 끝나 다시 들어와도 다시 뜨지 않고, 다른 계정으로 들어오면 뜬다(D-093) */
 const SHOWN_KEY = "vso-admin-demo-shown"
 
+/** 「데모 안내」 단추 자리를 짚은 적이 있음(localStorage · 브라우저마다 한 번 — D-094) */
+const POINTER_KEY = "vso-admin-demo-pointer"
+
+/** 이 탭에서 본 단계(sessionStorage · {userId, ids} — 계정이 바뀌면 처음부터 · D-094) */
+const SEEN_KEY = "vso-admin-demo-seen"
+
 const hideValue = (now: number) => `hide:${seoulDate(now)}`
+
+function pointerShown(): boolean {
+  try {
+    return localStorage.getItem(POINTER_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+function markPointer(): void {
+  try {
+    localStorage.setItem(POINTER_KEY, "shown")
+  } catch {
+    // 저장이 막힌 브라우저 — 닫을 때마다 짚음
+  }
+}
+
+function readSeen(userId: string): ReadonlySet<StepId> {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? "null")
+    if (
+      typeof v === "object" &&
+      v !== null &&
+      "userId" in v &&
+      v.userId === userId &&
+      "ids" in v &&
+      Array.isArray(v.ids)
+    )
+      return new Set(v.ids.filter((x): x is StepId => typeof x === "string"))
+  } catch {
+    // 읽지 못하면 처음부터
+  }
+  return new Set()
+}
+
+function writeSeen(userId: string, ids: ReadonlySet<StepId>) {
+  try {
+    sessionStorage.setItem(SEEN_KEY, JSON.stringify({ userId, ids: [...ids] }))
+  } catch {
+    // 저장이 막힌 브라우저 — 이 화면에 있는 동안만
+  }
+}
 
 /** 들어올 때 첫 안내를 저절로 띄울지 */
 export function shouldAutoOpen(userId: string, now = Date.now()): boolean {
@@ -157,17 +207,45 @@ function tokenPx(name: string): number {
   return Number.isFinite(v) ? v : 0
 }
 
-/** 짚은 요소 + 그 안 단추가 연 목록(aria-controls가 가리키는 목록 — Select 목록은 본문 끝 팝오버에 따로 그려짐)을 감싸는 상자 */
+const visible = (el: Element) => {
+  const r = el.getBoundingClientRect()
+  return r.width > 0 && r.height > 0
+}
+
+/** 모달 대화상자의 겉(HeroUI Modal · Drawer — 뒤를 막는 막 안) */
+const MODAL_SHELL =
+  '[data-slot="modal-container"],[data-slot="modal-backdrop"],[aria-modal="true"]'
+
+/**
+ * 밝힐 상자 — 짚은 요소 + 그 안 단추가 연 목록(aria-controls — Select 목록은 본문 끝 팝오버에 따로 그려짐) + 밝힌 곳에서 연 비모달 팝오버.
+ * 모달 대화상자(등록 코드 발급 · 초기화 확인 등)가 열려 있으면 그 대화상자만 — 뒤 화면은 그동안 누를 수 없다(D-094)
+ */
 function targetBox(el: HTMLElement): Box {
-  const rects = [el.getBoundingClientRect()]
-  for (const trigger of el.querySelectorAll<HTMLElement>(
-    '[aria-expanded="true"][aria-controls]'
-  )) {
-    const id = trigger.getAttribute("aria-controls")
-    const opened = id === null ? null : document.getElementById(id)
-    if (opened === null || el.contains(opened)) continue
-    const r = opened.getBoundingClientRect()
-    if (r.width > 0 && r.height > 0) rects.push(r)
+  const inTour = (d: Element) => d.closest('[data-part="tour"]') !== null
+  const dialogs = [
+    ...document.querySelectorAll<HTMLElement>(
+      '[role="dialog"],[role="alertdialog"]'
+    ),
+  ].filter(
+    (d) => visible(d) && !inTour(d) && !el.contains(d) && !d.contains(el)
+  )
+  const modal = dialogs.filter((d) => d.closest(MODAL_SHELL) !== null).at(-1)
+  const rects: DOMRect[] = []
+  const add = (box: Element) => {
+    rects.push(box.getBoundingClientRect())
+    for (const trigger of box.querySelectorAll<HTMLElement>(
+      '[aria-expanded="true"][aria-controls]'
+    )) {
+      const id = trigger.getAttribute("aria-controls")
+      const opened = id === null ? null : document.getElementById(id)
+      if (opened === null || box.contains(opened)) continue
+      if (visible(opened)) rects.push(opened.getBoundingClientRect())
+    }
+  }
+  if (modal !== undefined) add(modal)
+  else {
+    add(el)
+    for (const d of dialogs) if (d.closest(MODAL_SHELL) === null) add(d)
   }
   const top = Math.min(...rects.map((r) => r.top))
   const left = Math.min(...rects.map((r) => r.left))
@@ -226,6 +304,9 @@ export function TourProvider({
 }) {
   const steps = useMemo(() => tourSteps(role), [role])
   const [index, setIndex] = useState<number | undefined>(undefined)
+  // 이 탭에서 본 단계(계정마다)
+  const [seen, setSeen] = useState<ReadonlySet<StepId>>(() => readSeen(userId))
+  useEffect(() => setSeen(readSeen(userId)), [userId])
   // 닫은 뒤 「데모 안내」 단추 자리를 짚는 한 장
   const [pointer, setPointer] = useState(false)
   // 지금 단계의 자리(그림마다 Tour가 적음) · 다음 단계가 출발할 자리(단계를 옮길 때 읽음)
@@ -239,15 +320,25 @@ export function TourProvider({
       setFrom(spot.current)
       setPointer(false)
       setIndex(i)
+      if (step.kind === "step")
+        setSeen((prev) => {
+          if (prev.has(step.step.id)) return prev
+          const next = new Set(prev).add(step.step.id)
+          writeSeen(userId, next)
+          return next
+        })
     },
-    [steps]
+    [steps, userId]
   )
-  // 닫기(나중에 · 그만 보기 · 마치기 · Esc · 오늘 하루 보지 않기) → 닫은 카드 자리에서 「데모 안내」 단추 자리로
+  // 닫기(나중에 · 그만 보기 · 마치기 · Esc · 오늘 하루 보지 않기) → 처음 한 번만 닫은 카드 자리에서 「데모 안내」 단추 자리로(D-094)
   const close = useCallback((hide?: boolean) => {
     if (hide === true) hideToday()
-    setFrom(spot.current)
+    const point = !pointerShown()
+    if (point) markPointer()
+    setFrom(point ? spot.current : undefined)
+    if (!point) spot.current = undefined
     setIndex(undefined)
-    setPointer(true)
+    setPointer(point)
   }, [])
   const closePointer = useCallback(() => {
     setPointer(false)
@@ -298,6 +389,8 @@ export function TourProvider({
           onSpot={onSpot}
           onGo={go}
           onClose={close}
+          steps={steps}
+          seen={seen}
         />
       )}
       {index === undefined && pointer && (
@@ -311,6 +404,8 @@ export function TourProvider({
           onSpot={onSpot}
           onGo={go}
           onClose={closePointer}
+          steps={steps}
+          seen={seen}
         />
       )}
     </TourContext.Provider>
@@ -326,6 +421,8 @@ function Tour({
   onSpot,
   onGo,
   onClose,
+  steps,
+  seen,
 }: {
   readonly step: TourStep
   readonly index: number
@@ -337,12 +434,19 @@ function Tour({
   readonly onGo: (i: number) => void
   /** hide = 오늘 하루 보지 않기 */
   readonly onClose: (hide?: boolean) => void
+  readonly steps: readonly TourStep[]
+  readonly seen: ReadonlySet<StepId>
 }) {
   const reduced = useReducedMotion()
   const selector = tourSelector(step)
   const href = hrefOf(step)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  // 초점은 카드로(제목에 두면 누를 수 없는 제목에 초점 고리 — D-094)
+  const focusCard = useCallback(
+    () => cardRef.current?.focus({ preventScroll: true }),
+    []
+  )
   const shadeRef = useRef<HTMLDivElement>(null)
   // 볼 곳이 멈추기 전에는 앞 단계 자리에 둠 · 멈추면 한 번 옮기고(moving) 그 뒤로는 그림마다 따라감
   const [hole, setHole] = useState<Box | undefined>(from?.hole)
@@ -468,13 +572,11 @@ function Tour({
       )
         holdFocus = false
       if (holdFocus) {
-        const title = titleRef.current
         if (
-          title !== null &&
-          (document.activeElement === null ||
-            document.activeElement === document.body)
+          document.activeElement === null ||
+          document.activeElement === document.body
         )
-          title.focus({ preventScroll: true })
+          focusCard()
         const settledAt = selector === undefined ? started : foundAt
         if (
           settledAt !== undefined &&
@@ -542,10 +644,10 @@ function Tour({
     }
   })
 
-  // 단계가 바뀌면 설명 카드 제목으로 초점(낭독기가 새 단계를 읽음)
+  // 단계가 바뀌면 설명 카드로 초점(낭독기가 카드 이름 = 단계 제목을 읽음)
   useEffect(() => {
-    titleRef.current?.focus({ preventScroll: true })
-  }, [])
+    focusCard()
+  }, [focusCard])
 
   const placed = placeCard({
     hole,
@@ -587,6 +689,8 @@ function Tour({
       className="vso-tour"
       data-part="tour"
       data-react-aria-top-layer=""
+      // 카드 · 막을 눌러도 밝힌 곳의 비모달 팝오버가 닫히지 않게 — kriedombu-ui Popover의 바깥 누름은 [data-trigger] 안을 건너뜀(overlay/Popover.js · 사용자 웹과 같음 · D-094 · 요청 장부 K-32)
+      data-trigger=""
       data-tour-step={step.kind === "step" ? step.step.id : step.kind}
       data-side={place.side}
       data-moving={moving ? "true" : undefined}
@@ -599,7 +703,8 @@ function Tour({
         className="vso-tour-card"
         role="dialog"
         aria-modal="false"
-        aria-label={sd.guideTitle}
+        aria-label={cardName(step, role)}
+        tabIndex={-1}
         data-part="tour-card"
         data-measured={measured ? "true" : "false"}
         style={{ top: place.top, left: place.left }}
@@ -612,7 +717,8 @@ function Tour({
         {step.kind === "intro" ? (
           <Intro
             titleRef={titleRef}
-            role={role}
+            rows={scenarioRows(role, steps, seen)}
+            onPick={onGo}
             onStart={() => onGo(index + 1)}
             onClose={() => onClose()}
             onHideToday={() => onClose(true)}
@@ -630,9 +736,10 @@ function Tour({
             onNext={() => (last ? onClose() : onGo(index + 1))}
             onRetry={() => {
               goTo(hrefOf(step))
-              // 누른 단추가 사라지므로(찾음) 초점을 카드 제목으로 — body로 빠지면 Esc가 카드에 닿지 않음
-              titleRef.current?.focus({ preventScroll: true })
+              // 누른 단추가 사라지므로(찾음) 초점을 카드로 — body로 빠지면 Esc가 카드에 닿지 않음
+              focusCard()
             }}
+            onList={() => onGo(0)}
             onClose={() => onClose()}
           />
         )}
@@ -739,6 +846,38 @@ function Shade({
   )
 }
 
+function stepText(role: SessionAccount["role"], id: StepId) {
+  return (role === "admin" ? undefined : g.operatorSteps[id]) ?? g.steps[id]
+}
+
+/** 카드 이름(낭독기가 초점을 받을 때 읽음) — 단계 제목 */
+function cardName(step: TourStep, role: SessionAccount["role"]): string {
+  if (step.kind === "intro") return sd.guideTitle
+  if (step.kind === "pointer") return tt.pointerTitle
+  return stepText(role, step.step.id).text
+}
+
+type ScenarioRow = {
+  readonly id: ScenarioId
+  readonly label: string
+  readonly index: number
+  readonly done: boolean
+}
+
+/** 첫 안내의 시나리오 줄 — 누르면 첫 단계로 · 단계를 모두 봤으면 체크 */
+function scenarioRows(
+  role: SessionAccount["role"],
+  steps: readonly TourStep[],
+  seen: ReadonlySet<StepId>
+): readonly ScenarioRow[] {
+  return scenariosFor(role).map((sc) => ({
+    id: sc.id,
+    label: scenarioLabel(role, sc.id),
+    index: steps.findIndex((st) => st.kind === "step" && st.scenario === sc.id),
+    done: sc.steps.every((st) => seen.has(st.id)),
+  }))
+}
+
 function CloseButton({ onClose }: { readonly onClose: () => void }) {
   return (
     <Button variant="ghost" onPress={onClose} data-part="tour-close">
@@ -777,13 +916,15 @@ function PointerCard({
 
 function Intro({
   titleRef,
-  role,
+  rows,
+  onPick,
   onStart,
   onClose,
   onHideToday,
 }: {
   readonly titleRef: Ref<HTMLHeadingElement>
-  readonly role: SessionAccount["role"]
+  readonly rows: readonly ScenarioRow[]
+  readonly onPick: (index: number) => void
   readonly onStart: () => void
   readonly onClose: () => void
   readonly onHideToday: () => void
@@ -799,9 +940,33 @@ function Intro({
         <Prose>
           <p>{tt.introText}</p>
         </Prose>
-        <BulletList
-          items={scenariosFor(role).map((sc) => scenarioLabel(role, sc.id))}
-        />
+        {/* 시나리오 줄 — 누르면 그 시나리오 첫 단계로(본 것은 체크 · 안 본 것은 점). BulletList는 누를 수 없고 표시가 체크 · 없음뿐이라 단추 줄로 근사 — 요청 장부 K-33 */}
+        <Stack gap="none" data-part="tour-scenarios">
+          <Prose>
+            <p>{tt.pickHint}</p>
+          </Prose>
+          {rows.map((r) => (
+            <Row key={r.id} justify="start">
+              <Button
+                variant="ghost"
+                onPress={() => onPick(r.index)}
+                startIcon={
+                  r.done ? (
+                    <StatusIcon kind="success" size={16} />
+                  ) : (
+                    <span className="vso-tour-disc" aria-hidden="true" />
+                  )
+                }
+                aria-label={`${r.label} — ${r.done ? tt.seen : tt.unseen}`}
+                data-part="tour-scenario"
+                data-scenario={r.id}
+                data-done={r.done ? "true" : "false"}
+              >
+                {r.label}
+              </Button>
+            </Row>
+          ))}
+        </Stack>
         <Prose>
           <p>{g.reset}</p>
         </Prose>
@@ -837,6 +1002,7 @@ function StepCard({
   onPrev,
   onNext,
   onRetry,
+  onList,
   onClose,
 }: {
   readonly step: Extract<TourStep, { kind: "step" }>
@@ -847,11 +1013,10 @@ function StepCard({
   readonly onPrev: () => void
   readonly onNext: () => void
   readonly onRetry: () => void
+  readonly onList: () => void
   readonly onClose: () => void
 }) {
-  const text =
-    (role === "admin" ? undefined : g.operatorSteps[step.step.id]) ??
-    g.steps[step.step.id]
+  const text = stepText(role, step.step.id)
   return (
     <Panel
       title={text.text}
@@ -864,13 +1029,16 @@ function StepCard({
           <p>{text.check}</p>
           {missing && <p data-part="tour-missing">{tt.missing}</p>}
         </Prose>
-        {missing && (
-          <ButtonGroup align="start">
+        <ButtonGroup align="start">
+          {missing && (
             <Button variant="outline" onPress={onRetry} data-part="tour-retry">
               {tt.goThere}
             </Button>
-          </ButtonGroup>
-        )}
+          )}
+          <Button variant="ghost" onPress={onList} data-part="tour-list">
+            {tt.list}
+          </Button>
+        </ButtonGroup>
         <ButtonGroup align="end">
           <CloseButton onClose={onClose} />
           <Button variant="outline" onPress={onPrev} data-part="tour-prev">

@@ -8,6 +8,8 @@
 //   닫으면 위 줄 「데모 안내」 단추 자리를 한 장 짚는다 · 단계는 역할마다(사용자 2026-12-25 · D-092)
 // - 창 크기가 바뀌어도(웹 내보내기를 PC 브라우저에서 늘리고 줄임) 지금 화면 크기 · 카드 높이로 다시 잰다 — 앞 판은 단계를 열 때의 크기를 붙들고
 //   밝힐 칸을 그 크기로 잘라, 넓힌 화면 오른쪽으로 옮겨 간 짚을 곳이 잘려 사라졌다(D-092)
+// - 「데모 안내」 단추 짚기는 처음 닫을 때 한 번 · 첫 안내의 탭 줄을 누르면 그 탭 첫 단계로(본 탭은 ✓ · 안 본 탭은 •) · 단계 카드 「단계 목록」 ·
+//   웹 내보내기에서 제목 초점 고리를 감춤(누를 수 없는 제목 — 낭독기는 그대로 읽음) — 웹 둘러보기와 같은 고침(D-094)
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { useIsFocused } from "@react-navigation/native"
 import { seoulDate } from "@vso/core"
@@ -69,6 +71,13 @@ const SETTLE_MS = 120
 
 /** 「오늘 하루 보지 않기」 저장 키(값 hide:<한국 날짜>) */
 const HIDE_KEY = "vso-mobile-demo-card"
+
+/** 「데모 안내」 단추 자리를 짚은 적이 있음 — 처음 닫을 때 한 번(D-094) */
+const POINTER_KEY = "vso-mobile-demo-pointer"
+let pointerDone = false
+
+/** 이 앱에서 본 단계(계정마다 · 앱을 연 동안 — 첫 안내 탭 줄의 ✓ · D-094) */
+const seenFor = new Map<string, ReadonlySet<TourStepId>>()
 
 /** 앱을 연 뒤 저절로 띄운 계정 — 로그인하고 들어간 첫 화면에서 계정마다 한 번. 같은 계정이 로그인 시간이 끝나 다시 들어와도(MB-21) 다시 뜨지 않고, 다른 계정으로 들어오면 뜬다(D-093) */
 let shownFor: string | null = null
@@ -219,7 +228,34 @@ export function TourProvider({
   readonly children: ReactNode
 }) {
   const steps = useMemo(() => tourSteps(role), [role])
-  const [index, setIndex] = useState<number | null>(null)
+  const [index, setIndexRaw] = useState<number | null>(null)
+  const [seen, setSeen] = useState<ReadonlySet<TourStepId>>(
+    () => seenFor.get(userId) ?? new Set()
+  )
+  useEffect(() => setSeen(seenFor.get(userId) ?? new Set()), [userId])
+  // 단계를 옮길 때 본 단계를 적음(첫 안내 탭 줄의 ✓)
+  const setIndex = useCallback(
+    (i: number | null) => {
+      setIndexRaw(i)
+      const st = i === null ? undefined : steps[i]
+      if (st?.kind !== "step") return
+      setSeen((prev) => {
+        if (prev.has(st.id)) return prev
+        const next = new Set(prev).add(st.id)
+        seenFor.set(userId, next)
+        return next
+      })
+    },
+    [steps, userId]
+  )
+  // 짚기 한 번 — 앞서 짚었는지 읽어 둠
+  useEffect(() => {
+    void AsyncStorage.getItem(POINTER_KEY)
+      .catch(() => null)
+      .then((v) => {
+        if (v !== null) pointerDone = true
+      })
+  }, [])
   // 닫은 뒤 「데모 안내」 단추 자리를 짚는 한 장
   const [pointer, setPointer] = useState(false)
   const targets = useRef(new Map<TourStepId, RefObject<Host | null>>())
@@ -235,6 +271,7 @@ export function TourProvider({
         setPointer(false)
         setIndex(0)
       },
+
       registerTarget: (id, ref) => {
         targets.current.set(id, ref)
         return () => {
@@ -254,7 +291,7 @@ export function TourProvider({
         }
       },
     }),
-    [index, pointer]
+    [index, pointer, setIndex]
   )
 
   // 로그인하고 들어간 첫 화면에서 한 번(계정마다) — 오늘 하루 보지 않기면 뜨지 않음
@@ -275,15 +312,22 @@ export function TourProvider({
   }, [userId])
 
   // 닫기(나중에 · 그만 보기 · 마치기 · 뒤로 · Esc · 오늘 하루 보지 않기) → 「데모 안내」 단추 자리 한 장
-  const close = useCallback((hide?: boolean) => {
-    if (hide === true)
-      void AsyncStorage.setItem(
-        HIDE_KEY,
-        hideValue(seoulDate(Date.now()))
-      ).catch(() => {})
-    setIndex(null)
-    setPointer(true)
-  }, [])
+  const close = useCallback(
+    (hide?: boolean) => {
+      if (hide === true)
+        void AsyncStorage.setItem(
+          HIDE_KEY,
+          hideValue(seoulDate(Date.now()))
+        ).catch(() => {})
+      setIndex(null)
+      // 짚기는 처음 닫을 때 한 번(D-094)
+      if (pointerDone) return
+      pointerDone = true
+      void AsyncStorage.setItem(POINTER_KEY, "shown").catch(() => {})
+      setPointer(true)
+    },
+    [setIndex]
+  )
   const closePointer = useCallback(() => {
     setPointer(false)
     const back = opener.current
@@ -299,6 +343,7 @@ export function TourProvider({
           steps={steps}
           index={index}
           role={role}
+          seen={seen}
           onIndex={setIndex}
           onClose={close}
           targets={targets.current}
@@ -313,6 +358,7 @@ export function TourProvider({
           steps={POINTER}
           index={0}
           role={role}
+          seen={seen}
           onIndex={() => {}}
           onClose={closePointer}
           targets={targets.current}
@@ -334,6 +380,7 @@ function TourLayer({
   steps,
   index,
   role,
+  seen,
   onIndex,
   onClose,
   targets,
@@ -344,6 +391,7 @@ function TourLayer({
   readonly steps: readonly TourStep[]
   readonly index: number
   readonly role: TourRole
+  readonly seen: ReadonlySet<TourStepId>
   readonly onIndex: (i: number) => void
   /** hide = 오늘 하루 보지 않기 */
   readonly onClose: (hide?: boolean) => void
@@ -560,7 +608,7 @@ function TourLayer({
       >
         {step.kind === "intro" ? (
           <>
-            <View ref={title} tabIndex={-1} accessible>
+            <View ref={title} tabIndex={-1} accessible style={s.title}>
               <Txt variant="section" role="strong" accessibilityRole="header">
                 {t.introTitle}
               </Txt>
@@ -569,6 +617,23 @@ function TourLayer({
               <Txt key={line} variant="small">
                 {`· ${line}`}
               </Txt>
+            ))}
+            {/* 탭 줄 — 누르면 그 탭 첫 단계로 · 그 탭 단계를 모두 봤으면 ✓(D-094) */}
+            <Txt variant="small">{t.pickHint}</Txt>
+            {tabRows(steps, seen).map((r, n) => (
+              <View key={r.tab} style={s.buttons}>
+                <Btn
+                  label={t.tabRow(n, messages.tabs[r.tab], r.done)}
+                  accessibilityLabel={t.tabRowName(
+                    n,
+                    messages.tabs[r.tab],
+                    r.done
+                  )}
+                  variant="outline"
+                  onPress={() => onIndex(r.index)}
+                  testID={`tour-tab-${r.tab}`}
+                />
+              </View>
             ))}
             <View style={s.buttons}>
               <Btn
@@ -593,7 +658,7 @@ function TourLayer({
           </>
         ) : step.kind === "pointer" ? (
           <>
-            <View ref={title} tabIndex={-1} accessible>
+            <View ref={title} tabIndex={-1} accessible style={s.title}>
               <Txt
                 variant="section"
                 role="strong"
@@ -618,7 +683,7 @@ function TourLayer({
             <Txt variant="small" muted testID="tour-count">
               {t.count(step.n, step.total)}
             </Txt>
-            <View ref={title} tabIndex={-1} accessible>
+            <View ref={title} tabIndex={-1} accessible style={s.title}>
               <Txt
                 variant="section"
                 role="strong"
@@ -634,6 +699,14 @@ function TourLayer({
                 {t.missing}
               </Txt>
             )}
+            <View style={s.buttons}>
+              <Btn
+                label={t.list}
+                variant="outline"
+                onPress={() => onIndex(0)}
+                testID="tour-list"
+              />
+            </View>
             <View style={s.buttons}>
               <Btn
                 label={t.stop}
@@ -689,4 +762,22 @@ const s = StyleSheet.create({
     gap: size["c-g"],
   },
   grow: { flexGrow: 1 },
+  // 웹 내보내기 — 단계마다 초점을 받는 제목에 초점 고리를 그리지 않음(누를 수 없는 제목 · D-094). 네이티브에는 뜻 없음
+  title: { outlineWidth: 0 },
 })
+
+/** 첫 안내의 탭 줄 — 도는 차례대로 · 그 탭 첫 단계 · 모두 봤는지 */
+function tabRows(
+  steps: readonly TourStep[],
+  seen: ReadonlySet<TourStepId>
+): readonly { tab: TourTab; index: number; done: boolean }[] {
+  const rows: { tab: TourTab; index: number; done: boolean }[] = []
+  steps.forEach((st, i) => {
+    if (st.kind !== "step") return
+    const row = rows.find((r) => r.tab === st.tab)
+    if (row === undefined)
+      rows.push({ tab: st.tab, index: i, done: seen.has(st.id) })
+    else if (!seen.has(st.id)) row.done = false
+  })
+  return rows
+}

@@ -21,6 +21,7 @@ import {
 import { ReleaseNotice } from "./release-notice.tsx"
 import { renewing } from "./renewing.ts"
 import { Rooms } from "./rooms/Rooms.tsx"
+import { makePrepare } from "./shell/prep.ts"
 import { Shell } from "./shell/Shell.tsx"
 
 // 데모 계정 목록은 다시 시도 단추로 다시 받는다 — 저절로 되풀이하지 않는다(오류를 바로 보인다 — W1-4)
@@ -119,13 +120,18 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
       </QueryClientProvider>
     )
 
+  // 데모 안내 단계 준비(D-094) — 관리자 · 운영자만(일반 사용자 단계에는 시연용 조명 준비가 없음)
+  const prepare =
+    live === undefined || session.account.role === "user"
+      ? undefined
+      : makePrepare(live, authed, () => void queryClient.invalidateQueries())
   const signOut = () => {
     live?.stop()
     store.signOut()
     navigate(paths.login, { replace: true })
   }
   return (
-    <Shell account={session.account} onSignOut={signOut}>
+    <Shell account={session.account} onSignOut={signOut} prepare={prepare}>
       {/* 풀리기 전 토스트(W3-76) — 화면마다가 아니라 세션에 하나(W-1 · W-2 · W-3 어디서나) */}
       {live !== undefined && (
         <QueryClientProvider client={queryClient}>

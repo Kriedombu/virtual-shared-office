@@ -180,6 +180,7 @@ export function Door({
 
   return (
     <Frame
+      screen="door"
       data-part="door"
       title={
         roomName === undefined ? t.pageTitleLoading : t.pageTitle(roomName)

@@ -43,8 +43,8 @@ export type Scenario = {
   readonly steps: readonly GuideStep[]
 }
 
-/** 시연용 조명(장애 주입이 걸리는 기기 — D-010 9번) */
-const DEMO_LIGHT = "room-a-light-1"
+/** 시연용 조명(장애 주입이 걸리는 기기 — D-010 9번) · 단계 준비(prep.ts)도 이 기기를 맞춘다 */
+export const DEMO_LIGHT = "room-a-light-1"
 
 /** 관리자 — 줄 열 */
 export const SCENARIOS: readonly Scenario[] = [
