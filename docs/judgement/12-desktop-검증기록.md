@@ -371,3 +371,4 @@ DT-24 읽은 값(배포판 · `@electron/fuses read`): RunAsNode Disabled · Ena
 - 맥 다시 잼(합친 뒤 · be80496 + 이 결정의 고침): `move` 되돌리기 · basic_text 검사 · 건넘이 맥에서 할 일 없음 확인 — DT-6a · 6b 통과 · DT-30a · 30b 「통과」 · 건넘 0
 - 고친 것(맥): `pack.mjs package` 출력이 모든 운영체제에서 `[null]` — Forge 8 결과 칸 `packagedPath`를 `packagedPaths`로 읽음 → 고침 · `pack.mjs`를 형 검사에 넣음(고치기 전 2 → 0)
 - Windows에서 gate:fast가 빨강이던 꼴(windows.md §4)은 레포 전체에서 고침 — `scripts/checks/portable.test.mjs`(고치기 전 15곳 빨강 → 0) · Windows에서 다시 재는 것은 협업 요청 C-93
+- 고친 것(CI 51478305485): `portable.test.mjs`가 자기 머리 주석의 예시(`import(… .resolve(…))`)를 위반으로 잡아 CI checks가 빨강 — 맥 gate:fast를 「0」이라 적은 것은 틀림(그 시험이 주석을 넣기 전에 잰 값). 주석 줄(`//` · `/*` · `*` 뒤)은 건너뛰고 시험 안 예시 글은 이어 붙여 만듦 · 주석 건너뛰기를 끈 위반 주입 빨강 → 되돌려 초록

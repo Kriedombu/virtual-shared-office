@@ -12,7 +12,7 @@
     "lint": "eslint . --max-warnings 0 && pnpm -r run lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test scripts/guard/guard.test.mjs scripts/ci/workflows.test.mjs scripts/lib/flow-helpers.test.mjs scripts/lib/flow-fence.test.mjs scripts/lib/kernel-log.test.mjs scripts/lib/perf-stats.test.mjs scripts/deploy/vercel-config.test.mjs scripts/deploy/vercel.test.mjs scripts/deploy/eas.test.mjs scripts/deploy/expo-go.test.mjs scripts/deploy/render.test.mjs scripts/deploy/health-worker.test.mjs scripts/checks/check-wake.test.mjs scripts/checks/check-readme.test.mjs scripts/gate-run.test.mjs scripts/lib/server-probe.test.mjs scripts/checks/check-tokens.test.mjs scripts/record-demo.test.mjs scripts/checks/portable.test.mjs && pnpm -r run test",
+    "test": "node --test scripts/guard/guard.test.mjs scripts/ci/workflows.test.mjs scripts/lib/flow-helpers.test.mjs scripts/lib/flow-fence.test.mjs scripts/lib/kernel-log.test.mjs scripts/lib/perf-stats.test.mjs scripts/deploy/vercel-config.test.mjs scripts/deploy/vercel.test.mjs scripts/deploy/eas.test.mjs scripts/deploy/expo-go.test.mjs scripts/deploy/render.test.mjs scripts/deploy/health-worker.test.mjs scripts/checks/check-wake.test.mjs scripts/checks/check-readme.test.mjs scripts/gate-run.test.mjs scripts/lib/server-probe.test.mjs scripts/checks/check-tokens.test.mjs scripts/record-demo.test.mjs scripts/checks/portable.test.mjs scripts/lib/steady-click.test.mjs && pnpm -r run test",
     "build": "pnpm -r run build",
     "export:mobile": "pnpm --filter @vso/mobile run export",
     "check:single": "node scripts/checks/check-single.mjs",

@@ -29,6 +29,9 @@ export function rawResolveImports(src) {
   const found = []
   const re = /\bimport\(/g
   for (let m; (m = re.exec(src));) {
+    // 주석 속 예시(이 파일 머리 같은)는 코드가 아니다 — 줄 앞이 // · /* · * 이면 건너뜀
+    const head = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index)
+    if (/\/\/|^\s*\/?\*/.test(head)) continue
     // 괄호 짝을 세어 import( … ) 인자만
     let depth = 1
     let i = m.index + m[0].length
@@ -73,6 +76,13 @@ test("절대 경로를 file URL 없이 import하지 않음 — pathToFileURL(…
     rawResolveImports(wrap('createRequire(u).resolve("x")')),
     [2]
   )
+  // 주석 속 예시는 잡지 않음(이 파일 머리 주석을 잡던 오탐 — CI 51478305485)
+  // (예시 글은 이어 붙여 만든다 — 그대로 적으면 이 파일을 훑을 때 코드로 잡힘)
+  const call = ["im", 'port(need.resolve("x"))'].join("")
+  assert.deepEqual(rawResolveImports(`// ${call}`), [])
+  assert.deepEqual(rawResolveImports(` *   ${call}`), [])
+  assert.deepEqual(rawResolveImports(`/* ${call} */`), [])
+  assert.deepEqual(rawResolveImports(`const a = 1\nawait ${call}`), [2])
   assert.deepEqual(
     rawResolveImports(wrap('pathToFileURL(require.resolve("x")).href')),
     []
