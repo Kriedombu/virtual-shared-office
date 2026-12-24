@@ -415,23 +415,38 @@ export async function settleFocus(page) {
 /** settleFocus가 기다리는 상한 — 숨은 탭(rAF 멈춤) · 멈춘 페이지 시계 */
 export const SETTLE_GIVE_MS = 2_000
 
-/** 과녁을 보이게 두고(가장 가까운 쪽 · 바깥 칸까지) 자리가 두 그림 연달아 같을 때까지(약 1초 넘으면 그대로 — 끝없이 도는 움직임) */
+/**
+ * 누르기 전 자리가 그대로여야 하는 시간 — 「두 그림 연달아 같음」은 자리를 여러 번 다시 잡는 사이의 잠깐 멈춤을 끝으로 잘못 봤다:
+ * 폭 셋을 돈 뒤 팝오버 카드가 337 → 321 → 329px로 두세 번 옮겨 앉고(움직임이 아니라 자리 계산이라 animationsDone도 못 봄), 옮김 사이에
+ * 최대 85ms 멈췄다(27 W2-22 탐침 30번 중 8번 · 마지막 옮김이 누르기 4-5ms 앞인 회차 둘). 그 틈에 누르면 24px 높이 Switch를 빗나가
+ * 카드 빈 곳을 누르고 명령이 생기지 않았다(파이어폭스 27 — CI 51478305485 · 맥 181번 중 1번 · 초점이 카드에 남음 · 검증기록 08)
+ */
+export const STEADY_STILL_MS = 150
+/** 자리를 기다리는 상한 — 끝없이 도는 움직임이면 그대로 누른다 */
+export const STEADY_GIVE_MS = 2_000
+
+/** 과녁을 보이게 두고(가장 가까운 쪽 · 바깥 칸까지) 자리가 STEADY_STILL_MS 동안 그대로일 때까지(STEADY_GIVE_MS 넘으면 그대로) */
 async function settleInView(locator, timeout) {
   await locator.waitFor({ state: "visible", timeout })
   await locator.evaluate(
-    async (el) => {
+    async (el, [still, give]) => {
       el.scrollIntoView({ block: "nearest", inline: "nearest" })
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
+      const start = performance.now()
       let last = ""
-      for (let i = 0; i < 60; i++) {
+      let since = start
+      while (performance.now() - start < give) {
         await frame()
         const r = el.getBoundingClientRect()
         const at = `${r.x}|${r.y}|${r.width}|${r.height}`
-        if (at === last) return
-        last = at
+        const now = performance.now()
+        if (at !== last) {
+          last = at
+          since = now
+        } else if (now - since >= still) return
       }
     },
-    undefined,
+    [STEADY_STILL_MS, STEADY_GIVE_MS],
     { timeout }
   )
 }
@@ -1679,7 +1694,64 @@ export async function powerFor(
 ) {
   const before = (await latestCommand(page))?.commandId ?? null
   await flipPower(page, target)
-  return newCommand(page, before, status, timeout)
+  try {
+    return await newCommand(page, before, status, timeout)
+  } catch (e) {
+    throw new Error(
+      `${e.message} · 누른 뒤 Switch 둘레 ${JSON.stringify(await switchEvidence(page))}`,
+      { cause: e }
+    )
+  }
+}
+
+/**
+ * 누른 Switch가 명령을 만들지 못했을 때의 증거 — 가운데를 덮은 요소 · 입력 상태 · 거절 글 · 카드의 명령 목록.
+ * 파이어폭스 27 W2-22 첫 누름이 명령을 만들지 못한 일(CI 51478305485 · 맥 181번 중 1번 — 그때 최근 명령이 앞 명령 그대로)의 원인을
+ * 다음에 날 때 정하려고 남긴다(검증기록 08 — 원인 미정)
+ */
+export async function switchEvidence(page) {
+  return page.evaluate(() => {
+    const sw = document.querySelector(
+      '[data-part="device-detail"] [data-part="power-switch"]'
+    )
+    if (!sw) return { switch: null }
+    const r = sw.getBoundingClientRect()
+    const hit = document.elementFromPoint(
+      r.left + r.width / 2,
+      r.top + r.height / 2
+    )
+    const input = sw.querySelector("input")
+    const tag = (el) =>
+      el &&
+      `${el.tagName.toLowerCase()}[${el.getAttribute("data-part") ?? el.getAttribute("data-slot") ?? ""}]`
+    return {
+      rect: [r.left, r.top, r.width, r.height].map(Math.round),
+      viewport: [innerWidth, innerHeight, scrollX, scrollY],
+      hit: tag(hit),
+      hitInSwitch: hit !== null && sw.contains(hit),
+      focus: tag(document.activeElement),
+      input: input && {
+        checked: input.checked,
+        readOnly: input.readOnly,
+        disabled: input.disabled,
+      },
+      attrs: [...sw.attributes]
+        .filter((a) => a.name.startsWith("data-"))
+        .map((a) => `${a.name}=${a.value}`),
+      refusal:
+        document
+          .querySelector('[data-part="device-detail"] [data-reason]')
+          ?.getAttribute("data-reason") ?? null,
+      commands: [
+        ...document.querySelectorAll(
+          '[data-part="device-detail"] [data-command][data-status]'
+        ),
+      ].map(
+        (x) =>
+          `${x.getAttribute("data-command")}:${x.getAttribute("data-status")}`
+      ),
+    }
+  })
 }
 
 /** 앞 명령 ID(before)와 다른 가장 새 명령이 그 상태가 될 때까지 */
