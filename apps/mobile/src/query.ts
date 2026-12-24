@@ -131,3 +131,15 @@ export const useCancelReservation = (api: ApiClient) =>
   useCommand(api, (input: { readonly id: string }, key) =>
     api.cancelReservation(input.id, key)
   )
+
+/** 체크인(B4 — 계약 1.5.0 · 수정 순번은 그대로) */
+export const useCheckInReservation = (api: ApiClient) =>
+  useCommand(api, (input: { readonly id: string }, key) =>
+    api.checkInReservation(input.id, key)
+  )
+
+/** 지금 끝내기(B7 — 종료 = 서버 지금 · 종료 자동화가 바로 돎) */
+export const useFinishReservation = (api: ApiClient) =>
+  useCommand(api, (input: { readonly id: string }, key) =>
+    api.finishReservation(input.id, key)
+  )

@@ -1,0 +1,5 @@
+/* 순서: 공통 앞부분(레이어 → HeroUI → 패키지) → 테마 → 앱 CSS(D-005) */
+@import "@vso/config/web.css";
+/* 테마: 시드 청록 하나를 웹 앱이 함께 쓴다(D-027 · D-040) */
+@import "@vso/config/theme.css";
+@import "./app.css";

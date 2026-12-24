@@ -209,7 +209,7 @@ export type BookingRuleInput = {
   readonly range: TimeRange
   /** 서버 지금 */
   readonly now: number
-  /** 바꾸기 · 연장 — 바꾸기 전 시각. 있으면 R2(칸) · R1(지난 시각) · R3(7일)은 바뀐 값에만 */
+  /** 바꾸기 · 연장 — 바꾸기 전 시각. 있으면 R2(칸) · R4(지난 시각) · R3(7일)은 바뀐 값에만 */
   readonly previous?: TimeRange
   /** 연장 — 늘린 분. 있으면 R2는 종료 칸 대신 분이 15의 배수인지(사람 계정) */
   readonly extendMinutes?: number
@@ -234,9 +234,9 @@ function onStep(ms: number): boolean {
  * 첫째의 코드가 응답 코드다. 서버 · 웹 폼 · 모바일이 같은 함수를 쓴다(판정 표 09 「사람이 정할 것」 13번).
  * 키오스크 즉시 예약 · 키오스크 연장은 이 규칙을 쓰지 않는다
  * - BAD_STEP(R2): 시작 · 종료가 15분 칸 · 연장은 분이 15의 배수
- * - BAD_PAST(R1): 시작이 서버 지금보다 앞이 아님(바꾸기에서 시작을 그대로 두면 받음)
+ * - BAD_PAST(R4): 시작이 서버 지금보다 앞이 아님(바꾸기에서 시작을 그대로 두면 받음)
  * - BAD_RANGE(R3): 시작 날짜(Asia/Seoul)가 오늘부터 7일 안(오늘 + 6일까지)
- * - BAD_LENGTH(R4): 길이 4시간 이하(연장 뒤 길이 포함)
+ * - BAD_LENGTH(R1): 길이 4시간 이하(연장 뒤 길이 포함)
  */
 export function checkBookingRules(
   input: BookingRuleInput

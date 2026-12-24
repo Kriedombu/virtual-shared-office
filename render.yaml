@@ -8,7 +8,7 @@
 #   - Node 26에는 Corepack이 없어 pnpm을 npx로 받는다(packageManager와 같은 판)
 #   - healthCheckPath를 두지 않는다 — 주기 요청은 GitHub 헬스체크(D-073)와 서버 스스로 헬스체크(SELF_HEALTH — D-078) 둘뿐(scripts/checks/check-wake.mjs가 이 파일도 본다)
 #   - SELF_HEALTH=1: 서버가 Render가 넣어 주는 RENDER_EXTERNAL_URL(자기 공개 주소)로 14분마다 GET /api/demo-accounts(apps/simulator/src/self-health.ts)
-#   - ALLOWED_ORIGINS: REST를 부를 Vercel 주소 넷(앱 셋 + 모바일 웹 내보내기 — 판정 표 16 MS-9)(scripts/deploy/targets.mjs와 같아야 한다 — vercel-config 시험이 견줌). 실제 주소가 다르면 이 줄과 targets를 함께 고친다
+#   - ALLOWED_ORIGINS: REST를 부를 Vercel 주소 다섯(앱 셋 + 모바일 웹 내보내기 — 판정 표 16 MS-9 + 허브 — 서버 상태 확인 요청 하나)(scripts/deploy/targets.mjs와 같아야 한다 — vercel-config 시험이 견줌). 실제 주소가 다르면 이 줄과 targets를 함께 고친다
 services:
   - type: web
     name: virtual-shared-office-simulator
@@ -30,4 +30,4 @@ services:
       - key: SELF_HEALTH
         value: "1"
       - key: ALLOWED_ORIGINS
-        value: https://virtual-shared-office-web.vercel.app,https://virtual-shared-office-admin.vercel.app,https://virtual-shared-office-kiosk.vercel.app,https://virtual-shared-office-mobile.vercel.app
+        value: https://virtual-shared-office-web.vercel.app,https://virtual-shared-office-admin.vercel.app,https://virtual-shared-office-kiosk.vercel.app,https://virtual-shared-office-mobile.vercel.app,https://virtual-shared-office.vercel.app

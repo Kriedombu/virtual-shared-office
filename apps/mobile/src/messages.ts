@@ -181,6 +181,15 @@ export const messages = {
       stopped: "연결이 끝나 보내지 못했습니다",
     },
     announced: (name: string, line: string) => `${name} · ${line}`,
+    // 방 단위 「모두 켜기」 · 「모두 끄기」(I2 — 웹 W-2 방 카드 W2-54 · W2-55와 같은 글)
+    room: {
+      label: (room: string) => `${room} 방 단위 제어`,
+      allOn: "모두 켜기",
+      allOff: "모두 끄기",
+      summary: (applied: number, failed: number, timedOut: number) =>
+        `반영 확인 ${applied} · 실패 ${failed} · 시간 초과 ${timedOut}`,
+      summaryUnknown: (n: number) => `알 수 없음 ${n}`,
+    },
   },
 
   // ── M-2 이상 알림 ──
@@ -295,6 +304,27 @@ export const messages = {
       "예약했습니다. 서버가 재시작되면 이 예약과 입장권은 사라집니다",
     extended: "15분 연장했습니다",
     cancelled: "예약을 취소했습니다",
+    // 체크인 · 자동 해제 · 지금 끝내기(B4 · B6 · B7 · B13 — 웹 W-3 W3-72 - W3-77과 같은 글)
+    status: {
+      scheduled: "예약됨",
+      awaitingCheckIn: (n: number) => `체크인 전 — ${n}분 뒤 자동 해제`,
+      inUse: "사용 중",
+      released: "자동 해제",
+    },
+    checkIn: "체크인",
+    finish: "지금 끝내기",
+    checkedIn: (time: string, room: string) =>
+      `${time} ${room}에 체크인했습니다`,
+    finishTitle: (range: string, room: string) =>
+      `${range} ${room} 예약을 지금 끝냅니까?`,
+    finishNote:
+      "끝 시각이 지금으로 바뀌고, 다음 예약이 15분 안에 없으면 그 방 조명과 냉난방을 끕니다",
+    finished: (range: string, room: string) =>
+      `${room} 예약을 ${range}로 끝냈습니다`,
+    keepGoing: "계속 쓰기",
+    releaseSoon: (time: string, room: string) =>
+      `${time} ${room} 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오`,
+    releaseAck: "확인",
     localLocked: "오프라인 모드 중에는 예약할 수 없습니다",
     errors: {
       overlap: "같은 시간에 이미 예약이 있습니다",
@@ -302,6 +332,10 @@ export const messages = {
       order: "끝나는 시각이 시작보다 늦어야 합니다",
       rule: "예약 규칙에 맞지 않습니다(15분 단위 · 4시간까지 · 7일 안)",
       gone: "이미 끝났거나 취소된 예약입니다",
+      released: "체크인이 없어 자동 해제된 예약입니다",
+      notStarted: "시작 전이라 체크인할 수 없습니다",
+      notStartedFinish:
+        "시작 전이라 지금 끝낼 수 없습니다. 예약 취소를 눌러 주십시오",
       auth: "로그인 시간이 끝났습니다",
       network: "서버에 연결할 수 없었습니다. 다시 시도해 주십시오",
       other: "예약하지 못했습니다",

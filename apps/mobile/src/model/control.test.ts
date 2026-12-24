@@ -13,7 +13,10 @@ import { messages } from "../messages.ts"
 import { T0, office } from "../testing/office.ts"
 import {
   SHARED,
+  batchSummary,
   commandView,
+  sameTarget,
+  summaryLine,
   failureOf,
   latestCommand,
   reportedOf,
@@ -238,5 +241,114 @@ describe("MB-25 설정 온도", () => {
       up: null,
     })
     expect(setpointSteps(null)).toEqual({ down: null, up: null })
+  })
+})
+
+describe("MB-79 · MB-80 방 단위 「모두 켜기」 · 「모두 끄기」(I2)", () => {
+  const off: Target = { power: "off" }
+  const book = (...recs: CommandRecord[]) =>
+    new Map(recs.map((r) => [r.commandId, r]))
+  const batch = (entries: { deviceId: string; commandId?: string }[]) => ({
+    room: "room-a",
+    target: off,
+    at: T0,
+    entries,
+  })
+
+  test("MB-79 기기마다 명령 하나 — 다 반영되면 「반영 확인 n · 실패 0 · 시간 초과 0」(success)", () => {
+    const a = command("c1", off, [accepted(1), report(1)], T0, "dev-a")
+    const b = command("c2", off, [accepted(1), report(1)], T0, "dev-b")
+    const sum = batchSummary(
+      batch([
+        { deviceId: "dev-a", commandId: "c1" },
+        { deviceId: "dev-b", commandId: "c2" },
+      ]),
+      book(a, b),
+      new Map()
+    )
+    expect(sum).toEqual({
+      applied: 2,
+      failed: 0,
+      timedOut: 0,
+      unknown: 0,
+      pending: 0,
+    })
+    expect(summaryLine(sum)).toEqual({
+      text: "반영 확인 2 · 실패 0 · 시간 초과 0",
+      tone: "success",
+    })
+  })
+
+  test("MB-80 끝나지 않은 명령이 있으면 요약 없음 · 보내지 못한 기기는 실패 · 일부 실패면 warning", () => {
+    const a = command("c1", off, [accepted(1)], T0, "dev-a")
+    const pending = batchSummary(
+      batch([{ deviceId: "dev-a", commandId: "c1" }, { deviceId: "dev-b" }]),
+      book(a),
+      new Map()
+    )
+    expect(pending).toMatchObject({ pending: 1, failed: 1 })
+    expect(summaryLine(pending)).toBeNull()
+    const done = command("c1", off, [accepted(1), report(1)], T0, "dev-a")
+    const mixed = batchSummary(
+      batch([{ deviceId: "dev-a", commandId: "c1" }, { deviceId: "dev-b" }]),
+      book(done),
+      new Map()
+    )
+    expect(summaryLine(mixed)).toEqual({
+      text: "반영 확인 1 · 실패 1 · 시간 초과 0",
+      tone: "warning",
+    })
+  })
+
+  test("MB-80 기록을 아직 못 받은 명령은 진행 중으로 셈(빠른 두 번 누름이 새 묶음을 내지 않게) · 로컬 명령도 셈", () => {
+    const sum = batchSummary(
+      batch([{ deviceId: "dev-a", commandId: "c9" }]),
+      new Map(),
+      new Map()
+    )
+    expect(sum.pending).toBe(1)
+    const local = command("c3", off, [accepted(1), report(1)], T0, "dev-a")
+    expect(
+      batchSummary(
+        batch([{ deviceId: "dev-a", commandId: "c3" }]),
+        new Map(),
+        book(local)
+      ).applied
+    ).toBe(1)
+  })
+
+  test("MB-80 시트의 「다시 시도」는 그 기기의 묶음 뒤 가장 새 명령으로 셈 · 묶음 전 명령은 보지 않음", () => {
+    const failed = command(
+      "c1",
+      off,
+      [{ type: "rejected", at: T0 + 100, reason: "fault" }],
+      T0,
+      "dev-a"
+    )
+    const retried = command(
+      "c2",
+      off,
+      [accepted(2, T0 + 600), report(2, T0 + 700)],
+      T0 + 500,
+      "dev-a"
+    )
+    const before = command("c0", off, [], T0 - 1000, "dev-b")
+    const b = batch([
+      { deviceId: "dev-a", commandId: "c1" },
+      { deviceId: "dev-b", commandId: "c4" },
+    ])
+    const dev_b = command("c4", off, [accepted(1), report(1)], T0, "dev-b")
+    expect(batchSummary(b, book(failed), new Map()).failed).toBe(1)
+    expect(
+      batchSummary(b, book(failed, retried, before, dev_b), new Map())
+    ).toMatchObject({ applied: 2, failed: 0 })
+  })
+
+  test("MB-79 같은 목표 — 전원 켜기 · 끄기만(진행 중 단추 표시)", () => {
+    expect(sameTarget({ power: "on" }, { power: "on" })).toBe(true)
+    expect(sameTarget({ power: "on" }, { power: "off" })).toBe(false)
+    expect(sameTarget({ setpoint: 22 }, { setpoint: 22 })).toBe(false)
+    expect(t.room.allOn).toBe("모두 켜기")
+    expect(t.room.allOff).toBe("모두 끄기")
   })
 })

@@ -1,5 +1,7 @@
-// M-3 회의실 예약과 QR 입장권의 계산 — 화면 없는 함수(판정 표 15 MB-38-MB-44)
+// M-3 회의실 예약과 QR 입장권의 계산 — 화면 없는 함수(판정 표 15 MB-38-MB-44 · MB-73-MB-78)
 // 예약 규칙 · 겹침은 서버가 판정한다(앱이 다시 판정하지 않음 — MB-38). 앱은 15분 칸으로 고르게 하고 서버 거절을 글로 바꾼다
+// 상태(예약됨 · 체크인 전 · 사용 중 · 자동 해제)는 서버 응답 + 서버 시각(MB-73) — 자동 해제 · 체크인은 서버만 정하고, 앱은 시작 · 끝 시각이
+// 지난 것만 서버 시각으로 옮긴다(목록을 주기로 다시 받지 않음 — DR-7 · DR-14 · 내 예약의 실시간 사건에서 다시 받음 `mineSignature`)
 import { isApiError, type Reservation, type ReservationView } from "@vso/api"
 import {
   BOOKING_DAYS_AHEAD,
@@ -7,6 +9,7 @@ import {
   BOOKING_STEP_MS,
   BOOKING_RULE_CODES,
   parseInstant,
+  releaseAtOf,
   seoulDate,
   seoulInstant,
   toSeoulIso,
@@ -16,20 +19,44 @@ import { msHourMinute } from "./format.ts"
 
 const t = messages.rooms
 
-/** 끝나지 않은 예약 상태 */
-const LIVE: ReadonlySet<string> = new Set([
-  "scheduled",
-  "awaitingCheckIn",
-  "inUse",
-])
-
 /** 사람 계정 예약(키오스크 꼴이 아님)만 */
 const isFull = (r: ReservationView): r is Reservation => "createdBy" in r
 
-/** 내가 만든 · 끝나지 않은 예약 — 시작 차례(MB-41 — 연장 · 취소 단추는 내 예약에만) */
+/** 서버 시각 — 가장 늦은 기기 보고 시각 + 그 뒤 흐른 휴대폰 시간(보고가 없으면 휴대폰 시계). 웹 W-3 `useServerNow`와 같은 꼴 */
+export function serverNowOf(
+  phoneNow: number,
+  serverNow: number | null,
+  receivedAt: number
+): number {
+  return serverNow === null
+    ? phoneNow
+    : serverNow + Math.max(0, phoneNow - receivedAt)
+}
+
+/** 내 예약 목록에 보이는 상태(B4 · B6 — 끝남 · 취소는 목록에서 뺌) */
+export type MyStatus = "scheduled" | "awaitingCheckIn" | "inUse" | "released"
+
+/**
+ * 지금(서버 시각) 상태 — 서버가 정한 것(취소 · 자동 해제 · 체크인 · 뜬 때 진행 중이던 예약의 사용 중)은 그대로,
+ * 시각만으로 바뀌는 것(시작 · 끝)은 서버 시각으로 옮긴다. 끝났거나 취소면 undefined
+ */
+export function statusOf(r: Reservation, now: number): MyStatus | undefined {
+  if (r.cancelled || r.status === "cancelled" || r.status === "ended")
+    return undefined
+  const start = parseInstant(r.startAt) ?? 0
+  const end = parseInstant(r.endAt) ?? 0
+  if (now >= end) return undefined
+  if (r.status === "released") return "released"
+  if (now < start) return "scheduled"
+  if (r.checkIn !== null || r.status === "inUse") return "inUse"
+  return "awaitingCheckIn"
+}
+
+/** 내가 만든 · 끝나지 않은 예약(자동 해제된 것은 그 시간이 끝날 때까지 「자동 해제」로 남김) — 시작 차례(MB-41 — 단추는 내 예약에만) */
 export function myReservations(
   list: readonly ReservationView[],
-  userId: string
+  userId: string,
+  now: number
 ): Reservation[] {
   return list
     .filter(isFull)
@@ -37,8 +64,7 @@ export function myReservations(
       (r) =>
         r.createdBy.kind === "user" &&
         r.createdBy.id === userId &&
-        !r.cancelled &&
-        LIVE.has(r.status)
+        statusOf(r, now) !== undefined
     )
     .sort(
       (a, b) =>
@@ -55,14 +81,20 @@ export type MyLine = {
   readonly time: string
   readonly start: number
   readonly end: number
+  readonly status: MyStatus
+  /** 풀릴 시각(시작 + 10분 — 서버 값이 있으면 그것) */
+  readonly releaseAt: number
 }
 
 export function lineOf(
   r: Reservation,
-  roomName: (id: string) => string
+  roomName: (id: string) => string,
+  now: number
 ): MyLine {
   const start = parseInstant(r.startAt) ?? 0
   const end = parseInstant(r.endAt) ?? 0
+  const served =
+    r.releaseAt === undefined ? undefined : parseInstant(r.releaseAt)
   return {
     id: r.id,
     roomId: r.roomId,
@@ -71,17 +103,141 @@ export function lineOf(
     time: t.time(msHourMinute(start), msHourMinute(end)),
     start,
     end,
+    status: statusOf(r, now) ?? "released",
+    releaseAt: served ?? releaseAtOf(start),
   }
 }
 
-/** 「오늘」 카드 — 지금(서버 시각)보다 늦게 끝나는 내 예약 가운데 가장 가까운 것(오늘 날짜에 있을 때만) */
+/** 「오늘」 카드 — 지금(서버 시각)보다 늦게 끝나는 내 예약 가운데 가장 가까운 것(오늘 날짜 · 자동 해제 뺌) */
 export function todayCard(
   lines: readonly MyLine[],
   now: number
 ): MyLine | undefined {
   const today = seoulDate(now)
-  return lines.find((l) => l.end > now && l.day === today)
+  return lines.find(
+    (l) => l.end > now && l.day === today && l.status !== "released"
+  )
 }
+
+/** 체크인 전 — 풀릴 때까지 남은 분(풀릴 시각 − 서버 지금 · 분 올림 · 0 아래로 내려가지 않음 — 웹 W3-75와 같은 셈) */
+export const releaseMinutes = (releaseAt: number, now: number): number =>
+  Math.max(0, Math.ceil((releaseAt - now) / 60_000))
+
+export type StatusView = {
+  readonly text: string
+  readonly tone: "neutral" | "info" | "warning"
+}
+
+/** 상태 글 · 색(웹 `slotTone`과 같게 — 체크인 전 warning · 사용 중 info · 예약됨 · 자동 해제 neutral · 색만으로 가르지 않음) */
+export function statusView(line: MyLine, now: number): StatusView {
+  switch (line.status) {
+    case "awaitingCheckIn":
+      return {
+        text: t.status.awaitingCheckIn(releaseMinutes(line.releaseAt, now)),
+        tone: "warning",
+      }
+    case "inUse":
+      return { text: t.status.inUse, tone: "info" }
+    case "scheduled":
+      return { text: t.status.scheduled, tone: "neutral" }
+    case "released":
+      return { text: t.status.released, tone: "neutral" }
+  }
+}
+
+/** 예약 하나에 낼 수 있는 단추 — 체크인은 체크인 전에만 · 지금 끝내기는 시작 뒤에만(시작 전에는 취소 — W3-77) · 자동 해제면 없음 */
+export type RoomAction = "checkIn" | "finish" | "extend" | "cancel"
+
+export function actionsOf(line: Pick<MyLine, "status">): RoomAction[] {
+  switch (line.status) {
+    case "awaitingCheckIn":
+      return ["checkIn", "finish", "extend", "cancel"]
+    case "inUse":
+      return ["finish", "extend", "cancel"]
+    case "scheduled":
+      return ["extend", "cancel"]
+    case "released":
+      return []
+  }
+}
+
+/**
+ * 실시간 스냅숏의 내 예약 지문(ID:수정 순번) — 바뀌면 그 사건에서 목록을 다시 받는다(DR-14 — 주기 · 타이머가 아니라 사건으로).
+ * 자동 해제 · 지금 끝내기 · 바꾸기 · 연장 · 취소는 수정 순번을 올려 예약 사건이 나간다(체크인은 올리지 않음 — 이 앱의 체크인은 요청 뒤 다시 받음)
+ */
+export function mineSignature(
+  reservations: Iterable<unknown>,
+  userId: string
+): string {
+  const out: string[] = []
+  for (const x of reservations) {
+    if (typeof x !== "object" || x === null) continue
+    const r = x as Record<string, unknown>
+    const by = r.createdBy as { kind?: unknown; id?: unknown } | undefined
+    if (by?.kind !== "user" || by.id !== userId) continue
+    out.push(`${String(r.id)}:${String(r.revision)}`)
+  }
+  return out.sort().join(",")
+}
+
+// ── 풀리기 전 앱 안 알림(B13 — 웹 W3-76 토스트와 같은 규칙) ──
+
+/** 풀리기 몇 ms 앞에 알리는지(판정 표 09 사람이 정할 것 10번 — 5분) */
+export const RELEASE_NOTICE_MS = 5 * 60_000
+
+export type ReleaseCandidate = {
+  readonly id: string
+  readonly roomId: string
+  readonly startAt: number
+  readonly releaseAt: number
+}
+
+const msOf = (iso: unknown): number =>
+  typeof iso === "string" ? (parseInstant(iso) ?? Number.NaN) : Number.NaN
+
+/**
+ * 알릴 수 있는 예약 — 실시간 스냅숏의 예약(꼴을 모르는 값)에서 내가 만든 · 취소 아님 · 체크인 없음 · 끝 · 자동 해제 아님.
+ * 풀릴 시각은 서버 값이 있으면 그것, 없으면 시작 + 10분(core `releaseAtOf`)
+ */
+export function releaseCandidates(
+  reservations: Iterable<unknown>,
+  userId: string
+): ReleaseCandidate[] {
+  const out: ReleaseCandidate[] = []
+  for (const x of reservations) {
+    if (typeof x !== "object" || x === null) continue
+    const r = x as Record<string, unknown>
+    const by = r.createdBy as { kind?: unknown; id?: unknown } | undefined
+    if (by?.kind !== "user" || by.id !== userId) continue
+    if (r.cancelled === true) continue
+    if (r.checkIn !== null && r.checkIn !== undefined) continue
+    if (
+      r.status === "ended" ||
+      r.status === "released" ||
+      r.status === "cancelled" ||
+      r.status === "inUse"
+    )
+      continue
+    const startAt = msOf(r.startAt)
+    if (Number.isNaN(startAt) || typeof r.id !== "string") continue
+    const served = msOf(r.releaseAt)
+    out.push({
+      id: r.id,
+      roomId: typeof r.roomId === "string" ? r.roomId : "",
+      startAt,
+      releaseAt: Number.isNaN(served) ? releaseAtOf(startAt) : served,
+    })
+  }
+  return out
+}
+
+/** 지금 알릴 때인지 — 풀릴 시각 − 5분 ≤ 서버 지금 < 풀릴 시각 */
+export const inNoticeWindow = (c: ReleaseCandidate, now: number): boolean =>
+  now >= c.releaseAt - RELEASE_NOTICE_MS && now < c.releaseAt
+
+/** 한 번만 — 세대 + 예약 ID(다시 뜬 서버의 같은 ID 예약은 다른 예약) */
+export const releaseNoticeKey = (generation: string, id: string): string =>
+  `${generation}:${id}`
 
 /** 날짜 묶음(내 예약 목록) */
 export function byDay(
@@ -149,8 +305,8 @@ export const dayLabel = (day: string, now: number): string =>
 
 export type RoomError = keyof typeof t.errors
 
-/** REST 실패 → 거절 · 오류 글(MB-41 · MB-42) */
-export function roomErrorOf(e: unknown): RoomError {
+/** REST 실패 → 거절 · 오류 글(MB-41 · MB-42 · MB-75). op: 체크인 · 지금 끝내기는 시작 전 · 자동 해제 거절 글이 다르다(웹 W3-80) */
+export function roomErrorOf(e: unknown, op?: "checkIn" | "finish"): RoomError {
   if (!isApiError(e)) return "other"
   const f = e.failure
   if (f.kind === "auth") return "auth"
@@ -158,8 +314,10 @@ export function roomErrorOf(e: unknown): RoomError {
   if (f.kind === "network" || f.kind === "timeout") return "network"
   const code = e.code
   if (code === "CONFLICT") return "overlap"
-  if (code === "CANCELLED" || code === "RELEASED" || code === "ENDED")
-    return "gone"
+  if (code === "NOT_STARTED")
+    return op === "finish" ? "notStartedFinish" : "notStarted"
+  if (code === "RELEASED") return "released"
+  if (code === "CANCELLED" || code === "ENDED") return "gone"
   if (code === "BAD_ORDER") return "order"
   if (
     code !== undefined &&

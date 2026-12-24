@@ -3,7 +3,7 @@
 //   재실 · 방 환경(온도 · 습도 — KI-9) → 터치 단추 줄 / 오른쪽 320: 오늘 일정
 // 바탕을 상태 색으로 칠하지 않는다(앱 CSS로 패키지를 덮지 않음 — KI-3 · 7절 11번). 끊김 · 다시 맞추는 중 · 로컬이면 단추 잠금(KI-41-KI-43 · 사람이 정할 것 7번)
 // 60초 손대지 않으면 대화상자를 닫고 입력 · 결과 안내를 지운다(KI-46)
-import type { ApiClient } from "@vso/api"
+import type { ApiClient, KioskReservation } from "@vso/api"
 import { OccupancyStatus, SyncingNotice } from "@vso/ui"
 import {
   Alert,
@@ -202,6 +202,7 @@ export function Door({
           setOpen(o)
         }}
         onClose={() => setOpen(undefined)}
+        onBooked={(r) => live.acceptReservation(r)}
         onResult={(r) => {
           setResult(r)
           live.refreshReservations()
@@ -219,6 +220,7 @@ function DoorBody({
   count,
   onOpen,
   onClose,
+  onBooked,
   onResult,
 }: {
   readonly view: LiveView
@@ -228,6 +230,8 @@ function DoorBody({
   readonly count: number
   readonly onOpen: (o: Open) => void
   readonly onClose: () => void
+  /** 즉시 예약 응답 — 다시 받기 전에 이 단말 것으로 얹음(D-087) */
+  readonly onBooked: (r: KioskReservation) => void
   readonly onResult: (r: Result) => void
 }) {
   const { data, now, lock } = view
@@ -412,6 +416,7 @@ function DoorBody({
           lock={lock}
           api={api}
           onDone={(b) => {
+            onBooked(b.reservation)
             onClose()
             const unknown = room.occupancy.view === "unknown"
             onResult({

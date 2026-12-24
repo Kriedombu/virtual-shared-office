@@ -989,6 +989,18 @@ function animationsDone(within = null) {
     )
 }
 
+/**
+ * within(선택자) 안의 움직임이 끝날 때까지 — 「같은 그림이 두 번」만으로는 옮김(transition)이 도는 도중 잠깐 멈춘 순간을 끝으로 잘못 본다
+ * (CI 웹킷 52 W1-52 둘러보기 카드가 옮겨 가는 도중의 자리로 재어 「밝힌 곳을 가림」 · 검증기록 13 §11-15)
+ */
+export async function motionDone(page, within, where, timeout = 10_000) {
+  await page.waitForFunction(animationsDone, within, { timeout }).catch(() => {
+    throw new Error(
+      `${where}: ${within} 안의 움직임이 ${timeout}ms 안에 끝나지 않음`
+    )
+  })
+}
+
 async function rest(page, where) {
   await restPointer(page, where)
   // 움직임(대화상자 · 토스트가 나타나는 opacity 전환)이 끝날 때까지 — axe는 부른 그때의 계산 값으로 대비를 재므로

@@ -1,39 +1,49 @@
-// M-3 회의실 예약과 QR 입장권 — 위 줄 → 「오늘」 카드(가장 가까운 내 예약 · QR · 「연장」 「취소」) → 내 예약 목록(날짜 묶음) → 「예약하기」 아래 시트(판정 표 15 MB-38-MB-44)
+// M-3 회의실 예약과 QR 입장권 — 위 줄 → 「오늘」 카드(가장 가까운 내 예약 · 상태 · QR · 단추) → 내 예약 목록(날짜 묶음) → 「예약하기」 아래 시트(판정 표 15 MB-38-MB-44)
+// 체크인 · 자동 해제 · 지금 끝내기(B4 · B6 · B7 — MB-73-MB-76 · 웹 W3-72-W3-77과 같은 규칙): 상태 배지 「체크인 전 — n분 뒤 자동 해제」(서버 시각) ·
+//   「체크인」(체크인 전) · 「지금 끝내기」(시작 뒤 — 확인 시트) · 자동 해제된 예약은 그 시간이 끝날 때까지 「자동 해제」로 남음 ·
+//   내 예약의 실시간 사건(수정 순번이 오름)에서 목록을 다시 받음(주기 · 타이머 아님 — DR-7 · DR-14)
 // 예약은 REST(api `.`) · 규칙 · 겹침은 서버가 판정 · 연결 끊김 동안에도 열어 둠(MB-43) · 로컬 시뮬레이션 중에는 잠금
 // QR은 예약 ID와 만료 시각만 담은 표시용(MB-40 · 정할 것 14 — react-native-qrcode-svg)
 import { roomNameOf } from "@vso/realtime"
-import { seoulDate, toSeoulIso } from "@vso/core"
-import { useRef, useState, type ComponentRef } from "react"
+import { parseInstant, seoulDate, toSeoulIso } from "@vso/core"
+import { useEffect, useRef, useState, type ComponentRef } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 import QRCode from "react-native-qrcode-svg"
-import { useApp, useLive, useNow } from "../context.tsx"
+import { useApp, useLive, useServerNow } from "../context.tsx"
 import { messages } from "../messages.ts"
 import { msHourMinute } from "../model/format.ts"
 import {
   EXTEND_MIN,
   LENGTHS_MIN,
+  actionsOf,
   bookingOpen,
   byDay,
   dayChoices,
   dayLabel,
   earliestStart,
   lineOf,
+  mineSignature,
   myReservations,
   roomErrorOf,
   shiftStart,
+  statusView,
   ticketGone,
   ticketPayload,
   todayCard,
   type MyLine,
+  type RoomAction,
 } from "../model/rooms.ts"
 import {
   useCancelReservation,
+  useCheckInReservation,
   useCreateReservation,
   useExtendReservation,
+  useFinishReservation,
   useReservations,
 } from "../query.ts"
 import { gap, ink, size } from "../theme.ts"
 import {
+  Badge,
   Btn,
   Card,
   Chip,
@@ -61,11 +71,19 @@ type Held = { readonly line: MyLine; readonly generation: string }
 export function RoomsScreen() {
   const { api, session } = useApp()
   const state = useLive()
-  const now = useNow()
+  // 서버 시각 — 상태 · 남은 분 · 「오늘」 · 예약하기의 가장 이른 칸(규칙은 서버 시계로 판정 — R4)
+  const now = useServerNow()
   const list = useReservations(api)
   const create = useCreateReservation(api)
   const extend = useExtendReservation(api)
   const cancel = useCancelReservation(api)
+  const checkIn = useCheckInReservation(api)
+  const finish = useFinishReservation(api)
+  const busy =
+    extend.isPending ||
+    cancel.isPending ||
+    checkIn.isPending ||
+    finish.isPending
   const data = state.snap.data
   const local = state.snap.mode.kind === "local"
 
@@ -74,13 +92,15 @@ export function RoomsScreen() {
   const [booking, setBooking] = useState(false)
   /** 예약하기 시트 안의 거절 · 오류 — 결과 글이 시트 뒤에 깔리지 않게 시트에 보인다 */
   const [sheetError, setSheetError] = useState<string | undefined>(undefined)
+  /** 지금 끝내기 확인 시트(W3-77 ConfirmDialog 짝) */
+  const [finishing, setFinishing] = useState<MyLine | undefined>(undefined)
 
   const roomName = (id: string) => roomNameOf(data, id, messages.unknownRoom)
   const lines =
     list.data === undefined
       ? []
-      : myReservations(list.data.reservations, session.account.userId).map(
-          (r) => lineOf(r, roomName)
+      : myReservations(list.data.reservations, session.account.userId, now).map(
+          (r) => lineOf(r, roomName, now)
         )
   const card = todayCard(lines, now)
   // 입장권을 쥔다 — 세대가 바뀌어 그 예약이 사라지면 「쓸 수 없음」(MB-42 · MB-51)
@@ -97,8 +117,64 @@ export function RoomsScreen() {
     ticketGone({ id: held.line.id, generation: held.generation }, list.data)
   const shown = card ?? (gone ? held?.line : undefined)
 
-  const fail = (e: unknown) =>
-    setResult({ tone: "danger", text: t.errors[roomErrorOf(e)] })
+  const fail = (e: unknown, op?: "checkIn" | "finish") =>
+    setResult({ tone: "danger", text: t.errors[roomErrorOf(e, op)] })
+
+  // 내 예약의 실시간 사건(자동 해제 · 지금 끝내기 · 다른 화면에서 바꿈 — 수정 순번이 오름)에서 목록을 한 번 다시 받는다(DR-14 — 타이머 · 주기 아님)
+  const signature =
+    data === undefined
+      ? undefined
+      : mineSignature(data.reservations.values(), session.account.userId)
+  const seen = useRef<string | undefined>(undefined)
+  const refetch = list.refetch
+  useEffect(() => {
+    if (signature === undefined) return
+    if (seen.current !== undefined && seen.current !== signature) void refetch()
+    seen.current = signature
+  }, [signature, refetch])
+
+  const doCheckIn = (line: MyLine) =>
+    checkIn.submit({ id: line.id }).then(
+      (r) => {
+        if (r === undefined) return
+        const v = r.reservation
+        const at =
+          "checkIn" in v && v.checkIn !== null
+            ? (parseInstant(v.checkIn.at) ?? now)
+            : now
+        setResult({
+          tone: "success",
+          text: t.checkedIn(msHourMinute(at), line.room),
+        })
+      },
+      (e: unknown) => fail(e, "checkIn")
+    )
+  const doFinish = (line: MyLine) =>
+    finish.submit({ id: line.id }).then(
+      (r) => {
+        setFinishing(undefined)
+        if (r === undefined) return
+        const end = parseInstant(r.reservation.endAt) ?? now
+        setResult({
+          tone: "success",
+          text: t.finished(
+            t.time(msHourMinute(line.start), msHourMinute(end)),
+            line.room
+          ),
+        })
+      },
+      (e: unknown) => {
+        setFinishing(undefined)
+        fail(e, "finish")
+      }
+    )
+  const press = (line: MyLine, a: RoomAction) => {
+    setResult(undefined)
+    if (a === "checkIn") void doCheckIn(line)
+    else if (a === "finish") setFinishing(line)
+    else if (a === "extend") void doExtend(line)
+    else void doCancel(line)
+  }
 
   const doExtend = (line: MyLine) =>
     extend
@@ -166,11 +242,11 @@ export function RoomsScreen() {
               {shown !== undefined && (
                 <TodayCard
                   line={shown}
+                  now={now}
                   gone={gone && card === undefined}
                   local={local}
-                  busy={extend.isPending || cancel.isPending}
-                  onExtend={() => void doExtend(shown)}
-                  onCancel={() => void doCancel(shown)}
+                  busy={busy}
+                  onPress={(a) => press(shown, a)}
                 />
               )}
               <Txt variant="section" accessibilityRole="header">
@@ -190,31 +266,17 @@ export function RoomsScreen() {
                       <Card key={l.id} testID={`mine-${l.id}`}>
                         <Txt role="strong">{l.room}</Txt>
                         <Txt variant="small">{l.time}</Txt>
-                        <View style={s.buttons}>
-                          <View style={s.cell}>
-                            <Btn
-                              label={t.extend}
-                              testID={`extend-${l.id}`}
-                              variant="outline"
-                              disabled={
-                                local || extend.isPending || cancel.isPending
-                              }
-                              onPress={() => void doExtend(l)}
-                              wide
-                            />
-                          </View>
-                          <View style={s.cell}>
-                            <Btn
-                              label={t.cancel}
-                              variant="outline"
-                              disabled={
-                                local || extend.isPending || cancel.isPending
-                              }
-                              onPress={() => void doCancel(l)}
-                              wide
-                            />
-                          </View>
-                        </View>
+                        <StatusBadge
+                          line={l}
+                          now={now}
+                          testID={`status-${l.id}`}
+                        />
+                        <Actions
+                          line={l}
+                          disabled={local || busy}
+                          prefix=""
+                          onPress={(a) => press(l, a)}
+                        />
                       </Card>
                     ))}
                   </View>
@@ -265,24 +327,146 @@ export function RoomsScreen() {
           }}
         />
       )}
+      <Sheet
+        open={finishing !== undefined}
+        title={
+          finishing === undefined
+            ? ""
+            : t.finishTitle(finishing.time, finishing.room)
+        }
+        closeLabel={t.closeSheet}
+        onClose={() => setFinishing(undefined)}
+        footer={
+          <View style={s.buttons}>
+            <View style={s.cell}>
+              <Btn
+                label={t.keepGoing}
+                variant="outline"
+                onPress={() => setFinishing(undefined)}
+                testID="finish-keep"
+                wide
+              />
+            </View>
+            <View style={s.cell}>
+              <Btn
+                label={finish.isPending ? t.busy : t.finish}
+                busy={finish.isPending}
+                onPress={() =>
+                  finishing !== undefined && void doFinish(finishing)
+                }
+                testID="finish-confirm"
+                wide
+              />
+            </View>
+          </View>
+        }
+      >
+        <Txt>{t.finishNote}</Txt>
+      </Sheet>
     </TabScreen>
+  )
+}
+
+/** 상태 배지 — 글과 색 함께(색만으로 가르지 않음 — B6) · 남은 분은 값 자리라 라이브 영역 밖(MB-29) */
+function StatusBadge({
+  line,
+  now,
+  testID,
+}: {
+  readonly line: MyLine
+  readonly now: number
+  readonly testID: string
+}) {
+  const v = statusView(line, now)
+  return (
+    <View style={s.badgeRow}>
+      <Badge tone={v.tone} text={v.text} testID={testID} />
+    </View>
+  )
+}
+
+const ACTION_LABEL: Readonly<Record<RoomAction, string>> = {
+  checkIn: t.checkIn,
+  finish: t.finish,
+  extend: t.extend,
+  cancel: t.cancel,
+}
+/** testID — 오늘 카드는 「today-」, 목록은 「<단추>-<예약 ID>」(앞서 쓰던 extend- 그대로) */
+const ACTION_ID: Readonly<Record<RoomAction, string>> = {
+  checkIn: "checkin",
+  finish: "finish",
+  extend: "extend",
+  cancel: "cancel",
+}
+
+/**
+ * 상태마다 고를 수 있는 단추 — 두 칸씩(체크인 · 지금 끝내기 줄 → 연장 · 취소 줄).
+ * 채운 단추는 하나: 체크인이 있으면 체크인, 없으면 오늘 카드의 연장(앞서와 같음) · 목록은 모두 테두리
+ */
+function Actions({
+  line,
+  disabled,
+  prefix,
+  onPress,
+}: {
+  readonly line: MyLine
+  readonly disabled: boolean
+  /** 오늘 카드면 "today" — testID 「today-extend」 · 목록이면 "" — 「extend-<ID>」 */
+  readonly prefix: string
+  readonly onPress: (a: RoomAction) => void
+}) {
+  const actions = actionsOf(line)
+  const primary: RoomAction | undefined = actions.includes("checkIn")
+    ? "checkIn"
+    : prefix === ""
+      ? undefined
+      : "extend"
+  // 새 단추 줄(체크인 · 지금 끝내기)과 앞서 있던 줄(연장 · 취소)을 나눔 — 사용 중이면 「지금 끝내기」 혼자 한 줄
+  const rows = [
+    actions.filter((a) => a === "checkIn" || a === "finish"),
+    actions.filter((a) => a === "extend" || a === "cancel"),
+  ].filter((row) => row.length > 0)
+  return (
+    <>
+      {rows.map((row) => (
+        <View key={row.join(",")} style={s.buttons}>
+          {row.map((a) => (
+            <View key={a} style={s.cell}>
+              <Btn
+                label={ACTION_LABEL[a]}
+                variant={a === primary ? "primary" : "outline"}
+                disabled={disabled}
+                onPress={() => onPress(a)}
+                testID={
+                  prefix === ""
+                    ? `${ACTION_ID[a]}-${line.id}`
+                    : `${prefix}-${ACTION_ID[a]}`
+                }
+                wide
+              />
+            </View>
+          ))}
+          {row.length === 1 && <View style={s.cell} />}
+        </View>
+      ))}
+    </>
   )
 }
 
 function TodayCard({
   line,
+  now,
   gone,
   local,
   busy,
-  onExtend,
-  onCancel,
+  onPress,
 }: {
   readonly line: MyLine
+  readonly now: number
   readonly gone: boolean
   readonly local: boolean
   readonly busy: boolean
-  readonly onExtend: () => void
-  readonly onCancel: () => void
+  readonly onPress: (a: RoomAction) => void
 }) {
   return (
     <Card testID="today-card">
@@ -290,6 +474,7 @@ function TodayCard({
         {t.today}
       </Txt>
       <Txt role="strong">{t.ticketFor(line.room, line.time)}</Txt>
+      {!gone && <StatusBadge line={line} now={now} testID="today-status" />}
       {gone ? (
         <Notice tone="danger" text={t.ticketGone} live testID="ticket-gone" />
       ) : (
@@ -315,27 +500,12 @@ function TodayCard({
           <Txt variant="small" muted>
             {t.ticketDisplayOnly}
           </Txt>
-          <View style={s.buttons}>
-            <View style={s.cell}>
-              <Btn
-                label={t.extend}
-                disabled={local || busy}
-                onPress={onExtend}
-                testID="today-extend"
-                wide
-              />
-            </View>
-            <View style={s.cell}>
-              <Btn
-                label={t.cancel}
-                variant="outline"
-                disabled={local || busy}
-                onPress={onCancel}
-                testID="today-cancel"
-                wide
-              />
-            </View>
-          </View>
+          <Actions
+            line={line}
+            disabled={local || busy}
+            prefix="today"
+            onPress={onPress}
+          />
         </>
       )}
     </Card>
@@ -473,6 +643,7 @@ const s = StyleSheet.create({
   stack: { gap: size["c-g"] },
   buttons: { flexDirection: "row", gap: size["c-g"] },
   cell: { flex: 1 },
+  badgeRow: { flexDirection: "row" },
   qr: {
     alignSelf: "center",
     padding: size["c-g"],

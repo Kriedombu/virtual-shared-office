@@ -895,7 +895,7 @@ command(
     } else {
       if (!canEdit(p, r)) forbid()
       const m = body.minutes
-      // 1440 넘음은 예약 규칙(R4 — BAD_LENGTH가 enum에서 앞) 뒤에 본다
+      // 1440 넘음은 예약 규칙(R1 — BAD_LENGTH가 enum에서 앞) 뒤에 본다
       if (typeof m !== "number" || !Number.isInteger(m) || m <= 0)
         fail(400, "BAD_MINUTES", EXTEND_MINUTES, [
           {

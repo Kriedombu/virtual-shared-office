@@ -38,7 +38,7 @@ describe("S-57 예약 규칙 R1-R4", () => {
     expect(
       shape(await make(day(server, 1, "10:00"), day(server, 1, "11:00:30")))
     ).toEqual([400, "BAD_STEP", ["endAt"]])
-    // R1 지난 시각(오늘 08:45 — 서버 지금 09:00)
+    // R4 지난 시각(오늘 08:45 — 서버 지금 09:00)
     expect(
       shape(await make(day(server, 0, "08:45"), day(server, 0, "09:30")))
     ).toEqual([400, "BAD_PAST", ["startAt"]])
@@ -49,7 +49,7 @@ describe("S-57 예약 규칙 R1-R4", () => {
     expect(
       (await make(day(server, 6, "23:45"), day(server, 7, "00:30"))).status
     ).toBe(201)
-    // R4 4시간
+    // R1 4시간
     expect(
       shape(await make(day(server, 1, "13:00"), day(server, 1, "17:15")))
     ).toEqual([400, "BAD_LENGTH", ["endAt"]])

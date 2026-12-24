@@ -1,4 +1,5 @@
-// M-1 기기 제어 — 위 줄 → 방 고르기 칩 → 기기 타일 두 열(이름 · 보고한 상태 · 값 · 전원 Switch) → 고른 기기 아래 시트(판정 표 15 MB-22-MB-29)
+// M-1 기기 제어 — 위 줄 → 방 고르기 칩 → 방 단위 「모두 켜기」 · 「모두 끄기」 → 기기 타일 두 열(이름 · 보고한 상태 · 값 · 전원 Switch) → 고른 기기 아래 시트(판정 표 15 MB-22-MB-29 · MB-79 · MB-80)
+// 방 단위 제어(I2 — 웹 W-2 방 카드와 같은 규칙): 고른 방의 제어 기기마다 목표 상태 명령을 하나씩 · 진행은 기기마다(타일) · 다 끝나면 요약 한 줄
 // 명령 진행은 보고 상태와 다른 자리(MB-23) · 반영 확인은 기기 보고로만 · 누른 쪽 화면이 먼저 바꾸지 않는다
 // 접근성 알림은 명령 결과 한 줄만(MB-29 — 값 자리에 라이브 영역을 두지 않음)
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs"
@@ -20,12 +21,16 @@ import { connectionLine } from "../model/connection.ts"
 import {
   SETPOINT_RANGE,
   SHARED,
+  batchSummary,
   commandView,
   latestCommand,
   roomChoices,
+  sameTarget,
   setpointSteps,
+  summaryLine,
   tilesFor,
   type CommandView,
+  type RoomBatch,
   type Tile,
 } from "../model/control.ts"
 import type { TabParams } from "../nav.ts"
@@ -75,6 +80,9 @@ export function ControlScreen({
   const [room, setRoom] = useState<string | undefined>(undefined)
   const [open, setOpen] = useState<string | undefined>(undefined)
   const [notSent, setNotSent] = useState<NotSent | undefined>(undefined)
+  // 방 단위로 낸 마지막 묶음(I2) — 손잡이는 다시 그리기 전의 빠른 두 번 누름을 막는다(기기마다 명령 하나 — W2-55 라)
+  const [batch, setBatch] = useState<RoomBatch | undefined>(undefined)
+  const batchRef = useRef<RoomBatch | undefined>(undefined)
 
   // 알림에서 넘어옴 — 그 기기의 방을 고르고 시트를 연다
   const param = route.params
@@ -130,6 +138,40 @@ export function ControlScreen({
     return r.ok
   }
 
+  const sendRoom = (target: Target) => {
+    if (picked === undefined || tiles.length === 0) return
+    const now = live.getState().snap
+    const prev = batchRef.current
+    if (
+      prev !== undefined &&
+      prev.room === picked &&
+      batchSummary(prev, now.commands, now.localCommands).pending > 0
+    )
+      return
+    const at = Date.now()
+    const entries = tiles.map((tile) => {
+      const r = live.sendCommand(tile.id, target)
+      return r.ok
+        ? { deviceId: tile.id, commandId: r.commandId }
+        : { deviceId: tile.id }
+    })
+    const next: RoomBatch = { room: picked, target, at, entries }
+    batchRef.current = next
+    setBatch(next)
+    setNotSent(undefined)
+  }
+  const shownBatch = batch?.room === picked ? batch : undefined
+  const roomSum =
+    shownBatch === undefined
+      ? undefined
+      : batchSummary(shownBatch, snap.commands, snap.localCommands)
+  const roomLine = roomSum === undefined ? null : summaryLine(roomSum)
+  const roomBusy = (target: Target) =>
+    shownBatch !== undefined &&
+    roomSum !== undefined &&
+    roomSum.pending > 0 &&
+    sameTarget(shownBatch.target, target)
+
   const openTile = tiles.find((x) => x.id === open)
   // 둘러보기(D-081)가 짚을 곳을 보이게 스크롤
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
@@ -176,6 +218,47 @@ export function ControlScreen({
               </ChipRow>
             </TourTarget>
             <View style={s.pad}>
+              {tiles.length > 0 && (
+                <View
+                  style={s.buttons}
+                  role="group"
+                  aria-label={t.room.label(
+                    choices.find((c) => c.key === picked)?.name ?? ""
+                  )}
+                  testID="room-buttons"
+                >
+                  <View style={s.cell}>
+                    <Btn
+                      label={t.room.allOn}
+                      variant="outline"
+                      disabled={locked}
+                      busy={roomBusy({ power: "on" })}
+                      onPress={() => sendRoom({ power: "on" })}
+                      testID="room-on"
+                      wide
+                    />
+                  </View>
+                  <View style={s.cell}>
+                    <Btn
+                      label={t.room.allOff}
+                      variant="outline"
+                      disabled={locked}
+                      busy={roomBusy({ power: "off" })}
+                      onPress={() => sendRoom({ power: "off" })}
+                      testID="room-off"
+                      wide
+                    />
+                  </View>
+                </View>
+              )}
+              {roomLine !== null && (
+                <Notice
+                  tone={roomLine.tone}
+                  text={roomLine.text}
+                  live
+                  testID="room-summary"
+                />
+              )}
               {tiles.length === 0 ? (
                 <StateBox title={t.roomEmpty} />
               ) : (
