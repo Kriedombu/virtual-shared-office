@@ -417,7 +417,7 @@ function Tiles({
   return (
     <LiveStatTiles
       label={t.tiles.label}
-      data-tour="live-refresh"
+      data-tour="live-refresh live-drop-see"
       stats={stats}
       formatValue={numberText}
     />

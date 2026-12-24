@@ -14,6 +14,7 @@ export type StepId =
   | "live-anomaly"
   | "live-ack"
   | "live-drop"
+  | "live-drop-see"
   | "command-on"
   | "command-timeout"
   | "command-retry"
@@ -62,10 +63,6 @@ export const SCENARIOS: readonly Scenario[] = [
         id: "live-ack",
         target: { kind: "web", href: paths.dashboard },
       },
-      {
-        id: "live-drop",
-        target: { kind: "web", href: controlHref(DEMO_LIGHT) },
-      },
     ],
   },
   {
@@ -82,6 +79,15 @@ export const SCENARIOS: readonly Scenario[] = [
       {
         id: "command-retry",
         target: { kind: "web", href: controlHref(DEMO_LIGHT) },
+      },
+      // 끊김은 도면 제어에서 걸고 곧바로 대시보드에서 봄 — 10초 뒤 돌아오므로 걸기 다음 단계가 대시보드를 밝힘(D-092 · 사용자 「권고대로」)
+      {
+        id: "live-drop",
+        target: { kind: "web", href: controlHref(DEMO_LIGHT) },
+      },
+      {
+        id: "live-drop-see",
+        target: { kind: "web", href: paths.dashboard },
       },
     ],
   },
