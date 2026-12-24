@@ -133,6 +133,10 @@ const overlaps = (a, b) =>
 
 /** 밝힌 칸이 짚은 요소를 감싸고 카드가 제자리를 잡을 때까지 */
 async function settled(ctx, page, id, part, what) {
+  // 둘러보기가 볼 곳이 멈췄다고 판정할 때까지(Tour data-still) — 그 전에는 앞 단계 칸 · 카드 자리에 머물러, 앞 칸이 짚은 곳을 우연히 감싸도 자리 잡음이 아니다
+  await page
+    .locator('[data-part="tour"][data-still="true"]')
+    .waitFor({ state: "attached" })
   await ctx.waitFor(`AD-76 ${what} ${id} 볼 곳 밝힘`, async () => {
     const g = await geometry(page, part)
     return g.id === id && g.measured && covers(g.hole, g.target, g.view)
@@ -159,6 +163,9 @@ async function stepTo(ctx, page, id) {
     const now = await stepOf(page)
     if (now === id) return
     // 옮겨 가는 도중의 카드를 누르면 포인터를 뗀 곳이 단추 밖이 되어 누름이 취소된다
+    await page
+      .locator('[data-part="tour"][data-still="true"]')
+      .waitFor({ state: "attached" })
     await ctx.motionDone(
       page,
       '[data-part="tour"]',
@@ -243,7 +250,14 @@ export async function run(ctx) {
 
   // ── 줄 여덟 — 다음으로 끝까지(관리자) ──
   await ctx.goAdmin(page, "/status")
+  await ctx.recordTourMotion(page)
   await ctx.openDemoGuide(page)
+  await ctx.motionDone(page, '[data-part="tour"]', "AD-76 첫 안내 나타남 끝")
+  {
+    // 처음 열 때 제자리에서 나타남 · 단계를 옮기면 앞 자리에서 한 번에(사용자 웹과 같은 고침 — 사용자 2026-12-24)
+    const bad = await ctx.tourMotionProblems(page, "intro")
+    ctx.check(bad.length === 0, `AD-76 ${bad.join(" · ")}`)
+  }
   const seen = []
   const texts = [introText]
   for (const [i, [id, path, part]] of STEPS.entries()) {
@@ -271,6 +285,10 @@ export async function run(ctx) {
       `AD-76 ${id} 카드(${g.side})가 밝힌 곳을 가림 — 카드 ${JSON.stringify(g.card)} · 칸 ${JSON.stringify(g.hole)}`
     )
     ctx.check(g.focus, `AD-76 ${id} 초점이 카드 제목에 없음`)
+    {
+      const bad = await ctx.tourMotionProblems(page, id)
+      ctx.check(bad.length === 0, `AD-76 ${bad.join(" · ")}`)
+    }
     seen.push(`${id} ${g.side}`)
     if (id === "server-tiles") await ctx.wide(ctx, page, "AD-76 볼 곳 밝힘")
   }

@@ -161,6 +161,10 @@ function placeEvidence(page) {
 
 /** 밝힌 칸이 짚은 요소를 감싸고 카드가 제자리를 잡을 때까지(스크롤 · 팝오버가 열리는 움직임 뒤) */
 async function settled(ctx, page, id, what) {
+  // 둘러보기가 볼 곳이 멈췄다고 판정할 때까지(Tour data-still) — 그 전에는 앞 단계 칸 · 카드 자리에 머물러, 앞 칸이 짚은 곳을 우연히 감싸도 자리 잡음이 아니다
+  await page
+    .locator('[data-part="tour"][data-still="true"]')
+    .waitFor({ state: "attached" })
   await ctx.waitFor(`W1-52 ${what} ${id} 볼 곳 밝힘`, async () => {
     const g = await geometry(page)
     return g.id === id && g.measured && covers(g.hole, g.target, g.view)
@@ -182,12 +186,42 @@ async function settled(ctx, page, id, what) {
   return geometry(page)
 }
 
+/** 짚은 곳 안의 펼친 단추(aria-expanded · aria-controls)와 그 단추가 연 것 — 밝힌 칸이 짚은 곳보다 클 때의 증거 */
+function expandedIn(page, id) {
+  return page.evaluate((sel) => {
+    const out = []
+    for (const t of document.querySelectorAll(sel))
+      for (const b of t.querySelectorAll(
+        '[aria-expanded="true"][aria-controls]'
+      )) {
+        const c = document.getElementById(b.getAttribute("aria-controls"))
+        const r = c?.getBoundingClientRect()
+        out.push(
+          `${b.tagName}[${b.getAttribute("data-part") ?? b.getAttribute("data-slot") ?? ""} haspopup=${b.getAttribute("aria-haspopup")}] 「${(b.textContent ?? "").trim().slice(0, 15)}」 → ${c?.getAttribute("data-slot") ?? c?.getAttribute("role") ?? c?.tagName} ${r ? `${Math.round(r.top)}-${Math.round(r.bottom)}` : ""} 안=${t.contains(c)}`
+        )
+      }
+    return JSON.stringify(out)
+  }, `[data-tour~="${id}"]`)
+}
+
+/** 다음 그림 둘 — 누름 · 휠이 화면에 닿은 뒤(팝오버가 닫혔다면 그 사이 그려짐) */
+const twoFrames = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done))
+      )
+  )
+
 /** 다음을 눌러 그 단계까지 */
 async function stepTo(ctx, page, id) {
   for (let i = 0; i < STEPS.length + 1; i += 1) {
     const now = await stepOf(page)
     if (now === id) return
     // 옮겨 가는 도중의 카드를 누르면 포인터를 뗀 곳이 단추 밖이 되어 누름이 취소된다(Tour.tsx 주석 · 위 settled와 같은 까닭)
+    await page
+      .locator('[data-part="tour"][data-still="true"]')
+      .waitFor({ state: "attached" })
     await ctx.motionDone(
       page,
       '[data-part="tour"]',
@@ -258,6 +292,7 @@ export async function run(ctx) {
   await page.evaluate(() => {
     window.__vsoNoReload = true
   })
+  await ctx.recordTourMotion(page)
   await ctx.openDemoGuide(page)
 
   // ── 첫 안내 — 함께 쓰는 공간 · 시나리오 셋 · 되돌리는 법 · 화면 전체를 덮음 · 초점은 카드 제목 · 개발 기록 없음(D-065) ──
@@ -268,6 +303,11 @@ export async function run(ctx) {
   )
   ctx.check(intro.focus, "W1-52 첫 안내 — 초점이 카드 제목에 없음")
   ctx.check(intro.blocked, "W1-52 첫 안내 — 어두운 곳이 누름을 막지 않음")
+  await ctx.motionDone(page, '[data-part="tour"]', "W1-52 첫 안내 나타남 끝")
+  {
+    const bad = await ctx.tourMotionProblems(page, "intro")
+    ctx.check(bad.length === 0, `W1-52 ${bad.join(" · ")}`)
+  }
   const introText = await card(page).innerText()
   for (const want of [
     "① 실시간 관제",
@@ -301,6 +341,12 @@ export async function run(ctx) {
       `W1-52 관리자에게 ${id} 줄 안내가 보인다`
     )
     if (path === undefined) {
+      // 앞 단계 자리에서 가운데로 옮겨 감 — 끝 자리(밝힌 칸 없음 · 가운데)가 될 때까지
+      await ctx.waitFor(`W1-52 ${id} 가운데 카드로 옮김`, async () => {
+        const x = await geometry(page)
+        return x.hole === null && x.side === "center"
+      })
+      await ctx.motionDone(page, '[data-part="tour"]', `W1-52 ${id} 옮김 끝`)
       const g = await geometry(page)
       ctx.check(
         g.hole === null && g.side === "center" && g.blocked,
@@ -312,6 +358,10 @@ export async function run(ctx) {
         `W1-52 ${id} 링크가 새 탭이 아님`
       )
       seen.push(`${id} 새 탭`)
+      {
+        const bad = await ctx.tourMotionProblems(page, id)
+        ctx.check(bad.length === 0, `W1-52 ${bad.join(" · ")}`)
+      }
     } else {
       const g = await settled(ctx, page, id, "1280")
       ctx.check(
@@ -329,6 +379,10 @@ export async function run(ctx) {
         `W1-52 ${id} 초점이 카드 제목에도 볼 곳이 든 기기 카드에도 없음`
       )
       seen.push(`${id} ${g.side}`)
+      {
+        const bad = await ctx.tourMotionProblems(page, id)
+        ctx.check(bad.length === 0, `W1-52 ${bad.join(" · ")}`)
+      }
     }
     if (id === "live-refresh") await ctx.wide(ctx, page, "W1-52 볼 곳 밝힘")
     // W1-62 — 「회의실 예약」 단계에만 「예시 보기」
@@ -409,6 +463,66 @@ export async function run(ctx) {
   await page.keyboard.press("Escape")
   await card(page).waitFor({ state: "detached" })
 
+  // ── 기기 카드 단계 — 어두운 막을 누르거나 휠을 굴려도 기기 카드가 닫히지 않고 화면이 밀리지 않음 · 카드 안에서 연 목록까지 밝힘 · 창 크기를 바꾸면 따라감 ──
+  {
+    await ctx.openDemoGuide(page)
+    await stepTo(ctx, page, "live-drop")
+    const g = await settled(ctx, page, "live-drop", "기기 카드")
+    const fold = page.locator('[data-part="fault-fold"]')
+    const inside = (p, b) =>
+      b !== null &&
+      p.x >= b.left &&
+      p.x <= b.right &&
+      p.y >= b.top &&
+      p.y <= b.bottom
+    const spot = [
+      { x: 5, y: g.view.height / 2 },
+      { x: 5, y: 5 },
+      { x: g.view.width - 5, y: g.view.height - 5 },
+    ].find((p) => !inside(p, g.hole) && !inside(p, g.card))
+    const scrollBefore = await page.evaluate(() => scrollY)
+    await page.mouse.click(spot.x, spot.y)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.wheel(0, 600)
+    await twoFrames(page)
+    ctx.check(
+      (await fold.count()) === 1 && (await stepOf(page)) === "live-drop",
+      `W1-52 기기 카드 단계 — 어두운 막(${spot.x}, ${spot.y})을 누르자 기기 카드 ${await fold.count()}개 · 단계 ${await stepOf(page)}`
+    )
+    ctx.check(
+      (await page.evaluate(() => scrollY)) === scrollBefore,
+      "W1-52 기기 카드 단계 — 어두운 막 위 휠에 화면이 밀림"
+    )
+    // 카드 안 「장애 주입」을 펼치고 목록(Select)을 엶 — 목록은 본문 끝에 따로 그려져도 밝힌 칸 안
+    await fold.locator("button").first().click()
+    const trigger = fold.locator('button[aria-haspopup="listbox"]').first()
+    await trigger.click()
+    const list = page.locator('[data-slot="select-popover"]')
+    await list.waitFor()
+    await ctx.waitFor("W1-52 기기 카드 안에서 연 목록까지 밝힘", async () => {
+      const [hole, box] = await Promise.all([
+        geometry(page).then((x) => x.hole),
+        list.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }
+        }),
+      ])
+      return covers(hole, box, g.view)
+    })
+    await page.keyboard.press("Escape")
+    await list.waitFor({ state: "detached" })
+    // 창 크기를 바꾸면 밝힌 칸이 옮긴 짚은 곳을 따라감
+    const { height: tall } = page.viewportSize()
+    await page.setViewportSize({ width: 1000, height: 700 })
+    const r = await settled(ctx, page, "live-drop", "창 크기 1000×700")
+    ctx.check(
+      covers(r.hole, r.target, r.view) && r.reach,
+      `W1-52 창 크기를 바꾼 뒤 밝힌 칸 ${JSON.stringify(r.hole)} · 짚은 곳 ${JSON.stringify(r.target)}`
+    )
+    await page.setViewportSize({ width: 1280, height: tall })
+    await ctx.closeDemoGuide(page)
+  }
+
   // ── 360 — 카드는 위나 아래에 붙고 화면 안 · 밝힌 곳을 가리지 않음 ──
   const { height } = page.viewportSize()
   await page.setViewportSize({ width: 360, height })
@@ -427,7 +541,61 @@ export async function run(ctx) {
       !overlaps(g.card, g.hole),
       `W1-52 360 ${id} 카드가 밝힌 곳을 가림 — 칸 ${JSON.stringify(g.hole)} · 카드 ${JSON.stringify(g.card)}${overlaps(g.card, g.hole) ? ` · 증거 ${await placeEvidence(page)}` : ""}`
     )
-    ctx.check(g.reach, `W1-52 360 ${id} 밝힌 칸 가운데가 짚은 요소에 닿지 않음`)
+    ctx.check(
+      g.reach,
+      `W1-52 360 ${id} 밝힌 칸 가운데가 짚은 요소에 닿지 않음${
+        g.reach
+          ? ""
+          : ` — 칸 ${JSON.stringify(g.hole)} · 짚은 곳 ${JSON.stringify(g.target)} · 카드 ${JSON.stringify(g.card)} · 가운데 ${await page.evaluate(
+              ([h]) => {
+                const el = document.elementFromPoint(
+                  (h.left + h.right) / 2,
+                  (h.top + h.bottom) / 2
+                )
+                return el === null
+                  ? "없음"
+                  : `${el.tagName}[${el.getAttribute("data-part") ?? el.getAttribute("data-slot") ?? el.className}] 「${(el.textContent ?? "").trim().slice(0, 20)}」`
+              },
+              [g.hole]
+            )} · scrollY ${await page.evaluate(() => scrollY)} · 펼친 단추 ${await expandedIn(page, id)}`
+      }`
+    )
+    // 둘러보는 동안 페이지 스크롤 잠금 — 360은 페이지가 스크롤되는 폭. 어두운 막 위 휠 · 키 스크롤에 화면이 밀리지 않음
+    const free = [
+      { x: 4, y: 4 },
+      { x: g.view.width - 4, y: 4 },
+      { x: 4, y: g.view.height - 4 },
+    ].find(
+      (p) =>
+        !(
+          g.hole !== null &&
+          p.x >= g.hole.left &&
+          p.x <= g.hole.right &&
+          p.y >= g.hole.top &&
+          p.y <= g.hole.bottom
+        ) &&
+        !(
+          p.x >= g.card.left &&
+          p.x <= g.card.right &&
+          p.y >= g.card.top &&
+          p.y <= g.card.bottom
+        )
+    )
+    const room = await page.evaluate(
+      () => document.documentElement.scrollHeight - innerHeight
+    )
+    if (free !== undefined && room > 0) {
+      const y0 = await page.evaluate(() => scrollY)
+      await page.mouse.move(free.x, free.y)
+      await page.mouse.wheel(0, 500)
+      await twoFrames(page)
+      const y1 = await page.evaluate(() => scrollY)
+      ctx.check(
+        y1 === y0,
+        `W1-52 360 ${id} 둘러보는 동안 어두운 막 위 휠에 화면이 밀림(${y0} → ${y1} · 남은 스크롤 ${room})`
+      )
+      seen.push(`360 ${id} 스크롤 잠금`)
+    }
   }
   await ctx.closeDemoGuide(page)
   await page.setViewportSize({ width: 1280, height })
@@ -459,6 +627,6 @@ export async function run(ctx) {
   await calm.context().close()
 
   ctx.note(
-    `W1-52 둘러보기 ${STEPS.length}단계 — ${seen.join(" · ")} · 360 아래 붙임 · 이전 · 찾지 못함 → 그 화면으로 · Esc · 예시 GIF(멈춤 · 재생 · 움직임 줄이기)`
+    `W1-52 둘러보기 ${STEPS.length}단계 — ${seen.join(" · ")} · 처음 제자리 · 앞 자리에서 한 번에 옮김 · 막 누름 · 휠에 기기 카드 남음 · 연 목록까지 밝힘 · 창 크기 따라감 · 360 아래 붙임 · 이전 · 찾지 못함 → 그 화면으로 · Esc · 예시 GIF(멈춤 · 재생 · 움직임 줄이기)`
   )
 }

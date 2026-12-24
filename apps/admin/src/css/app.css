@@ -28,19 +28,34 @@
   box-shadow: var(--overlay-shadow);
 }
 
-/* 카드 크기를 재기 전 첫 그림 — 자리를 모르니 보이지 않게(초점은 받도록 visibility가 아니라 투명) */
+/* 카드 크기 · 볼 곳 자리를 모르는 첫 그림 — 보이지 않게(초점은 받도록 visibility가 아니라 투명) */
 .vso-tour-card[data-measured="false"] {
   opacity: 0;
 }
 
+/* 둘러보는 동안 페이지 스크롤 잠금(Tour.tsx) — 스크롤 막대가 있던 화면은 그 자리를 남김 */
+html[data-tour-open] {
+  overflow: hidden;
+}
+
+html[data-tour-open="scroll"] {
+  scrollbar-gutter: stable;
+}
+
+/* 처음 열 때는 제자리에서 나타남(옅게 → 짙게) · 단계를 옮길 때만 앞 자리 → 다음 자리로 옮김(Tour.tsx MOVE_MS) — 그 밖에는 그림마다 바로 따라감 */
 @media (prefers-reduced-motion: no-preference) {
-  .vso-tour-shade,
-  .vso-tour-ring,
   .vso-tour-card {
+    transition: opacity var(--kui-motion-moderate-01) var(--kui-ease-out);
+  }
+
+  .vso-tour[data-moving="true"] .vso-tour-shade,
+  .vso-tour[data-moving="true"] .vso-tour-ring,
+  .vso-tour[data-moving="true"] .vso-tour-card {
     transition:
-      top 0.2s ease,
-      left 0.2s ease,
-      width 0.2s ease,
-      height 0.2s ease;
+      top var(--kui-motion-slow-01) var(--kui-ease-enter),
+      left var(--kui-motion-slow-01) var(--kui-ease-enter),
+      width var(--kui-motion-slow-01) var(--kui-ease-enter),
+      height var(--kui-motion-slow-01) var(--kui-ease-enter),
+      opacity var(--kui-motion-moderate-01) var(--kui-ease-out);
   }
 }

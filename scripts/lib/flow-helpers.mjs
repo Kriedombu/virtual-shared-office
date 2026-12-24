@@ -2118,6 +2118,120 @@ export async function toasts(page) {
 }
 
 /**
+ * 둘러보기(데모 안내) 카드 · 밝힌 칸 자리를 그림마다 적음 — 움직임 단언(tourMotionProblems)의 재료.
+ * 사용자 2026-12-24 「처음 등장할때는 중앙에 바로 · 한 위치에서 다른 위치로 변경된다면 첫 위치에서 다음 위치로 이동」(웹 · 관리자 웹 Tour.tsx)
+ */
+export function recordTourMotion(page) {
+  return page.evaluate(() => {
+    window.__tourTrace = []
+    // 그림마다(rAF) + 둘러보기 DOM이 바뀔 때마다 — 헤드리스 Chromium은 바뀐 그림이 없으면 rAF를 돌리지 않아, rAF만으로는 단계 하나를 통째로 놓친다
+    // (부하 10번 중 9번 마지막 단계 「기록 없음」 · 모두 579그림 · 검증기록 09 §7-9)
+    const record = () => {
+      const tour = document.querySelector('[data-part="tour"]')
+      const c = document.querySelector('[data-part="tour-card"]')
+      const h = document.querySelector('[data-part="tour-hole"]')
+      if (tour && c) {
+        const r = c.getBoundingClientRect()
+        const hr = h?.getBoundingClientRect()
+        window.__tourTrace.push({
+          id: tour.getAttribute("data-tour-step"),
+          x: r.left,
+          y: r.top,
+          o: Number(getComputedStyle(c).opacity),
+          hx: hr ? hr.left : null,
+          hy: hr ? hr.top : null,
+        })
+      }
+    }
+    const tick = () => {
+      record()
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    new MutationObserver(record).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "style",
+        "data-tour-step",
+        "data-measured",
+        "data-moving",
+      ],
+    })
+  })
+}
+
+/** 점 p와 선분 a-b 사이 거리 */
+function offSegment(p, a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len = dx * dx + dy * dy
+  const t =
+    len === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len))
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
+/**
+ * 그 단계의 움직임 문제(없으면 빈 배열) — 처음 엶(앞 단계 없음)은 보이는 그림이 모두 제자리 · 단계를 옮기면 앞 단계 끝 자리에서 출발해
+ * 끝 자리까지 한 줄로(옮기는 도중 다른 곳으로 꺾지 않음 — 팝오버가 열리는 움직임을 따라 흔들리지 않음). 카드와 밝힌 칸 둘 다.
+ * 단계가 자리를 잡은 뒤(settled · motionDone) 부른다
+ */
+export async function tourMotionProblems(page, id) {
+  const t = await page.evaluate(() => window.__tourTrace ?? [])
+  let end = t.length - 1
+  while (end >= 0 && t[end].id !== id) end -= 1
+  let start = end
+  while (start > 0 && t[start - 1].id === id) start -= 1
+  const frames = t.slice(start, end + 1).filter((f) => f.o > 0.01)
+  const last = frames.at(-1)
+  if (last === undefined) {
+    const mine = t.filter((f) => f.id === id)
+    return [
+      `${id} 움직임 기록 없음 — 모두 ${t.length}그림 · 이 단계 ${mine.length}그림(보이는 것 0 · 투명도 ${JSON.stringify([...new Set(mine.map((f) => f.o))].slice(0, 5))}) · 끝 ${JSON.stringify(t.slice(-2))}`,
+    ]
+  }
+  const before = start > 0 ? t[start - 1] : undefined
+  const out = []
+  if (before === undefined) {
+    const off = frames.filter((f) => Math.hypot(f.x - last.x, f.y - last.y) > 1)
+    if (off.length > 0)
+      out.push(
+        `${id} 처음 열 때 제자리에서 나타나지 않음 — 다른 자리 ${off.length}그림(첫 ${JSON.stringify(frames[0])} · 끝 ${JSON.stringify(last)})`
+      )
+    return out
+  }
+  const first = frames[0]
+  if (Math.hypot(first.x - before.x, first.y - before.y) > 1)
+    out.push(
+      `${id} 카드가 앞 단계 자리에서 출발하지 않음 — 앞 ${JSON.stringify(before)} · 첫 ${JSON.stringify(first)}`
+    )
+  const bent = frames.filter((f) => offSegment(f, before, last) > 3)
+  if (bent.length > 0)
+    out.push(
+      `${id} 카드가 한 번에 옮기지 않음 — 앞 자리 → 끝 자리 선 밖 ${bent.length}그림(예 ${JSON.stringify(bent[0])} · 앞 ${JSON.stringify(before)} · 끝 ${JSON.stringify(last)})`
+    )
+  if (before.hy !== null && last.hy !== null) {
+    const ring = (f) => ({ x: f.hx, y: f.hy })
+    const holes = frames.filter((f) => f.hy !== null)
+    if (Math.hypot(holes[0].hx - before.hx, holes[0].hy - before.hy) > 1)
+      out.push(
+        `${id} 밝힌 칸이 앞 단계 자리에서 출발하지 않음 — 앞 ${JSON.stringify(before)} · 첫 ${JSON.stringify(holes[0])}`
+      )
+    const bentHole = holes.filter(
+      (f) => offSegment(ring(f), ring(before), ring(last)) > 3
+    )
+    if (bentHole.length > 0)
+      out.push(
+        `${id} 밝힌 칸이 한 번에 옮기지 않음 — 선 밖 ${bentHole.length}그림(예 ${JSON.stringify(bentHole[0])})`
+      )
+  }
+  return out
+}
+
+/**
  * 토스트 지켜보기 — 지금부터 그 글이 든 토스트가 한 번이라도 뜨면 「봤음」으로 남는다(페이지 안 MutationObserver).
  * 토스트는 3초 뒤 저절로 닫히므로, 다른 조건(다른 화면의 충돌 경고 등)과 함께 기다리면 그 조건이 늦게 참이 될 때 토스트가 이미 없다
  * (37 W3-6 — CI 크롬 · 검증기록 09 §7-8). 토스트를 일으키는 동작 앞에서 부르고 `seen()`으로 읽는다

@@ -6,6 +6,12 @@
 // - 어두운 곳은 누름을 막고(네 조각), 밝힌 곳은 그대로 눌러 볼 수 있다. 짚을 곳이 화면에 없으면(운영자의 관리자 전용 화면 등) 가운데 카드 + 「그 화면으로 가기」
 // - 겹침 순서는 HeroUI 오버레이 층 + 1 · 색 · 여백은 토큰(app.css `.vso-tour-*`) · 카드는 kriedombu-ui Panel · 단추 — 투어 부품이 없어 요청 장부 K-28(사용자 웹과 같은 요청)
 // - 사용자 웹에 있는 「예시 보기」(GIF)와 다른 앱 열기 링크는 두지 않는다 — 관리자 웹 단계는 모두 이 앱 안 화면
+// - 움직임(사용자 웹과 같은 고침 — 사용자 2026-12-24 「처음 등장할때는 중앙에 바로 · 한 위치에서 다른 위치로 변경된다면 첫 위치에서 다음 위치로」 · driver.js `animate` 꼴):
+//   처음 열 때는 제자리에서 나타나고, 단계를 옮기면 앞 단계의 카드 · 밝힌 칸 자리에서 출발해 볼 곳이 멈춘 뒤(팝오버가 열리는 움직임 · 부드러운 스크롤 끝) 한 번 옮긴다.
+//   그 뒤 스크롤 · 창 크기 · 펼침은 그림마다 바로 따라간다(옮김 애니메이션 없음)
+// - 어두운 막을 눌러도 밝힌 곳의 팝오버가 닫히지 않는다(React Aria 맨 위 층 표지 · React Joyride `disableOverlayClose` 꼴) · 여는 동안 페이지 스크롤을 잠근다
+// - 밝힌 곳 안에서 연 목록(Select 등 — 단추의 aria-controls)은 밝힌 칸에 함께 넣는다
+// - 색 · 여백은 토큰(app.css `.vso-tour-*`) · 카드는 kriedombu-ui Panel · 단추 — 투어 부품이 없어 요청 장부 K-28
 import {
   BulletList,
   Button,
@@ -51,6 +57,18 @@ const MISSING_AFTER_MS = 4000
 /** 볼 곳이 자리 잡은 뒤 이만큼은 카드 제목의 초점을 지킴 — 단계를 옮기며 연 팝오버가 초점을 가져가는 몫 */
 const FOCUS_HOLD_MS = 600
 
+/** 볼 곳이 이만큼 그대로면 멈춘 것 — 팝오버가 열리는 움직임 · 부드러운 스크롤이 끝난 뒤에 옮긴다(누름 감쌈 STEADY_STILL_MS와 같은 값) */
+const STILL_MS = 150
+
+/** 멈춤을 재는 동안 rAF와 함께 이 간격으로도 잰다 */
+const STILL_POLL_MS = 50
+
+/** 볼 곳을 찾은 뒤 이만큼 지나도 멈추지 않으면(계속 움직이는 화면) 그대로 옮긴다 */
+const STILL_GIVE_MS = 1500
+
+/** 한 자리에서 다음 자리로 옮기는 시간 — app.css `--kui-motion-slow-01`과 같음(옮김이 끝나면 그림마다 바로 따라감) */
+const MOVE_MS = 300
+
 /** 저장 키 — 값 "collapsed"면 A-1 첫 방문에도 저절로 열지 않는다(사용자 웹 `vso-web-demo-card`와 같은 값 · 이 앱 것) */
 export const DEMO_CARD_KEY = "vso-admin-demo-card"
 
@@ -68,6 +86,16 @@ function writeClosed(): void {
   } catch {
     // 저장이 막힌 브라우저 — 이 화면에 있는 동안만 닫힘
   }
+}
+
+/** 단계가 끝날 때의 자리 — 다음 단계가 여기서 출발한다 */
+type Spot = {
+  readonly hole: Box | undefined
+  readonly top: number
+  readonly left: number
+  /** 카드 크기 — 새 단계 카드를 재기 전 첫 그림도 보이게(단계마다 사라졌다 나타나지 않음) */
+  readonly width: number
+  readonly height: number
 }
 
 export type TourApi = {
@@ -98,6 +126,30 @@ function tokenPx(name: string): number {
     getComputedStyle(document.documentElement).getPropertyValue(name)
   )
   return Number.isFinite(v) ? v : 0
+}
+
+/** 짚은 요소 + 그 안 단추가 연 목록(aria-controls — Select 목록 팝오버는 본문 끝에 따로 그려짐)을 감싸는 상자 */
+function targetBox(el: HTMLElement): Box {
+  const rects = [el.getBoundingClientRect()]
+  for (const trigger of el.querySelectorAll<HTMLElement>(
+    '[aria-expanded="true"][aria-controls]'
+  )) {
+    const id = trigger.getAttribute("aria-controls")
+    const opened = id === null ? null : document.getElementById(id)
+    if (opened === null || el.contains(opened)) continue
+    const r = (
+      opened.closest<HTMLElement>('[data-slot$="popover"]') ?? opened
+    ).getBoundingClientRect()
+    if (r.width > 0 && r.height > 0) rects.push(r)
+  }
+  const top = Math.min(...rects.map((r) => r.top))
+  const left = Math.min(...rects.map((r) => r.left))
+  return {
+    top,
+    left,
+    width: Math.max(...rects.map((r) => r.right)) - left,
+    height: Math.max(...rects.map((r) => r.bottom)) - top,
+  }
 }
 
 /** 보이는 첫 요소(좁은 폭 · 넓은 폭에 같은 표지가 둘일 때) */
@@ -144,19 +196,40 @@ export function TourProvider({
 }) {
   const steps = useMemo(() => tourSteps(), [])
   const [index, setIndex] = useState<number | undefined>(undefined)
+  // 지금 단계의 자리(그림마다 Tour가 적음) · 다음 단계가 출발할 자리(단계를 옮길 때 읽음)
+  const spot = useRef<Spot | undefined>(undefined)
+  const [from, setFrom] = useState<Spot | undefined>(undefined)
   const go = useCallback(
     (i: number) => {
       const step = steps[i]
       if (step === undefined) return
       goTo(hrefOf(step))
+      setFrom(spot.current)
       setIndex(i)
     },
     [steps]
   )
   const close = useCallback(() => {
     setIndex(undefined)
+    spot.current = undefined
+    setFrom(undefined)
     writeClosed()
   }, [])
+  const onSpot = useCallback((s: Spot) => {
+    spot.current = s
+  }, [])
+  const open = index !== undefined
+  // 여는 동안 페이지 스크롤을 잠금(어두운 막 위 휠 · 터치로 화면이 밀려 팝오버가 닫히지 않게) — 짚은 곳 보이기(scrollIntoView)는 그대로 됨.
+  // 스크롤 막대가 있던 화면은 그 자리를 남겨 옆으로 밀리지 않게
+  useEffect(() => {
+    if (!open) return
+    const root = document.documentElement
+    root.dataset.tourOpen =
+      root.scrollHeight > root.clientHeight ? "scroll" : "fit"
+    return () => {
+      delete root.dataset.tourOpen
+    }
+  }, [open])
   const api = useMemo<TourApi>(
     () => ({ start: () => go(0), isOpen: index !== undefined }),
     [go, index]
@@ -171,6 +244,8 @@ export function TourProvider({
           index={index}
           last={index === steps.length - 1}
           role={role}
+          from={from}
+          onSpot={onSpot}
           onGo={go}
           onClose={close}
         />
@@ -184,6 +259,8 @@ function Tour({
   index,
   last,
   role,
+  from,
+  onSpot,
   onGo,
   onClose,
 }: {
@@ -191,6 +268,9 @@ function Tour({
   readonly index: number
   readonly last: boolean
   readonly role: SessionAccount["role"]
+  /** 앞 단계가 끝난 자리 — 없으면 처음 엶(제자리에서 나타남) */
+  readonly from: Spot | undefined
+  readonly onSpot: (s: Spot) => void
   readonly onGo: (i: number) => void
   readonly onClose: () => void
 }) {
@@ -198,8 +278,15 @@ function Tour({
   const selector = tourSelector(step)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const [hole, setHole] = useState<Box | undefined>(undefined)
-  const [size, setSize] = useState({ width: 0, height: 0 })
+  const shadeRef = useRef<HTMLDivElement>(null)
+  // 볼 곳이 멈추기 전에는 앞 단계 자리에 둠 · 멈추면 한 번 옮기고(moving) 그 뒤로는 그림마다 따라감
+  const [hole, setHole] = useState<Box | undefined>(from?.hole)
+  const [still, setStill] = useState(false)
+  const [moved, setMoved] = useState(false)
+  const [size, setSize] = useState({
+    width: from?.width ?? 0,
+    height: from?.height ?? 0,
+  })
   const [view, setView] = useState({ width: innerWidth, height: innerHeight })
   const [missing, setMissing] = useState(false)
 
@@ -211,6 +298,15 @@ function Tour({
     let foundAt: number | undefined
     let lostAt: number | undefined
     let prevHole: Box | undefined
+    // 멈춤 재기 — 볼 곳 상자가 STILL_MS 그대로일 때까지는 밝힌 칸 · 카드를 앞 자리에 둔다
+    let settled = selector === undefined
+    let raw: Box | undefined
+    let rawSince = started
+    // 짚을 곳이 없는 단계(웹 밖 · 첫 안내)는 바로 멈춘 것 — 앞 단계의 밝힌 칸을 거두고 가운데로
+    if (settled) {
+      setHole(undefined)
+      setStill(true)
+    }
     // 초점 지키기 — 단계를 옮기며 화면이 바뀌어 초점이 body로 빠지면, 볼 곳이 자리 잡을 때까지는 카드 제목으로 되돌림.
     // 다른 요소(기기 카드 팝오버)가 가져간 초점은 빼앗지 않음 — 비모달 팝오버는 초점이 밖으로 나가면 닫힌다(React Aria · firefox에서 재현).
     // 사람이 누르거나 키를 치면 바로 그만(밝힌 곳을 눌러 해 보는 동안 초점을 뺏지 않음)
@@ -220,7 +316,7 @@ function Tour({
     }
     addEventListener("pointerdown", release, true)
     addEventListener("keydown", release, true)
-    const tick = () => {
+    const measure = () => {
       const vw = innerWidth
       const vh = innerHeight
       setView((v) =>
@@ -253,11 +349,26 @@ function Tour({
             ? lost
               ? undefined
               : prevHole
-            : holeOf(el.getBoundingClientRect(), tokenPx("--kui-space-2"), {
+            : holeOf(targetBox(el), tokenPx("--kui-space-2"), {
                 width: vw,
                 height: vh,
               })
-        if (!same(prevHole, next)) {
+        if (!settled) {
+          if (!same(raw, next)) {
+            raw = next
+            rawSince = now
+          }
+          if (
+            lost ||
+            (el !== undefined &&
+              foundAt !== undefined &&
+              (now - rawSince >= STILL_MS || now - foundAt >= STILL_GIVE_MS))
+          ) {
+            settled = true
+            setStill(true)
+          }
+        }
+        if (settled && !same(prevHole, next)) {
           prevHole = next
           setHole(next)
         }
@@ -289,42 +400,115 @@ function Tour({
         )
           holdFocus = false
       }
+    }
+    const tick = () => {
+      measure()
       frame = requestAnimationFrame(tick)
     }
+    // 멈춤을 재는 동안은 타이머로도 잼 — rAF는 바뀐 그림이 없으면(헤드리스 브라우저 · 백그라운드 탭 · 절전) 돌지 않거나 느려져
+    // 앞 단계 자리에서 오래 머문다(부하 아래 360 command-on에서 앞 단계 칸이 남음 · 검증기록 09 §7-9)
+    const poll = setInterval(() => {
+      measure()
+      if (settled) clearInterval(poll)
+    }, STILL_POLL_MS)
     tick()
     return () => {
       cancelAnimationFrame(frame)
+      clearInterval(poll)
       removeEventListener("pointerdown", release, true)
       removeEventListener("keydown", release, true)
     }
   }, [selector, reduced])
+
+  // 앞 자리에서 출발했으면 멈춘 뒤 한 번 옮김(MOVE_MS 동안만 transition) — 처음 엶은 옮기지 않음
+  // (옮김 표지는 앞 자리에서 출발한 단계에 처음부터 — 멈춘 그림에서 자리가 바뀔 때 이미 transition이 걸려 있어야 함)
+  useEffect(() => {
+    if (!still || from === undefined) return
+    const t = setTimeout(() => setMoved(true), MOVE_MS + 50)
+    return () => clearTimeout(t)
+  }, [still, from])
+  const moving = from !== undefined && !moved && !reduced
+
+  // 어두운 막 위 휠 · 터치 이동 · 누름은 아무것도 하지 않음(페이지 스크롤 잠금과 함께 — 수동 아닌 듣개라야 막힘)
+  useEffect(() => {
+    const root = shadeRef.current
+    if (root === null) return
+    const stop = (e: Event) => {
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[data-part="tour-shade"]') !== null
+      )
+        e.preventDefault()
+    }
+    // 어두운 막에서 시작한 누름은 페이지로 보내지 않음 — kriedombu-ui 비모달 Popover(CloseOnOutsidePress)는 document 캡처 pointerdown으로 닫고
+    // React Aria 맨 위 층 표지(data-react-aria-top-layer)를 보지 않는다(요청 장부 K-32). window 캡처가 document 캡처보다 먼저 돈다
+    const hold = (e: Event) => {
+      if (
+        e.target instanceof Element &&
+        root.contains(e.target) &&
+        e.target.closest('[data-part="tour-shade"]') !== null
+      )
+        e.stopPropagation()
+    }
+    root.addEventListener("wheel", stop, { passive: false })
+    root.addEventListener("touchmove", stop, { passive: false })
+    addEventListener("pointerdown", hold, true)
+    return () => {
+      root.removeEventListener("wheel", stop)
+      root.removeEventListener("touchmove", stop)
+      removeEventListener("pointerdown", hold, true)
+    }
+  })
 
   // 단계가 바뀌면 설명 카드 제목으로 초점(낭독기가 새 단계를 읽음)
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true })
   }, [])
 
-  const place = placeCard({
+  const placed = placeCard({
     hole,
     card: size,
     view,
     gap: tokenPx("--kui-k"),
     margin: tokenPx("--kui-gut"),
   })
-  // 그리기 전 첫 그림(카드 크기를 모름)은 감춤 — 왼쪽 위에서 튀어 오지 않게
-  const measured = size.width > 0
+  // 볼 곳이 멈추기 전에는 앞 단계 자리 그대로(카드 · 밝힌 칸이 팝오버가 열리는 움직임을 따라 흔들리지 않게)
+  const place =
+    !still && from !== undefined
+      ? { ...placed, top: from.top, left: from.left }
+      : placed
+  // 그리기 전 첫 그림(카드 크기를 모름) · 처음 열 때 볼 곳이 멈추기 전은 감춤 — 엉뚱한 자리에서 튀어 오지 않게
+  const measured = size.width > 0 && (still || from !== undefined)
   // 붙인 카드가 화면보다 긴 볼 곳(좁은 화면의 수치 카드 여섯)을 덮으면 밝힌 칸을 카드에 가리지 않는 쪽까지만
   const shown =
     place.side === "dock"
       ? clipHole(hole, place, size, tokenPx("--kui-k"))
       : hole
+  // 이 단계의 자리를 적어 둠 — 다음 단계가 여기서 출발
+  const spotTop = place.top
+  const spotLeft = place.left
+  useEffect(() => {
+    if (measured)
+      onSpot({
+        hole,
+        top: spotTop,
+        left: spotLeft,
+        width: size.width,
+        height: size.height,
+      })
+  }, [measured, hole, spotTop, spotLeft, size.width, size.height, onSpot])
 
   return createPortal(
+    // data-react-aria-top-layer: 어두운 막 · 카드를 누른 것을 팝오버(React Aria)가 「바깥 누름」으로 보지 않음 — 밝힌 곳의 기기 카드가 닫히지 않게
     <div
+      ref={shadeRef}
       className="vso-tour"
       data-part="tour"
+      data-react-aria-top-layer=""
       data-tour-step={step.kind === "intro" ? "intro" : step.step.id}
       data-side={place.side}
+      data-moving={moving ? "true" : undefined}
+      data-still={still ? "true" : "false"}
       data-missing={missing ? "true" : undefined}
     >
       <Shade hole={shown} view={view} />
@@ -392,6 +576,9 @@ function clipHole(
   return hole
 }
 
+/** 어두운 막을 눌러도 초점이 옮겨 가지 않음(밝힌 곳의 팝오버는 초점이 밖으로 나가면 닫힘) */
+const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault()
+
 /** 어둡게 덮는 네 조각(밝힌 칸 둘레) + 밝힌 칸 테두리 — 짚을 곳이 없으면 한 장 */
 function Shade({
   hole,
@@ -405,6 +592,7 @@ function Shade({
       <div
         className="vso-tour-shade"
         data-part="tour-shade"
+        onMouseDown={keepFocus}
         style={{ inset: 0 }}
       />
     )
@@ -415,11 +603,13 @@ function Shade({
       <div
         className="vso-tour-shade"
         data-part="tour-shade"
+        onMouseDown={keepFocus}
         style={{ top: 0, left: 0, width: view.width, height: hole.top }}
       />
       <div
         className="vso-tour-shade"
         data-part="tour-shade"
+        onMouseDown={keepFocus}
         style={{
           top: bottom,
           left: 0,
@@ -430,6 +620,7 @@ function Shade({
       <div
         className="vso-tour-shade"
         data-part="tour-shade"
+        onMouseDown={keepFocus}
         style={{
           top: hole.top,
           left: 0,
@@ -440,6 +631,7 @@ function Shade({
       <div
         className="vso-tour-shade"
         data-part="tour-shade"
+        onMouseDown={keepFocus}
         style={{
           top: hole.top,
           left: right,
