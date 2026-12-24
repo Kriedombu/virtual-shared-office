@@ -40,5 +40,5 @@ export const doc = (path: string): string => `${urls.repo}/blob/main/${path}`
 export const demoLink = (base: string, role: string): string =>
   `${base}/?demo=${role}`
 
-/** 데스크톱 문서(README 시안 A — 주제별 파일 docs/데스크톱.md) */
-export const desktopDoc = doc("docs/데스크톱.md")
+/** 데스크톱 문서 docs/데스크톱.md(README 시안 A — 주제별 파일 · 한글 이름은 퍼센트 꼴) */
+export const desktopDoc = doc("docs/%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1.md")

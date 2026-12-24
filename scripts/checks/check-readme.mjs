@@ -59,7 +59,7 @@ export const TOPICS = {
   ],
   "docs/데스크톱.md": [
     "여는 법",
-    "우선 지원 운영체제",
+    "지원 운영체제 — macOS · Windows · Linux",
     "Electron 판과 그 대가",
     "운영체제 수준에서 보장하지 못하는 것",
     "설치 — 서명 · 공증 없음",
