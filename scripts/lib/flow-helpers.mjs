@@ -2208,6 +2208,28 @@ export async function bookForm(page, { room, title, ...times }) {
   return dialog
 }
 
+/**
+ * 칸을 채우고 그 칸의 읽어 주기(라이브 영역 — kriedombu-ui use-field-live)에 text가 들 때까지.
+ * 읽어 준 글은 4초 뒤 치워지므로(같은 파일 CLEAR_MS) 채운 바로 뒤에만 본다 — 다른 단계(날짜 · 시각 고르기 · 보내기)를 거친 뒤 읽던
+ * 36 W3-52는 누름마다 자리 잡기가 늘자 리눅스 웹킷에서 4초를 넘겨 매번 빨강(맥 잼: 알림 → 확인 1.4초 → 2.0초 · 검증기록 09 §7-7).
+ * 라이브 영역 글을 읽는 곳은 여기 하나 — 실행기가 다른 곳을 막는다
+ */
+export async function fillAndHear(field, value, text, timeout = 3_000) {
+  await field.fill(value)
+  await waitFor(
+    `「${text}」 읽어 주기`,
+    async () =>
+      field.evaluate((el, want) => {
+        for (let up = el.parentElement; up; up = up.parentElement) {
+          const live = up.querySelector("[data-field-live]")
+          if (live) return (live.textContent ?? "").includes(want)
+        }
+        return false
+      }, text),
+    { timeout }
+  )
+}
+
 /** 「12:00」 꼴(Asia/Seoul) */
 export function seoulHm(ms) {
   return new Date(ms + SEOUL).toISOString().slice(11, 16)
