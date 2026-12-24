@@ -5,8 +5,11 @@
 // - 「/suggestions」 승인형 제안(A-6 — 판정 표 19 · 처리됨 탭 `?tab=done` · 고른 제안 `?suggestion=`)
 // - 세션 없이 안쪽 주소면 「/」로(로그아웃 뒤 뒤로 가기로 A-1이 보이지 않음 — AD-5) · 세션이 있는데 「/」면 A-1로(새로고침 — AD-5)
 // - 저장소에 관리자 · 운영자가 아닌 토큰이 있으면(다른 앱의 세션 · 단말 세션) 거절 — 화면 A-1 - A-3를 그리지 않고 실시간에 붙지 않는다(AD-3)
+// - 주소 `?demo=<역할>`(허브 역할 단추 — 업계 대조 H2 · web `App.tsx`와 같은 꼴)이면 S-1의 같은 데모 로그인을 바로 한다. 다른 역할 세션이 있으면 S-1을 그려
+//   그 역할로 다시 들어간다(로그아웃은 다른 탭에도 알리므로 부르지 않는다) · 같은 역할이면 그대로 · 매개변수는 처음 그릴 때 주소에서 지운다
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createApiClient } from "@vso/api"
+import { demoRoleOf, withoutDemo } from "@vso/core"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { httpUrl, wsUrl } from "./config.ts"
 import { Live, renewToken } from "./live.ts"
@@ -37,6 +40,9 @@ const queryClient = new QueryClient({
   },
 })
 const api = createApiClient({ baseUrl: httpUrl })
+
+/** 주소로 받는 역할 — S-1 단추 둘 */
+const DEMO_ROLES = ["admin", "operator"] as const
 
 const INSIDE: readonly string[] = [
   paths.status,
@@ -77,6 +83,25 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
   const pathname = usePathname()
   const search = useSearch()
   const live = useLive(store, session)
+  // 주소의 역할(처음 그릴 때 한 번 읽음 — 지우는 것은 effect에서)
+  const [wanted, setWanted] = useState(() =>
+    demoRoleOf(location.search, DEMO_ROLES)
+  )
+  useEffect(() => {
+    const next = withoutDemo(location.search)
+    if (next !== location.search)
+      navigate(`${location.pathname}${next}${location.hash}`, {
+        replace: true,
+      })
+  }, [])
+  useEffect(() => {
+    if (wanted !== undefined && session?.account.role === wanted)
+      setWanted(undefined)
+  }, [wanted, session])
+  const switching =
+    wanted !== undefined &&
+    session !== undefined &&
+    session.account.role !== wanted
   // 로그인한 주체의 REST — 토큰은 부를 때마다 세션에서(다시 로그인하면 새 토큰)
   const authed = useMemo(
     () =>
@@ -99,11 +124,17 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
       navigate(paths.status, { replace: true })
   }, [session, inside, pathname])
 
-  if (session === undefined || !inside)
+  if (session === undefined || !inside || switching)
     return (
       <QueryClientProvider client={queryClient}>
-        {session === undefined ? (
-          <Login api={api} sessions={store} rejected={rejected} />
+        {session === undefined || switching ? (
+          <Login
+            api={api}
+            sessions={store}
+            rejected={rejected}
+            demoRole={wanted}
+            onDemoDone={() => setWanted(undefined)}
+          />
         ) : null}
       </QueryClientProvider>
     )

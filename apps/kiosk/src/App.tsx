@@ -3,7 +3,10 @@
 // - 새로고침: sessionStorage의 갱신 자격으로 새 토큰을 받아 이어 간다(KI-36 2) · 탭을 닫으면 사라진다(KI-25)
 //   Electron(apps/desktop) 안이면 운영체제 보안 저장소의 갱신 자격으로 — 앱을 다시 띄워도 이어 간다(판정 표 12 DT-30a · terminal.ts credentialStore)
 // - 실시간 연결은 단말 하나에 하나 — 토큰만 바뀐 갱신은 같은 연결이 새 토큰으로 다시 붙는다(live.ts)
+// - 주소 `?demo=trial`(허브 역할 단추 — 업계 대조 H2)이면 K-1 「문 앞 단말 체험 시작」(첫째 단추)을 누른 것과 같은 길로 바로 시작한다
+//   — 단추처럼 저장된 갱신 자격을 지우고 체험 단말로(그래서 이어 가기 restore는 부르지 않음) · 매개변수는 처음 그릴 때 주소에서 지운다
 import { createApiClient, type ApiClient } from "@vso/api"
+import { demoRoleOf, withoutDemo } from "@vso/core"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { httpUrl, wsUrl } from "./config.ts"
 import { Door } from "./door/Door.tsx"
@@ -56,9 +59,21 @@ export function App({ terminals }: { readonly terminals?: TerminalStore }) {
       ),
     [store]
   )
+  // 주소의 체험 요청(처음 그릴 때 한 번 읽음 — StrictMode 두 번 effect에도 같은 값이라 startTrial의 「두 번 눌러도 요청 하나」가 막음)
+  const [trial] = useState(
+    () => demoRoleOf(location.search, ["trial"] as const) !== undefined
+  )
   useEffect(() => {
-    void store.restore()
-  }, [store])
+    const next = withoutDemo(location.search)
+    if (next !== location.search)
+      history.replaceState(
+        history.state,
+        "",
+        `${location.pathname}${next}${location.hash}`
+      )
+    if (trial) void store.startTrial("door")
+    else void store.restore()
+  }, [store, trial])
 
   const session = state.kind === "ready" ? state.session : undefined
   const live = useLive(store, api, session?.terminal.terminalId)

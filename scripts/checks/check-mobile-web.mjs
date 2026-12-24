@@ -486,6 +486,53 @@ async function main() {
       await c.close()
     }
 
+    // M-0 주소 역할(허브 역할 단추 — 업계 대조 H2 · 화면 정리 H-1 「바뀌는 다른 화면」) — `?demo=operator`면 단추를 누른 것과 같은 길로 바로 들어가고
+    // 주소에서 지움 · 로그아웃 뒤 M-0을 다시 그려도 다시 들어가지 않음(다음 요청이 사람이 누른 단추 것) · 받지 않는 값은 평소 M-0(첫 요청이 누른 단추 것)
+    for (const [query, want] of [
+      ["?demo=operator", ["demo-operator", "demo-user"]],
+      ["?demo=kiosk", ["demo-user"]],
+    ]) {
+      const where = `M-0 주소 역할 ${query}`
+      const c = await page()
+      const logins = []
+      c.p.on("request", (r) => {
+        if (r.method() === "POST" && new URL(r.url()).pathname === "/api/login")
+          logins.push(r.postDataJSON()?.userId)
+      })
+      await c.p.goto(`${site.url}/${query}`, { waitUntil: "domcontentloaded" })
+      if (query === "?demo=operator") {
+        await c.p
+          .getByText("운영자로 들어와 있습니다")
+          .filter({ visible: true })
+          .waitFor({ timeout: STEP_MS })
+          .catch(() => {
+            throw new Error(
+              `${where}: 운영자로 바로 들어가지 않음 — 주소 ${c.p.url()} · 로그인 요청 ${logins.join(" · ") || "없음"}`
+            )
+          })
+        await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+        await c.p.getByTestId("sign-out").click()
+      }
+      await c.p
+        .getByTestId("login-user")
+        .click({ timeout: STEP_MS })
+        .catch(() => {
+          throw new Error(
+            `${where}: M-0 「일반 사용자」 단추를 누르지 못함 — 주소 ${c.p.url()} · 로그인 요청 ${logins.join(" · ") || "없음"}`
+          )
+        })
+      await shown(c.p, "connection-server").waitFor({ timeout: STEP_MS })
+      if (new URL(c.p.url()).search !== "")
+        failures.push(`${where}: 주소에 demo가 남음 — ${c.p.url()}`)
+      if (logins.join(" ") !== want.join(" "))
+        failures.push(
+          `${where}: 로그인 요청 ${logins.join(" · ") || "없음"}(기대 ${want.join(" · ")})`
+        )
+      if (c.errors.length > 0)
+        failures.push(`${where}: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
     const { p, errors, posts, close } = await page()
     await p.goto(site.url, { waitUntil: "domcontentloaded" })
     await p.getByTestId("login-user").waitFor({ timeout: STEP_MS })

@@ -1,8 +1,11 @@
 // 앱 — 주소마다 화면 하나. 세션(데모 로그인 토큰)이 있으면 실시간 연결 하나를 세션 동안 살린다(화면을 옮겨도 다시 붙지 않음)
 // - 「/」 데모 로그인(S-1) · 「/dashboard」 관제(W-1) · 「/control」 도면 제어(W-2) · 「/rooms」 회의실 예약 · 재실(W-3)
 // - 세션 없이 안쪽 주소면 「/」로(로그아웃 뒤 뒤로 가기로 W-1이 보이지 않음 — W1-10) · 세션이 있는데 「/」면 W-1로(새로고침 — W1-9 2번)
+// - 주소 `?demo=<역할>`(허브 역할 단추 — 업계 대조 H2)이면 S-1의 같은 데모 로그인을 바로 한다. 이 탭에 다른 역할 세션이 있으면 S-1을 그려 그 역할로 다시 들어간다
+//   (로그아웃은 다른 탭에도 알리므로 부르지 않는다) · 같은 역할이면 그대로 · 매개변수는 처음 그릴 때 주소에서 지운다
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createApiClient } from "@vso/api"
+import { demoRoleOf, withoutDemo } from "@vso/core"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { httpUrl, wsUrl } from "./config.ts"
 import { Control } from "./control/Control.tsx"
@@ -31,6 +34,9 @@ const queryClient = new QueryClient({
 })
 const api = createApiClient({ baseUrl: httpUrl })
 
+/** 주소로 받는 역할 — S-1 단추 셋 */
+const DEMO_ROLES = ["user", "operator", "admin"] as const
+
 /** 세션 하나에 연결 하나 — 세션(사용자)이 바뀌면 새로. 토큰만 바뀐 것(다시 로그인)은 그대로 */
 function useLive(
   sessions: SessionStore,
@@ -56,6 +62,25 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
   const session = useSyncExternalStore(store.subscribe, store.get)
   const pathname = usePathname()
   const live = useLive(store, session)
+  // 주소의 역할(처음 그릴 때 한 번 읽음 — 지우는 것은 effect에서)
+  const [wanted, setWanted] = useState(() =>
+    demoRoleOf(location.search, DEMO_ROLES)
+  )
+  useEffect(() => {
+    const next = withoutDemo(location.search)
+    if (next !== location.search)
+      navigate(`${location.pathname}${next}${location.hash}`, {
+        replace: true,
+      })
+  }, [])
+  useEffect(() => {
+    if (wanted !== undefined && session?.account.role === wanted)
+      setWanted(undefined)
+  }, [wanted, session])
+  const switching =
+    wanted !== undefined &&
+    session !== undefined &&
+    session.account.role !== wanted
   // 로그인한 주체의 REST(장애 주입 — W2-10). 토큰은 부를 때마다 세션에서(다시 로그인하면 새 토큰)
   const authed = useMemo(
     () =>
@@ -80,10 +105,17 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
       navigate(paths.dashboard, { replace: true })
   }, [session, inside])
 
-  if (session === undefined || !inside)
+  if (session === undefined || !inside || switching)
     return (
       <QueryClientProvider client={queryClient}>
-        {session === undefined ? <Login api={api} sessions={store} /> : null}
+        {session === undefined || switching ? (
+          <Login
+            api={api}
+            sessions={store}
+            demoRole={wanted}
+            onDemoDone={() => setWanted(undefined)}
+          />
+        ) : null}
       </QueryClientProvider>
     )
 

@@ -3,6 +3,8 @@
 //   FocusPage에는 패널 아래 슬롯이 없어 그 한 줄을 패널 안 맨 끝에 둔다
 // 상태(판정 표 07 W1-1-W1-10): 기본 · 로딩(스켈레톤 · 누른 단추 처리 중) · 빈 · 오류(Alert danger + 다시 시도) · 성공(W-1로)
 //   역할 단추마다 처음부터(비밀번호 칸 없음 — 데모 계정은 /api/demo-accounts가 내줌) · 로컬로 들어가는 길 없음(플랜 412행)
+// 주소 `?demo=<역할>`(App이 읽어 demoRole로 넘김 — 업계 대조 H2)이면 목록을 받은 뒤 그 역할 단추를 누른 것과 같은 길로 한 번 들어간다
+//   그 역할 계정이 목록에 없으면 onDemoDone(평소 S-1) · 실패는 단추를 누른 때와 같은 얼럿
 import type { ApiClient } from "@vso/api"
 import { useDemoAccounts } from "@vso/api/hooks"
 import {
@@ -17,7 +19,7 @@ import {
   SkeletonGroup,
   Stack,
 } from "kriedombu-ui"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { messages } from "../messages.ts"
 import { navigate, paths } from "../router.ts"
 import type { SessionStore } from "../session.ts"
@@ -30,9 +32,15 @@ const ORDER = ["user", "operator", "admin"] as const
 export function Login({
   api,
   sessions,
+  demoRole,
+  onDemoDone,
 }: {
   readonly api: ApiClient
   readonly sessions: SessionStore
+  /** 주소로 받은 역할 — 있으면 목록을 받은 뒤 바로 그 역할로 */
+  readonly demoRole?: (typeof ORDER)[number] | undefined
+  /** 주소 역할을 다 씀(들어감 · 그 역할 계정이 없음) */
+  readonly onDemoDone?: () => void
 }) {
   const accounts = useDemoAccounts(api)
   const [pending, setPending] = useState<string | undefined>(undefined)
@@ -60,6 +68,7 @@ export function Login({
         },
       })
       navigate(paths.dashboard, { replace: true })
+      onDemoDone?.()
     } catch {
       setFailed(true)
     } finally {
@@ -74,6 +83,17 @@ export function Login({
       ORDER.indexOf(b.role as (typeof ORDER)[number])
   )
   const unreachable = failed || accounts.isError
+
+  // 주소 역할 — 목록이 오면 한 번만(StrictMode 두 번 effect · 다시 그림에도 요청 하나)
+  const demoTried = useRef(false)
+  useEffect(() => {
+    if (demoRole === undefined || list === undefined || demoTried.current)
+      return
+    demoTried.current = true
+    const a = list.find((x) => x.role === demoRole)
+    if (a === undefined) onDemoDone?.()
+    else void enter(a.userId)
+  })
 
   return (
     <PlainFrame>
