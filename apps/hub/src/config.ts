@@ -40,7 +40,5 @@ export const doc = (path: string): string => `${urls.repo}/blob/main/${path}`
 export const demoLink = (base: string, role: string): string =>
   `${base}/?demo=${role}`
 
-/** README 데스크톱 절(「## 데스크톱 키오스크 앱(apps/desktop)」의 GitHub 앵커 — 퍼센트 꼴) */
-export const desktopDoc = doc(
-  "README.md#%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1-%ED%82%A4%EC%98%A4%EC%8A%A4%ED%81%AC-%EC%95%B1appsdesktop"
-)
+/** 데스크톱 문서 docs/데스크톱.md(README 시안 A — 주제별 파일 · 한글 이름은 퍼센트 꼴) */
+export const desktopDoc = doc("docs/%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1.md")

@@ -230,7 +230,7 @@ export const sessionAsAccount = (
   zoneIds: [...(a.zoneIds ?? [])],
 })
 
-// ── 재시작되면 돌아가는 것(AD-14 — 플랜 3장 3번 표 283-295행 · README 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」) ──
+// ── 재시작되면 돌아가는 것(AD-14 — 플랜 3장 3번 표 283-295행 · docs/운영.md 「서버가 잠들거나 다시 뜰 때 처음으로 돌아가는 것」) ──
 
 export type RevertKind = "seed" | "gone"
 export type RevertRow = {
@@ -243,7 +243,7 @@ export const REVERTS: readonly RevertRow[] = [
   { id: "permissions", kind: "seed" },
   { id: "terminals", kind: "seed" },
   { id: "reservations", kind: "seed" },
-  // 자동화 규칙(D-059 10번 — 플랜 표에 더한 줄 · README 「다시 뜬 뒤」 표와 같음)
+  // 자동화 규칙(D-059 10번 — 플랜 표에 더한 줄 · docs/운영.md 「재시작된 뒤」 표와 같음)
   { id: "rules", kind: "seed" },
   // 승인형 제안(판정 표 19 SG-18 — 시드 제안 셋 · 이력 사라짐)
   { id: "suggestions", kind: "seed" },
