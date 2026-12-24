@@ -1,7 +1,8 @@
 // 데모 시나리오 안내(관리자 웹 몫 — 업계 대조 D2 · D5 · D8 · 화면 정리 G-1 · D-083) — 화면 없는 표
 // 시나리오 셋마다 해 볼 것 · 줄마다 설명 한 줄(글은 messages.ts guide.steps) · 가는 곳(이 앱 안 주소) · 밝힐 곳(그 화면의 `data-part` — 여럿이면 보이는 첫 것)
 // - 목록 화면은 표와 빈 상태를 함께 적는다 — 처음 상태(명령 0건 · 규칙 · 제안을 모두 지움)에서는 표 대신 빈 상태가 그려져 짚을 곳을 못 찾았다(D-083)
-// - 역할이 할 수 없는 줄은 roles — 그 밖의 역할에는 「관리자로 들어가면 해 볼 수 있습니다」
+// - 역할마다 줄이 다르다(사용자 2026-12-25 「일반 사용자, 운영자, 관리자의 데모안내가 달라야하지 않을까?」 · D-092): 관리자 = 여덟 ·
+//   운영자 = 관리자만 하는 줄(초기화 · 제어 기록 · 사용자 권한 · 단말 등록 코드)을 뺀 넷. 할 수 없는 줄을 보이던 꼴은 뺐다
 // - 판정 표 링크 · 「다 봄」 체크 상자는 두지 않는다(D-065 — 데모 화면에 개발 기록을 싣지 않음)
 import type { SessionAccount } from "../session.ts"
 import { paths } from "../router.ts"
@@ -24,8 +25,8 @@ export type GuideStep = {
   readonly href: string
   /** 밝힐 곳 — 그 화면 요소의 data-part(여럿이면 보이는 첫 것 — 표 · 빈 상태) */
   readonly parts: readonly string[]
-  /** 해 볼 수 있는 역할 — 없으면 모두 */
-  readonly roles?: readonly SessionAccount["role"][]
+  /** 관리자만 하는 줄 — 운영자 둘러보기에 넣지 않는다 */
+  readonly adminOnly?: true
 }
 
 export type Scenario = {
@@ -42,7 +43,7 @@ export const SCENARIOS: readonly Scenario[] = [
         id: "server-reset",
         href: paths.status,
         parts: ["reset-open"],
-        roles: ["admin"],
+        adminOnly: true,
       },
     ],
   },
@@ -53,7 +54,7 @@ export const SCENARIOS: readonly Scenario[] = [
         id: "control-log",
         href: paths.controlLog,
         parts: ["control-log-table", "control-log-empty"],
-        roles: ["admin"],
+        adminOnly: true,
       },
       {
         id: "control-rules",
@@ -79,20 +80,25 @@ export const SCENARIOS: readonly Scenario[] = [
         id: "flow-users",
         href: paths.users,
         parts: ["users-table"],
-        roles: ["admin"],
+        adminOnly: true,
       },
       {
         id: "flow-terminal",
         href: paths.terminals,
         parts: ["issue-open"],
-        roles: ["admin"],
+        adminOnly: true,
       },
     ],
   },
 ]
 
-/** 그 역할이 해 볼 수 있는 줄인지 */
-export const canTry = (
-  step: GuideStep,
+/** 그 역할의 시나리오 — 운영자(관리자 웹은 관리자 · 운영자만 들어옴)는 관리자만 하는 줄을 뺌 · 빈 시나리오는 뺌 */
+export function scenariosFor(
   role: SessionAccount["role"]
-): boolean => step.roles === undefined || step.roles.includes(role)
+): readonly Scenario[] {
+  if (role === "admin") return SCENARIOS
+  return SCENARIOS.map((sc) => ({
+    ...sc,
+    steps: sc.steps.filter((st) => st.adminOnly !== true),
+  })).filter((sc) => sc.steps.length > 0)
+}

@@ -1,7 +1,9 @@
 // 데모 시나리오 안내(판정 표 07 W1-52 · 화면 정리 G-1 · 업계 대조 D2 · D5 · D8) — 화면 없는 표
 // 시나리오 셋마다 해 볼 것 3-5줄 · 줄마다 설명 한 줄(글은 messages.ts shell.guide.steps) · 가는 곳
 // - 가는 곳: 웹 안 화면은 앱 안 이동(페이지를 새로 부르지 않음) · 관리자 웹 · 키오스크는 새 탭(주소 밑은 config.ts)
-// - 역할이 할 수 없는 줄은 roles — 그 밖의 역할에는 「관리자로 들어가면 해 볼 수 있습니다」
+// - 역할마다 시나리오가 다르다(사용자 2026-12-25 「일반 사용자, 운영자, 관리자의 데모안내가 달라야하지 않을까?」 · D-092):
+//   관리자 = 줄 열 · 운영자 = 관리자 웹 등록 코드 줄을 뺀 아홉 · 일반 사용자 = 예약부터(예약한 방의 기기만 보이고 예약 시간에만 제어 — D-014)
+//   할 수 없는 줄을 보이고 「관리자로 들어가면」이라 적던 꼴은 그 역할 화면과 맞지 않아 뺐다(그 역할 둘러보기에 아예 넣지 않음)
 // - 판정 표 링크 · 「다 봄」 체크 상자는 두지 않는다(D-065 — 데모 화면에 개발 기록을 싣지 않음)
 // - 예시 GIF가 있는 줄은 그 줄에 「예시 보기」 → 대화상자(EXAMPLES · ExampleDialog.tsx — D-071)
 import type { SessionAccount } from "../session.ts"
@@ -18,8 +20,11 @@ export type StepId =
   | "flow-book"
   | "flow-admin"
   | "flow-kiosk"
+  | "user-control"
 
-export type ScenarioId = "live" | "command" | "flow"
+export type ScenarioId = "live" | "command" | "flow" | "book"
+
+export type Role = SessionAccount["role"]
 
 export type Target =
   /** 웹 안 화면 — 앱 안 이동 */
@@ -30,8 +35,6 @@ export type Target =
 export type GuideStep = {
   readonly id: StepId
   readonly target: Target
-  /** 해 볼 수 있는 역할 — 없으면 모두 */
-  readonly roles?: readonly SessionAccount["role"][]
 }
 
 export type Scenario = {
@@ -42,6 +45,7 @@ export type Scenario = {
 /** 시연용 조명(장애 주입이 걸리는 기기 — D-010 9번) */
 const DEMO_LIGHT = "room-a-light-1"
 
+/** 관리자 — 줄 열 */
 export const SCENARIOS: readonly Scenario[] = [
   {
     id: "live",
@@ -57,7 +61,6 @@ export const SCENARIOS: readonly Scenario[] = [
       {
         id: "live-ack",
         target: { kind: "web", href: paths.dashboard },
-        roles: ["admin", "operator"],
       },
       {
         id: "live-drop",
@@ -92,7 +95,6 @@ export const SCENARIOS: readonly Scenario[] = [
       {
         id: "flow-admin",
         target: { kind: "admin" },
-        roles: ["admin"],
       },
       {
         id: "flow-kiosk",
@@ -101,6 +103,46 @@ export const SCENARIOS: readonly Scenario[] = [
     ],
   },
 ]
+
+/** 운영자 — 관리자 웹의 키오스크 등록 코드(관리자만)를 뺀 아홉 */
+const OPERATOR_SCENARIOS: readonly Scenario[] = SCENARIOS.map((sc) => ({
+  ...sc,
+  steps: sc.steps.filter((st) => st.id !== "flow-admin"),
+}))
+
+/** 일반 사용자 — 예약부터: 예약해야 그 방의 기기가 보이고(보기) 예약 시간이 시작돼야 제어한다(D-014) */
+const USER_SCENARIOS: readonly Scenario[] = [
+  {
+    id: "book",
+    steps: [{ id: "flow-book", target: { kind: "web", href: paths.rooms } }],
+  },
+  {
+    id: "live",
+    steps: [
+      { id: "live-refresh", target: { kind: "web", href: paths.dashboard } },
+      { id: "live-anomaly", target: { kind: "web", href: paths.dashboard } },
+    ],
+  },
+  {
+    id: "command",
+    steps: [
+      { id: "user-control", target: { kind: "web", href: paths.control } },
+    ],
+  },
+  {
+    id: "flow",
+    steps: [{ id: "flow-kiosk", target: { kind: "kiosk" } }],
+  },
+]
+
+/** 그 역할의 시나리오 */
+export function scenariosFor(role: Role): readonly Scenario[] {
+  return role === "admin"
+    ? SCENARIOS
+    : role === "operator"
+      ? OPERATOR_SCENARIOS
+      : USER_SCENARIOS
+}
 
 /** 줄 아래 「예시 보기」의 짧은 GIF와 멈춘 그림(마지막 장면) — 웹 public/guide/ · 찍는 법은 D-071 */
 export type Example = { readonly gif: string; readonly poster: string }
@@ -113,9 +155,3 @@ export const EXAMPLES: Partial<Record<StepId, Example>> = {
     poster: guideAsset("flow-book.png"),
   },
 }
-
-/** 그 역할이 해 볼 수 있는 줄인지 */
-export const canTry = (
-  step: GuideStep,
-  role: SessionAccount["role"]
-): boolean => step.roles === undefined || step.roles.includes(role)

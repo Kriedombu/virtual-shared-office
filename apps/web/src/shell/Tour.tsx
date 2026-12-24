@@ -1,7 +1,11 @@
 // 데모 안내 둘러보기(스포트라이트 투어 — 사용자 2026-12-23 「데모 안내 누르면 오버레이가 뜨고 봐야하는 곳은 오버레이가 비어있고 옆에 설명이 뜨면」 · D-077)
 // 레퍼런스: Atlassian Spotlight(어둡게 덮고 볼 곳만 밝힘 · 건너뛰기 · 닫기) · Adobe Spectrum Coach mark(단계 수 · 이전 · 다음 이름) ·
 //   eBay Tourtip(닫기 단추 · 사람이 닫을 때까지 남음) · 접근성: 단계가 바뀌면 설명 카드 제목으로 초점 · 비모달 대화상자 · Esc로 닫음
-// - 화면 사이를 오가므로 셸(Shell)에 하나 — 페이지가 바뀌어도 이어진다. 시작은 페이지 머리 「데모 안내」 단추 · W-1 첫 방문에 저절로 한 번
+// - 화면 사이를 오가므로 셸(Shell)에 하나 — 페이지가 바뀌어도 이어진다. 시작은 페이지 머리 「데모 안내」 단추
+// - 들어올 때마다(탭 하나에 한 번) 첫 안내가 저절로 뜬다 · 「오늘 하루 보지 않기」면 그날(한국 날짜)은 뜨지 않음 · 닫으면 「데모 안내」 단추 자리를 한 장 짚는다
+//   (사용자 2026-12-25 「처음 페이지를 방문하면 데모 안내 팝업이 뜨면 좋을거같아. 오늘 하루 보지 않기 버튼을 추가하고, 닫을때는 데모 안내 버튼의 위치를 안내」 · D-092)
+// - 단계는 역할마다(관리자 · 운영자 · 일반 사용자 — guide.ts scenariosFor · D-092)
+// - 창 크기가 바뀌어 짚을 곳이 사라지면(좁고 넓은 배치가 바뀌며 기기 카드 팝오버가 닫혀 주소에서 빠짐) 그 단계 화면으로 한 번 다시 간다(D-092)
 // - 단계를 옮길 때(이전 · 다음 · 그 화면으로 가기)만 앱 안 이동 — 밝힌 곳 안에서 사람이 옮긴 화면은 끌어오지 않는다
 // - 어두운 곳은 누름을 막고(네 조각), 밝힌 곳은 그대로 눌러 볼 수 있다. 짚을 곳이 화면에 없으면 가운데 카드 + 「그 화면으로 가기」
 // - 겹침 순서는 HeroUI 오버레이 층 + 1(기기 카드 팝오버 위) — 예시 대화상자(모달)를 여는 동안은 투어를 내린다
@@ -33,12 +37,19 @@ import {
   type Ref,
 } from "react"
 import { createPortal } from "react-dom"
+import { seoulDate } from "@vso/core"
 import { adminUrl, kioskUrl } from "../config.ts"
 import { messages } from "../messages.ts"
 import { navigate } from "../router.ts"
 import { AccountContext } from "./account.ts"
 import { ExampleDialog, type ExampleText } from "./ExampleDialog.tsx"
-import { EXAMPLES, SCENARIOS, canTry, type StepId } from "./guide.ts"
+import {
+  EXAMPLES,
+  scenariosFor,
+  type Role,
+  type ScenarioId,
+  type StepId,
+} from "./guide.ts"
 import {
   TOUR_NARROW_PX,
   holeOf,
@@ -53,6 +64,19 @@ const s = messages.shell
 const g = s.guide
 const tt = s.tour
 const exampleText: Partial<Record<StepId, ExampleText>> = g.example.steps
+
+/** 역할마다 시나리오 이름 · 줄 글(관리자 글이 바탕 — 운영자 · 일반 사용자는 다른 줄만 덮음) */
+function scenarioLabel(role: Role, id: ScenarioId): string {
+  return role === "user" ? g.userScenarios[id] : g.scenarios[id]
+}
+function stepText(role: Role, id: StepId): { text: string; check: string } {
+  const over: Partial<Record<StepId, { text: string; check: string }>> =
+    role === "user" ? g.userSteps : role === "operator" ? g.operatorSteps : {}
+  return over[id] ?? g.steps[id]
+}
+
+/** 창 크기가 바뀐 뒤 이만큼 지나도 짚을 곳이 없으면 그 단계 화면으로 한 번 다시 간다 */
+const RESIZE_RETRY_MS = 400
 
 /** 짚을 곳이 이 시간 안에 나타나지 않으면 「찾지 못함」 — 화면이 처음 그려지는 시간(로딩 Skeleton) 몫 */
 const MISSING_AFTER_MS = 4000
@@ -72,22 +96,37 @@ const STILL_GIVE_MS = 1500
 /** 한 자리에서 다음 자리로 옮기는 시간 — app.css `--kui-motion-slow-01`과 같음(옮김이 끝나면 그림마다 바로 따라감) */
 const MOVE_MS = 300
 
-/** 저장 키 — 값 "collapsed"면 W-1 첫 방문에도 저절로 열지 않는다(앞 Drawer · 카드의 키 · 값 그대로 — 이미 닫아 본 브라우저는 다시 열리지 않음) */
+/** 저장 키 — 값 「hide:<한국 날짜>」면 그날은 저절로 열지 않는다(오늘 하루 보지 않기). 앞 값 "collapsed"(한 번 닫으면 다시 안 뜸)는 읽지 않는다 */
 export const DEMO_CARD_KEY = "vso-web-demo-card"
 
-export function readClosed(): boolean {
+/** 이 탭에서 이미 저절로 띄웠는지(sessionStorage) — 화면을 옮길 때마다 다시 뜨지 않게 */
+const SHOWN_KEY = "vso-web-demo-shown"
+
+const hideValue = (now: number) => `hide:${seoulDate(now)}`
+
+/** 들어올 때 첫 안내를 저절로 띄울지 */
+export function shouldAutoOpen(now = Date.now()): boolean {
   try {
-    return localStorage.getItem(DEMO_CARD_KEY) === "collapsed"
+    if (sessionStorage.getItem(SHOWN_KEY) !== null) return false
+    return localStorage.getItem(DEMO_CARD_KEY) !== hideValue(now)
   } catch {
-    return false
+    return true
   }
 }
 
-function writeClosed(): void {
+function markShown(): void {
   try {
-    localStorage.setItem(DEMO_CARD_KEY, "collapsed")
+    sessionStorage.setItem(SHOWN_KEY, "1")
   } catch {
-    // 저장이 막힌 브라우저 — 이 화면에 있는 동안만 닫힘
+    // 저장이 막힌 브라우저 — 들어올 때마다 뜸
+  }
+}
+
+function hideToday(): void {
+  try {
+    localStorage.setItem(DEMO_CARD_KEY, hideValue(Date.now()))
+  } catch {
+    // 저장이 막힌 브라우저 — 이 화면에 있는 동안만
   }
 }
 
@@ -190,8 +229,12 @@ const same = (a: Box | undefined, b: Box | undefined) =>
     Math.round(a.height) === Math.round(b.height))
 
 export function TourProvider({ children }: { readonly children: ReactNode }) {
-  const steps = useMemo(() => tourSteps(), [])
+  const account = useContext(AccountContext)
+  const role: Role = account?.role ?? "user"
+  const steps = useMemo(() => tourSteps(role), [role])
   const [index, setIndex] = useState<number | undefined>(undefined)
+  // 닫은 뒤 「데모 안내」 단추 자리를 짚는 한 장
+  const [pointer, setPointer] = useState(false)
   // 지금 단계의 자리(그림마다 Tour가 적음) · 다음 단계가 출발할 자리(단계를 옮길 때 읽음)
   const spot = useRef<Spot | undefined>(undefined)
   const [from, setFrom] = useState<Spot | undefined>(undefined)
@@ -201,20 +244,34 @@ export function TourProvider({ children }: { readonly children: ReactNode }) {
       if (step === undefined) return
       goTo(hrefOf(step))
       setFrom(spot.current)
+      setPointer(false)
       setIndex(i)
     },
     [steps]
   )
-  const close = useCallback(() => {
+  // 닫기(나중에 · 그만 보기 · 마치기 · Esc · 오늘 하루 보지 않기) → 닫은 카드 자리에서 「데모 안내」 단추 자리로
+  const close = useCallback((hide?: boolean) => {
+    if (hide === true) hideToday()
+    setFrom(spot.current)
     setIndex(undefined)
+    setPointer(true)
+  }, [])
+  const closePointer = useCallback(() => {
+    setPointer(false)
     spot.current = undefined
     setFrom(undefined)
-    writeClosed()
+  }, [])
+  // 들어올 때 한 번(탭마다) — 오늘 하루 보지 않기면 뜨지 않음
+  useEffect(() => {
+    if (!shouldAutoOpen()) return
+    markShown()
+    go(0)
+    // 처음 그려질 때만
   }, [])
   const onSpot = useCallback((s: Spot) => {
     spot.current = s
   }, [])
-  const open = index !== undefined
+  const open = index !== undefined || pointer
   // 여는 동안 페이지 스크롤을 잠금(어두운 막 위 휠 · 터치로 화면이 밀려 팝오버가 닫히지 않게) — 짚은 곳 보이기(scrollIntoView)는 그대로 됨.
   // 사라진 스크롤 막대 폭만큼 오른쪽 안 여백을 줘 내용이 옆으로 밀리지 않게(React Aria usePreventScroll의 padding 꼴).
   // scrollbar-gutter: stable은 쓰지 않음 — 남긴 막대 자리를 fixed 막이 덮지 못해 그 띠가 밝게 남고 누름도 막지 못함(CI 리눅스 크롬 · 검증기록 09 §7-9)
@@ -247,6 +304,20 @@ export function TourProvider({ children }: { readonly children: ReactNode }) {
           onSpot={onSpot}
           onGo={go}
           onClose={close}
+          role={role}
+        />
+      )}
+      {index === undefined && pointer && (
+        <Tour
+          key="pointer"
+          step={{ kind: "pointer" }}
+          index={-1}
+          last
+          from={from}
+          onSpot={onSpot}
+          onGo={go}
+          onClose={closePointer}
+          role={role}
         />
       )}
     </TourContext.Provider>
@@ -261,6 +332,7 @@ function Tour({
   onSpot,
   onGo,
   onClose,
+  role,
 }: {
   readonly step: TourStep
   readonly index: number
@@ -269,10 +341,13 @@ function Tour({
   readonly from: Spot | undefined
   readonly onSpot: (s: Spot) => void
   readonly onGo: (i: number) => void
-  readonly onClose: () => void
+  /** hide = 오늘 하루 보지 않기 */
+  readonly onClose: (hide?: boolean) => void
+  readonly role: Role
 }) {
   const reduced = useReducedMotion()
   const selector = tourSelector(step)
+  const href = hrefOf(step)
   const cardRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const shadeRef = useRef<HTMLDivElement>(null)
@@ -296,6 +371,10 @@ function Tour({
     let foundAt: number | undefined
     let lostAt: number | undefined
     let prevHole: Box | undefined
+    // 창 크기가 바뀐 때 — 그 뒤 짚을 곳이 없으면 그 단계 화면으로 한 번 다시 간다
+    let lastW = innerWidth
+    let lastH = innerHeight
+    let resizedAt: number | undefined
     // 멈춤 재기 — 볼 곳 상자가 STILL_MS 그대로일 때까지는 밝힌 칸 · 카드를 앞 자리에 둔다
     let settled = selector === undefined
     let raw: Box | undefined
@@ -317,6 +396,11 @@ function Tour({
     const measure = () => {
       const vw = innerWidth
       const vh = innerHeight
+      if (vw !== lastW || vh !== lastH) {
+        lastW = vw
+        lastH = vh
+        resizedAt = performance.now()
+      }
       setView((v) =>
         v.width === vw && v.height === vh ? v : { width: vw, height: vh }
       )
@@ -338,6 +422,14 @@ function Tour({
         // 볼 곳이 잠깐 사라져도(「다음」을 누르는 순간 기기 카드 팝오버가 바깥 누름으로 닫힘) 찾지 못함 판정 전까지는 밝힌 칸 · 카드 자리를 그대로 —
         // 누르는 사이 카드가 옮겨 가면 포인터를 뗀 곳이 단추 밖이라 누름이 취소된다(firefox에서 재현)
         const now = performance.now()
+        if (
+          el === undefined &&
+          resizedAt !== undefined &&
+          now - resizedAt > RESIZE_RETRY_MS
+        ) {
+          resizedAt = undefined
+          goTo(href)
+        } else if (el !== undefined) resizedAt = undefined
         if (el !== undefined) lostAt = undefined
         else if (lostAt === undefined) lostAt = now
         const lost =
@@ -416,7 +508,7 @@ function Tour({
       removeEventListener("pointerdown", release, true)
       removeEventListener("keydown", release, true)
     }
-  }, [selector, reduced])
+  }, [selector, reduced, href])
 
   // 앞 자리에서 출발했으면 멈춘 뒤 한 번 옮김(MOVE_MS 동안만 transition) — 처음 엶은 옮기지 않음
   // (옮김 표지는 앞 자리에서 출발한 단계에 처음부터 — 멈춘 그림에서 자리가 바뀔 때 이미 transition이 걸려 있어야 함)
@@ -516,7 +608,7 @@ function Tour({
       className="vso-tour"
       data-part="tour"
       data-react-aria-top-layer=""
-      data-tour-step={step.kind === "intro" ? "intro" : step.step.id}
+      data-tour-step={step.kind === "step" ? step.step.id : step.kind}
       data-side={place.side}
       data-moving={moving ? "true" : undefined}
       data-still={still ? "true" : "false"}
@@ -541,12 +633,17 @@ function Tour({
         {step.kind === "intro" ? (
           <Intro
             titleRef={titleRef}
+            role={role}
             onStart={() => onGo(index + 1)}
-            onClose={onClose}
+            onClose={() => onClose()}
+            onHideToday={() => onClose(true)}
           />
+        ) : step.kind === "pointer" ? (
+          <PointerCard titleRef={titleRef} onClose={() => onClose()} />
         ) : (
           <StepCard
             step={step}
+            role={role}
             titleRef={titleRef}
             missing={missing}
             last={last}
@@ -558,7 +655,7 @@ function Tour({
               titleRef.current?.focus({ preventScroll: true })
             }}
             onExample={() => setExample(true)}
-            onClose={onClose}
+            onClose={() => onClose()}
           />
         )}
       </div>
@@ -672,14 +769,46 @@ function CloseButton({ onClose }: { readonly onClose: () => void }) {
   )
 }
 
-function Intro({
+/** 닫은 뒤 한 장 — 「데모 안내」 단추 자리(밝힘 · 그대로 눌러 다시 엶) */
+function PointerCard({
   titleRef,
-  onStart,
   onClose,
 }: {
   readonly titleRef: Ref<HTMLHeadingElement>
+  readonly onClose: () => void
+}) {
+  return (
+    <Panel title={tt.pointerTitle} headingLevel={2} titleRef={titleRef}>
+      <Stack gap="tight">
+        <Prose>
+          <p>{tt.pointerText}</p>
+        </Prose>
+        <ButtonGroup align="end">
+          <Button
+            variant="primary"
+            onPress={onClose}
+            data-part="tour-pointer-ok"
+          >
+            {tt.pointerOk}
+          </Button>
+        </ButtonGroup>
+      </Stack>
+    </Panel>
+  )
+}
+
+function Intro({
+  titleRef,
+  role,
+  onStart,
+  onClose,
+  onHideToday,
+}: {
+  readonly titleRef: Ref<HTMLHeadingElement>
+  readonly role: Role
   readonly onStart: () => void
   readonly onClose: () => void
+  readonly onHideToday: () => void
 }) {
   return (
     <Panel
@@ -692,11 +821,20 @@ function Intro({
         <Prose>
           <p>{s.sharedDemo.text}</p>
         </Prose>
-        <BulletList items={SCENARIOS.map((sc) => g.scenarios[sc.id])} />
+        <BulletList
+          items={scenariosFor(role).map((sc) => scenarioLabel(role, sc.id))}
+        />
         <Prose>
           <p>{g.reset}</p>
         </Prose>
         <ButtonGroup align="end">
+          <Button
+            variant="ghost"
+            onPress={onHideToday}
+            data-part="tour-hide-today"
+          >
+            {tt.hideToday}
+          </Button>
           <Button variant="outline" onPress={onClose} data-part="tour-close">
             {tt.skip}
           </Button>
@@ -711,6 +849,7 @@ function Intro({
 
 function StepCard({
   step,
+  role,
   titleRef,
   missing,
   last,
@@ -721,6 +860,7 @@ function StepCard({
   onClose,
 }: {
   readonly step: Extract<TourStep, { kind: "step" }>
+  readonly role: Role
   readonly titleRef: Ref<HTMLHeadingElement>
   readonly missing: boolean
   readonly last: boolean
@@ -730,8 +870,7 @@ function StepCard({
   readonly onExample: () => void
   readonly onClose: () => void
 }) {
-  const account = useContext(AccountContext)
-  const text = g.steps[step.step.id]
+  const text = stepText(role, step.step.id)
   const target = step.step.target
   const external =
     target.kind === "admin"
@@ -742,18 +881,16 @@ function StepCard({
   const hasExample =
     EXAMPLES[step.step.id] !== undefined &&
     exampleText[step.step.id] !== undefined
-  const blocked = account !== undefined && !canTry(step.step, account.role)
   return (
     <Panel
       title={text.text}
       headingLevel={2}
       titleRef={titleRef}
-      description={`${g.scenarios[step.scenario]} · ${tt.count(step.n, step.total)}`}
+      description={`${scenarioLabel(role, step.scenario)} · ${tt.count(step.n, step.total)}`}
     >
       <Stack gap="tight">
         <Prose>
           <p>{text.check}</p>
-          {blocked && <p data-part="tour-needs-admin">{g.needsAdmin}</p>}
           {missing && <p data-part="tour-missing">{tt.missing}</p>}
         </Prose>
         {external !== undefined && (

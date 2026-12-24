@@ -15,7 +15,7 @@ const BASE = { view: VIEW, gap: 8, safeTop: 24, safeBottom: 72 }
 
 describe("D-081 둘러보기 단계", () => {
   test("첫 안내 + 줄 여덟 · 탭 차례(기기 → 알림 → 예약) · n / total", () => {
-    const steps = tourSteps()
+    const steps = tourSteps("admin")
     expect(steps[0]).toEqual({ kind: "intro" })
     expect(steps).toHaveLength(TOUR_ROWS.length + 1)
     const tabs = steps.flatMap((s) => (s.kind === "step" ? [s.tab] : []))

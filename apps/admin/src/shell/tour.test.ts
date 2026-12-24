@@ -10,7 +10,7 @@ const base = { card, view, gap: 16, margin: 16 }
 
 describe("AD-76 데모 안내 둘러보기 — 단계", () => {
   it("첫 안내 하나 + 시나리오 줄 모두(차례 그대로 · 1부터 번호)", () => {
-    const steps = tourSteps()
+    const steps = tourSteps("admin")
     const rows = SCENARIOS.flatMap((s) => s.steps.map((x) => x.id))
     expect(steps[0]).toEqual({ kind: "intro" })
     expect(
@@ -21,7 +21,7 @@ describe("AD-76 데모 안내 둘러보기 — 단계", () => {
     )
   })
   it("첫 안내는 짚을 곳이 없고 줄마다 그 화면의 data-part", () => {
-    const steps = tourSteps()
+    const steps = tourSteps("admin")
     expect(tourSelector(steps[0]!)).toBeUndefined()
     for (const s of steps.slice(1))
       if (s.kind === "step")

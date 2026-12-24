@@ -78,12 +78,25 @@ export const messages = {
   guide: {
     reset:
       "되돌리는 법: 매일 04:00(한국 시간)에 초기화됩니다. 관리자는 서버 상태 화면의 초기화 단추로 언제든 되돌릴 수 있습니다",
-    needsAdmin: "관리자로 들어가면 해 볼 수 있습니다",
+    // 역할마다 시나리오(D-092) — 운영자는 관리자만 하는 줄을 뺀 넷이라 이름도 그 줄에 맞춤
     scenarios: {
       server: "① 함께 쓰는 서버 상태",
       control: "② 명령과 실제 상태 · 자동화",
       flow: "③ 사용자 웹 → 관리자 웹 → 키오스크 반영",
     },
+    operatorScenarios: {
+      server: "① 함께 쓰는 서버 상태",
+      control: "② 자동화 규칙과 제안",
+      flow: "③ 오늘 회의실 사용",
+    },
+    // 운영자 — 다른 줄만(활성 연결 수는 관리자만 봄)
+    operatorSteps: {
+      "server-tiles": {
+        text: "서버 상태의 수치 카드에서 초기화 회차와 기기 수를 봅니다",
+        check:
+          "관리자가 초기화하면 초기화 회차가 바뀝니다. 활성 연결 수는 관리자만 볼 수 있습니다",
+      },
+    } as Partial<Record<string, { text: string; check: string }>>,
     steps: {
       "server-tiles": {
         text: "서버 상태의 수치 카드에서 초기화 회차와 활성 연결을 봅니다",
@@ -138,6 +151,12 @@ export const messages = {
     done: "마치기",
     close: "그만 보기",
     count: (n: number, total: number) => `${n} / ${total}`,
+    // 들어올 때 뜨는 첫 안내 · 닫은 뒤 「데모 안내」 단추 자리 안내(D-092)
+    hideToday: "오늘 하루 보지 않기",
+    pointerTitle: "데모 안내는 여기서 다시 볼 수 있습니다",
+    pointerText:
+      "페이지 위의 데모 안내 단추를 누르면 언제든 둘러보기를 처음부터 다시 볼 수 있습니다",
+    pointerOk: "확인",
     missing:
       "이 화면에서 볼 곳을 찾지 못했습니다. 그 화면으로 가면 다시 밝힙니다",
     goThere: "그 화면으로 가기",

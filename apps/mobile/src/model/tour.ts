@@ -1,9 +1,15 @@
 // 모바일 데모 안내 둘러보기(D-081 · 사용자 「다 만들어」 2026-12-23 — 웹 둘러보기 D-077의 모바일 판) — 화면 없는 계산
 // - 단계 = 첫 안내 하나 + 탭 셋을 도는 줄 여덟(기기 넷 · 알림 둘 · 예약 둘). 줄마다 그 탭으로 옮기고 짚을 곳(TourTarget id)만 비운다
+// - 역할마다 차례가 다르다(사용자 2026-12-25 「일반 사용자, 운영자, 관리자의 데모안내가 달라야하지 않을까?」 · D-092): 일반 사용자는 예약부터
+//   (예약해야 그 방의 기기가 보이고 예약 시간에만 제어 — D-014) · 글은 역할마다 다른 줄만 덮음(messages.ts tour.roleSteps)
+// - 닫으면 위 줄 「데모 안내」 단추 자리를 짚는 한 장(pointer — 사용자 「닫을때는 데모 안내 버튼의 위치를 안내」)
 // - 레퍼런스: NN/g 「Mobile Instructional Overlay」(짧게 · 적게) · Apple HIG Offering help(팝오버 팁은 가리키는 곳 옆 · 내용 흐름을 지킴) ·
 //   eBay Tourtip 접근성(단계마다 카드로 초점 · 건너뛰기 · 닫기) · 웹 D-077(볼 곳만 밝히고 그대로 눌러 볼 수 있음)
 // - 카드 자리: 폭이 좁아 옆에 둘 자리가 없으므로 짚은 곳 아래 → 위(들어가는 쪽) · 둘 다 안 들어가면 넓은 쪽에 붙임 · 짚을 곳이 없으면 가운데
 import type { TabParams } from "../nav.ts"
+import type { Account } from "../session.ts"
+
+export type TourRole = Account["role"]
 
 export type TourTab = keyof TabParams
 
@@ -19,6 +25,8 @@ export type TourStepId =
 
 export type TourStep =
   | { readonly kind: "intro" }
+  /** 닫은 뒤 「데모 안내」 단추 자리 안내 */
+  | { readonly kind: "pointer" }
   | {
       readonly kind: "step"
       readonly id: TourStepId
@@ -28,7 +36,7 @@ export type TourStep =
       readonly total: number
     }
 
-/** 줄 차례 — 탭 차례(기기 → 알림 → 예약)대로 */
+/** 줄 차례(관리자 · 운영자) — 탭 차례(기기 → 알림 → 예약)대로 */
 export const TOUR_ROWS: readonly {
   readonly id: TourStepId
   readonly tab: TourTab
@@ -43,18 +51,31 @@ export const TOUR_ROWS: readonly {
   { id: "mine", tab: "rooms" },
 ]
 
-export function tourSteps(): readonly TourStep[] {
+/** 일반 사용자 — 예약부터(예약 → 기기 → 알림) */
+export const USER_TOUR_ROWS: readonly {
+  readonly id: TourStepId
+  readonly tab: TourTab
+}[] = [
+  ...TOUR_ROWS.filter((r) => r.tab === "rooms"),
+  ...TOUR_ROWS.filter((r) => r.tab !== "rooms"),
+]
+
+export function tourSteps(role: TourRole): readonly TourStep[] {
+  const rows = role === "user" ? USER_TOUR_ROWS : TOUR_ROWS
   return [
     { kind: "intro" },
-    ...TOUR_ROWS.map((r, i) => ({
+    ...rows.map((r, i) => ({
       kind: "step" as const,
       id: r.id,
       tab: r.tab,
       n: i + 1,
-      total: TOUR_ROWS.length,
+      total: rows.length,
     })),
   ]
 }
+
+/** 「오늘 하루 보지 않기」 저장 값 — 그 한국 날짜면 그날은 저절로 열지 않음 */
+export const hideValue = (seoulDay: string): string => `hide:${seoulDay}`
 
 export type Box = {
   readonly top: number

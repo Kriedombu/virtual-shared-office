@@ -4,7 +4,13 @@
 // - 막은 네 조각으로 깔아 짚은 곳만 비운다 — 비운 곳은 그 아래 화면이 그대로 누름을 받는다(스위치를 직접 눌러 볼 수 있음)
 // - 카드는 비모달 대화상자: 단계마다 제목에 초점(낭독기 · 웹 키보드) · 「이전」 「다음」 「마치기」 「그만 보기」 · Android 뒤로 · 웹 Esc로 닫음
 // - 시트(RN Modal)는 이 막보다 위에 뜬다 — 「기기 자세히」 단계에서 카드를 눌러 연 시트는 닫으면 둘러보기로 돌아옴
+// - 들어올 때(앱을 연 뒤 한 번) 첫 안내가 저절로 뜬다 · 「오늘 하루 보지 않기」면 그날(한국 날짜)은 뜨지 않음(AsyncStorage) ·
+//   닫으면 위 줄 「데모 안내」 단추 자리를 한 장 짚는다 · 단계는 역할마다(사용자 2026-12-25 · D-092)
+// - 창 크기가 바뀌어도(웹 내보내기를 PC 브라우저에서 늘리고 줄임) 지금 화면 크기 · 카드 높이로 다시 잰다 — 앞 판은 단계를 열 때의 크기를 붙들고
+//   밝힐 칸을 그 크기로 잘라, 넓힌 화면 오른쪽으로 옮겨 간 짚을 곳이 잘려 사라졌다(D-092)
+import AsyncStorage from "@react-native-async-storage/async-storage"
 import { useIsFocused } from "@react-navigation/native"
+import { seoulDate } from "@vso/core"
 import {
   createContext,
   useCallback,
@@ -34,12 +40,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { messages } from "../messages.ts"
 import { tabBarBottom } from "../model/tab-bar.ts"
 import {
+  hideValue,
   holeOf,
   placeCard,
   sameBox,
   scrollDelta,
   tourSteps,
   type Box,
+  type TourRole,
+  type TourStep,
   type TourStepId,
   type TourTab,
 } from "../model/tour.ts"
@@ -57,6 +66,23 @@ const TICK_MS = 200
 const MISSING_AFTER_MS = 1_500
 /** 탭을 옮긴 뒤 · 스크롤한 뒤 화면이 그려지기를 기다림 */
 const SETTLE_MS = 120
+
+/** 「오늘 하루 보지 않기」 저장 키(값 hide:<한국 날짜>) */
+const HIDE_KEY = "vso-mobile-demo-card"
+
+/** 앱을 연 뒤 이미 저절로 띄웠는지 — 로그인이 15분마다 끝나 다시 들어와도(MB-21) 다시 뜨지 않게 */
+let autoShown = false
+
+/** 역할마다 다른 줄 글(관리자 글이 바탕) */
+function stepText(
+  role: TourRole,
+  id: TourStepId
+): { readonly title: string; readonly body: string } {
+  const over: Partial<
+    Record<TourStepId, { readonly title: string; readonly body: string }>
+  > = t.roleSteps[role]
+  return over[id] ?? t.steps[id]
+}
 
 type Scroller = { readonly toTop: () => void; readonly by: (d: number) => void }
 
@@ -181,13 +207,18 @@ function focusOn(ref: RefObject<Host | null>) {
 
 export function TourProvider({
   navigate,
+  role,
   children,
 }: {
   readonly navigate: (tab: TourTab) => void
+  /** 지금 역할 — 역할마다 차례 · 글이 다름(D-092) */
+  readonly role: TourRole
   readonly children: ReactNode
 }) {
-  const steps = useMemo(tourSteps, [])
+  const steps = useMemo(() => tourSteps(role), [role])
   const [index, setIndex] = useState<number | null>(null)
+  // 닫은 뒤 「데모 안내」 단추 자리를 짚는 한 장
+  const [pointer, setPointer] = useState(false)
   const targets = useRef(new Map<TourStepId, RefObject<Host | null>>())
   const scrollers = useRef(new Map<TourTab, Scroller>())
   const opener = useRef<RefObject<Host | null> | null>(null)
@@ -196,8 +227,11 @@ export function TourProvider({
 
   const ctx = useMemo<TourCtx>(
     () => ({
-      active: index !== null,
-      start: () => setIndex(0),
+      active: index !== null || pointer,
+      start: () => {
+        setPointer(false)
+        setIndex(0)
+      },
       registerTarget: (id, ref) => {
         targets.current.set(id, ref)
         return () => {
@@ -217,11 +251,36 @@ export function TourProvider({
         }
       },
     }),
-    [index]
+    [index, pointer]
   )
 
-  const close = useCallback(() => {
+  // 들어올 때 한 번(앱을 연 뒤) — 오늘 하루 보지 않기면 뜨지 않음
+  useEffect(() => {
+    if (autoShown) return
+    autoShown = true
+    let alive = true
+    AsyncStorage.getItem(HIDE_KEY)
+      .catch(() => null)
+      .then((v) => {
+        if (alive && v !== hideValue(seoulDate(Date.now()))) setIndex(0)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // 닫기(나중에 · 그만 보기 · 마치기 · 뒤로 · Esc · 오늘 하루 보지 않기) → 「데모 안내」 단추 자리 한 장
+  const close = useCallback((hide?: boolean) => {
+    if (hide === true)
+      void AsyncStorage.setItem(
+        HIDE_KEY,
+        hideValue(seoulDate(Date.now()))
+      ).catch(() => {})
     setIndex(null)
+    setPointer(true)
+  }, [])
+  const closePointer = useCallback(() => {
+    setPointer(false)
     const back = opener.current
     if (back !== null) setTimeout(() => focusOn(back), SETTLE_MS)
   }, [])
@@ -234,10 +293,26 @@ export function TourProvider({
           key={index}
           steps={steps}
           index={index}
+          role={role}
           onIndex={setIndex}
           onClose={close}
           targets={targets.current}
           scrollers={scrollers.current}
+          opener={opener}
+          navigate={(tab) => nav.current(tab)}
+        />
+      )}
+      {index === null && pointer && (
+        <TourLayer
+          key="pointer"
+          steps={POINTER}
+          index={0}
+          role={role}
+          onIndex={() => {}}
+          onClose={closePointer}
+          targets={targets.current}
+          scrollers={scrollers.current}
+          opener={opener}
           navigate={(tab) => nav.current(tab)}
         />
       )}
@@ -247,21 +322,30 @@ export function TourProvider({
 
 type Layout = { readonly top: number; readonly left: number }
 
+/** 닫은 뒤 한 장 */
+const POINTER: readonly TourStep[] = [{ kind: "pointer" }]
+
 function TourLayer({
   steps,
   index,
+  role,
   onIndex,
   onClose,
   targets,
   scrollers,
+  opener,
   navigate,
 }: {
-  readonly steps: ReturnType<typeof tourSteps>
+  readonly steps: readonly TourStep[]
   readonly index: number
+  readonly role: TourRole
   readonly onIndex: (i: number) => void
-  readonly onClose: () => void
+  /** hide = 오늘 하루 보지 않기 */
+  readonly onClose: (hide?: boolean) => void
   readonly targets: ReadonlyMap<TourStepId, RefObject<Host | null>>
   readonly scrollers: ReadonlyMap<TourTab, Scroller>
+  /** 위 줄 「데모 안내」 단추(pointer가 짚음) */
+  readonly opener: RefObject<RefObject<Host | null> | null>
   readonly navigate: (tab: TourTab) => void
 }) {
   const step = steps[index] ?? steps[0]
@@ -282,6 +366,9 @@ function TourLayer({
     StyleSheet.hairlineWidth +
     tabBarBottom(Platform.OS, insets.bottom)
   const safeTop = insets.top
+  // 재는 고리는 단계를 열 때 한 번 시작한다 — 화면 크기 · 카드 높이 · 안전 영역은 그때 값이 아니라 지금 값을 읽는다(창 크기 바뀜 · D-092)
+  const live = useRef({ view, cardHeight, safeTop, safeBottom })
+  live.current = { view, cardHeight, safeTop, safeBottom }
 
   // 단계마다: 그 탭으로 → 맨 위로 → 짚을 곳을 재고 카드가 들어가게 스크롤 → 이후 TICK마다 다시 잼
   const ready = view.height > 0 && cardHeight > 0
@@ -292,8 +379,9 @@ function TourLayer({
     let scrolled = false
     let prev: Box | undefined
     const started = Date.now()
-    navigate(step.tab)
-    const scroller = scrollers.get(step.tab)
+    const tab = step.kind === "step" ? step.tab : undefined
+    if (tab !== undefined) navigate(tab)
+    const scroller = tab === undefined ? undefined : scrollers.get(tab)
     scroller?.toTop()
     const later = (ms: number) => {
       timer = setTimeout(tick, ms)
@@ -308,9 +396,10 @@ function TourLayer({
     }
     function tick() {
       if (!alive) return
-      const node = targets.get(
-        step.kind === "step" ? step.id : "connection"
-      )?.current
+      const node =
+        step.kind === "step"
+          ? targets.get(step.id)?.current
+          : opener.current?.current
       if (node === null || node === undefined) return lost()
       node.measureInWindow((x, y, w, h) => {
         if (!alive) return
@@ -321,22 +410,23 @@ function TourLayer({
           width: w,
           height: h,
         }
+        const now = live.current
         if (!scrolled) {
           scrolled = true
           const d = scrollDelta({
             target: box,
-            cardHeight,
-            view,
+            cardHeight: now.cardHeight,
+            view: now.view,
             gap: size["c-g"],
-            safeTop,
-            safeBottom,
+            safeTop: now.safeTop,
+            safeBottom: now.safeBottom,
           })
           if (d !== 0 && scroller !== undefined) {
             scroller.by(d)
             return later(SETTLE_MS)
           }
         }
-        const next = holeOf(box, gap["space-1"], view)
+        const next = holeOf(box, gap["space-1"], now.view)
         if (!sameBox(prev, next)) setHole((prev = next))
         setMissing(false)
         setSettled(true)
@@ -470,22 +560,51 @@ function TourLayer({
                 {t.introTitle}
               </Txt>
             </View>
-            {t.intro.map((line) => (
+            {[...t.intro, t.introTabs[role]].map((line) => (
               <Txt key={line} variant="small">
                 {`· ${line}`}
               </Txt>
             ))}
             <View style={s.buttons}>
               <Btn
+                label={t.hideToday}
+                variant="outline"
+                onPress={() => onClose(true)}
+                testID="tour-hide-today"
+              />
+              <View style={s.grow} />
+              <Btn
                 label={t.later}
                 variant="outline"
-                onPress={onClose}
+                onPress={() => onClose()}
                 testID="tour-later"
               />
               <Btn
                 label={t.start}
                 onPress={() => onIndex(index + 1)}
                 testID="tour-start"
+              />
+            </View>
+          </>
+        ) : step.kind === "pointer" ? (
+          <>
+            <View ref={title} tabIndex={-1} accessible>
+              <Txt
+                variant="section"
+                role="strong"
+                accessibilityRole="header"
+                testID="tour-title"
+              >
+                {t.pointerTitle}
+              </Txt>
+            </View>
+            <Txt variant="small">{t.pointerText}</Txt>
+            <View style={s.buttons}>
+              <View style={s.grow} />
+              <Btn
+                label={t.pointerOk}
+                onPress={() => onClose()}
+                testID="tour-pointer-ok"
               />
             </View>
           </>
@@ -501,10 +620,10 @@ function TourLayer({
                 accessibilityRole="header"
                 testID="tour-title"
               >
-                {t.steps[step.id].title}
+                {stepText(role, step.id).title}
               </Txt>
             </View>
-            <Txt variant="small">{t.steps[step.id].body}</Txt>
+            <Txt variant="small">{stepText(role, step.id).body}</Txt>
             {missing && (
               <Txt variant="small" muted testID="tour-missing">
                 {t.missing}
@@ -514,7 +633,7 @@ function TourLayer({
               <Btn
                 label={t.stop}
                 variant="outline"
-                onPress={onClose}
+                onPress={() => onClose()}
                 testID="tour-stop"
               />
               <View style={s.grow} />

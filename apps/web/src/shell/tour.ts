@@ -1,11 +1,19 @@
 // 데모 안내 둘러보기(스포트라이트 투어 — 사용자 2026-12-23 「오버레이가 뜨고 봐야하는 곳은 오버레이가 비어있고 옆에 설명이 뜨면」 · D-077) — 화면 없는 계산
-// - 단계 = 첫 안내 하나 + 시나리오 셋의 줄(guide.ts SCENARIOS 차례 그대로)
+// - 단계 = 첫 안내 하나 + 그 역할 시나리오의 줄(guide.ts scenariosFor 차례 그대로 — D-092)
+// - 닫으면 「데모 안내」 단추 자리를 짚는 한 장(pointer — 사용자 2026-12-25 「닫을때는 데모 안내 버튼의 위치를 안내」)
 // - 짚을 곳은 화면 요소의 `data-tour` 표지(공백으로 여럿 — 한 요소가 여러 단계에 쓰임). 웹 밖(관리자 웹 · 키오스크) 단계는 짚을 곳 없이 가운데 카드
 // - 설명 카드 자리: 짚은 곳 오른쪽 → 왼쪽 → 아래 → 위(Atlassian Spotlight · Shepherd 「옆에 붙는 설명」) · 좁은 화면(640 미만)은 아래에 붙임
-import { SCENARIOS, type GuideStep, type ScenarioId } from "./guide.ts"
+import {
+  scenariosFor,
+  type GuideStep,
+  type Role,
+  type ScenarioId,
+} from "./guide.ts"
 
 export type TourStep =
   | { readonly kind: "intro" }
+  /** 닫은 뒤 「데모 안내」 단추 자리 안내 */
+  | { readonly kind: "pointer" }
   | {
       readonly kind: "step"
       readonly scenario: ScenarioId
@@ -15,9 +23,12 @@ export type TourStep =
       readonly total: number
     }
 
-/** 첫 안내 + 줄 열(시나리오 차례) */
-export function tourSteps(): readonly TourStep[] {
-  const rows = SCENARIOS.flatMap((sc) =>
+/** 다시 여는 단추(페이지 머리 보조 단추 — DemoPage.tsx) */
+export const OPEN_SELECTOR = '[data-part="demo-guide-open"]'
+
+/** 첫 안내 + 줄 열(그 역할 시나리오 차례) */
+export function tourSteps(role: Role): readonly TourStep[] {
+  const rows = scenariosFor(role).flatMap((sc) =>
     sc.steps.map((step) => ({ scenario: sc.id, step }))
   )
   return [
@@ -34,6 +45,7 @@ export function tourSteps(): readonly TourStep[] {
 
 /** 짚을 곳을 찾는 선택자 — 웹 밖 단계는 없음 */
 export function tourSelector(step: TourStep): string | undefined {
+  if (step.kind === "pointer") return OPEN_SELECTOR
   if (step.kind === "intro" || step.step.target.kind !== "web") return undefined
   return `[data-tour~="${step.step.id}"]`
 }

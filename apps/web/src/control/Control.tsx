@@ -416,7 +416,7 @@ export function Control({
   if (!ready)
     return (
       <DemoPage width="full" header={header} notice={notice}>
-        <div ref={setBody} data-part="control">
+        <div ref={setBody} data-part="control" data-tour="user-control">
           <Stack gap="card">
             {toolbar}
             <Panel title={t.planTitle(floor)} headingLevel={2}>
@@ -433,7 +433,7 @@ export function Control({
   if (data.devices.size === 0)
     return (
       <DemoPage width="full" header={header} notice={notice}>
-        <div ref={setBody} data-part="control">
+        <div ref={setBody} data-part="control" data-tour="user-control">
           <Stack gap="card">
             {toolbar}
             <Panel title={t.planTitle(floor)} headingLevel={2}>
@@ -507,7 +507,7 @@ export function Control({
 
   return (
     <DemoPage width="full" header={header} notice={notice}>
-      <div ref={setBody} data-part="control">
+      <div ref={setBody} data-part="control" data-tour="user-control">
         <Stack gap="card">
           {selectedId !== undefined && device === undefined && (
             <Alert

@@ -100,7 +100,7 @@ export function Status({
 }) {
   const session = useSyncExternalStore(sessions.subscribe, sessions.get)
   const view = useLiveView(live)
-  const demo = useDemoHead({ first: true })
+  const demo = useDemoHead()
   const { snap, offline, local, settled, data } = view
   const isAdmin = session?.account.role === "admin"
   const client = useQueryClient()

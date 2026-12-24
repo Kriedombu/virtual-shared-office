@@ -150,7 +150,6 @@ export function Dashboard({
   if (state.stateFailed)
     return (
       <DemoPage
-        first
         width="full"
         header={{ title: t.title, description: t.description }}
       >
@@ -182,7 +181,6 @@ export function Dashboard({
   if (board === undefined || data === undefined)
     return (
       <DemoPage
-        first
         width="full"
         header={header}
         loading={{ label: t.loading, "data-part": "dashboard-loading" }}
@@ -274,12 +272,13 @@ export function Dashboard({
 
   if (board.total === 0)
     return (
-      <DemoPage first width="full" header={header} notice={notice}>
+      <DemoPage width="full" header={header} notice={notice}>
         <EmptyState
           variant="card"
           title={t.emptyTitle}
           description={t.empty}
           data-part="dashboard-empty"
+          data-tour="live-refresh live-anomaly"
         />
       </DemoPage>
     )
@@ -289,7 +288,7 @@ export function Dashboard({
       ? t.lastSeen(board.lastUpdate)
       : undefined
   return (
-    <DemoPage first width="full" header={header} notice={notice}>
+    <DemoPage width="full" header={header} notice={notice}>
       <PanelBoundary variant="card">
         <Tiles board={board} seen={seen} />
       </PanelBoundary>
