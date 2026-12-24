@@ -94,7 +94,9 @@ export function Shell({
         defaultIsRail={false}
         data-role={account.role}
       >
-        <TourProvider role={account.role}>{children}</TourProvider>
+        <TourProvider role={account.role} userId={account.userId}>
+          {children}
+        </TourProvider>
       </AdminFrame>
     </NavLocation>
   )

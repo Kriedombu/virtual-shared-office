@@ -18,9 +18,10 @@ import {
   StatusLine,
   TextLink,
 } from "kriedombu-ui"
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { adminUrl, webUrl } from "../config.ts"
 import { messages } from "../messages.ts"
+import { takeGuide } from "../guide-request.ts"
 import { SCENARIOS, type GuideStep } from "./guide.ts"
 
 const g = messages.guide
@@ -95,6 +96,10 @@ export function Frame({
   readonly "data-part": string
 }) {
   const [open, setOpen] = useState(false)
+  // 들어간 첫 화면(등록 · 체험 시작 직후 · 입주자 웹 안내에서 옴)이면 한 번 저절로 엶(D-093)
+  useEffect(() => {
+    if (takeGuide()) setOpen(true)
+  }, [])
   return (
     <PlainFrame
       data-part={rest["data-part"]}

@@ -6,6 +6,7 @@
 // - 거절: 갱신 401이면 시드 단말은 「다시 등록」 글 · 그 밖은 「단말 등록이 없습니다」(사람이 정할 것 3번) · 폐기(DISCONNECT 0x98)는 폐기 글 — 모두 갱신 자격을 지운다
 import { isApiError, type ApiClient, type Terminal } from "@vso/api"
 import { REFRESH_KEY } from "./config.ts"
+import { requestGuide } from "./guide-request.ts"
 import { TOKEN_TTL_MS } from "./values.ts"
 
 /** K-1에 보일 거절 · 실패 */
@@ -217,6 +218,8 @@ export class TerminalStore {
       if (epoch !== this.epoch) return
       await this.store.write(r.refreshCredential)
       if (epoch !== this.epoch) return
+      // 등록하고 들어간 첫 화면 — 데모 안내를 한 번 저절로(D-093)
+      requestGuide()
       this.ready(r, false)
     } catch (e) {
       if (epoch !== this.epoch) return
@@ -241,6 +244,8 @@ export class TerminalStore {
       if (epoch !== this.epoch) return
       await this.store.remove()
       if (epoch !== this.epoch) return
+      // 체험 단말로 들어간 첫 화면 — 데모 안내를 한 번 저절로(D-093)
+      requestGuide()
       this.ready(r, true)
     } catch (e) {
       if (epoch !== this.epoch) return

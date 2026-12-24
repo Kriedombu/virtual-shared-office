@@ -70,8 +70,8 @@ const SETTLE_MS = 120
 /** 「오늘 하루 보지 않기」 저장 키(값 hide:<한국 날짜>) */
 const HIDE_KEY = "vso-mobile-demo-card"
 
-/** 앱을 연 뒤 이미 저절로 띄웠는지 — 로그인이 15분마다 끝나 다시 들어와도(MB-21) 다시 뜨지 않게 */
-let autoShown = false
+/** 앱을 연 뒤 저절로 띄운 계정 — 로그인하고 들어간 첫 화면에서 계정마다 한 번. 같은 계정이 로그인 시간이 끝나 다시 들어와도(MB-21) 다시 뜨지 않고, 다른 계정으로 들어오면 뜬다(D-093) */
+let shownFor: string | null = null
 
 /** 역할마다 다른 줄 글(관리자 글이 바탕) */
 function stepText(
@@ -208,11 +208,14 @@ function focusOn(ref: RefObject<Host | null>) {
 export function TourProvider({
   navigate,
   role,
+  userId,
   children,
 }: {
   readonly navigate: (tab: TourTab) => void
   /** 지금 역할 — 역할마다 차례 · 글이 다름(D-092) */
   readonly role: TourRole
+  /** 지금 계정 — 계정마다 들어간 첫 화면에서 한 번 저절로(D-093) */
+  readonly userId: string
   readonly children: ReactNode
 }) {
   const steps = useMemo(() => tourSteps(role), [role])
@@ -254,20 +257,22 @@ export function TourProvider({
     [index, pointer]
   )
 
-  // 들어올 때 한 번(앱을 연 뒤) — 오늘 하루 보지 않기면 뜨지 않음
+  // 로그인하고 들어간 첫 화면에서 한 번(계정마다) — 오늘 하루 보지 않기면 뜨지 않음
   useEffect(() => {
-    if (autoShown) return
-    autoShown = true
+    if (shownFor === userId) return
     let alive = true
     AsyncStorage.getItem(HIDE_KEY)
       .catch(() => null)
       .then((v) => {
-        if (alive && v !== hideValue(seoulDate(Date.now()))) setIndex(0)
+        // 남기는 것은 읽은 뒤 — 개발용 StrictMode가 효과를 두 번 돌려 첫 번이 정리돼도 둘째 번이 엶
+        if (!alive) return
+        shownFor = userId
+        if (v !== hideValue(seoulDate(Date.now()))) setIndex(0)
       })
     return () => {
       alive = false
     }
-  }, [])
+  }, [userId])
 
   // 닫기(나중에 · 그만 보기 · 마치기 · 뒤로 · Esc · 오늘 하루 보지 않기) → 「데모 안내」 단추 자리 한 장
   const close = useCallback((hide?: boolean) => {

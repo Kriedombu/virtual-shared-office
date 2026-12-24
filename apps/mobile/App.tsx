@@ -219,6 +219,7 @@ function SignedIn({
         {/* 데모 안내 둘러보기(D-081) — 탭을 옮길 때 이 내비게이션을 씀 · 막은 탭 화면 위에 */}
         <TourProvider
           role={session.account.role}
+          userId={session.account.userId}
           navigate={(tab) => {
             if (nav.isReady()) nav.navigate(tab)
           }}

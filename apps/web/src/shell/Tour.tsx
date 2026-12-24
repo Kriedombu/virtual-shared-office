@@ -21,6 +21,7 @@ import {
   ButtonGroup,
   Panel,
   Prose,
+  Row,
   Stack,
   TextLink,
   useReducedMotion,
@@ -99,24 +100,24 @@ const MOVE_MS = 300
 /** 저장 키 — 값 「hide:<한국 날짜>」면 그날은 저절로 열지 않는다(오늘 하루 보지 않기). 앞 값 "collapsed"(한 번 닫으면 다시 안 뜸)는 읽지 않는다 */
 export const DEMO_CARD_KEY = "vso-web-demo-card"
 
-/** 이 탭에서 이미 저절로 띄웠는지(sessionStorage) — 화면을 옮길 때마다 다시 뜨지 않게 */
+/** 이 탭에서 저절로 띄운 계정(sessionStorage · 값 userId) — 로그인하고 들어간 첫 화면에서 한 번. 화면을 옮기거나 새로 고쳐도 · 같은 계정이 로그인 시간이 끝나 다시 들어와도 다시 뜨지 않고, 다른 계정으로 들어오면 뜬다(D-093) */
 const SHOWN_KEY = "vso-web-demo-shown"
 
 const hideValue = (now: number) => `hide:${seoulDate(now)}`
 
 /** 들어올 때 첫 안내를 저절로 띄울지 */
-export function shouldAutoOpen(now = Date.now()): boolean {
+export function shouldAutoOpen(userId: string, now = Date.now()): boolean {
   try {
-    if (sessionStorage.getItem(SHOWN_KEY) !== null) return false
+    if (sessionStorage.getItem(SHOWN_KEY) === userId) return false
     return localStorage.getItem(DEMO_CARD_KEY) !== hideValue(now)
   } catch {
     return true
   }
 }
 
-function markShown(): void {
+function markShown(userId: string): void {
   try {
-    sessionStorage.setItem(SHOWN_KEY, "1")
+    sessionStorage.setItem(SHOWN_KEY, userId)
   } catch {
     // 저장이 막힌 브라우저 — 들어올 때마다 뜸
   }
@@ -231,6 +232,7 @@ const same = (a: Box | undefined, b: Box | undefined) =>
 export function TourProvider({ children }: { readonly children: ReactNode }) {
   const account = useContext(AccountContext)
   const role: Role = account?.role ?? "user"
+  const userId = account?.userId
   const steps = useMemo(() => tourSteps(role), [role])
   const [index, setIndex] = useState<number | undefined>(undefined)
   // 닫은 뒤 「데모 안내」 단추 자리를 짚는 한 장
@@ -261,13 +263,13 @@ export function TourProvider({ children }: { readonly children: ReactNode }) {
     spot.current = undefined
     setFrom(undefined)
   }, [])
-  // 들어올 때 한 번(탭마다) — 오늘 하루 보지 않기면 뜨지 않음
+  // 로그인하고 들어간 첫 화면에서 한 번(계정마다) — 오늘 하루 보지 않기면 뜨지 않음
   useEffect(() => {
-    if (!shouldAutoOpen()) return
-    markShown()
+    if (userId === undefined || !shouldAutoOpen(userId)) return
+    markShown(userId)
     go(0)
-    // 처음 그려질 때만
-  }, [])
+    // 계정이 바뀔 때만(go는 역할을 따라 바뀜 — 같은 계정이면 다시 띄우지 않음)
+  }, [userId])
   const onSpot = useCallback((s: Spot) => {
     spot.current = s
   }, [])
@@ -827,7 +829,8 @@ function Intro({
         <Prose>
           <p>{g.reset}</p>
         </Prose>
-        <ButtonGroup align="end">
+        {/* 「오늘 하루 보지 않기」는 한쪽 끝에 떼어 두고(국내 팝업 관례 — 닫기와 반대 끝) 나중에 · 둘러보기 시작은 끝에 한 묶음(패키지 다이얼로그 바닥 — 취소 먼저 · primary 끝) · D-093 */}
+        <Row justify="between" align="center" data-part="tour-intro-actions">
           <Button
             variant="ghost"
             onPress={onHideToday}
@@ -835,13 +838,15 @@ function Intro({
           >
             {tt.hideToday}
           </Button>
-          <Button variant="outline" onPress={onClose} data-part="tour-close">
-            {tt.skip}
-          </Button>
-          <Button variant="primary" onPress={onStart} data-part="tour-start">
-            {tt.start}
-          </Button>
-        </ButtonGroup>
+          <ButtonGroup align="end">
+            <Button variant="outline" onPress={onClose} data-part="tour-close">
+              {tt.skip}
+            </Button>
+            <Button variant="primary" onPress={onStart} data-part="tour-start">
+              {tt.start}
+            </Button>
+          </ButtonGroup>
+        </Row>
       </Stack>
     </Panel>
   )
@@ -876,7 +881,7 @@ function StepCard({
     target.kind === "admin"
       ? { href: adminUrl, label: tt.openAdmin }
       : target.kind === "kiosk"
-        ? { href: kioskUrl, label: tt.openKiosk }
+        ? { href: `${kioskUrl}/?tour=1`, label: tt.openKiosk }
         : undefined
   const hasExample =
     EXAMPLES[step.step.id] !== undefined &&

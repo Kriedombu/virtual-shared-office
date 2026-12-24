@@ -94,6 +94,8 @@ export const messages = {
         open: "예시 보기",
         pause: "멈춤",
         play: "재생",
+        // 예시를 닫고 그 단계 카드로 돌아감(D-093)
+        done: "확인",
         steps: {
           "flow-book": {
             title: "예시: 회의실 예약",

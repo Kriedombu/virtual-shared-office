@@ -9,6 +9,7 @@ import { createApiClient, type ApiClient } from "@vso/api"
 import { demoRoleOf, withoutDemo } from "@vso/core"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { httpUrl, wsUrl } from "./config.ts"
+import { requestGuide, TOUR_PARAM } from "./guide-request.ts"
 import { Door } from "./door/Door.tsx"
 import { Floor } from "./floor/Floor.tsx"
 import { Live } from "./live.ts"
@@ -63,8 +64,16 @@ export function App({ terminals }: { readonly terminals?: TerminalStore }) {
   const [trial] = useState(
     () => demoRoleOf(location.search, ["trial"] as const) !== undefined
   )
+  // 입주자 웹 데모 안내의 「키오스크 열기」(`?tour=1` — 처음 그릴 때 한 번 읽음 · D-093)
+  const [tourAsked] = useState(() =>
+    new URLSearchParams(location.search).has(TOUR_PARAM)
+  )
   useEffect(() => {
-    const next = withoutDemo(location.search)
+    const params = new URLSearchParams(withoutDemo(location.search))
+    params.delete(TOUR_PARAM)
+    const query = params.toString()
+    const next = query === "" ? "" : `?${query}`
+    if (tourAsked) requestGuide()
     if (next !== location.search)
       history.replaceState(
         history.state,
@@ -73,7 +82,7 @@ export function App({ terminals }: { readonly terminals?: TerminalStore }) {
       )
     if (trial) void store.startTrial("door")
     else void store.restore()
-  }, [store, trial])
+  }, [store, trial, tourAsked])
 
   const session = state.kind === "ready" ? state.session : undefined
   const live = useLive(store, api, session?.terminal.terminalId)
