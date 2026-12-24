@@ -169,6 +169,8 @@
 
 ## 10. 맥이 할 일
 
+> 맥이 함(2026-12-24 · D-089): 합쳐 다시 잼(맥 단위 106 · 개발 15/15 · 묶음 15/15 · 건넘 0) · 결정 기록 · 협업 요청(C-91-C-93) · 판정 표 12 · 검증 기록 §21 · README 운영체제 표로 옮김
+
 - 이 브랜치를 합치고 **맥에서 다시 잼**: `pnpm check:desktop` · `pnpm check:desktop:packed`(바뀐 공통 코드 — `src/main.js` §3-1 · 3-2 · `test/fuses.mjs` 읽는 자리 §3-4 · `test/harness.mjs` · `test/cases-life.mjs` §3-3)
 - `apps/desktop/CLAUDE.md` 표의 `forge.config.js` 줄(「묶은 뒤 할 일 … 맥: …」)에 Windows는 할 일 없음을 · 「알아 둘 것」에 §5-2 · 3 · 11을 옮김
 - 판정 표 12 증거 칸 · 결정 기록 · 협업 요청에 §8 · §9를 번호 매겨 옮김 · README 문구(§8-1)

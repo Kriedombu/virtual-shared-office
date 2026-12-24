@@ -63,9 +63,13 @@ export const lifeCases = (L) => {
         await waitK1(a.page)
         // 개발 층은 Playwright 로더가 --use-mock-keychain을 더해 가짜 저장소를 쓰고, 묶음 층은 운영체제 보안 저장소를 쓴다(검증 기록 12 §15 —
         // 저장소 이름은 platform.mjs secureStore · 칸이 빈 운영체제는 「운영체제 보안 저장소」로 적는다)
-        const keychain = await a.app.evaluate(({ app }) =>
-          app.commandLine.hasSwitch("use-mock-keychain") ? "가짜" : "운영체제"
-        )
+        // 스위치가 이 운영체제에서 실제로 저장소를 바꾸는지는 운영체제 표 mockKeychain(맥만 — Windows는 스위치가 있어도 DPAPI)
+        const keychain =
+          (await a.app.evaluate(({ app }) =>
+            app.commandLine.hasSwitch("use-mock-keychain")
+          )) && PLATFORMS[HOST]?.mockKeychain === true
+            ? "가짜"
+            : "운영체제"
         // 저장소 이름을 알리는 Electron이면 그 이름(묻기 전에는 unknown이라 쓸 수 있는지 먼저 묻는다 · 알리지 않으면 null)
         const backend = await a.app.evaluate(async ({ safeStorage }) => {
           await safeStorage.isAsyncEncryptionAvailable()

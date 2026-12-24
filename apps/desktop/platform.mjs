@@ -24,6 +24,8 @@ import { dirname, join } from "node:path"
  * @property {string} secureStore Electron safeStorage가 쓰는 운영체제 보안 저장소(기록 · README)
  * @property {boolean} [asarIntegrity] Electron이 app.asar 무결성(EnableEmbeddedAsarIntegrityValidation)을 검사함(없으면 참). 공식 문서는 macOS(16+) ·
  *   Windows(30+)만 지원 — Linux는 거짓: Fuse는 켜 두되 DT-24 「한 바이트 바꿈 → 뜨지 않음」 대신 「뜸」을 재어 기록한다(설치 폴더 쓰기 권한이 막음 — 결과 파일)
+ * @property {boolean} [mockKeychain] Playwright 로더가 개발 층에 붙이는 --use-mock-keychain이 이 운영체제의 저장소를 가짜로 바꿈(없으면 거짓). 맥 키체인만 바꾸는
+ *   스위치라 Windows 개발 층은 실제 DPAPI를 쓴다(Windows 결과 §5-7 · §8-5) — 기록 글만 고른다(판정에는 쓰지 않음)
  * @property {boolean} [windowLockGetters] 창의 isMovable() · isMinimizable()이 실제 잠금을 알려 줌(없으면 참). Linux는 Electron이 늘 true를
  *   돌려준다(Electron 문서 @platform darwin,win32) → 거짓으로 두고 DT-6은 동작(작게 만들기 · 옮기기를 불러도 그대로)으로만 판정한다
  */
@@ -77,6 +79,7 @@ const darwin = {
   open: (app) => spawnSync("open", ["-n", app], { stdio: "inherit" }),
   forceQuit: "Option+Cmd+Esc(강제 종료 창)",
   secureStore: "키체인",
+  mockKeychain: true,
 }
 
 // Linux — 스팀덱 WSL2 Ubuntu 26.04에서 잼(docs/desktop-os/linux.md)

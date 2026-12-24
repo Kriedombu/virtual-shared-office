@@ -140,6 +140,8 @@
 
 ## 10. 맥이 할 일
 
+> 맥이 함(2026-12-24 · D-089): 합쳐 다시 잼(맥 단위 106 · 개발 15/15 · 묶음 15/15 · 건넘 0) · 결정 기록 · 협업 요청(C-91-C-93) · 판정 표 12 · 검증 기록 §21 · README 운영체제 표로 옮김
+
 1. 맥에서 `check:desktop` · `check:desktop:packed` 다시 — 바뀐 공통 코드 셋: `main.js` `move` 되돌리기 · `credential.js` basic_text 검사(맥 · Windows에는 `getSelectedStorageBackend`가 없을 것으로 추정 — `@platform linux` · 없으면 「씀」 · DT-30a · 30b가 건넘이 아니라 통과하면 확인) · `run.mjs` 건넘(맥에서는 0이어야 함)
 2. Windows에서도 같은 셋을 다시 잴지 — 권고: 다음 Windows 확인 때 함께(`getSelectedStorageBackend`가 없으면 달라질 것 없음 · 추정)
 3. 결정 기록 · 협업 요청 · 판정 표(DT-3 · DT-24 · DT-28 · DT-29 Linux 줄) · README(Linux 범위 · 강제 종료 · 설치 폴더 쓰기 권한)로 옮기기

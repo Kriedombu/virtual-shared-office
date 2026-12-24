@@ -10,7 +10,8 @@ const what = process.argv[2]
 const dir = import.meta.dirname
 if (what === "package") {
   const out = await api.package({ dir, interactive: false })
-  console.log(JSON.stringify({ packaged: out.flatMap((r) => r.packagedPaths) }))
+  // Forge 8 결과 칸은 packagedPath(하나) — 앞서 packagedPaths를 읽어 모든 운영체제에서 [null]이 찍혔다(Windows 결과 §5-5 · 형 검사에 넣어 막음)
+  console.log(JSON.stringify({ packaged: out.map((r) => r.packagedPath) }))
 } else if (what === "make") {
   const out = await api.make({ dir, interactive: false })
   console.log(JSON.stringify({ made: out.flatMap((r) => r.artifacts) }))
