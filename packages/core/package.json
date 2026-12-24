@@ -16,7 +16,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "test": "TZ=UTC vitest run && TZ=America/Los_Angeles vitest run && TZ=Pacific/Kiritimati vitest run"
+    "test": "node ../../scripts/lib/with-env.mjs TZ=UTC -- vitest run && node ../../scripts/lib/with-env.mjs TZ=America/Los_Angeles -- vitest run && node ../../scripts/lib/with-env.mjs TZ=Pacific/Kiritimati -- vitest run"
   },
   "devDependencies": {
     "@vso/config": "workspace:*",

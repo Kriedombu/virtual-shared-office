@@ -5,6 +5,7 @@ import {
   checkCall,
   crashDelay,
   forbiddenMenuItems,
+  fullScreenMoveBack,
   hasCsp,
   isAllowedUrl,
   logUrl,
@@ -256,5 +257,28 @@ describe("preload — 이름 하나 · 함수 셋 · 채널 글이 values와 같
     expect(src).not.toMatch(
       /ipcRenderer\.(send|on|sendSync)\b|require\("(?!electron")/
     )
+  })
+})
+
+describe("fullScreenMoveBack — 전체 화면 창이 옮겨졌을 때만 화면 원점으로(DT-6)", () => {
+  const display = { x: 0, y: 0 }
+  it.each([
+    [
+      { fullScreen: true, bounds: { x: 40, y: 40 } },
+      { x: 0, y: 0 },
+    ],
+    [{ fullScreen: true, bounds: { x: 0, y: 0 } }, null],
+    [{ fullScreen: false, bounds: { x: 40, y: 40 } }, null],
+  ])("%o → %o", (s, want) => {
+    expect(fullScreenMoveBack({ ...s, display })).toEqual(want)
+  })
+  it("둘째 화면(원점이 0이 아님)도 그 화면 원점으로", () => {
+    expect(
+      fullScreenMoveBack({
+        fullScreen: true,
+        bounds: { x: 1920, y: 40 },
+        display: { x: 1920, y: 0 },
+      })
+    ).toEqual({ x: 1920, y: 0 })
   })
 })

@@ -159,7 +159,7 @@ export const FORBIDDEN_ROLES = new Set([
   "windowmenu",
 ])
 
-/** 막을 단축키(정할 것 11번 — Cmd+W · Cmd+Q · Cmd+M · Cmd+H · Ctrl+Cmd+F) — 메뉴 항목의 accelerator로 걸리면 안 됨 */
+/** 막을 단축키(정할 것 11번 — 창 닫기 · 끝내기 · 최소화 · 숨기기 · 전체 화면 전환. CmdOrCtrl은 맥 Cmd · Windows · Linux Ctrl, Ctrl+Cmd+F는 맥 전체 화면) — 메뉴 항목의 accelerator로 걸리면 안 됨 */
 export const FORBIDDEN_ACCELERATORS = [
   "CmdOrCtrl+W",
   "CmdOrCtrl+Q",
@@ -229,4 +229,16 @@ export function forbiddenMenuItems(items) {
   }
   walk(items)
   return found
+}
+
+/**
+ * 전체 화면 자리 되돌리기 — 창 옮기기 잠금(movable: false)을 구현하지 않는 곳(Electron 문서 — X11)에서는 전체 화면 창도 옮겨진다(잰 것 — setPosition).
+ * 전체 화면인데 창 자리가 화면 원점이 아니면 되돌릴 자리(화면 원점)를 · 아니면 null. 이름이 아니라 결과로 가린다
+ * @param {{ fullScreen: boolean, bounds: { x: number, y: number }, display: { x: number, y: number } }} s
+ * @returns {{ x: number, y: number } | null}
+ */
+export function fullScreenMoveBack({ fullScreen, bounds, display }) {
+  if (!fullScreen) return null
+  if (bounds.x === display.x && bounds.y === display.y) return null
+  return { x: display.x, y: display.y }
 }

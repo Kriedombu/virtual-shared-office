@@ -15,6 +15,7 @@ import {
   Menu,
   protocol,
   safeStorage,
+  screen,
   session,
 } from "electron"
 import { readFileSync } from "node:fs"
@@ -26,6 +27,7 @@ import { NOTICE_CSP, NOTICE_CSS, NOTICE_SCRIPT, noticeHtml } from "./notice.js"
 import {
   checkCall,
   crashDelay,
+  fullScreenMoveBack,
   hasCsp,
   isAllowedUrl,
   logUrl,
@@ -254,7 +256,8 @@ app.whenReady().then(() => {
       title: messages.appName,
       backgroundColor: "#ecfdff",
       movable: false,
-      resizable: false,
+      // resizable은 만든 뒤에 끈다(아래) — 만들 때 끄면 Windows에서 키오스크 · 전체 화면이 창 크기를 바꾸지 못한다
+      // (isFullScreen()은 참인데 창은 기본 크기 그대로 · 작업 표시줄이 보임 — docs/desktop-os/windows.md)
       minimizable: false,
       maximizable: false,
       webPreferences: {
@@ -273,7 +276,29 @@ app.whenReady().then(() => {
         devTools: !app.isPackaged,
       },
     })
+    // 키오스크로 화면을 덮은 뒤 크기 바꾸기를 끈다(같은 틱 — 덮은 크기 그대로 · setSize도 먹지 않음 · DT-5 · DT-6)
+    w.setResizable(false)
+    // 작게 만들면 곧 되살린다 — minimizable: false는 단추만 없애고, Windows에서는 minimize() · 운영체제 길(Win+D 등)이 그래도 먹는다
+    // (되살리면 덮은 크기 · 키오스크 그대로 — DT-6 · docs/desktop-os/windows.md)
+    w.on("minimize", () => {
+      log("restored-minimize")
+      w.restore()
+    })
     const contents = w.webContents
+
+    // 옮기기 잠금이 없는 곳에서 옮겨지면 화면 원점으로 되돌린다(policy.js fullScreenMoveBack · DT-6)
+    w.on("move", () => {
+      if (w.isDestroyed()) return
+      const bounds = w.getBounds()
+      const back = fullScreenMoveBack({
+        fullScreen: w.isFullScreen(),
+        bounds,
+        display: screen.getDisplayMatching(bounds).bounds,
+      })
+      if (!back) return
+      w.setPosition(back.x, back.y)
+      log("fullscreen-move-back", { x: bounds.x, y: bounds.y })
+    })
 
     // 창 닫기(단축키 · 창.close())를 막는다 — 끝내기 요청 때만 닫힘(DT-7a)
     w.on("close", (e) => {

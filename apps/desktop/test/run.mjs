@@ -7,13 +7,14 @@
 // 사례마다 앞에서 시험 약속 리셋(같은 입력 같은 결과 — DT-29) · 실패는 모아 끝에 한 번 · 시험 기록(ctx.note)을 끝에 찍는다
 // 사용: pnpm --filter @vso/kiosk build 뒤 · ONLY=<ID 조각>,… · REPEAT=n(새 시험 · 고친 시험 10번 — 부하)
 // 창은 한 번에 하나(키오스크 창이 화면을 차지한다 — 동시 실행은 하지 않고 REPEAT로 되풀이 · 같은 포트를 쓰는 검사와 함께 돌리지 않음)
-// macOS 전용(우선 지원 운영체제 — 플랜 473행). 시험이 도는 동안 키오스크 창이 화면 전체를 덮는다
+// 운영체제: 개발 실행은 어디서나 · 묶은 앱은 platform.mjs에 그 운영체제 칸이 있을 때. 시험이 도는 동안 키오스크 창이 화면 전체를 덮는다
 import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { KIOSK, startSimulator } from "../../../scripts/lib/flow-env.mjs"
 import { simApi } from "../../../scripts/lib/flow-helpers.mjs"
 import { checkFuses } from "./fuses.mjs"
+import { platformSpec } from "../platform.mjs"
 import { cleanTemps, closeAll, DESKTOP } from "./harness.mjs"
 import { kioskCases } from "./cases-kiosk.mjs"
 import { lifeCases } from "./cases-life.mjs"
@@ -24,12 +25,14 @@ const packed = process.argv.includes("--packed")
 const L = packed ? "b" : "a"
 const what = packed ? "desktop 묶은 앱" : "desktop 개발 실행"
 
-if (process.platform !== "darwin") {
-  console.error(
-    `${what} 시험은 macOS에서만 돈다(우선 지원 운영체제 — 판정 표 12 DT-3)`
-  )
-  process.exit(2)
-}
+// 개발 실행(a)은 어느 운영체제에서나 돈다 · 묶은 앱(b)은 그 운영체제 칸(platform.mjs)이 있어야 한다
+if (packed)
+  try {
+    platformSpec()
+  } catch (e) {
+    console.error(`${what} — ${/** @type {Error} */ (e).message}`)
+    process.exit(2)
+  }
 if (!existsSync(join(KIOSK, "dist/index.html"))) {
   console.error(
     "apps/kiosk/dist가 없습니다 — pnpm --filter @vso/kiosk build 뒤에 돕니다"
@@ -52,6 +55,7 @@ if (!cases.length) {
 }
 
 const failures = []
+const skipped = []
 const lines = []
 const notes = []
 const started = Date.now()
@@ -121,6 +125,14 @@ try {
         lines.push(`  통과 ${((Date.now() - t0) / 1000).toFixed(1)}초 ${where}`)
       } catch (e) {
         const msg = e instanceof Error ? e.message.split("\n")[0] : String(e)
+        // 이 환경에서 잴 수 없는 사례(skip — 까닭과 대신 잰 것을 글로) — 실패도 통과도 아님
+        if (/** @type {{ skip?: boolean }} */ (e)?.skip) {
+          skipped.push(`${where}: ${msg}`)
+          lines.push(
+            `  건넘 ${((Date.now() - t0) / 1000).toFixed(1)}초 ${where}`
+          )
+          continue
+        }
         failures.push(`${where}: ${msg}`)
         lines.push(`  실패 ${((Date.now() - t0) / 1000).toFixed(1)}초 ${where}`)
       } finally {
@@ -136,8 +148,10 @@ try {
   cleanTemps()
 }
 
-const head = `${what} — 사례 ${cases.length}개 · 반복 ${REPEAT} · ${Math.round((Date.now() - started) / 1000)}초`
+const head = `${what} — 사례 ${cases.length}개 · 반복 ${REPEAT} · ${Math.round((Date.now() - started) / 1000)}초${skipped.length ? ` · 건넘 ${skipped.length}` : ""}`
 if (notes.length) console.log(`시험 기록\n- ${notes.join("\n- ")}`)
+if (skipped.length)
+  console.log(`건넘(이 환경에서 잴 수 없음)\n- ${skipped.join("\n- ")}`)
 if (failures.length) {
   console.error(
     `${head} 실패 ${failures.length}건\n${lines.join("\n")}\n- ${failures.join("\n- ")}`

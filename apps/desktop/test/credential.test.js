@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { createCredentialStore } from "../src/credential.js"
+import { BASIC_TEXT, createCredentialStore } from "../src/credential.js"
 import { CREDENTIAL_FILE } from "../src/values.js"
 
 const CRED = "Zq3_-".padEnd(43, "x")
@@ -45,6 +45,7 @@ function fakeSafe({
   }
 }
 
+/** @param {import("../src/credential.js").SafeStorageLike} [safe] */
 function setup(safe = fakeSafe()) {
   const dir = mkdtempSync(join(tmpdir(), "vso-desktop-unit-"))
   dirs.push(dir)
@@ -119,6 +120,34 @@ describe("보안 저장소를 쓸 수 없을 때(DT-33)", () => {
     safe.available = false
     await t.store.save(CRED)
     expect(existsSync(t.file)).toBe(false)
+  })
+  it("저장소 이름이 basic_text(소스에 박힌 키)면 isAsyncEncryptionAvailable이 참이어도 쓸 수 없음으로", async () => {
+    const t = setup({
+      ...fakeSafe(),
+      getSelectedStorageBackend: () => BASIC_TEXT,
+    })
+    expect(await t.store.save(CRED)).toBe(false)
+    expect(existsSync(t.file)).toBe(false)
+    expect(t.events).toEqual(["credential-memory-only"])
+  })
+  it("다른 저장소 이름(Secret Service 등)이면 씀 · 이름을 알리지 않는 Electron도 씀", async () => {
+    for (const safe of [
+      { ...fakeSafe(), getSelectedStorageBackend: () => "gnome_libsecret" },
+      fakeSafe(),
+    ]) {
+      const t = setup(safe)
+      expect(await t.store.save(CRED)).toBe(true)
+      expect(existsSync(t.file)).toBe(true)
+    }
+  })
+  it("getSelectedStorageBackend가 던지면 쓸 수 없음으로", async () => {
+    const t = setup({
+      ...fakeSafe(),
+      getSelectedStorageBackend: () => {
+        throw new Error("x")
+      },
+    })
+    expect(await t.store.save(CRED)).toBe(false)
   })
   it("isAsyncEncryptionAvailable이 던지면 쓸 수 없음으로", async () => {
     const t = setup({

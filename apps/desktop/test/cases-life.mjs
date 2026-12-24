@@ -4,6 +4,8 @@ import { createServer } from "node:net"
 import { join } from "node:path"
 import { check, waitFor } from "../../../scripts/lib/flow-helpers.mjs"
 import * as k from "../../../scripts/lib/flow-kiosk.mjs"
+import { HOST, PLATFORMS } from "../platform.mjs"
+import { BASIC_TEXT } from "../src/credential.js"
 import { CREDENTIAL_FILE, RETRY_STEPS_MS } from "../src/values.js"
 import { filesContaining, tag, tempDir } from "./harness.mjs"
 
@@ -59,10 +61,61 @@ export const lifeCases = (L) => {
         const file = join(ud, CREDENTIAL_FILE)
         const a = await ctx.launch({ userData: ud })
         await waitK1(a.page)
-        // 개발 층은 Playwright 로더가 --use-mock-keychain을 더해 가짜 키체인을 쓰고, 묶음 층은 운영체제 키체인을 쓴다(검증 기록 12 §15)
-        const keychain = await a.app.evaluate(({ app }) =>
-          app.commandLine.hasSwitch("use-mock-keychain") ? "가짜" : "운영체제"
+        // 개발 층은 Playwright 로더가 --use-mock-keychain을 더해 가짜 저장소를 쓰고, 묶음 층은 운영체제 보안 저장소를 쓴다(검증 기록 12 §15 —
+        // 저장소 이름은 platform.mjs secureStore · 칸이 빈 운영체제는 「운영체제 보안 저장소」로 적는다)
+        // 스위치가 이 운영체제에서 실제로 저장소를 바꾸는지는 운영체제 표 mockKeychain(맥만 — Windows는 스위치가 있어도 DPAPI)
+        const keychain =
+          (await a.app.evaluate(({ app }) =>
+            app.commandLine.hasSwitch("use-mock-keychain")
+          )) && PLATFORMS[HOST]?.mockKeychain === true
+            ? "가짜"
+            : "운영체제"
+        // 저장소 이름을 알리는 Electron이면 그 이름(묻기 전에는 unknown이라 쓸 수 있는지 먼저 묻는다 · 알리지 않으면 null)
+        const backend = await a.app.evaluate(async ({ safeStorage }) => {
+          await safeStorage.isAsyncEncryptionAvailable()
+          const name = safeStorage.getSelectedStorageBackend?.()
+          return name && name !== "unknown" ? name : null
+        })
+        // 개발 층은 Playwright Electron 로더가 --password-store=basic도 붙인다(--use-mock-keychain의 짝) → 실제 저장소는 묶음 층에서만
+        const forcedBasic = await a.app.evaluate(
+          ({ app }) =>
+            app.commandLine.getSwitchValue("password-store") === "basic"
         )
+        if (backend === BASIC_TEXT) {
+          // 소스에 박힌 키(basic_text)는 쓸 수 없음으로 본다(credential.js) → 이 환경에서는 운영체제 보안 저장소를 잴 수 없다.
+          // 대신 실제 저장소의 물러섬을 잰다(DT-33은 주입 · 여기는 실제): 메모리에만 · 파일 · 렌더러 저장소 · 폴더에 원문 없음 · 다시 띄우면 K-1
+          const { body } = await registerIn(ctx, a.page, "room-c", "DT-30 단말")
+          await a.waitEvent("credential-memory-only")
+          const st = await k.kioskStorage(a.page)
+          check(
+            !existsSync(file) &&
+              Object.keys(st.session).length === 0 &&
+              Object.keys(st.local).length === 0 &&
+              filesContaining(ud, body.refreshCredential).hits.length === 0,
+            `${T(30)} basic_text인데 디스크 · 렌더러 저장소에 둠`
+          )
+          await a.close()
+          // 닫은 뒤 다시 훑는다 — 떠 있는 동안 잠겨 읽지 못한 파일까지(harness filesContaining)
+          const closed = filesContaining(ud, body.refreshCredential)
+          check(
+            closed.hits.length === 0 && closed.locked.length === 0,
+            `${T(30)} basic_text 닫은 뒤 앱 데이터 폴더 — 원문 ${closed.hits.join(",")} · 읽지 못함 ${closed.locked.join(",")}`
+          )
+          const b = await ctx.launch({ userData: ud })
+          await waitK1(b.page)
+          check(
+            (await rejectionOf(b.page)) === null &&
+              b.count("credential-loaded") === 0,
+            `${T(30)} basic_text 다시 띄운 뒤 K-1이 아님`
+          )
+          await b.close()
+          throw Object.assign(
+            new Error(
+              `저장소 basic_text(소스에 박힌 키 — ${forcedBasic ? "시험 도구가 --password-store=basic을 붙임 · 실제 저장소는 묶음 층" : "데스크톱 환경 · Secret Service 없음"}) → 운영체제 보안 저장소를 잴 수 없음 · 대신 잰 물러섬 통과: 메모리에만 · 파일 · 렌더러 저장소에 원문 0 · 다시 띄우면 K-1`
+            ),
+            { skip: true }
+          )
+        }
         const { terminal, body } = await registerIn(
           ctx,
           a.page,
@@ -79,11 +132,12 @@ export const lifeCases = (L) => {
             st.cookies.length === 0,
           `${T(31)} 렌더러 저장소 ${JSON.stringify({ s: Object.keys(st.session), l: Object.keys(st.local), d: st.dbs, c: st.cookies })}`
         )
+        // 떠 있는 동안 읽을 수 있는 파일 — 잠긴 파일은 닫은 뒤 다시 훑는다(harness filesContaining)
         const leakCred = filesContaining(ud, body.refreshCredential)
         const leakToken = filesContaining(ud, body.token)
         check(
-          leakCred.length === 0 && leakToken.length === 0,
-          `${T(31)} 앱 데이터 폴더에 원문 — 갱신 자격 ${leakCred.join(",")} · 토큰 ${leakToken.join(",")}`
+          leakCred.hits.length === 0 && leakToken.hits.length === 0,
+          `${T(31)} 앱 데이터 폴더에 원문 — 갱신 자격 ${leakCred.hits.join(",")} · 토큰 ${leakToken.hits.join(",")}`
         )
         check(
           !a.raw().includes(body.refreshCredential) &&
@@ -91,6 +145,15 @@ export const lifeCases = (L) => {
           `${T(31)} 기록에 원문이 찍힘`
         )
         await a.close()
+        // 닫은 뒤 — 떠 있는 동안 잠겨 읽지 못한 파일까지 모두 읽고 원문이 없음
+        const closedCred = filesContaining(ud, body.refreshCredential)
+        const closedToken = filesContaining(ud, body.token)
+        check(
+          closedCred.hits.length === 0 &&
+            closedToken.hits.length === 0 &&
+            closedCred.locked.length === 0,
+          `${T(31)} 닫은 뒤 앱 데이터 폴더 — 원문 ${[...closedCred.hits, ...closedToken.hits].join(",")} · 읽지 못함 ${closedCred.locked.join(",")}`
+        )
 
         // 다시 띄움 → K-1을 거치지 않고(거절 없이 · 사람 손 없이) K-2 · 보안 저장소에서 꺼낸 자격이 있음.
         // 꺼냄 기록(credential-loaded)은 뜨자마자 나서 묶은 앱에서는 시험 도구가 붙기 전일 수 있다(검증 기록 12 §16) → 꺼내기를 한 번 더 불러 본다
@@ -124,7 +187,7 @@ export const lifeCases = (L) => {
           `${T(32)} 폐기 뒤 다시 띄웠는데 자격을 꺼냄`
         )
         ctx.note(
-          `${T(30)} 키체인 ${keychain} · 암호문 ${CREDENTIAL_FILE} · 다시 띄움 → K-2(회의실 C) · ${T(31)} 렌더러 저장소 0 · 폴더 · 기록에 원문 0 · ${T(32)} 폐기 → 지움 → K-1`
+          `${T(30)} 보안 저장소 ${backend ?? (keychain === "가짜" ? "가짜" : (PLATFORMS[HOST]?.secureStore ?? "운영체제 보안 저장소"))} · 암호문 ${CREDENTIAL_FILE} · 다시 띄움 → K-2(회의실 C) · ${T(31)} 렌더러 저장소 0 · 폴더(떠 있는 동안 · 닫은 뒤 — 떠 있는 동안 잠긴 파일 ${leakCred.locked.length}개는 닫은 뒤 읽음) · 기록에 원문 0 · ${T(32)} 폐기 → 지움 → K-1`
         )
         await c.close()
       },
@@ -148,7 +211,7 @@ export const lifeCases = (L) => {
           !existsSync(join(ud, CREDENTIAL_FILE)) &&
             Object.keys(st.session).length === 0 &&
             Object.keys(st.local).length === 0 &&
-            filesContaining(ud, body.refreshCredential).length === 0,
+            filesContaining(ud, body.refreshCredential).hits.length === 0,
           "DT-33 디스크 · 렌더러 저장소로 물러섬"
         )
         // 렌더러가 죽어 다시 떠도 메모리의 자격으로 이어짐
@@ -156,6 +219,11 @@ export const lifeCases = (L) => {
         await a.waitEvent("renderer-gone")
         await k.waitKiosk(a.view)
         await a.close()
+        const closed = filesContaining(ud, body.refreshCredential)
+        check(
+          closed.hits.length === 0 && closed.locked.length === 0,
+          `DT-33 닫은 뒤 앱 데이터 폴더 — 원문 ${closed.hits.join(",")} · 읽지 못함 ${closed.locked.join(",")}`
+        )
         const b = await ctx.launch({ userData: ud })
         await waitK1(b.page)
         check(
@@ -175,7 +243,18 @@ export const lifeCases = (L) => {
         const a = await ctx.launch()
         await waitK1(a.page)
         await registerIn(ctx, a.page, "room-d", "DT-8 단말")
-        await a.waitEvent("credential-saved")
+        // 보안 저장소를 쓸 수 있으면 암호문(credential-saved) · 쓸 수 없으면(basic_text 등) 메인 메모리(credential-memory-only) —
+        // 렌더러가 죽은 뒤 이어지는 것은 어느 쪽이든 메인 프로세스가 쥔 자격으로 같다(credential.js)
+        const kept = await waitFor(
+          `${T(8)} 자격 보관`,
+          async () =>
+            a.events.find(
+              (e) =>
+                e.desktop === "credential-saved" ||
+                e.desktop === "credential-memory-only"
+            ),
+          { timeout: 15_000 }
+        )
         // 죽음 → 곧(0초) 다시 → K-2(K-1 거절 없이) — 죽은 뒤에는 a.view로 읽는다(harness 주석)
         const v = a.view
         await crash(a)
@@ -239,7 +318,7 @@ export const lifeCases = (L) => {
           `${T(8)} 멈춤 뒤 K-2로 이어지지 않음`
         )
         ctx.note(
-          `${T(8)} 죽음 → ${g1.delayMs}ms · 이어 죽음 → ${g2.delayMs}ms · 멈춤(실제 고리 + unresponsive 사건) → 다시 띄움까지 ${gap}ms · 곧 풀린 멈춤은 그대로`
+          `${T(8)} 자격 ${kept.desktop === "credential-saved" ? "보안 저장소" : "메모리(보안 저장소 없음)"} · 죽음 → ${g1.delayMs}ms · 이어 죽음 → ${g2.delayMs}ms · 멈춤(실제 고리 + unresponsive 사건) → 다시 띄움까지 ${gap}ms · 곧 풀린 멈춤은 그대로`
         )
         await a.close()
       },

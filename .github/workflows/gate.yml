@@ -139,7 +139,7 @@ jobs:
           ONLY: 34-control-measure.mjs
         run: node scripts/check-flow-engines.mjs
 
-  # 데스크톱(Electron) — 우선 지원 운영체제 macOS(판정 표 12 사람이 정할 것 9번 「CI는 macOS 실행기에서」)
+  # 데스크톱(Electron) — CI는 macOS 실행기에서(판정 표 12 사람이 정할 것 9번) · Windows · Linux는 스팀덱에서 잼(D-089 · Linux는 check:dev:xvfb · check:packed:xvfb)
   desktop:
     runs-on: macos-15
     timeout-minutes: 30

@@ -41,7 +41,7 @@ test("인라인 스크립트 · 서버 주소 없음 · 이 기계 주소가 있
   assert.equal(bad.length, 3)
   assert.match(bad[0], /인라인 스크립트 1개/)
   assert.match(bad[1], /서버 주소/)
-  assert.match(bad[2], /이 기계 주소.*assets\/index\.js/)
+  assert.match(bad[2], /이 기계 주소.*assets[\\/]index\.js/)
 })
 
 // D-068 — 모바일 웹 내보내기의 assets/__node_modules/.pnpm/… 은 Vercel CLI가 올리지 않아 글꼴 대신 HTML이 왔다

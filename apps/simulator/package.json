@@ -7,7 +7,7 @@
     "start": "node src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "test": "TZ=UTC vitest run && TZ=America/Los_Angeles vitest run test/reservation-time.test.ts && TZ=Pacific/Kiritimati vitest run test/reservation-time.test.ts"
+    "test": "node ../../scripts/lib/with-env.mjs TZ=UTC -- vitest run && node ../../scripts/lib/with-env.mjs TZ=America/Los_Angeles -- vitest run test/reservation-time.test.ts && node ../../scripts/lib/with-env.mjs TZ=Pacific/Kiritimati -- vitest run test/reservation-time.test.ts"
   },
   "dependencies": {
     "@vso/core": "workspace:*",

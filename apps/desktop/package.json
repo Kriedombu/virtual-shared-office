@@ -11,10 +11,12 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "check:dev": "node test/run.mjs",
+    "check:dev:xvfb": "node test/xvfb.mjs",
     "package": "node pack.mjs package",
     "make": "node pack.mjs make",
     "check:fuses": "node test/fuses.mjs",
-    "check:packed": "node test/run.mjs --packed"
+    "check:packed": "node test/run.mjs --packed",
+    "check:packed:xvfb": "node test/xvfb.mjs --packed"
   },
   "devDependencies": {
     "@electron-forge/core": "8.1.2",

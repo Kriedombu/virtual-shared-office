@@ -1021,3 +1021,23 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
   - `check:mobile-web` 「M-0 주소 역할 ?demo=operator · ?demo=kiosk」(화면 39 그대로 — 측정 화면은 늘리지 않음)
   - 위반 주입: web 다른 역할 세션 바꾸기 끔 → 63 「H2 2 관리자로 다시 들어감」 빨강 · admin 자동 로그인 끔 → 23 /status로 가지 않음 빨강 · kiosk 체험 대신 이어 가기 → 21 K-2 맞춤 안 됨 빨강 · mobile 주소 지우기 끔 → 「로그인 요청 demo-operator · demo-operator」 빨강 · mobile 자동 로그인 끔 → 「운영자로 바로 들어가지 않음」 빨강 → 모두 되돌려 초록
 - 판정이 B(앱 로그인 화면에서 고름)면: 허브 `src/parts.tsx` 역할 단추를 앱 단추 하나로 · 이 결정의 앱 쪽 받기(앱 넷 · core `demo-link.ts` · 시험 넷)를 되돌림
+
+## D-089 데스크톱 운영체제 셋 — Windows · Linux 결과를 합침 · 운영체제 표 세 칸 · Linux 사용자 결정 둘 · Windows 정할 것 권고대로 (2026-12-24 · 사용자 「맥, 윈도우, 리눅스 지원한다고 작성해」 · 스팀덱 Windows · WSL 세션)
+
+- 출처: 플랜 3장 12번(우선 macOS · 확인 안 한 운영체제는 「확인 안 함」)보다 사용자 지시가 앞선다 — 「운영체제 관계 없이 띄워야지」 · 「맥, 윈도우, 리눅스 지원한다고 작성해」. 운영체제마다 다른 값은 `apps/desktop/platform.mjs` 표 한 곳(맥 칸은 맥 세션 · Windows 칸은 스팀덱 Windows 세션 · Linux 칸은 스팀덱 WSL 세션이 채움). 결과 파일 `docs/desktop-os/windows.md` · `linux.md`
+- 잰 범위(사람 확인 포함 여부까지 README 운영체제 표에 그대로):
+  - macOS 27.2.1 · arm64: 단위 106 · `check:desktop` 15/15 · `check:desktop:packed` 15/15 · 건넘 0(Windows · Linux를 합친 뒤 다시 잼)
+  - Windows 11 Home 10.0.26300 · x64: 단위 98 · 개발 15/15(고친 사례 셋 × 10) · 묶음 15/15 · 사람 확인 DT-7b · DT-12 · DT-6 · DT-40 · DT-36(「경고뜨고 실행버튼 찾아서 누르니까 켜져」) · DT-9 · DT-13 대기
+  - Linux(WSL2 Ubuntu 26.04 · x86-64 · Xvfb 1920×1080 + openbox): 단위 106 · `check:dev:xvfb` 14 + 건넘 1 · `check:packed:xvfb` 14 + 건넘 1 · Fuses DT-24 · gate:fast 0 · 사람 확인 안 함(사용자 결정)
+- 바뀐 공통 코드(모든 운영체제 — 분기 없음): `main.js` 만든 직후 `setResizable(false)` · `minimize`면 되돌림(Windows §3-1 · 3-2) · `move`면 전체 화면 자리로 되돌림(`policy.js fullScreenMoveBack` — Linux §3) · `credential.js` 저장소가 basic_text면 쓸 수 없음 → 메모리에만 · `test/run.mjs` 「건넘」(실패도 통과도 아님) · 운영체제 표 선택 칸 셋(`asarIntegrity` · `windowLockGetters` — Linux 거짓 · `mockKeychain` — 맥만 참). 맥 다시 잼에서 DT-6a · 6b 통과(옮기기 되돌림이 맥에서는 할 일 없음 — 스팀덱 추정 확인) · DT-30a · 30b 「통과」(맥에 basic_text 없음 — 추정 확인)
+- Linux 사용자 결정(2026-12-24 — `linux.md` §8 · §9 그대로):
+  1. §8 다섯 모두 권고대로(사용자 「1은 권고」): ① basic_text = 보안 저장소를 쓸 수 없음 → 메모리에만 ② Linux asar 무결성 빈틈(Electron이 macOS · Windows만 검사)은 앱 · 묶기를 그대로 두고 README에 「설치 폴더를 일반 사용자가 쓸 수 없는 곳에」 ③ Linux 시험 자리 = 루트 `check:desktop` · `check:desktop:packed`는 맥 그대로 · Linux는 `pnpm --filter @vso/desktop check:dev:xvfb` · `check:packed:xvfb`(CI에 넣으려면 apt `xvfb openbox zip`) ④ `fullScreenMoveBack`은 모든 운영체제에 분기 없이 ⑤ 건넘은 종료 코드에 넣지 않음
+  2. §9 사람 확인 여섯은 하지 않음(사용자 「2는 안해도 될거같고」) — 판정 표 · README에 「Linux — 사람 확인 안 함(사용자 결정)」 · 잰 범위는 Xvfb + openbox까지(DT-7b 실제 데스크톱 키 · DT-6 · DT-40 패널 · WSLg 화면 · Ubuntu 23.10+ AppArmor 샌드박스 · DT-9 · DT-13 · DT-36)
+- Windows 정할 것(`windows.md` §8) — 권고대로 진행 · 판정은 C-91에서 끝에:
+  1. README 한계를 그대로(Home에는 운영체제 키오스크 잠금이 없음 · Win 키 · Alt+Tab · Ctrl+Shift+Esc · Ctrl+Alt+Del은 앱이 막지 못함 · 강제 종료는 작업 관리자 · DPAPI의 대가)
+  2. `main.js` 두 고침은 모든 운영체제에(맥 다시 잼 15/15로 확인)
+  3. 키오스크 창을 맨 위(`alwaysOnTop`)로 두지 않음(플랜에 없는 기능 · 작업 관리자가 앞에 떠야 강제 종료 길이 산다 — DT-12)
+  4. gate:fast를 Windows에서도 돌게 — 같은 꼴을 레포 전체에서 고침: package.json 스크립트의 `KEY=값 명령`(POSIX 셸 꼴) 11개 → `scripts/lib/with-env.mjs`(cross-env와 같은 일 · 의존 없이) · 절대 경로를 file URL 없이 `import()` 넷(`check-tokens.mjs` — Windows 보고는 TK-2 원인을 훅으로 적었으나 실제 자리는 이것 · `check-theme.mjs` · 웹 `design/palette` · `design/pick`) → `pathToFileURL(…).href` · 가드 시험의 `os.devNull` → 빈 임시 설정 파일 · vercel 시험 경로 구분자 `[\\/]` · `.gitattributes` `* text=auto eol=lf`. 막는 검사 `scripts/checks/portable.test.mjs`(레포 전체 훑기 — 고치기 전 15곳 빨강 → 고친 뒤 0 · 합성 위반 · with-env 끝 코드). Windows에서 다시 재는 것은 C-93
+  5. 개발 층 「보안 저장소 가짜」 글 → 운영체제 표 `mockKeychain`(맥만) — Windows 개발 층은 DPAPI로 적힘(판정에는 쓰지 않음)
+- 알게 된 것: Windows §5-5 `pack.mjs package`의 `{"packaged":[null]}`는 운영체제 문제가 아니라 Forge 8 결과 칸 이름(`packagedPath` 하나)을 `packagedPaths`로 읽던 것 — 모든 운영체제에서 null이었다(읽는 곳이 없어 드러나지 않음). 고치고 `pack.mjs`를 형 검사(checkJs)에 넣음(고치기 전 형 검사 2 「Did you mean 'packagedPath'?」 → 0)
+- 남은 사람 몫: C-31(맥 사람 확인) · C-91(Windows 정할 것 판정) · C-92(exe 회사 이름) · C-93(Windows 다시 잼 · DT-9 · DT-13)

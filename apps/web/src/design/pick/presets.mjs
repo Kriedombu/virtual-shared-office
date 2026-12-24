@@ -5,11 +5,12 @@
 // 칠하는 자리(kriedombu-ui styles): 사이드 내비 · 상단 바 = --background · 본문 = --page · 패널 = --surface + 선 --separator · 크롬 선 = --chrome-line
 import { readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
 
 const root = new URL("../../../../../", import.meta.url)
 const require = createRequire(new URL("apps/web/package.json", root))
 const { createTheme, themeToCss } = await import(
-  require.resolve("kriedombu-ui/theme")
+  pathToFileURL(require.resolve("kriedombu-ui/theme")).href
 )
 const { seed } = JSON.parse(
   readFileSync(new URL("packages/config/theme.json", root), "utf8")

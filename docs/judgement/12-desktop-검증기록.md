@@ -354,3 +354,20 @@ DT-24 읽은 값(배포판 · `@electron/fuses read`): RunAsNode Disabled · Ena
 | C-9  | Fuse가 든 Framework만 ad-hoc 다시 서명 · 앱 실행 파일은 링커 서명 그대로(§13) | 그대로(키체인이 앱 코드 바꿈에 조용히 풀림 — DT-34 대가와 같음) | `forge.config.js` · DT-24 · DT-30b           |
 | C-10 | 메인 프로세스 다시 띄우기는 README 안내만(LaunchAgent를 앱이 설치하지 않음)   | 그대로                                                          | README · 설치 장치를 더하면 DT-9 다시        |
 | C-11 | 설치 파일은 zip(DMG maker는 네이티브 빌드가 필요해 쓰지 않음)                 | zip                                                             | `forge.config.js` makers · DT-36             |
+
+## 21. 운영체제 셋 — Windows · Linux를 합침(D-089 · 2026-12-24)
+
+- 자리: 운영체제마다 다른 값은 `apps/desktop/platform.mjs` 표 한 곳(`test/platform.test.js`가 그 밖의 운영체제 이름 · 앱 꼴 · 서명 도구 · `process.platform`을 막음). 칸 근거 · 돌린 명령 · 고친 것 · DT 줄마다 결과는 결과 파일 그대로: [`docs/desktop-os/windows.md`](../desktop-os/windows.md) · [`docs/desktop-os/linux.md`](../desktop-os/linux.md)
+- 운영체제마다 잰 것
+
+  | 운영체제                                           | 단위 | 개발 층                                     | 묶음 층                                                         | 사람 확인                                                                        |
+  | -------------------------------------------------- | ---- | ------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+  | macOS 27.2.1 · arm64                               | 106  | 15/15 · 건넘 0                              | 15/15 · 건넘 0 · DT-24                                          | C-31 대기                                                                        |
+  | Windows 11 Home · x64                              | 98   | 15/15(고친 사례 셋 × 10 · 30/30)            | 15/15 · DT-24                                                   | DT-7b · DT-12 · DT-6 · DT-40 · DT-36 됨(windows.md §9) · DT-9 · DT-13 대기(C-93) |
+  | Linux — WSL2 Ubuntu 26.04 · x86-64(Xvfb + openbox) | 106  | 14 + 건넘 1(DT-30-32 — 로더가 basic 저장소) | 14 + 건넘 1(Secret Service 없음) · DT-24(asar 무결성 없음 → 뜸) | 안 함(사용자 결정)                                                               |
+
+- 건넘의 대신 잰 것: 격리 D-Bus + gnome-keyring에서 묶음 층 DT-30b-32b 10/10(gnome_libsecret — linux.md §6-1)
+- 개발 · 묶음 차이(DT-28) 더함: Linux 개발 층은 Playwright 로더가 `--password-store=basic`을 붙여 늘 basic_text(맥의 `--use-mock-keychain`과 짝) · Windows 개발 층은 `--use-mock-keychain`이 먹지 않아 실제 DPAPI(기록 글은 운영체제 표 `mockKeychain` — 맥만 「가짜」)
+- 맥 다시 잼(합친 뒤 · be80496 + 이 결정의 고침): `move` 되돌리기 · basic_text 검사 · 건넘이 맥에서 할 일 없음 확인 — DT-6a · 6b 통과 · DT-30a · 30b 「통과」 · 건넘 0
+- 고친 것(맥): `pack.mjs package` 출력이 모든 운영체제에서 `[null]` — Forge 8 결과 칸 `packagedPath`를 `packagedPaths`로 읽음 → 고침 · `pack.mjs`를 형 검사에 넣음(고치기 전 2 → 0)
+- Windows에서 gate:fast가 빨강이던 꼴(windows.md §4)은 레포 전체에서 고침 — `scripts/checks/portable.test.mjs`(고치기 전 15곳 빨강 → 0) · Windows에서 다시 재는 것은 협업 요청 C-93
