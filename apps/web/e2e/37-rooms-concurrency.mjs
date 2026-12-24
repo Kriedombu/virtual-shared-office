@@ -33,6 +33,12 @@ export async function run(ctx) {
   }
   const da = await ctx.bookForm(a, { ...form, title: "동시 A" })
   const db = await ctx.bookForm(b, { ...form, title: "동시 B" })
+  // 성공 토스트는 3초 뒤 닫힘 — 다른 화면의 충돌 경고와 함께 기다리므로 누르기 전부터 지켜본다(ctx.watchToast · 검증기록 09 §7-8)
+  const madeText = "10:00-11:00 회의실 B를 예약했습니다"
+  const okSeen = [
+    await ctx.watchToast(a, madeText),
+    await ctx.watchToast(b, madeText),
+  ]
   await Promise.all([
     da.getByRole("button", { name: "예약", exact: true }).click(),
     db.getByRole("button", { name: "예약", exact: true }).click(),
@@ -42,14 +48,7 @@ export async function run(ctx) {
   const outcome = await ctx.waitFor(
     "W3-6 하나는 성공 · 하나는 충돌",
     async () => {
-      const ok = [
-        (await ctx.toasts(a)).some((t) =>
-          t.text.includes("10:00-11:00 회의실 B를 예약했습니다")
-        ),
-        (await ctx.toasts(b)).some((t) =>
-          t.text.includes("10:00-11:00 회의실 B를 예약했습니다")
-        ),
-      ]
+      const ok = [await okSeen[0].seen(), await okSeen[1].seen()]
       const no = [
         (await a.getByRole("dialog").count()) > 0 &&
           (await dialogText(a)).includes(conflict),

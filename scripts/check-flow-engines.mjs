@@ -242,6 +242,38 @@ if (bypassKeys.length) {
   process.exit(2)
 }
 
+// 토스트(3초 뒤 저절로 닫힘)를 읽는 기다림은 토스트만 본다 — 다른 조건(다른 화면의 충돌 경고 등)과 함께 기다리면 그 조건이 늦게 참이 될 때
+// 토스트가 이미 없어 끝나지 않았다(37 W3-6 CI 크롬 · 검증기록 09 §7-8). 함께 봐야 하면 일으키기 전에 ctx.watchToast로 지켜보고 seen()으로 읽는다
+const toastMixes = flowSources.flatMap(([f, path]) => {
+  if (path === HELPERS) return []
+  const src = readFileSync(path, "utf8")
+  const out = []
+  for (const m of src.matchAll(/\bwaitFor\(/g)) {
+    let depth = 1
+    let i = m.index + m[0].length
+    for (; i < src.length && depth > 0; i++) {
+      if (src[i] === "(") depth++
+      else if (src[i] === ")") depth--
+    }
+    const body = src.slice(m.index + m[0].length, i - 1)
+    if (!/\btoasts\(/.test(body)) continue
+    const others = [...body.matchAll(/await\s+([\w.]+)\(/g)]
+      .map((x) => x[1])
+      .filter((name) => !/(^|\.)toasts$/.test(name))
+    if (others.length)
+      out.push(
+        `${f}:${src.slice(0, m.index).split("\n").length}(토스트와 함께 ${[...new Set(others)].join(", ")})`
+      )
+  }
+  return out
+})
+if (toastMixes.length) {
+  console.error(
+    `토스트를 다른 조건과 함께 기다리는 곳 — 일으키기 전에 ctx.watchToast(page, 글)로 지켜보고 seen()으로 읽습니다: ${toastMixes.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 칸의 읽어 주기(라이브 영역 [data-field-live] — 글자 수 넘침 「…자를 넘었습니다」 · 「…자 안입니다」)는 4초 뒤 치워진다(kriedombu-ui use-field-live).
 // 다른 단계를 거친 뒤 읽으면 느린 기계에서 이미 비어 있다(36 W3-52 — 리눅스 웹킷 0/20 · 검증기록 09 §7-7) → 채운 바로 뒤 ctx.fillAndHear로만.
 // ① [data-field-live]를 읽는 곳은 도우미 fillAndHear 하나 ② 모듈의 글자 수 알림 글은 fillAndHear( 인자 안에서만

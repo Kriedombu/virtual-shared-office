@@ -2118,6 +2118,42 @@ export async function toasts(page) {
 }
 
 /**
+ * 토스트 지켜보기 — 지금부터 그 글이 든 토스트가 한 번이라도 뜨면 「봤음」으로 남는다(페이지 안 MutationObserver).
+ * 토스트는 3초 뒤 저절로 닫히므로, 다른 조건(다른 화면의 충돌 경고 등)과 함께 기다리면 그 조건이 늦게 참이 될 때 토스트가 이미 없다
+ * (37 W3-6 — CI 크롬 · 검증기록 09 §7-8). 토스트를 일으키는 동작 앞에서 부르고 `seen()`으로 읽는다
+ */
+export async function watchToast(page, text) {
+  const key = `vsoToast${Math.random().toString(36).slice(2)}`
+  await page.evaluate(
+    ([key, text]) => {
+      const has = () =>
+        [
+          ...document.querySelectorAll(
+            '[data-slot="toast"]:not([data-hidden]):not([data-exiting])'
+          ),
+        ].some((t) =>
+          (t.textContent?.replace(/\s+/g, " ") ?? "").includes(text)
+        )
+      globalThis[key] = has()
+      if (globalThis[key]) return
+      const watch = new MutationObserver(() => {
+        if (!has()) return
+        globalThis[key] = true
+        watch.disconnect()
+      })
+      watch.observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      })
+    },
+    [key, text]
+  )
+  return { seen: () => page.evaluate((key) => globalThis[key] === true, key) }
+}
+
+/**
  * 토스트를 붙잡는다 — 그 글이 든 맨 앞 토스트에 초점을 주어 닫히는 시계(기본 3초)를 멈춘다. 토스트를 검사하는 폭 셋 + axe(`{ toasts: "paused" }`) 앞에.
  * 토스트가 뜬 뒤 초점을 옮기는 조작(누름 · 날짜 이동 · Esc) 없이 바로 부른다 — 사이에 다른 단계를 두면 그동안 시계가 돌아
  * 부하 아래에서 3초를 넘겨 닫히는 중인 토스트를 잡았다(47 W3-50 — 「맨 앞 토스트에 초점이 없음」). 실행기가 모듈의 토스트 직접 초점을 막는다
