@@ -1004,6 +1004,24 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 사람이 보는 것: 즉시 예약 직후 「지금 끝내기」 · 「취소」가 대화상자가 닫힐 때 함께 보인다(앞서는 최대 약 2초 뒤에 붙었음). 판정 표 줄은 바꾸지 않음(KI-56 · KI-77의 기대 그대로 — 지키지 못하던 것을 지키게 함)
 - 막는 검사: `poll-order.test.ts` 3건 · 흐름 14 KI-77(목록 받기 1.5초 늦춤 — 고치기 전 꼴 5번 중 5번 빨강)
 
+## D-088 앱이 주소 `?demo=<역할>`을 받아 같은 데모 로그인을 바로 함 — 허브 역할 단추(S4) (2026-12-24 · 업계 대조 H2 · 와이어프레임 ⑮ A · 협업 요청 C-87 ② 권고 A)
+
+- 출처: 허브(apps/hub) 앱 카드 역할 단추는 `?demo=<역할>` 주소를 만들지만(`src/config.ts` demoLink) 받는 앱이 없었다. 화면 정리 H-1 「바뀌는 다른 화면」 — S-1(web · admin) · M-0 · K-1이 그 매개변수를 받아 같은 데모 로그인 · 체험 단말 시작을 바로 하고, 매개변수는 들어간 뒤 주소에서 지운다
+- 정함(권고 — 판정은 C-87 ②에서 끝에 받음):
+  - 받는 값: web `user` · `operator` · `admin` · admin `admin` · `operator` · kiosk `trial`(첫째 단추 「문 앞 현황판으로 시작」 — 층 입구는 주소로 받지 않음) · mobile 웹 내보내기 `admin` · `operator` · `user`(iOS · Android 앱은 주소가 없어 해당 없음). 그 밖의 값 · 빈 값 · 깨진 글은 평소 화면
+  - 같은 길: 목록(`/api/demo-accounts`)을 받은 뒤 그 역할 단추를 누른 것과 같은 함수로 한 번(StrictMode 두 번 effect · 다시 그림에도 요청 하나). 비밀번호 없음(D-017)
+  - 이 탭에 다른 역할 세션이 있으면(web · admin — sessionStorage) 로그아웃을 부르지 않고 S-1을 그려 그 역할로 다시 들어간다 — 로그아웃은 BroadcastChannel로 같은 출처의 다른 탭까지 내보낸다. 같은 역할이면 그대로(요청 없음)
+  - 그 역할 계정이 목록에 없으면 평소 S-1 · 실패는 단추를 누른 때와 같은 얼럿(저절로 다시 부르지 않음)
+  - kiosk는 단추처럼 저장된 갱신 자격을 지우고 체험 단말로 — 그래서 이어 가기(restore)는 부르지 않는다. 데스크톱 앱은 매개변수 없는 주소를 띄우므로 운영체제 보안 저장소의 이어 가기는 그대로
+  - 주소에서 지우기: 처음 그릴 때 `history.replaceState`(다른 매개변수 · 경로 · 해시는 그대로). mobile은 읽으면서 지워 로그아웃 뒤 M-0을 다시 그려도 다시 들어가지 않는다
+- 공용 함수: `packages/core` `demo-link.ts`(`demoRoleOf` · `withoutDemo`) — core는 DOM 형이 없어(lib ES2022) `URLSearchParams` 없이 쿼리 글을 나눠 본다(같은 결과 — 처음 값 · 인코딩한 이름). 주소를 읽고 바꾸는 두 줄은 앱 몫
+- 막는 검사:
+  - 단위 `packages/core/src/demo-link.test.ts` 5건
+  - 흐름 web `63-demo-link.mjs`(운영자 · 다른 역할 세션 → 관리자 · 같은 역할 요청 없음 · 받지 않는 값 · 실패 얼럿 뒤 단추) · admin `23-demo-link.mjs` · kiosk `21-demo-link.mjs`(K-2 · 체험 요청 하나 kind door · 저장소 비어 있음 KI-23) — 세 엔진 × 10번 × 동시 3(기존 로그인 · 시작 시험과 함께) web 60/60 · admin 60/60 · kiosk 60/60
+  - `check:mobile-web` 「M-0 주소 역할 ?demo=operator · ?demo=kiosk」(화면 39 그대로 — 측정 화면은 늘리지 않음)
+  - 위반 주입: web 다른 역할 세션 바꾸기 끔 → 63 「H2 2 관리자로 다시 들어감」 빨강 · admin 자동 로그인 끔 → 23 /status로 가지 않음 빨강 · kiosk 체험 대신 이어 가기 → 21 K-2 맞춤 안 됨 빨강 · mobile 주소 지우기 끔 → 「로그인 요청 demo-operator · demo-operator」 빨강 · mobile 자동 로그인 끔 → 「운영자로 바로 들어가지 않음」 빨강 → 모두 되돌려 초록
+- 판정이 B(앱 로그인 화면에서 고름)면: 허브 `src/parts.tsx` 역할 단추를 앱 단추 하나로 · 이 결정의 앱 쪽 받기(앱 넷 · core `demo-link.ts` · 시험 넷)를 되돌림
+
 ## D-089 데스크톱 운영체제 셋 — Windows · Linux 결과를 합침 · 운영체제 표 세 칸 · Linux 사용자 결정 둘 · Windows 정할 것 권고대로 (2026-12-24 · 사용자 「맥, 윈도우, 리눅스 지원한다고 작성해」 · 스팀덱 Windows · WSL 세션)
 
 - 출처: 플랜 3장 12번(우선 macOS · 확인 안 한 운영체제는 「확인 안 함」)보다 사용자 지시가 앞선다 — 「운영체제 관계 없이 띄워야지」 · 「맥, 윈도우, 리눅스 지원한다고 작성해」. 운영체제마다 다른 값은 `apps/desktop/platform.mjs` 표 한 곳(맥 칸은 맥 세션 · Windows 칸은 스팀덱 Windows 세션 · Linux 칸은 스팀덱 WSL 세션이 채움). 결과 파일 `docs/desktop-os/windows.md` · `linux.md`
