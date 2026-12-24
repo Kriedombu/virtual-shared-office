@@ -2117,6 +2117,32 @@ export async function toasts(page) {
   )
 }
 
+/** 둘러보기 어두운 막이 누름을 막지 못했을 때의 증거 — 네 모서리에 닿은 요소 · 창 폭과 문서 폭(스크롤 막대 자리) · 스크롤 잠금 표지 */
+export function shadeEvidence(page) {
+  return page.evaluate(() => {
+    const root = document.documentElement
+    const at = (x, y) => {
+      const el = document.elementFromPoint(x, y)
+      return el === null
+        ? "없음"
+        : `${el.tagName}${el.getAttribute("data-part") ? `[${el.getAttribute("data-part")}]` : ""}`
+    }
+    return JSON.stringify({
+      view: `${innerWidth}x${innerHeight}`,
+      clientWidth: root.clientWidth,
+      tourOpen: root.dataset.tourOpen ?? null,
+      gutter: getComputedStyle(root).scrollbarGutter,
+      overflow: getComputedStyle(root).overflow,
+      corners: [
+        at(2, 2),
+        at(innerWidth - 2, 2),
+        at(2, innerHeight - 2),
+        at(innerWidth - 2, innerHeight - 2),
+      ],
+    })
+  })
+}
+
 /**
  * 둘러보기(데모 안내) 카드 · 밝힌 칸 자리를 그림마다 적음 — 움직임 단언(tourMotionProblems)의 재료.
  * 사용자 2026-12-24 「처음 등장할때는 중앙에 바로 · 한 위치에서 다른 위치로 변경된다면 첫 위치에서 다음 위치로 이동」(웹 · 관리자 웹 Tour.tsx)

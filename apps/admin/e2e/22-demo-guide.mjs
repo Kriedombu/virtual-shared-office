@@ -201,7 +201,10 @@ export async function run(ctx) {
     `AD-76 첫 안내 — 단계 ${intro.id} · 자리 ${intro.side} · 밝힌 칸 ${JSON.stringify(intro.hole)}`
   )
   ctx.check(intro.focus, "AD-76 첫 안내 — 초점이 카드 제목에 없음")
-  ctx.check(intro.blocked, "AD-76 첫 안내 — 어두운 곳이 누름을 막지 않음")
+  ctx.check(
+    intro.blocked,
+    `AD-76 첫 안내 — 어두운 곳이 누름을 막지 않음${intro.blocked ? "" : ` · 증거 ${await ctx.shadeEvidence(page)}`}`
+  )
   const introText = await card(page).innerText()
   for (const want of [
     "① 함께 쓰는 서버 상태",
@@ -279,7 +282,10 @@ export async function run(ctx) {
     const g = await settled(ctx, page, id, part, "1280")
     ctx.check(!g.missing, `AD-76 ${id} 볼 곳을 찾지 못함`)
     ctx.check(g.reach, `AD-76 ${id} 밝힌 칸 가운데가 짚은 요소에 닿지 않음`)
-    ctx.check(g.blocked, `AD-76 ${id} 어두운 곳이 누름을 막지 않음`)
+    ctx.check(
+      g.blocked,
+      `AD-76 ${id} 어두운 곳이 누름을 막지 않음${g.blocked ? "" : ` · 증거 ${await ctx.shadeEvidence(page)}`}`
+    )
     ctx.check(
       !overlaps(g.card, g.hole),
       `AD-76 ${id} 카드(${g.side})가 밝힌 곳을 가림 — 카드 ${JSON.stringify(g.card)} · 칸 ${JSON.stringify(g.hole)}`

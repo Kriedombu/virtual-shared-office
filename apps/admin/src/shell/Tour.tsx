@@ -128,7 +128,7 @@ function tokenPx(name: string): number {
   return Number.isFinite(v) ? v : 0
 }
 
-/** 짚은 요소 + 그 안 단추가 연 목록(aria-controls — Select 목록 팝오버는 본문 끝에 따로 그려짐)을 감싸는 상자 */
+/** 짚은 요소 + 그 안 단추가 연 목록(aria-controls가 가리키는 목록 — Select 목록은 본문 끝 팝오버에 따로 그려짐)을 감싸는 상자 */
 function targetBox(el: HTMLElement): Box {
   const rects = [el.getBoundingClientRect()]
   for (const trigger of el.querySelectorAll<HTMLElement>(
@@ -137,9 +137,7 @@ function targetBox(el: HTMLElement): Box {
     const id = trigger.getAttribute("aria-controls")
     const opened = id === null ? null : document.getElementById(id)
     if (opened === null || el.contains(opened)) continue
-    const r = (
-      opened.closest<HTMLElement>('[data-slot$="popover"]') ?? opened
-    ).getBoundingClientRect()
+    const r = opened.getBoundingClientRect()
     if (r.width > 0 && r.height > 0) rects.push(r)
   }
   const top = Math.min(...rects.map((r) => r.top))

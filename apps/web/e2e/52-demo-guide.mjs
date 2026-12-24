@@ -302,7 +302,10 @@ export async function run(ctx) {
     `W1-52 첫 안내 — 단계 ${intro.id} · 자리 ${intro.side} · 밝힌 칸 ${JSON.stringify(intro.hole)}`
   )
   ctx.check(intro.focus, "W1-52 첫 안내 — 초점이 카드 제목에 없음")
-  ctx.check(intro.blocked, "W1-52 첫 안내 — 어두운 곳이 누름을 막지 않음")
+  ctx.check(
+    intro.blocked,
+    `W1-52 첫 안내 — 어두운 곳이 누름을 막지 않음${intro.blocked ? "" : ` · 증거 ${await ctx.shadeEvidence(page)}`}`
+  )
   await ctx.motionDone(page, '[data-part="tour"]', "W1-52 첫 안내 나타남 끝")
   {
     const bad = await ctx.tourMotionProblems(page, "intro")
@@ -368,7 +371,10 @@ export async function run(ctx) {
         g.reach,
         `W1-52 ${id} 밝힌 칸 가운데를 누르면 짚은 요소에 닿지 않음`
       )
-      ctx.check(g.blocked, `W1-52 ${id} 어두운 곳이 누름을 막지 않음`)
+      ctx.check(
+        g.blocked,
+        `W1-52 ${id} 어두운 곳이 누름을 막지 않음${g.blocked ? "" : ` · 증거 ${await ctx.shadeEvidence(page)}`}`
+      )
       ctx.check(
         !overlaps(g.card, g.hole),
         `W1-52 ${id} 카드(${g.side})가 밝힌 곳을 가림 — 카드 ${JSON.stringify(g.card)} · 칸 ${JSON.stringify(g.hole)}${overlaps(g.card, g.hole) ? ` · 증거 ${await placeEvidence(page)}` : ""}`
