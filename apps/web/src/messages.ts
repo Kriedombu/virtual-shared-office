@@ -1,5 +1,6 @@
 // 화면 문구 — 이 앱의 글은 모두 여기에 둔다(합니다체 · 범위는 하이픈 · 판정 표 07 W1-14)
 // 출처: 화면 정리 S-1 · W-1 · 2-0 · 2-0-1절의 문구 예(docs/화면-정리.md) · 판정 표 07의 기대 글
+import { josaEul, josaRo } from "@vso/core"
 import type {
   CommandStatus,
   DeviceKind,
@@ -186,7 +187,7 @@ export const messages = {
     description:
       "역할 단추를 누르면 그 역할로 들어갑니다. 비밀번호는 없습니다.",
     top: "가상 공유오피스 관제 · 지원자 개인 데모",
-    enterAs: (label: string) => `${label}로 들어가기`,
+    enterAs: (label: string) => `${label}${josaRo(label)} 들어가기`,
     pending: "들어가는 중입니다",
     loadingLabel: "데모 계정을 불러오는 중입니다",
     empty: "들어갈 데모 계정이 없습니다. 서버가 초기화되는 중일 수 있습니다",
@@ -611,11 +612,11 @@ export const messages = {
     checkedIn: (time: string, room: string) =>
       `${time} ${room}에 체크인했습니다`,
     finishConfirm: (range: string, title: string) =>
-      `${range} ${title}를 지금 끝냅니까?`,
+      `${range} ${title}${josaEul(title)} 지금 끝냅니까?`,
     finishNote:
       "끝 시각이 지금으로 바뀌고, 다음 예약이 15분 안에 없으면 그 방 조명과 냉난방을 끕니다",
     finished: (range: string, room: string) =>
-      `${room} 예약을 ${range}로 끝냈습니다`,
+      `${room} 예약을 ${range}${josaRo(range)} 끝냈습니다`,
     keepGoing: "계속 쓰기",
     // 풀리기 전 토스트(B13 — W3-76)
     releaseSoon: (time: string, room: string) =>
@@ -728,13 +729,14 @@ export const messages = {
     cancelAction: "예약 취소",
     keep: "그대로 두기",
     // 결과(토스트) — 성공 · 성공 + 경고(W3-2 · W3-47)
-    booked: (range: string, room: string) => `${range} ${room}를 예약했습니다`,
+    booked: (range: string, room: string) =>
+      `${range} ${room}${josaEul(room)} 예약했습니다`,
     bookedWarning:
       "예약했습니다. 서버가 잠들어 있으면 시작 시각에 자동으로 켜지지 않을 수 있습니다",
     retimed: (range: string, room: string) =>
-      `${room} 예약을 ${range}로 바꿨습니다`,
+      `${room} 예약을 ${range}${josaRo(range)} 바꿨습니다`,
     extended: (range: string, room: string) =>
-      `${room} 예약을 ${range}로 늘렸습니다`,
+      `${room} 예약을 ${range}${josaRo(range)} 늘렸습니다`,
     cancelledDone: (range: string, room: string) =>
       `${range} ${room} 예약을 취소했습니다`,
     localBookedTitle: "오프라인 모드 — 여기서 만든 예약은 저장되지 않습니다",

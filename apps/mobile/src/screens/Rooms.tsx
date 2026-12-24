@@ -6,7 +6,7 @@
 // QR은 예약 ID와 만료 시각만 담은 표시용(MB-40 · 정할 것 14 — react-native-qrcode-svg)
 import { roomNameOf } from "@vso/realtime"
 import { parseInstant, seoulDate, toSeoulIso } from "@vso/core"
-import { useEffect, useRef, useState, type ComponentRef } from "react"
+import { useRef, useState, type ComponentRef } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 import QRCode from "react-native-qrcode-svg"
 import { useApp, useLive, useServerNow } from "../context.tsx"
@@ -22,7 +22,6 @@ import {
   dayLabel,
   earliestStart,
   lineOf,
-  mineSignature,
   myReservations,
   roomErrorOf,
   shiftStart,
@@ -120,18 +119,7 @@ export function RoomsScreen() {
   const fail = (e: unknown, op?: "checkIn" | "finish") =>
     setResult({ tone: "danger", text: t.errors[roomErrorOf(e, op)] })
 
-  // 내 예약의 실시간 사건(자동 해제 · 지금 끝내기 · 다른 화면에서 바꿈 — 수정 순번이 오름)에서 목록을 한 번 다시 받는다(DR-14 — 타이머 · 주기 아님)
-  const signature =
-    data === undefined
-      ? undefined
-      : mineSignature(data.reservations.values(), session.account.userId)
-  const seen = useRef<string | undefined>(undefined)
-  const refetch = list.refetch
-  useEffect(() => {
-    if (signature === undefined) return
-    if (seen.current !== undefined && seen.current !== signature) void refetch()
-    seen.current = signature
-  }, [signature, refetch])
+  // 목록을 다시 받는 사건(내 예약의 순번 · 체크인 · 새 예약)은 늘 떠 있는 알림 제공자가 본다(ui/release.tsx `useReservationSync` · D-091)
 
   const doCheckIn = (line: MyLine) =>
     checkIn.submit({ id: line.id }).then(
@@ -535,7 +523,9 @@ function BookSheet({
 }) {
   const days = dayChoices(now)
   const [room, setRoom] = useState<string | undefined>(undefined)
-  const [day, setDay] = useState<string>(() => seoulDate(now))
+  const [picked, setDay] = useState<string>(() => days[0] ?? seoulDate(now))
+  // 시트를 연 채 자정 · 오늘 마지막 칸을 넘기면 고른 날이 선택지에서 빠진다 → 첫 날(D-091)
+  const day = days.includes(picked) ? picked : (days[0] ?? picked)
   const [start, setStart] = useState<number | undefined>(undefined)
   const [length, setLength] = useState<number>(
     LENGTHS_MIN[1] ?? LENGTHS_MIN[0]!

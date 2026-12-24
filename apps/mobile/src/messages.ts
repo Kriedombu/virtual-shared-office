@@ -1,29 +1,17 @@
 // 화면 문구 — 이 앱의 글은 모두 여기에 둔다(합니다체 · 범위는 하이픈 · 판정 표 15 MB-11). 까닭 코드 → 문장 대응도 여기서
-import type {
-  CommandStatus,
-  DeviceKind,
-  Metric,
-  OccupancyView,
+import {
+  josaGa,
+  josaRo,
+  type CommandStatus,
+  type DeviceKind,
+  type Metric,
+  type OccupancyView,
 } from "@vso/core"
 import type { LocalReason } from "@vso/realtime"
 
-/**
- * 조사 「(으)로」 — 끝 글자에 받침이 없거나 ㄹ 받침이면 「로」, 그 밖의 받침이면 「으로」(표준국어대사전 「-으로」).
- * 한글 음절이 아닌 끝 글자는 「로」. 서버가 주는 이름(데모 계정 라벨) 뒤에 조사를 박아 두면 「관리자으로」처럼 틀렸다(검증기록 16 §5)
- */
-export function ro(word: string): string {
-  const code = word.charCodeAt(word.length - 1) - 0xac00
-  if (code < 0 || code > 11171) return "로"
-  const final = code % 28
-  return final === 0 || final === 8 ? "로" : "으로"
-}
-
-/** 조사 이 · 가 — 받침이 있으면 「이」 · 없으면 「가」(한글이 아니면 「가」 — 영문 이름은 서버가 주는 자리만) */
-export function ga(word: string): string {
-  const code = word.charCodeAt(word.length - 1) - 0xac00
-  if (code < 0 || code > 11171) return "가"
-  return code % 28 === 0 ? "가" : "이"
-}
+/** 조사 「(으)로」 · 「이/가」 — 끝 글자를 읽는 소리의 받침으로(한글 · 숫자 · 영문 — core `josa.ts` · 검증기록 16 §5 · D-091) */
+export const ro = josaRo
+export const ga = josaGa
 
 const kinds: Readonly<Record<DeviceKind, string>> = {
   light: "조명",
@@ -320,7 +308,7 @@ export const messages = {
     finishNote:
       "끝 시각이 지금으로 바뀌고, 다음 예약이 15분 안에 없으면 그 방 조명과 냉난방을 끕니다",
     finished: (range: string, room: string) =>
-      `${room} 예약을 ${range}로 끝냈습니다`,
+      `${room} 예약을 ${range}${ro(range)} 끝냈습니다`,
     keepGoing: "계속 쓰기",
     releaseSoon: (time: string, room: string) =>
       `${time} ${room} 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오`,

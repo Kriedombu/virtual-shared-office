@@ -1,13 +1,14 @@
 // 풀리기 전 웹 토스트(B13 — 판정 표 09 W3-76 · 사람이 정할 것 10번) — W-1 · W-2 · W-3 어느 화면에서나
 // 내가 만든 체크인 전 예약이 풀리기 5분 전에 한 번: 「hh:mm 회의실 A 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오」 + 「체크인」 단추
-// - 후보는 실시간 스냅숏의 예약(내 예약 · 취소 아님 · 풀릴 시각이 있음)에서 고르고, 띄우기 전에 REST로 한 번 다시 받아
-//   서버가 아직 「체크인 전」이라고 할 때만 띄운다(실시간 예약 이벤트는 수정 순번이 그대로인 체크인을 옛 이벤트로 거름 — 서버 상태만 · W3-34)
+// - 후보는 REST 예약 목록(전체 꼴 — 내 예약 · 취소 아님 · 풀릴 시각이 있음)에서 고른다. 실시간 예약 사건은 공개용 꼴이라 그 칸이 없다 —
+//   화면을 연 뒤 생긴 예약도 후보가 되게(D-091). 목록은 실시간 사건 지문(rooms/model.ts `reservationSignature`)이 바뀔 때 한 번 다시 받는다.
+//   띄우기 전에 REST로 한 번 다시 받아 서버가 아직 「체크인 전」이라고 할 때만 띄운다(W3-34)
 // - 한 번만: 세대 + 예약 ID를 이 브라우저 localStorage에 적는다 — 새로고침 · 다른 탭에서도 다시 띄우지 않음
 //   (판정 줄의 「sessionStorage」는 D-037에서 localStorage로 바로잡힘 — sessionStorage는 탭마다 따로라 「다른 탭에서도」를 지키지 못함)
 // - 띄운 토스트는 그 예약이 더는 알릴 것이 아니면(체크인 · 풀림 · 취소 · 서버가 다시 떠 세대가 바뀜) 닫는다 — 없는 예약의 「체크인」 단추를 남기지 않음(W3-81)
 // - 외부 발송 없음(브라우저 안 토스트만)
 import { roomNameOf } from "@vso/realtime"
-import { useCheckInReservation } from "@vso/api/hooks"
+import { useCheckInReservation, useReservations } from "@vso/api/hooks"
 import type { ApiClient } from "@vso/api"
 import { parseInstant } from "@vso/core"
 import { Button, notify } from "kriedombu-ui"
@@ -15,7 +16,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import type { Live } from "./live.ts"
 import { messages } from "./messages.ts"
 import { commandFailure } from "./rooms/errors.ts"
-import { hhmm, isFull, latestReport } from "./rooms/model.ts"
+import {
+  hhmm,
+  isFull,
+  latestReport,
+  reservationSignature,
+} from "./rooms/model.ts"
 import type { SessionStore } from "./session.ts"
 
 const t = messages.rooms
@@ -95,10 +101,26 @@ export function ReleaseNotice({
   })
   if (latest !== undefined && latest !== offset.current.latest)
     offset.current = { latest, offset: latest - Date.now() }
+  const list = useReservations(api)
+  const refetch = list.refetch
+  const signature =
+    data === undefined || !server
+      ? undefined
+      : `${data.generation}|${reservationSignature(data.reservations.values())}`
+  const seen = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (signature === undefined) return
+    if (seen.current !== undefined && seen.current !== signature) void refetch()
+    seen.current = signature
+  }, [signature, refetch])
   const candidates =
-    data === undefined || userId === undefined || !server
+    data === undefined ||
+    userId === undefined ||
+    !server ||
+    list.data === undefined ||
+    list.data.generation !== data.generation
       ? []
-      : releaseCandidates(data.reservations.values(), userId)
+      : releaseCandidates(list.data.reservations, userId)
   const has = candidates.length > 0
   const [tick, setTick] = useState(0)
   // 후보가 있는 동안만 1초마다 본다

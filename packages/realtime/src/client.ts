@@ -307,7 +307,7 @@ function finish(w: Work): OfficeData {
  * 이벤트 하나를 데이터에 — 지금 세대의 것만 · 앞선 것만
  * - 기기 상태: 상태 버전이 큰 것만(core isNewerStateEvent — 같은 · 낮은 버전 · 다른 세대는 버림)
  * - 재실: 재실 센서의 상태 버전. 실시간 중에는 같은 버전이라도 표시가 바뀐 것은 받는다(유효 시간이 지나 「알 수 없음」)
- * - 예약: 수정 순번이 큰 것만
+ * - 예약: 수정 순번이 큰 것은 갈아 끼움 · 같은 순번은 칸 그대로 받은 수(notices)만 올림(D-035 — 체크인) · 낮은 것은 버림
  */
 export function applyEvent(
   data: OfficeData,
@@ -404,10 +404,13 @@ function applyInto(
     return undefined
   }
   const cur = (w.reservations ?? w.data.reservations).get(ev.reservation.id)
-  if (cur !== undefined && ev.reservation.revision <= cur.revision)
+  if (cur !== undefined && ev.reservation.revision < cur.revision)
     return "stale"
   w.reservations ??= new Map(w.data.reservations)
-  w.reservations.set(ev.reservation.id, ev.reservation)
+  // 같은 순번 = 순번을 올리지 않는 바뀜(체크인 — D-035). 사건은 공개용 꼴이라 체크인 칸이 없다 → 칸은 그대로 두고 받은 수만 센다
+  if (cur !== undefined && ev.reservation.revision === cur.revision)
+    w.reservations.set(cur.id, { ...cur, notices: (cur.notices ?? 0) + 1 })
+  else w.reservations.set(ev.reservation.id, ev.reservation)
   return undefined
 }
 

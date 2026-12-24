@@ -161,21 +161,59 @@ export function actionsOf(line: Pick<MyLine, "status">): RoomAction[] {
   }
 }
 
+/** REST 목록(전체 꼴)에서 내가 만든 예약 ID — 실시간 사건은 공개용 꼴이라 만든 사람이 없어 「내 것」은 여기서 고른다(D-091) */
+export function myIds(
+  list: readonly ReservationView[],
+  userId: string
+): ReadonlySet<string> {
+  return new Set(
+    list
+      .filter(isFull)
+      .filter((r) => r.createdBy.kind === "user" && r.createdBy.id === userId)
+      .map((r) => r.id)
+  )
+}
+
 /**
- * 실시간 스냅숏의 내 예약 지문(ID:수정 순번) — 바뀌면 그 사건에서 목록을 다시 받는다(DR-14 — 주기 · 타이머가 아니라 사건으로).
- * 자동 해제 · 지금 끝내기 · 바꾸기 · 연장 · 취소는 수정 순번을 올려 예약 사건이 나간다(체크인은 올리지 않음 — 이 앱의 체크인은 요청 뒤 다시 받음)
+ * 일반 사용자가 볼 수 있는 방(서버 「예약한 방」 — 끝나지 않은 · 취소 · 자동 해제 아닌 내 예약의 방 · store `permissionContext` · D-014)을 REST 목록에서.
+ * 이 모음이 바뀌면 실시간 연결을 새로 붙여 전체 상태(보이는 기기)를 다시 받는다 — 연결할 때 받은 기기만 알아 예약한 방이 기기 탭에 없던 결함(아이패드 · D-091)
  */
-export function mineSignature(
-  reservations: Iterable<unknown>,
+export function viewScope(
+  list: readonly ReservationView[],
+  userId: string,
+  now: number
+): string {
+  const rooms = new Set<string>()
+  for (const r of list.filter(isFull)) {
+    if (r.createdBy.kind !== "user" || r.createdBy.id !== userId) continue
+    if (r.cancelled || r.status === "cancelled" || r.status === "released")
+      continue
+    if ((parseInstant(r.endAt) ?? 0) <= now) continue
+    rooms.add(r.roomId)
+  }
+  return [...rooms].sort().join(",")
+}
+
+/**
+ * 예약 목록을 다시 받을 지문 — 바뀌면 그 사건에서 REST 목록을 한 번 다시 받는다(DR-14 — 주기 · 타이머가 아니라 사건으로).
+ * 실시간 예약 사건은 공개용 꼴이라 만든 사람 · 상태 · 체크인 · 풀릴 시각이 없다 → 그 칸은 REST 목록에서만 읽고, 실시간 데이터는 「다시 받을 때」로만 쓴다(D-091).
+ * 넣는 것: 내 예약(REST 목록의 ID)의 수정 순번 · 같은 순번 사건 수(`notices` — 체크인은 순번을 올리지 않고 사건만 냄 · D-035) +
+ * REST 목록에 아직 없는 예약(다른 기기 · 화면에서 새로 만듦 — 내 것인지 사건으로는 알 수 없음). 목록에 있는 남의 예약은 넣지 않는다
+ */
+export function syncSignature(
+  realtime: Iterable<unknown>,
+  list: readonly ReservationView[],
   userId: string
 ): string {
+  const known = new Set(list.map((r) => r.id))
+  const mine = myIds(list, userId)
   const out: string[] = []
-  for (const x of reservations) {
+  for (const x of realtime) {
     if (typeof x !== "object" || x === null) continue
     const r = x as Record<string, unknown>
-    const by = r.createdBy as { kind?: unknown; id?: unknown } | undefined
-    if (by?.kind !== "user" || by.id !== userId) continue
-    out.push(`${String(r.id)}:${String(r.revision)}`)
+    if (typeof r.id !== "string") continue
+    if (known.has(r.id) && !mine.has(r.id)) continue
+    out.push(`${r.id}:${String(r.revision)}:${String(r.notices ?? 0)}`)
   }
   return out.sort().join(",")
 }
@@ -260,14 +298,23 @@ export function ticketPayload(line: Pick<MyLine, "id" | "end">): string {
   })
 }
 
-/** 예약하기 — 고를 수 있는 날짜(오늘 + 6일 — core BOOKING_DAYS_AHEAD) */
+/**
+ * 예약하기 — 고를 수 있는 날짜(오늘 + 6일 — core BOOKING_DAYS_AHEAD). 오늘 남은 15분 칸이 없으면(23:45 뒤) 오늘은 뺀다 —
+ * 「오늘 00:00 시작」으로 다음 날을 보이거나 지난 칸으로 옮길 수 있던 결함(아이패드 23:52 · D-091)
+ */
 export function dayChoices(now: number): string[] {
   const today = seoulDate(now)
   const base = seoulInstant(today, "12:00")
-  return Array.from({ length: BOOKING_DAYS_AHEAD }, (_, i) =>
+  const days = Array.from({ length: BOOKING_DAYS_AHEAD }, (_, i) =>
     seoulDate(base + i * 24 * 60 * 60 * 1000)
   )
+  return hasSlotLeft(today, now) ? days : days.slice(1)
 }
+
+/** 그날 지금 뒤로 고를 수 있는 15분 칸이 남았는가 */
+const hasSlotLeft = (day: string, now: number): boolean =>
+  earliestStart(day, now) <=
+  seoulInstant(day, "00:00") + 24 * 60 * 60 * 1000 - BOOKING_STEP_MS
 
 /** 그날 고를 수 있는 가장 이른 시작(15분 칸 · 오늘이면 지금 뒤 첫 칸) */
 export function earliestStart(day: string, now: number): number {

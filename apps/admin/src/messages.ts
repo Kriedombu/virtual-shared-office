@@ -1,6 +1,6 @@
 // 화면 문구 — 이 앱의 글은 모두 여기에 둔다(합니다체 · 범위는 하이픈 — 판정 표 10 AD-9)
 // 린트(appParts)가 이 파일 밖의 한글 글 · JSX 글을 막는다
-import type { Role } from "@vso/core"
+import { josaRo, type Role } from "@vso/core"
 import type { LocalReason } from "@vso/realtime/browser"
 
 /** 사람 역할 셋(키오스크는 사람 역할이 아님) */
@@ -148,7 +148,7 @@ export const messages = {
     title: "관리자 웹 데모 로그인",
     description: "역할 단추를 누르면 그 역할로 들어갑니다. 비밀번호는 없습니다",
     top: "가상 공유오피스 관리자 웹 · 지원자 개인 데모",
-    enterAs: (label: string) => `${label}로 들어가기`,
+    enterAs: (label: string) => `${label}${josaRo(label)} 들어가기`,
     pending: "들어가는 중입니다",
     loadingLabel: "데모 계정을 불러오는 중입니다",
     empty: "들어갈 데모 계정이 없습니다. 서버가 초기화되는 중일 수 있습니다",

@@ -43,6 +43,11 @@ export type ReservationEntry = {
   /** 수정 순번 — 예약 이벤트의 앞뒤는 이것으로 가린다 */
   readonly revision: number
   readonly cancelled: boolean
+  /**
+   * 클라이언트가 붙이는 칸 — 이 순번에서 같은 순번 사건을 받은 수(D-035 · D-091). 체크인(사람 · 단말 · 재실)은 순번을 올리지 않고 사건만 낸다 →
+   * 화면은 이 수가 바뀌면 목록을 다시 받는다. 서버는 보내지 않는다 · 순번이 바뀌면 사라진다(0)
+   */
+  readonly notices?: number
   readonly [k: string]: unknown
 }
 

@@ -45,6 +45,7 @@ import {
   roomRows,
   timesOf,
   type RoomReservation,
+  reservationSignature,
 } from "./model.ts"
 
 const at = (s: string) => Date.parse(s)
@@ -710,4 +711,14 @@ test("W3-70 · W3-72 · W3-77 내 예약 · 단추 — 오늘 내 예약만(끝�
     "12월 19일 09:00-10:00 주간 회의"
   )
   expect(nextText(list[0]!, "2026-12-18")).toBe("16:00-17:00 주간 회의")
+})
+
+test("D-091 실시간 예약 사건 지문 — 수정 순번 · 같은 순번 사건 수(체크인 D-035)가 바뀌면 다름 · 차례와 상관없음", () => {
+  const a = { id: "a", revision: 1 }
+  const b = { id: "b", revision: 3 }
+  const base = reservationSignature([a, b])
+  expect(base).toBe("a:1:0,b:3:0")
+  expect(reservationSignature([b, a])).toBe(base)
+  expect(reservationSignature([{ ...a, revision: 2 }, b])).not.toBe(base)
+  expect(reservationSignature([{ ...a, notices: 1 }, b])).not.toBe(base)
 })

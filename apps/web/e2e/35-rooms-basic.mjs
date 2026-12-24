@@ -392,7 +392,7 @@ export async function run(ctx) {
     ctx,
     page,
     "W3-3 바꾸기 토스트",
-    "회의실 B 예약을 15:00-16:00로 바꿨습니다"
+    "회의실 B 예약을 15:00-16:00으로 바꿨습니다"
   )
   let now = await ctx.reservationNow(ctx.api, created.id)
   ctx.check(
@@ -417,7 +417,7 @@ export async function run(ctx) {
     ctx,
     page,
     "W3-3 연장 토스트",
-    "회의실 B 예약을 15:00-16:30로 늘렸습니다"
+    "회의실 B 예약을 15:00-16:30으로 늘렸습니다"
   )
   now = await ctx.reservationNow(ctx.api, created.id)
   ctx.check(

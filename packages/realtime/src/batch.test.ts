@@ -38,6 +38,44 @@ describe("갱신 묶음 처리", () => {
     expect(applyEvents(data, [evs[4]!], "g1", true).data).toBe(data)
   })
 
+  test("D-091 예약 사건 — 같은 수정 순번(체크인 · D-035)은 칸 그대로 받은 수만 올림 · 큰 순번은 갈아 끼움(수 0) · 낮은 순번은 버림", async () => {
+    const h = harness()
+    await goLive(h)
+    const rsv = (revision: number, title: string) =>
+      ({
+        type: "reservation",
+        generation: "g1",
+        roomId: "room-c",
+        reservation: {
+          id: "rsv-1",
+          roomId: "room-c",
+          revision,
+          cancelled: false,
+          title,
+        },
+      }) as unknown as EventMessage
+    const evs = [
+      rsv(1, "만듦"),
+      rsv(1, "같은 순번"), // 체크인 — 받은 수 1 · 칸은 그대로
+      rsv(1, "같은 순번"), // 또 — 받은 수 2
+      rsv(0, "낮음"), // 버림
+    ]
+    const all = applyEvents(h.snap().data!, evs, "g1", true)
+    expect(all.rejected.map((x) => x.why)).toEqual(["stale"])
+    const got = all.data.reservations.get("rsv-1")!
+    expect([got.revision, got["title"], got.notices]).toEqual([1, "만듦", 2])
+    const next = applyEvents(all.data, [rsv(2, "끝냄")], "g1", true)
+    const n = next.data.reservations.get("rsv-1")!
+    expect([n.revision, n["title"], n.notices ?? 0]).toEqual([2, "끝냄", 0])
+    // 하나씩 적용한 것과 같음(PF-23)
+    let one = h.snap().data!
+    for (const e of evs) {
+      const r = applyEvent(one, e, "g1", true)
+      if (r.ok) one = r.data
+    }
+    expect(all.data).toEqual(one)
+  })
+
   test("PF-25 「전」 판(liveBatch false) — 받는 자리에서 하나씩 적용 · 이벤트마다 기기 표 복사", async () => {
     const h = harness({ liveBatch: false })
     await goLive(h)

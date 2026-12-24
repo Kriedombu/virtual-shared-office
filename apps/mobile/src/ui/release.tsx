@@ -1,7 +1,8 @@
 // 풀리기 전 앱 안 알림(B13 — 판정 표 15 MB-77 · 웹 W3-76 토스트의 모바일 판 · 외부 발송 · 운영체제 알림 없음)
 // 내가 만든 체크인 전 예약이 풀리기 5분 전에 한 번, 세 탭 위 줄에: 「hh:mm 회의실 A 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오」 + 「체크인」 · 「확인」
-// - 후보는 실시간 스냅숏의 예약(model/rooms.ts `releaseCandidates`)에서 고르고, 띄우기 전에 REST로 한 번 다시 받아 서버가 아직
-//   「체크인 전」이라고 할 때만 띄운다(실시간 예약 이벤트는 수정 순번이 그대로인 체크인을 옛 이벤트로 거름 — 웹과 같은 까닭). 받은 목록은 M-3 캐시에도 넣는다
+// - 후보는 REST 예약 목록(전체 꼴 — 만든 사람 · 상태 · 체크인 · 풀릴 시각)에서 고른다(model/rooms.ts `releaseCandidates`). 실시간 예약 사건은
+//   공개용 꼴이라 그 칸이 없다 — 화면을 연 뒤 만든 예약도 후보가 되게(D-091). 띄우기 전에 REST로 한 번 다시 받아 서버가 아직 「체크인 전」이라고 할 때만 띄운다
+// - 목록 다시 받기(useReservationSync): 실시간 사건(내 예약의 순번 · 같은 순번 사건 수 — 체크인 D-035 · 목록에 없는 새 예약)이 바뀔 때 한 번(M-3과 같은 캐시 · 탭과 상관없이)
 // - 한 번만: 세대 + 예약 ID마다(이 세션 메모리 — 토큰과 같은 수명 · MB-20) · 다시 받기가 실패해도 다시 묻지 않음(주기 요청 아님 — DR-7)
 // - 띄운 알림은 그 예약이 더는 알릴 것이 아니면(체크인 · 자동 해제 · 취소 · 서버가 재시작되어 세대가 바뀜) 닫는다(웹 W3-81)
 import { useQueryClient } from "@tanstack/react-query"
@@ -10,6 +11,7 @@ import { parseInstant } from "@vso/core"
 import { roomNameOf } from "@vso/realtime"
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -24,6 +26,8 @@ import {
   releaseCandidates,
   releaseNoticeKey,
   roomErrorOf,
+  syncSignature,
+  viewScope,
 } from "../model/rooms.ts"
 import { useCheckInReservation, useReservations } from "../query.ts"
 import { Btn, Notice } from "./parts.tsx"
@@ -53,12 +57,51 @@ type Ctx = {
 
 const ReleaseContext = createContext<Ctx | null>(null)
 
+/** 실시간 사건에서 예약 목록을 한 번 다시 받는다 — 지문(model/rooms.ts `syncSignature`)이 바뀔 때만(DR-14 — 주기 · 타이머 아님 · D-091) */
+function useReservationSync(
+  list: ReturnType<typeof useReservations>,
+  data: ReturnType<typeof useLive>["snap"]["data"],
+  server: boolean,
+  userId: string,
+  user: boolean,
+  now: number,
+  refreshScope: () => void
+): void {
+  // 일반 사용자의 보이는 방이 바뀌면(예약함 · 끝남 · 취소) 전체 상태를 다시 받는다(관리자 · 운영자는 모두 봄)
+  const scope =
+    !user || !server || list.data === undefined || data === undefined
+      ? undefined
+      : `${data.generation}|${viewScope(list.data.reservations, userId, now)}`
+  const scoped = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (scope === undefined) return
+    if (scoped.current !== undefined && scoped.current !== scope) refreshScope()
+    scoped.current = scope
+  }, [scope, refreshScope])
+  const signature =
+    data === undefined || list.data === undefined || !server
+      ? undefined
+      : syncSignature(
+          data.reservations.values(),
+          list.data.reservations,
+          userId
+        )
+  const seen = useRef<string | undefined>(undefined)
+  const refetch = list.refetch
+  useEffect(() => {
+    if (signature === undefined) return
+    if (seen.current !== undefined && seen.current !== signature) void refetch()
+    seen.current = signature
+  }, [signature, refetch])
+}
+
 export function ReleaseProvider({
   children,
 }: {
   readonly children: ReactNode
 }) {
-  const { api, session } = useApp()
+  const { api, session, live } = useApp()
+  const refreshScope = useCallback(() => live.refreshScope(), [live])
   const state = useLive()
   const now = useServerNow()
   const client = useQueryClient()
@@ -67,10 +110,22 @@ export function ReleaseProvider({
   const data = state.snap.data
   const server = state.snap.mode.kind === "server"
   const generation = data?.generation
+  useReservationSync(
+    list,
+    data,
+    server,
+    session.account.userId,
+    session.account.role === "user",
+    now,
+    refreshScope
+  )
   const candidates =
-    data === undefined || !server
+    data === undefined ||
+    !server ||
+    list.data === undefined ||
+    list.data.generation !== data.generation
       ? []
-      : releaseCandidates(data.reservations.values(), session.account.userId)
+      : releaseCandidates(list.data.reservations, session.account.userId)
   const asked = useRef(new Set<string>())
   const [note, setNote] = useState<Note | undefined>(undefined)
 

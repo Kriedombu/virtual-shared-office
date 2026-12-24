@@ -1006,6 +1006,102 @@ async function main() {
         failures.push(`M-3 알림 · 지금 끝내기: 페이지 오류 ${c.errors[0]}`)
       await c.close()
     }
+
+    // (라) 화면을 연 뒤 생긴 예약(MB-74 · MB-77 · D-091) — 로그인한 다음 다른 기기(API)가 예약을 만든다. 실시간 사건은 공개용 꼴(만든 사람 · 풀릴 시각 없음)이라
+    //     목록에 없는 새 예약 사건으로 REST 목록을 다시 받아 「내 예약」에 생기고 → 시작 + 5분 풀리기 전 알림 → 시작 + 10분 「자동 해제」(앞선 판은 알림이 뜨지 않았음 — 아이패드에서 찾음)
+    {
+      // 토큰 수명(15분 · 서버 시계) 안에서 보려고 칸 30초 앞에서 들어간다 — 들어간 뒤 시작 + 10분까지 약 10분 30초
+      const S = nextSlot((await serverNow()) + MIN)
+      await shiftTo(S - 30_000)
+      const c = await page()
+      await signInUser(c)
+      await shown(c.p, "today-card")
+        .waitFor({ state: "detached", timeout: STEP_MS })
+        .catch(() => undefined)
+      await c.p.getByTestId("tab-control").click()
+      const roomChip = () =>
+        c.p.locator('[data-testid="room-room-c"]:visible').count()
+      if ((await roomChip()) !== 0)
+        failures.push(
+          "M-3 연 뒤 만든 예약: 시험 전제 — 예약 전에 회의실 C 칩이 보임"
+        )
+      const r = await reserveC(S)
+      // 보이는 방이 늘어남(D-014 「예약한 방」 — 연결할 때 받은 기기만 알던 결함 · D-091)
+      await c.p
+        .locator('[data-testid="room-room-c"]:visible')
+        .waitFor({ timeout: STEP_MS })
+        .catch(() =>
+          failures.push(
+            "M-3 연 뒤 만든 예약: 기기 탭에 회의실 C가 생기지 않음(D-014 — 예약한 방의 기기)"
+          )
+        )
+      await c.p.getByTestId("tab-rooms").click()
+      await shown(c.p, `status-${r.id}`)
+        .waitFor({ timeout: STEP_MS })
+        .catch(() =>
+          failures.push("M-3 연 뒤 만든 예약: 「내 예약」에 생기지 않음(MB-74)")
+        )
+      await shiftTo(S + 5 * MIN + 5_000)
+      await shown(c.p, "release-soon")
+        .waitFor({ timeout: STEP_MS })
+        .catch(() =>
+          failures.push(
+            "M-3 연 뒤 만든 예약: 풀리기 전 알림이 뜨지 않음(MB-77 — 후보는 REST 목록에서)"
+          )
+        )
+      await shiftTo(S + 10 * MIN + 2_000)
+      await shown(c.p, `status-${r.id}`)
+        .filter({ hasText: "자동 해제" })
+        .filter({ hasNotText: "체크인 전" })
+        .waitFor({ timeout: STEP_MS })
+        .catch(async () =>
+          failures.push(
+            `M-3 연 뒤 만든 예약: 상태 「${await textOf(c, `status-${r.id}`).catch(() => "없음")}」(MB-74 — 자동 해제 사건에서 다시 받아야 함) · 화면 「${(await c.p.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 300)}」`
+          )
+        )
+      if (c.errors.length > 0)
+        failures.push(`M-3 연 뒤 만든 예약: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+    }
+
+    // (다) 재실 체크인(MB-74 · S-53 · D-091) — 「체크인 전」인 동안 방에 사람이 들어오면 서버가 재실 「있음」 보고로 체크인한다(수정 순번 그대로).
+    //     앱은 누르지 않아도 그 실시간 사건에서 목록을 다시 받아 「사용 중」 · 「체크인」 단추 없음(체크인된 예약은 풀리기 전 알림 후보가 아님 — 단위 MB-77 · 공개 서버는 밤에도 방에 사람이 있어 이 길이 흔하다 — 아이패드에서 찾음)
+    {
+      const S = nextSlot((await serverNow()) + MIN)
+      const r = await reserveC(S)
+      await shiftTo(S + MIN)
+      const c = await page()
+      await signInUser(c)
+      await shown(c.p, "today-status")
+        .filter({ hasText: "체크인 전" })
+        .waitFor({ timeout: STEP_MS })
+      const before = c.posts.length
+      await rsvApi.setPeople("room-c", 2)
+      await shown(c.p, `status-${r.id}`)
+        .filter({ hasText: "사용 중" })
+        .waitFor({ timeout: STEP_MS })
+        .catch(async () =>
+          failures.push(
+            `M-3 재실 체크인: 상태 「${await textOf(c, `status-${r.id}`).catch(() => "없음")}」(MB-74 — 서버가 재실로 체크인한 사건에서 다시 받아 「사용 중」)`
+          )
+        )
+      const served = (
+        await rsvApi.reservations((await rsvApi.login("demo-user")).token)
+      ).reservations.find((x) => x.id === r.id)
+      if (served?.checkIn?.by !== "occupancy")
+        failures.push(
+          `M-3 재실 체크인: 서버 체크인 ${JSON.stringify(served?.checkIn ?? null)}(재실 보고로 체크인되어야 함 — 시험 전제)`
+        )
+      if (c.posts.slice(before).some((u) => u.endsWith("/check-in")))
+        failures.push("M-3 재실 체크인: 앱이 체크인 요청을 보냄(누르지 않았음)")
+      if ((await shown(c.p, "today-checkin").count()) !== 0)
+        failures.push("M-3 재실 체크인: 「체크인」 단추가 남음(MB-75)")
+      await measure(c.p, AxeBuilder, "M-3 재실 체크인", failures)
+      if (c.errors.length > 0)
+        failures.push(`M-3 재실 체크인: 페이지 오류 ${c.errors[0]}`)
+      await c.close()
+      await rsvApi.setPeople("room-c", 0)
+    }
     await rsvApi.setPeople("room-c", null)
 
     // ── M-1 방 단위 「모두 끄기」(MB-79 · MB-80 — 웹 W2-54 꼴) ──

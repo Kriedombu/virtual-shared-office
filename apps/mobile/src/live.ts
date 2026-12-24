@@ -246,6 +246,11 @@ export class Live {
     this.start()
   }
 
+  /** 보이는 범위가 바뀜(일반 사용자가 예약한 방) — 새로 붙어 전체 상태를 다시 받는다(끊김으로 치지 않음 · 받은 데이터는 그대로 · D-091) */
+  refreshScope(): void {
+    this.client.renewLink()
+  }
+
   /** 한 번 읽는 안내를 읽음 */
   ackGeneration(): void {
     this.set({ generationChanged: false })

@@ -21,7 +21,9 @@ import {
   myReservations,
   actionsOf,
   inNoticeWindow,
-  mineSignature,
+  myIds,
+  syncSignature,
+  viewScope,
   releaseCandidates,
   releaseMinutes,
   releaseNoticeKey,
@@ -167,6 +169,20 @@ describe("MB-38 예약하기 칸", () => {
     expect(days).toHaveLength(7)
     expect(dayLabel(days[0]!, T0)).toBe(messages.rooms.todayLabel)
     expect(dayLabel(days[1]!, T0)).toBe("12-19")
+  })
+
+  test("MB-38 오늘 남은 칸이 없으면(23:45 뒤) 날짜는 내일부터 — 「오늘 00:00」 · 지난 칸으로 옮기기 없음(D-091)", () => {
+    const late = seoulInstant("2026-12-18", "23:52")
+    const days = dayChoices(late)
+    expect(days[0]).toBe("2026-12-19")
+    expect(dayLabel(days[0]!, late)).toBe("12-19")
+    const lo = earliestStart(days[0]!, late)
+    expect(lo).toBe(seoulInstant("2026-12-19", "00:00"))
+    expect(shiftStart(lo, -1, days[0]!, late)).toBe(lo)
+    // 23:45 칸이 남은 23:44까지는 오늘이 있음
+    expect(dayChoices(seoulInstant("2026-12-18", "23:44"))[0]).toBe(
+      "2026-12-18"
+    )
   })
 
   test("MB-38 오늘은 지금 뒤 첫 15분 칸부터 · 다른 날은 0시부터", () => {
@@ -315,34 +331,61 @@ describe("MB-73 - MB-78 체크인 · 자동 해제 · 지금 끝내기 · 풀리
     expect(actionsOf({ status: "released" })).toEqual([])
   })
 
-  test("MB-74 다시 받기 사건 — 내 예약의 ID:수정 순번 지문 · 남의 예약 · 체크인(순번 그대로)은 지문을 바꾸지 않음", () => {
+  test("MB-74 다시 받기 지문 — 내 예약(REST ID)의 수정 순번 · 같은 순번 사건 수(재실 체크인) · 목록에 없는 새 예약은 바꿈 · 목록에 있는 남의 예약은 바꾸지 않음", () => {
     const a = reservation("a", start, end)
     const other = reservation("o", start, end, {
       createdBy: { kind: "user", id: "demo-admin" },
     })
-    const base = mineSignature([a, other], "demo-user")
-    expect(base).toBe("a:1")
+    const list = [a, other]
+    expect([...myIds(list, "demo-user")]).toEqual(["a"])
+    const base = syncSignature([a, other], list, "demo-user")
+    expect(base).toBe("a:1:0")
+    // 순번이 오른 사건(공개용 꼴 — 만든 사람 없음)으로 갈아 끼워져도 내 예약으로 셈
+    const event = { id: "a", roomId: "room-a", revision: 2, cancelled: false }
+    expect(syncSignature([event, other], list, "demo-user")).toBe("a:2:0")
+    // 같은 순번 사건(체크인 — D-035) → 실시간 클라이언트가 notices를 올림
     expect(
-      mineSignature(
-        [reservation("a", start, end, { revision: 2 })],
-        "demo-user"
-      )
-    ).not.toBe(base)
+      syncSignature([{ ...a, notices: 1 }, other], list, "demo-user")
+    ).toBe("a:1:1")
+    // 목록에 있는 남의 예약은 순번 · 사건 수가 바뀌어도 그대로
     expect(
-      mineSignature(
-        [
-          reservation("a", start, end, {
-            checkIn: { at: toSeoulIso(start), by: "user" },
-          }),
-          reservation("o", start, end, {
-            revision: 5,
-            createdBy: { kind: "user", id: "demo-admin" },
-          }),
-        ],
+      syncSignature(
+        [a, { ...other, revision: 5, notices: 3 }],
+        list,
         "demo-user"
       )
     ).toBe(base)
-    expect(mineSignature([null, 3], "demo-user")).toBe("")
+    // 목록에 없는 새 예약(다른 기기에서 만듦 — 사건 꼴) → 바뀜 · 다시 받은 뒤 남의 것이면 빠짐
+    const fresh = { id: "n", roomId: "room-b", revision: 1, cancelled: false }
+    expect(syncSignature([a, other, fresh], list, "demo-user")).toBe(
+      "a:1:0,n:1:0"
+    )
+    const theirs = reservation("n", start, end, {
+      createdBy: { kind: "user", id: "demo-admin" },
+    })
+    expect(
+      syncSignature([a, other, fresh], [...list, theirs], "demo-user")
+    ).toBe(base)
+    expect(syncSignature([null, 3], list, "demo-user")).toBe("")
+  })
+
+  test("D-091 보이는 방 — 끝나지 않은 · 취소 · 자동 해제 아닌 내 예약의 방(서버 「예약한 방」) · 차례 무관", () => {
+    const list = [
+      reservation("a", start, end),
+      reservation("b", start, end, { roomId: "room-b" }),
+      reservation("c", start, end, { roomId: "room-c", cancelled: true }),
+      reservation("d", start, end, { roomId: "room-d", status: "released" }),
+      reservation("e", start - 2 * H, start - H, { roomId: "room-e" }),
+      reservation("o", start, end, {
+        roomId: "room-f",
+        createdBy: { kind: "user", id: "demo-admin" },
+      }),
+    ]
+    expect(viewScope(list, "demo-user", start)).toBe("room-a,room-b")
+    expect(viewScope([...list].reverse(), "demo-user", start)).toBe(
+      "room-a,room-b"
+    )
+    expect(viewScope(list, "demo-user", end)).toBe("")
   })
 
   test("MB-77 풀리기 전 알림 후보 — 내가 만든 · 취소 · 체크인 · 사용 중 · 끝 · 자동 해제 아님 · 꼴 모르는 값은 건넘", () => {

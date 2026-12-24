@@ -339,7 +339,8 @@ export async function run(ctx) {
       end < S + 30 * MIN,
     `W3-77 종료 = 서버 지금 · revision · 종료 기록 — ${JSON.stringify(ended.automation.map((a) => a.kind))} · ${ended.endAt} · 서버 ${new Date(finishedAt).toISOString()} · revision ${fin0} → ${ended.revision}`
   )
-  const finishedText = `회의실 C 예약을 ${ctx.seoulHm(S)}-${ctx.seoulHm(end)}로 끝냈습니다`
+  // 조사는 끝 숫자를 읽는 소리로(0 · 3 · 6이면 「으로」 — core `josaRo` · D-091)
+  const finishedText = `회의실 C 예약을 ${ctx.seoulHm(S)}-${ctx.seoulHm(end)}${/[036]$/.test(ctx.seoulHm(end)) ? "으로" : "로"} 끝냈습니다`
   await ctx.waitFor("W3-77 끝냄 토스트", async () =>
     (await ctx.toasts(pu)).some((t) => t.text.includes(finishedText))
   )
@@ -528,6 +529,16 @@ export async function run(ctx) {
   )
   await undo()
   await ctx.closeDialogs(pu)
+
+  // ── W3-76 화면을 연 뒤 만든 예약(D-091) — r5는 이 탭을 연 뒤 API로 만들었다(실시간 사건은 공개용 꼴 — 만든 사람 · 풀릴 시각 없음).
+  //    새로 고치지 않고 시작 + 5분에 토스트(후보는 REST 목록에서 — 앞선 판은 실시간 데이터에서 골라 뜨지 않았음)
+  const soon5 = `${ctx.seoulHm(S5)} 회의실 C 예약이 5분 뒤 자동 해제됩니다. 체크인을 눌러 주십시오`
+  await ctx.shiftTo(ctx.api, S5 + 5 * MIN + 2_000)
+  await ctx.waitFor(
+    "W3-76 연 뒤 만든 예약의 토스트(새로고침 없이)",
+    async () => (await ctx.toasts(pu)).some((t) => t.text.includes(soon5)),
+    { timeout: 10_000 }
+  )
   await ctx.api.setPeople("room-c", null)
   await ctx.api.setPeople("room-d", null)
   await ctx.api.setPeople("room-a", null)

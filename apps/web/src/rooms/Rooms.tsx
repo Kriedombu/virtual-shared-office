@@ -85,6 +85,7 @@ import {
   shiftDate,
   zoneChoices,
   type RoomReservation,
+  reservationSignature,
 } from "./model.ts"
 import { RoomsPlan } from "./plan.tsx"
 
@@ -619,16 +620,11 @@ function useReservationList(
   const server = snap.mode.kind === "server"
   // 서버 모드에서 2초마다(로컬 시뮬레이션이면 서버에 묻지 않음 — W3-50 · 숨겨 연결을 놓은 동안도 묻지 않음 — DR-14)
   useServerPoll(snap, server, POLL_MS, refetch)
-  // 실시간 예약 이벤트(수정 순번 · 상태 · 체크인) · 세대가 바뀌면 곧바로(다른 탭 — W3-2 · W3-80)
+  // 실시간 예약 사건(수정 순번 · 같은 순번 사건 수 — 체크인 D-035) · 세대가 바뀌면 곧바로(다른 탭 — W3-2 · W3-80 · D-091)
   const signature =
     data === undefined
       ? ""
-      : `${data.generation}|${[...data.reservations.values()]
-          .map(
-            (r) =>
-              `${r.id}:${r.revision}:${String(r["status"])}:${JSON.stringify(r["checkIn"] ?? null)}`
-          )
-          .join(",")}`
+      : `${data.generation}|${reservationSignature(data.reservations.values())}`
   useEffect(() => {
     if (server && signature !== "") void refetch()
   }, [server, signature, refetch])

@@ -42,6 +42,24 @@ export const EXTEND_CHOICES = [30, 60] as const
 export type RoomReservation = Reservation & { readonly local?: true }
 
 /** 사람 계정의 예약(키오스크 꼴이 아님) */
+/**
+ * 실시간 예약 사건 지문(ID:수정 순번:같은 순번 사건 수) — 바뀌면 REST 목록을 한 번 다시 받는다.
+ * 사건은 공개용 꼴이라 만든 사람 · 상태 · 체크인 · 풀릴 시각이 없다 → 그 칸은 REST 목록에서만 읽는다. 체크인은 순번을 올리지 않고 사건만 내므로(D-035)
+ * 실시간 클라이언트가 센 같은 순번 사건 수(`notices`)를 넣는다(D-091)
+ */
+export function reservationSignature(
+  reservations: Iterable<{
+    readonly id: string
+    readonly revision: number
+    readonly notices?: number
+  }>
+): string {
+  return [...reservations]
+    .map((r) => `${r.id}:${r.revision}:${r.notices ?? 0}`)
+    .sort()
+    .join(",")
+}
+
 export const isFull = (r: ReservationView): r is Reservation =>
   "automation" in r && "createdBy" in r
 
