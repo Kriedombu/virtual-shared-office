@@ -2,11 +2,13 @@
 // 화면 세로 가운데 한 열(최대 폭 focus-max — 태블릿에서 좁게 가운데) — 위 한 줄(앱 · 「지원자 개인 데모」) → notice(돌아온 까닭 · 실패 얼럿) →
 // 패널(제목 h1 · 설명 → 역할 단추(첫째 primary · 나머지 outline · 폭 가득) 또는 상태 갈래 → 패널 끝 함께 쓰는 데모 한 줄)
 // 비밀번호를 옮겨 적게 하지 않는다 · 인증 실패는 로컬 시뮬레이션으로 넘어가지 않는다
+// 웹 내보내기 주소 `?demo=<역할>`(허브 — 업계 대조 H2)이면 목록을 받은 뒤 그 역할 단추를 누른 것과 같은 길로 한 번 들어간다(웹 · 어드민 S-1과 같음)
 import { useMutation } from "@tanstack/react-query"
 import type { ApiClient } from "@vso/api"
-import { useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
+import { takeDemoRole } from "../demo-link.ts"
 import { messages } from "../messages.ts"
 import type { Account, SessionStore, SignOutReason } from "../session.ts"
 import {
@@ -65,6 +67,16 @@ export function LoginScreen({
   const busy = useRef(false)
   const press = (userId: string) =>
     void once(busy, () => login.mutateAsync(userId)).catch(() => undefined)
+
+  // 주소 역할(처음 그릴 때 한 번 읽고 주소에서 지움) — 목록이 오면 한 번만. 그 역할 계정이 없으면 평소 M-0
+  const [demoRole] = useState(takeDemoRole)
+  const demoTried = useRef(false)
+  useEffect(() => {
+    if (demoRole === undefined || view !== "list" || demoTried.current) return
+    demoTried.current = true
+    const a = list.find((x) => x.role === demoRole)
+    if (a !== undefined) press(a.userId)
+  })
 
   return (
     <SafeAreaView style={s.screen}>
