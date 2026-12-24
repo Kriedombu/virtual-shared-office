@@ -8,7 +8,8 @@
 //   test/platform.test.js가 막는다. 묶기 설정(forge.config.js) · 시험(test/) · 사람 실행기(scripts/desktop-kiosk.mjs)는 여기를 읽는다
 // 앱(asar)에는 들어가지 않는다(forge.config.js ignore — package.json · src/ 만)
 import { execFileSync, spawnSync } from "node:child_process"
-import { join } from "node:path"
+import { closeSync, openSync } from "node:fs"
+import { dirname, join } from "node:path"
 
 /**
  * @typedef {object} PlatformSpec
@@ -21,6 +22,10 @@ import { join } from "node:path"
  * @property {(app: string, exe: string) => import("node:child_process").SpawnSyncReturns<Buffer>} open 사람이 볼 때 앱을 연다
  * @property {string} forceQuit 키오스크에서 나가는 운영체제 강제 종료(README · 실행기 안내)
  * @property {string} secureStore Electron safeStorage가 쓰는 운영체제 보안 저장소(기록 · README)
+ * @property {boolean} [asarIntegrity] Electron이 app.asar 무결성(EnableEmbeddedAsarIntegrityValidation)을 검사함(없으면 참). 공식 문서는 macOS(16+) ·
+ *   Windows(30+)만 지원 — Linux는 거짓: Fuse는 켜 두되 DT-24 「한 바이트 바꿈 → 뜨지 않음」 대신 「뜸」을 재어 기록한다(설치 폴더 쓰기 권한이 막음 — 결과 파일)
+ * @property {boolean} [windowLockGetters] 창의 isMovable() · isMinimizable()이 실제 잠금을 알려 줌(없으면 참). Linux는 Electron이 늘 true를
+ *   돌려준다(Electron 문서 @platform darwin,win32) → 거짓으로 두고 DT-6은 동작(작게 만들기 · 옮기기를 불러도 그대로)으로만 판정한다
  */
 
 /** @type {PlatformSpec} */
@@ -74,6 +79,36 @@ const darwin = {
   secureStore: "키체인",
 }
 
+// Linux — 스팀덱 WSL2 Ubuntu 26.04에서 잼(docs/desktop-os/linux.md)
+// - 묶은 앱은 폴더 하나(Forge 출력 VsoKiosk-linux-<arch>/ 자체) · 실행 파일은 확장자 없는 VsoKiosk(Packager executableName || name) · 서명 없음
+// - Fuse는 실행 파일 안에 있어 다시 서명할 것이 없다 → 묶은 뒤 할 일 · 서명 검사 없음
+// - 여는 법: 맥 open -n처럼 바로 돌아온다(setsid -f — 앱은 실행기와 떨어져 돌고, 실행기는 끝 알림을 보낸다). 앱 출력은 묶음 옆 기록 파일에
+/** @type {PlatformSpec} */
+const linux = {
+  label: "Linux",
+  asarIntegrity: false,
+  windowLockGetters: false,
+  bundle: (productName, arch) => `${productName}-linux-${arch}`,
+  exe: (app, productName) => join(app, productName),
+  asar: (app) => join(app, "resources/app.asar"),
+  afterPackage: () => {},
+  checkSigned: () => [],
+  open: (app, exe) => {
+    const log = openSync(join(dirname(app), "open.log"), "a")
+    try {
+      return spawnSync("setsid", ["-f", exe], {
+        stdio: ["ignore", log, log],
+      })
+    } finally {
+      closeSync(log)
+    }
+  },
+  forceQuit:
+    "다른 터미널(또는 SSH)에서 pkill -o -x VsoKiosk(메인 프로세스에 끝내기 요청 — 창이 닫힘) · 듣지 않으면 pkill -KILL -o -x VsoKiosk",
+  secureStore:
+    "Secret Service(libsecret — GNOME 키링 등) · 데스크톱 환경이 없어 basic_text(소스에 박힌 키)로 떨어지면 쓸 수 없음으로 보고 메모리에만",
+}
+
 /**
  * Windows — 판정 · 근거 docs/desktop-os/windows.md(Windows 11 Home · x64에서 잼)
  * @type {PlatformSpec}
@@ -115,8 +150,7 @@ const win32 = {
 export const PLATFORMS = Object.freeze({
   darwin,
   win32,
-  // 스팀덱 WSL 세션 몫(브랜치 desktop-linux) — 같은 칸 · 보안 저장소 꼴(libsecret · basic_text면 「쓸 수 없음」으로 볼지 — 협업 요청)
-  linux: null,
+  linux,
 })
 
 /** 지금 운영체제 이름(process.platform) */

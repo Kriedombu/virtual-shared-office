@@ -15,6 +15,7 @@ import {
   Menu,
   protocol,
   safeStorage,
+  screen,
   session,
 } from "electron"
 import { readFileSync } from "node:fs"
@@ -26,6 +27,7 @@ import { NOTICE_CSP, NOTICE_CSS, NOTICE_SCRIPT, noticeHtml } from "./notice.js"
 import {
   checkCall,
   crashDelay,
+  fullScreenMoveBack,
   hasCsp,
   isAllowedUrl,
   logUrl,
@@ -283,6 +285,20 @@ app.whenReady().then(() => {
       w.restore()
     })
     const contents = w.webContents
+
+    // 옮기기 잠금이 없는 곳에서 옮겨지면 화면 원점으로 되돌린다(policy.js fullScreenMoveBack · DT-6)
+    w.on("move", () => {
+      if (w.isDestroyed()) return
+      const bounds = w.getBounds()
+      const back = fullScreenMoveBack({
+        fullScreen: w.isFullScreen(),
+        bounds,
+        display: screen.getDisplayMatching(bounds).bounds,
+      })
+      if (!back) return
+      w.setPosition(back.x, back.y)
+      log("fullscreen-move-back", { x: bounds.x, y: bounds.y })
+    })
 
     // 창 닫기(단축키 · 창.close())를 막는다 — 끝내기 요청 때만 닫힘(DT-7a)
     w.on("close", (e) => {

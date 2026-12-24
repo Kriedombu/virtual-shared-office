@@ -38,6 +38,8 @@
 - 개발 실행 시험(루트 `pnpm check:desktop` = `node apps/desktop/test/run.mjs` — `pnpm gate`에만, `gate:fast`에는 없음 · 정할 것 9번): Playwright `_electron`으로 소스의 main을 띄운다. simulator · kiosk 미리 보기를 스크립트 안에서 띄우고 끝에 닫는다
   - 먼저 `pnpm --filter @vso/kiosk build`(dist가 없으면 종료 코드 2) · 운영체제 표 칸 없이도 돈다
   - `ONLY=<사례 ID 조각>,…`로 좁히고 `REPEAT=n`으로 되풀이(새 시험 · 고친 시험 10번). 키오스크 창이 화면 전체를 덮으므로 동시에 돌리지 않는다 · 같은 포트를 쓰는 검사와 함께 돌리지 않는다
+  - 화면 없는 Linux · 다른 창과 초점을 다투지 않게: `pnpm --filter @vso/desktop check:dev:xvfb` · `check:packed:xvfb`(`test/xvfb.mjs` — Xvfb 1920×1080 + 창 관리자를 스크립트 안에서 띄우고 닫음). 창 관리자가 꼭 있어야 한다(없으면 X11이 전체 화면을 들어주지 않아 DT-5 거짓 빨강 — 종료 코드 2로 멈춤). PATH의 `openbox` 또는 `VSO_XVFB_WM=<실행 파일>` · 잰 것 `docs/desktop-os/linux.md`
+  - 건넘: 이 환경에서 잴 수 없는 사례는 `skip: true`를 단 오류로 까닭과 대신 잰 것을 알린다 — 실패도 통과도 아님(종료 코드에 넣지 않음 · 끝에 「건넘」 목록). 지금은 DT-30-32가 저장소 basic_text(소스에 박힌 키)일 때 하나
   - 사례: `test/cases-shell.mjs`(DT-1 · 5a · 6a · 7a · 14a-22a) · `test/cases-life.mjs`(DT-8a · 10a · 11a · 23a · 30a-33) · `test/cases-kiosk.mjs`(DT-4a · DT-27) · 도구 `test/harness.mjs`
   - 알아 둘 것(검증 기록 §4-§7): Electron이 막은 이동 뒤에는 Playwright Locator 누름이 멈춘다(`page.evaluate`로 누름) · 렌더러가 죽은 뒤에는 Playwright page를 다시 쓸 수 없다(`a.view`로 읽음) · DevTools가 붙으면 Chromium이 멈춤(`unresponsive`)을 알리지 않는다 · 키는 `webContents.sendInputEvent`로 보내야 메인의 입력 길(before-input-event)을 거친다 · 오프라인 흉내는 웹소켓에 닿지 않는다
 - 묶은 앱 시험(루트 `pnpm check:desktop:packed` = `node apps/desktop/test/run.mjs --packed` — `pnpm gate` 끝 · DT-\*b 줄): 지금 운영체제의 표 칸이 비어 있으면 종료 코드 2 · 배포판(release) · 시험 갈래(test)를 묶고 → Fuses 검사(`test/fuses.mjs` — DT-24) → 시험 갈래를 Playwright `_electron.launch({ executablePath })`로 띄워 개발 층과 **같은 사례 함수**(`shellCases(L)` · `lifeCases(L)` · `kioskCases(L)` — ID 끝 a · b)를 돈다. 층마다 다른 것은 `test/layers.mjs` 층 객체(띄우기 · kiosk 미리 보기 http/https · 시험 쪽)뿐

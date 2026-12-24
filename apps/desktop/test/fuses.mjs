@@ -209,12 +209,22 @@ export async function checkFuses({ note = (t) => console.log(t) } = {}) {
         ms: 10_000,
       })
       const violation = /ASAR Integrity Violation/.test(tampered.out)
-      if (started(tampered.out) || !violation)
+      // 무결성을 검사하지 않는 운영체제(platform.mjs asarIntegrity 거짓 — Electron 문서)는 바꾼 app.asar로 뜨는 것이 기대 — 재어 적고, 검사가 생기면 알린다
+      const checks = platformSpec().asarIntegrity !== false
+      if (checks && (started(tampered.out) || !violation))
         fail(
           `DT-24 app.asar를 바꿨는데 떴거나 무결성 위반을 알리지 않음(${tampered.why} · ${tampered.out.slice(0, 200)})`
         )
+      if (!checks && (violation || !started(tampered.out)))
+        fail(
+          `DT-24 무결성을 검사하지 않는다고 적은 운영체제인데 바꾼 app.asar로 뜨지 않음 — platform.mjs asarIntegrity를 고칩니다(${tampered.why} · ${tampered.out.slice(0, 200)})`
+        )
+      if (!checks)
+        note(
+          "DT-24 이 운영체제는 Electron이 asar 무결성을 검사하지 않음(공식 문서 — macOS · Windows만) — 바꾼 app.asar로 뜸(잰 것 · 설치 폴더 쓰기 권한이 막을 곳)"
+        )
       note(
-        `DT-24 실행 확인 — RUN_AS_NODE: ${runAsNodeOk ? "앱으로 뜸" : "실패"} · NODE_OPTIONS: ${nodeOptionsOk ? "먹지 않음" : "실패"} · --inspect: ${inspectOk ? "검사기 없음" : "실패"} · app.asar 한 바이트 바꿈: ${violation ? "「ASAR Integrity Violation」 · 뜨지 않음" : "실패"}(종료 ${tampered.code ?? tampered.why})`
+        `DT-24 실행 확인 — RUN_AS_NODE: ${runAsNodeOk ? "앱으로 뜸" : "실패"} · NODE_OPTIONS: ${nodeOptionsOk ? "먹지 않음" : "실패"} · --inspect: ${inspectOk ? "검사기 없음" : "실패"} · app.asar 한 바이트 바꿈: ${violation ? "「ASAR Integrity Violation」 · 뜨지 않음" : checks ? "실패" : "뜸(검사 없는 운영체제)"}(종료 ${tampered.code ?? tampered.why})`
       )
     }
   } finally {

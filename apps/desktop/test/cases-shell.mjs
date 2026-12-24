@@ -6,6 +6,7 @@ import { check, waitFor } from "../../../scripts/lib/flow-helpers.mjs"
 import { forbiddenMenuItems } from "../src/policy.js"
 import { BRIDGE_FUNCTIONS, BRIDGE_NAME } from "../src/values.js"
 import { ROOT, tag } from "./harness.mjs"
+import { HOST, PLATFORMS } from "../platform.mjs"
 
 const { contentSecurityPolicy } = await import(
   pathToFileURL(join(ROOT, "apps/kiosk/src/csp.ts")).href
@@ -70,8 +71,12 @@ export const shellCases = (L) => {
             w.bounds.height === display.height,
           `${T(5)} 창 크기 ${JSON.stringify(w.bounds)} ≠ 화면 ${JSON.stringify(display)}`
         )
+        // isMovable() · isMinimizable()을 알려 주지 않는 운영체제(platform.mjs windowLockGetters 거짓)는 아래 동작 검사로만 판정
+        const getters = PLATFORMS[HOST]?.windowLockGetters !== false
         check(
-          w.kiosk && !w.movable && !w.resizable && !w.minimizable,
+          w.kiosk &&
+            !w.resizable &&
+            (!getters || (!w.movable && !w.minimizable)),
           `${T(6)} 키오스크 ${JSON.stringify({ kiosk: w.kiosk, movable: w.movable, resizable: w.resizable, minimizable: w.minimizable })}`
         )
         await a.app.evaluate(({ BrowserWindow }) => {

@@ -55,6 +55,7 @@ if (!cases.length) {
 }
 
 const failures = []
+const skipped = []
 const lines = []
 const notes = []
 const started = Date.now()
@@ -124,6 +125,14 @@ try {
         lines.push(`  통과 ${((Date.now() - t0) / 1000).toFixed(1)}초 ${where}`)
       } catch (e) {
         const msg = e instanceof Error ? e.message.split("\n")[0] : String(e)
+        // 이 환경에서 잴 수 없는 사례(skip — 까닭과 대신 잰 것을 글로) — 실패도 통과도 아님
+        if (/** @type {{ skip?: boolean }} */ (e)?.skip) {
+          skipped.push(`${where}: ${msg}`)
+          lines.push(
+            `  건넘 ${((Date.now() - t0) / 1000).toFixed(1)}초 ${where}`
+          )
+          continue
+        }
         failures.push(`${where}: ${msg}`)
         lines.push(`  실패 ${((Date.now() - t0) / 1000).toFixed(1)}초 ${where}`)
       } finally {
@@ -139,8 +148,10 @@ try {
   cleanTemps()
 }
 
-const head = `${what} — 사례 ${cases.length}개 · 반복 ${REPEAT} · ${Math.round((Date.now() - started) / 1000)}초`
+const head = `${what} — 사례 ${cases.length}개 · 반복 ${REPEAT} · ${Math.round((Date.now() - started) / 1000)}초${skipped.length ? ` · 건넘 ${skipped.length}` : ""}`
 if (notes.length) console.log(`시험 기록\n- ${notes.join("\n- ")}`)
+if (skipped.length)
+  console.log(`건넘(이 환경에서 잴 수 없음)\n- ${skipped.join("\n- ")}`)
 if (failures.length) {
   console.error(
     `${head} 실패 ${failures.length}건\n${lines.join("\n")}\n- ${failures.join("\n- ")}`
