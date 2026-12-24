@@ -139,4 +139,4 @@
 1. 맥에서 `check:desktop` · `check:desktop:packed` 다시 — 바뀐 공통 코드 셋: `main.js` `move` 되돌리기 · `credential.js` basic_text 검사(맥 · Windows에는 `getSelectedStorageBackend`가 없을 것으로 추정 — `@platform linux` · 없으면 「씀」 · DT-30a · 30b가 건넘이 아니라 통과하면 확인) · `run.mjs` 건넘(맥에서는 0이어야 함)
 2. Windows에서도 같은 셋을 다시 잴지 — 권고: 다음 Windows 확인 때 함께(`getSelectedStorageBackend`가 없으면 달라질 것 없음 · 추정)
 3. 결정 기록 · 협업 요청 · 판정 표(DT-3 · DT-24 · DT-28 · DT-29 Linux 줄) · README(Linux 범위 · 강제 종료 · 설치 폴더 쓰기 권한)로 옮기기
-4. 이 세션에서 막힌 것: **커밋 · push** — 가드 금지어 목록 파일(`git config guard.wordlist`가 가리키는 자리)이 스팀덱 WSL에 없어 가드가 종료 2로 막는다(우회하지 않음). 목록을 그 자리에 옮긴 뒤 이 브랜치의 스테이징된 변경을 커밋한다
+4. 커밋 · push — 처음에는 가드 금지어 목록 파일이 스팀덱 WSL에 없어 막혔다(가드 종료 2 · 우회하지 않음). 사람이 목록을 옮긴 뒤 커밋했다. 이 기계의 커밋 훅은 gitleaks가 PATH에 있어야 돈다(CI와 같은 8.30.1 · 깔리지 않은 기계면 사람이 깖)
