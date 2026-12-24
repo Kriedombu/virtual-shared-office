@@ -119,6 +119,8 @@
 
 ## 8. 사람이 정할 것(권고 · 다르면 다시 할 범위)
 
+> 정해짐(2026-12-24 · 사용자 「1은 권고」): 아래 다섯 모두 권고대로. 지금 구현이 그대로 결정이다 — 맥이 결정 기록으로 옮긴다
+
 1. **basic_text를 「보안 저장소를 쓸 수 없음」으로 볼지** — 권고: 그렇게 본다(구현함). 다르면(basic_text도 저장): `credential.js` `available()`의 `BASIC_TEXT` 줄 · 단위 3줄 · `cases-life.mjs` basic_text 가지를 뺀다. 그러면 DT-30-32가 Linux 두 층에서 「통과」로 바뀌지만, 암호문은 누구나 풀 수 있는 키로 디스크에 남는다
 2. **Linux asar 무결성 빈틈** — 권고: 앱 · 묶기는 그대로 두고, README에 「Linux에서는 설치 폴더를 일반 사용자가 쓸 수 없는 곳에 둔다(예: root 소유 폴더)」를 적는다. 다르면(Linux 묶음을 내지 않음): `ZIP_PLATFORMS` · README 범위만 바꾸면 된다
 3. **Linux 시험의 자리** — 권고: 루트 `check:desktop` · `check:desktop:packed`는 그대로 두고(맥), Linux는 `pnpm --filter @vso/desktop check:dev:xvfb` · `check:packed:xvfb`. CI에 Linux 데스크톱 작업을 더하려면 `sudo apt-get install -y xvfb openbox zip`(make까지)이 필요하다. 다르면: 루트에 Linux 이름의 스크립트를 더하거나 gate.yml에 작업을 더한다(이 브랜치는 루트 package.json · 워크플로를 고치지 않음)
@@ -126,6 +128,8 @@
 5. **「건넘」을 종료 코드에 넣지 않기** — 권고: 그대로(실패도 통과도 아님 · 까닭과 대신 잰 것을 출력). 다르면(건넘 = 실패): `run.mjs` 한 줄 — 그러면 Linux 개발 층은 늘 빨강이다(시험 도구가 basic 저장소를 붙이므로)
 
 ## 9. 사람 확인(Linux — 사람이 실제 화면 · 키보드로)
+
+> 하지 않음(2026-12-24 · 사용자 「2는 안해도 될거같고」): 아래 여섯은 사람 확인 없이 둔다. 판정 표 · README에 옮길 때는 「Linux — 사람 확인 안 함(사용자 결정)」으로 적고, 잰 범위는 §5 · §7의 Xvfb + openbox 결과까지다
 
 1. DT-7b — 실제 Linux 데스크톱(GNOME 등)에서 묶은 앱을 열고 Ctrl+W · Ctrl+Q · Alt+F4 · F11 · Super를 눌러 창이 닫히거나 빠지지 않는지
 2. DT-6 · DT-40 — 실제 데스크톱에서 상단 막대 · 독 · 알림이 키오스크 창 위에 보이는지(Xvfb + openbox에는 패널이 없어 잴 수 없음)
