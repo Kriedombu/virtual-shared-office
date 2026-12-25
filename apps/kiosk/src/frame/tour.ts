@@ -72,7 +72,7 @@ const clamp = (v: number, lo: number, hi: number) =>
 
 /**
  * 설명 카드 자리. hole = 짚은 곳(밝힌 칸 — 여백 포함) · card = 카드 크기 · view = 화면 크기 ·
- * gap = 짚은 곳과 카드 사이 · margin = 화면 가장자리 여백. 카드는 짚은 곳을 가리지 않는다(가릴 수밖에 없으면 덜 가리는 자리 · 어디든 같으면 dock)
+ * gap = 짚은 곳과 카드 사이 · margin = 화면 가장자리 여백. 카드는 짚은 곳을 가리지 않는다(가릴 수밖에 없으면 dock)
  */
 export function placeCard({
   hole,
@@ -117,39 +117,7 @@ export function placeCard({
     return { top: bottom + gap, left: alongLeft, side: "bottom" }
   if (hole.top - gap - card.height >= margin)
     return { top: hole.top - gap - card.height, left: alongLeft, side: "top" }
-  // 다 들어갈 자리가 없으면 덜 가리는 자리 — 네 쪽을 화면 안으로 민 자리와 붙인 자리 가운데 짚은 곳과 겹치는 넓이가 가장 작은 곳.
-  // 늘 붙인 자리로 가던 앞 판은 조금만 겹쳐도 밝힌 칸의 한 쪽을 통째로 잘랐다(키오스크 — D-094 후속 N-1). 붙인 자리만 밝힌 칸을 자른다
-  const overlap = (p: Placement) =>
-    Math.max(
-      0,
-      Math.min(p.left + card.width, right) - Math.max(p.left, hole.left)
-    ) *
-    Math.max(
-      0,
-      Math.min(p.top + card.height, bottom) - Math.max(p.top, hole.top)
-    )
-  const pushed: readonly Placement[] = [
-    { top: sideTop, left: clamp(right + gap, margin, maxLeft), side: "right" },
-    {
-      top: sideTop,
-      left: clamp(hole.left - gap - card.width, margin, maxLeft),
-      side: "left",
-    },
-    {
-      top: clamp(bottom + gap, margin, maxTop),
-      left: alongLeft,
-      side: "bottom",
-    },
-    {
-      top: clamp(hole.top - gap - card.height, margin, maxTop),
-      left: alongLeft,
-      side: "top",
-    },
-  ]
-  return pushed.reduce(
-    (best, p) => (overlap(p) < overlap(best) ? p : best),
-    dock
-  )
+  return dock
 }
 
 /** 밝힐 칸 — 짚은 요소 둘레에 여백(pad)을 두고 화면 안으로 자름. 화면 밖이면 없음 */

@@ -64,7 +64,8 @@ export const SCENARIOS: readonly Scenario[] = [
       {
         id: "control-suggestions",
         href: paths.suggestions,
-        parts: ["suggestions-table", "suggestions-empty"],
+        // 탭(새 제안 · 처리한 제안)도 목록의 일부 — 표만 짚으면 카드가 위쪽에 붙어 탭을 덮었다(D-094 후속)
+        parts: ["suggestion-tabs", "suggestions-table", "suggestions-empty"],
       },
     ],
   },

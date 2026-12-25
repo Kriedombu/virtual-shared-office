@@ -354,13 +354,16 @@ const MODAL_SHELL =
  */
 function targetBox(els: readonly HTMLElement[]): Box {
   const inTour = (d: Element) => d.closest('[data-part="tour"]') !== null
+  // 알림(toast — HeroUI role=alertdialog)은 팝오버가 아니다 — 밝힌 칸이 알림까지 늘던 것(D-094 후속 R-2)
+  const toast = (d: Element) =>
+    d.closest('[data-slot="toast"],[data-slot="toast-region"]') !== null
   const related = (d: Element) =>
     els.some((el) => el.contains(d) || d.contains(el))
   const dialogs = [
     ...document.querySelectorAll<HTMLElement>(
       '[role="dialog"],[role="alertdialog"]'
     ),
-  ].filter((d) => visible(d) && !inTour(d) && !related(d))
+  ].filter((d) => visible(d) && !inTour(d) && !toast(d) && !related(d))
   const modal = dialogs.filter((d) => d.closest(MODAL_SHELL) !== null).at(-1)
   const rects: DOMRect[] = []
   // 다 잘려 보이지 않는 것만 짚었으면(스크롤하기 전) 자르지 않은 상자로 — 짚을 곳을 화면 안으로 옮길 자리를 잃지 않게
@@ -388,6 +391,11 @@ function targetBox(els: readonly HTMLElement[]): Box {
     for (const d of dialogs) if (d.closest(MODAL_SHELL) === null) add(d)
   }
   if (rects.length === 0) rects.push(...whole)
+  // 머리줄 밑 · 화면 아래로 다 나간 짚은 곳은 빼고 — 화면 밖 수치 칸까지 합쳐 머리줄 · 방 카드까지 밝히던 것(R-3). 모두 밖이면 그대로(옮길 자리를 잃지 않게)
+  const band = headerBand()
+  const seen = rects.filter((r) => r.bottom > band && r.top < innerHeight)
+  if (seen.length > 0 && seen.length < rects.length)
+    rects.splice(0, rects.length, ...seen)
   const top = Math.min(...rects.map((r) => r.top))
   const left = Math.min(...rects.map((r) => r.left))
   return {
@@ -432,34 +440,55 @@ function reveal(
   cardHeight: number,
   smooth: boolean
 ): void {
-  const first = els[0]
-  if (first === undefined) return
   const narrow = innerWidth < TOUR_NARROW_PX
-  const rects = els.map((e) => e.getBoundingClientRect())
-  const top = Math.min(...rects.map((r) => r.top))
-  const bottom = Math.max(...rects.map((r) => r.bottom))
   const limit = narrow ? innerHeight - cardHeight : innerHeight
-  if (top >= 0 && bottom <= limit) return
   const behavior = smooth ? "smooth" : "auto"
-  // 한 단계에 여럿을 짚었으면(수치 칸 + 끊긴 줄) 모두 보이게 — 함께 들어가면 창을 그만큼, 안 들어가면 마지막(가장 좁게 짚은 곳 — 표의 줄)을
-  // 처음 하나만 보면 이미 보이는 수치 칸 때문에 움직이지 않아 표의 줄이 화면 밖에 남는다(D-094 후속 P-2)
-  if (els.length > 1) {
-    const header =
-      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
-      0
-    const room = limit - header
-    if (bottom - top <= room) {
-      const gap = narrow ? 0 : (room - (bottom - top)) / 2
-      scrollBy({ top: top - header - gap, behavior })
-      return
+  const span = (list: readonly HTMLElement[]) => {
+    const rects = list.map((e) => e.getBoundingClientRect())
+    return {
+      top: Math.min(...rects.map((r) => r.top)),
+      bottom: Math.max(...rects.map((r) => r.bottom)),
     }
   }
-  const pick = els.length > 1 ? (els.at(-1) ?? first) : first
-  pick.scrollIntoView({
+  let one = els[0]
+  let edge = 0
+  // 한 단계에 여럿을 짚었으면(수치 칸 + 끊긴 줄 · 머리글 + 수치 칸) 묶음이 머리줄 아래 화면 안에 들어가게 — 다 들어가지 않으면 가장 큰 짚은 곳부터 빼고 남은 묶음으로.
+  // 마지막 것만 맞추던 앞 판은 앞의 짚은 곳(「마지막 갱신」 · 「끊김」)을 화면 위 · 머리줄 밑으로 밀었다(D-094 후속 R-3)
+  if (els.length > 1) {
+    const header = headerBand()
+    const rest = [...els]
+    while (rest.length > 1) {
+      const b = span(rest)
+      if (b.bottom - b.top <= limit - header) {
+        if (b.top >= header && b.bottom <= limit) return
+        const gap = narrow ? 0 : (limit - header - (b.bottom - b.top)) / 2
+        scrollBy({ top: b.top - header - gap, behavior })
+        return
+      }
+      const areas = rest.map((e) => {
+        const r = e.getBoundingClientRect()
+        return r.width * r.height
+      })
+      rest.splice(areas.indexOf(Math.max(...areas)), 1)
+    }
+    one = rest[0]
+    edge = header
+  }
+  if (one === undefined) return
+  const r = one.getBoundingClientRect()
+  if (r.top >= edge && r.bottom <= limit) return
+  one.scrollIntoView({
     block: narrow ? "start" : "center",
     inline: "nearest",
     behavior,
   })
+}
+
+/** 앱 머리줄 띠 — kriedombu-ui가 html scroll-padding-top(머리줄 + 여백)으로 둔다(K-34) */
+function headerBand(): number {
+  return (
+    parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
+  )
 }
 
 const same = (a: Box | undefined, b: Box | undefined) =>
@@ -700,9 +729,9 @@ function Tour({
         const el = findTarget(selector)
         const lists = openedFrom(findTargets(selector)).length > 0
         setListOpen((v) => (v === lists ? v : lists))
-        // 짚을 곳이 늘면(「끊김」 줄이 뒤늦게 생김) 다시 한 번 화면 안으로
+        // 짚을 곳 수가 바뀌면(「끊김」 줄이 뒤늦게 생김 · 기기가 돌아와 사라짐) 다시 한 번 화면 안으로(R-4)
         const all = findTargets(selector)
-        if (el !== undefined && all.length > revealed) {
+        if (el !== undefined && all.length !== revealed) {
           revealed = all.length
           foundAt = performance.now()
           reveal(all, cardRef.current?.offsetHeight ?? 0, !reduced)
