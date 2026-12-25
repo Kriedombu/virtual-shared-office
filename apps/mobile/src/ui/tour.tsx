@@ -58,7 +58,7 @@ import {
   type TourStepId,
   type TourTab,
 } from "../model/tour.ts"
-import { corner, gap, ink, size } from "../theme.ts"
+import { corner, gap, ink, size, TOUR_CARD_W } from "../theme.ts"
 import { StatusGlyph } from "./icons.tsx"
 import { Btn, Txt } from "./parts.tsx"
 
@@ -593,6 +593,8 @@ function TourLayer({
     safeBottom,
   })
   const shown = settled && cardHeight > 0 && view.height > 0
+  // 좌우 여백 — 폭은 웹 둘러보기 카드처럼 최대 400 · 넓은 화면(태블릿)은 가운데(D-103 — 사용자 「아이패드에서 모달 너비가 너무 길어.」)
+  const side = Math.max(size.gut, (view.width - TOUR_CARD_W) / 2)
   // 카드가 칸에 겹치면(화면보다 큰 칸) 겹친 몫을 막으로 덮음 — 카드가 밝힌 자리 안에 떠 보이지 않게(D-099)
   const h =
     step.kind === "intro"
@@ -658,7 +660,11 @@ function TourLayer({
       )}
 
       <View
-        style={[s.card, { top: place.top }, !shown && s.hidden]}
+        style={[
+          s.card,
+          { top: place.top, left: side, right: side },
+          !shown && s.hidden,
+        ]}
         onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)}
         testID="tour-card"
         {...({
@@ -832,8 +838,6 @@ const s = StyleSheet.create({
   },
   card: {
     position: "absolute",
-    left: size.gut,
-    right: size.gut,
     gap: size["c-g"],
     padding: size["card-p"],
     backgroundColor: ink.overlay,

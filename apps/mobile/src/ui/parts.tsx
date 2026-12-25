@@ -606,6 +606,10 @@ const s = StyleSheet.create({
   backdropHit: { flex: 1 },
   // kui BottomSheet 꼴: 둘레 dlg · 손잡이 → 사이 space-2 → 제목(16 · 600) → 사이 space-1 → 본문 → 사이 space-4 → 아래 줄 · 닫기 ×는 구석 space-2
   sheet: {
+    // 태블릿에서 가로로 늘어지지 않게 최대 폭 · 가운데(D-103 — 사용자 「아이패드에서 모달 너비가 너무 길어.」)
+    width: "100%",
+    maxWidth: SHEET_FIXED.maxW,
+    alignSelf: "center",
     backgroundColor: ink.overlay,
     borderTopLeftRadius: corner["dlg-r"],
     borderTopRightRadius: corner["dlg-r"],

@@ -43,7 +43,12 @@ export const SHEET_FIXED = {
   close: size["c-h-sm"],
   handleW: fixed["sheet-handle-w"],
   handleH: fixed["sheet-handle-h"],
+  // 태블릿에서 시트 최대 폭 — `--kui-sheet-wide`(640 · 넓은 드로어 폭)로 가운데. kriedombu-ui 아래 시트는 폭 100%라 앱이 고른 값(D-103 · 협업 요청)
+  maxW: fixed["sheet-wide"],
 } as const
+
+/** 둘러보기 카드 폭 — 웹 `.vso-tour-card`의 `min(var(--kui-panel-w), …)`와 같은 400 · 태블릿에서 가운데(D-103) */
+export const TOUR_CARD_W = fixed["panel-w"]
 
 /**
  * 가운데 한 장(M-0 로그인) — kriedombu-ui FocusPage(center)와 같은 값(D-082): 한 열 최대 폭 `--kui-focus-max`(@vso/tokens `fixed` · 400 —

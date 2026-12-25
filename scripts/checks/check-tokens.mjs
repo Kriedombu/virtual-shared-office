@@ -15,8 +15,15 @@ const target = new URL("packages/tokens/src/values.ts", root)
 
 // 내는 묶음(D-050): fixed(z 순서 · 웹 최대 폭)는 React Native에서 뜻이 없어 내지 않는다
 export const GROUPS = ["density", "radius", "space", "display", "motion"]
-// fixed 가운데 낼 것 — bottom sheet 손잡이(v0.13.0 · 장부 K-20 · D-072) · 가운데 한 장 최대 폭(FocusPage `--kui-focus-max` — M-0 로그인이 태블릿에서 쓰는 폭 · D-082). 그 밖의 fixed는 그대로 내지 않는다
-export const FIXED = ["sheet-handle-w", "sheet-handle-h", "focus-max"]
+// fixed 가운데 낼 것 — bottom sheet 손잡이(v0.13.0 · 장부 K-20 · D-072) · 가운데 한 장 최대 폭(FocusPage `--kui-focus-max` — M-0 로그인이 태블릿에서 쓰는 폭 · D-082) ·
+// 둘러보기 카드 폭(`--kui-panel-w` — 웹 `.vso-tour-card`와 같음) · 아래 시트 최대 폭(`--kui-sheet-wide` — 태블릿에서 가운데 · D-103). 그 밖의 fixed는 그대로 내지 않는다
+export const FIXED = [
+  "sheet-handle-w",
+  "sheet-handle-h",
+  "focus-max",
+  "panel-w",
+  "sheet-wide",
+]
 
 // DTCG 값 하나를 React Native가 받는 값으로(TK-8)
 function convert(token, path) {

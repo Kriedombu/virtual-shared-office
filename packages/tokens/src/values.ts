@@ -160,6 +160,8 @@ export const fixed = {
   "sheet-handle-w": 36,
   "sheet-handle-h": 4,
   "focus-max": 400,
+  "panel-w": 400,
+  "sheet-wide": 640,
 } as const
 export const color = {
   light: {

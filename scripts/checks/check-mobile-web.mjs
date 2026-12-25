@@ -112,7 +112,8 @@ async function measure(page, AxeBuilder, where, failures) {
         }
         scroll = Math.max(scroll, el.scrollWidth - el.clientWidth)
       }
-      // 가로로 미는 줄 — 칸은 화면 왼쪽 끝(0)에서, 첫 항목은 글 여백에서(스크롤 처음 자리)
+      // 가로로 미는 줄 — 칸은 놓인 면의 왼쪽 끝(화면이면 0 · 아래 시트 안이면 시트 왼쪽 끝 — 태블릿은 시트가 가운데 · D-103)에서,
+      // 첫 항목은 글 여백에서(스크롤 처음 자리)
       const rows = []
       for (const el of document.querySelectorAll("*")) {
         const s = getComputedStyle(el)
@@ -121,7 +122,10 @@ async function measure(page, AxeBuilder, where, failures) {
         const r = el.getBoundingClientRect()
         const first = el.firstElementChild?.firstElementChild
         if (r.width === 0 || first === null || first === undefined) continue
-        const left = Math.round(r.left)
+        const edge = Math.round(
+          el.closest('[data-testid="sheet"]')?.getBoundingClientRect().left ?? 0
+        )
+        const left = Math.round(r.left) - edge
         const item = Math.round(
           first.getBoundingClientRect().left - r.left + el.scrollLeft
         )
@@ -211,7 +215,7 @@ async function measure(page, AxeBuilder, where, failures) {
     )
   for (const r of geo.rows)
     failures.push(
-      `${where}: 가로 줄 여백 — ${r}(칸 0 · 첫 항목 ${GUTTER_PX}이어야 함)`
+      `${where}: 가로 줄 여백 — ${r}(칸은 놓인 면 왼쪽 끝에서 0 · 첫 항목 ${GUTTER_PX}이어야 함)`
     )
   for (const s of geo.small)
     failures.push(`${where}: 누르는 대상 ${MIN_TARGET_PX}px 미만 — ${s}`)
@@ -418,9 +422,12 @@ async function main() {
   const browser = await chromium.launch()
   // autoTour = 로그인 뒤 첫 안내가 저절로 뜨게 둠. 기본은 「오늘 하루 보지 않기」를 미리 적어 둔다 — 첫 안내가 계정마다 저절로 뜨고(D-093)
   // 그 막이 다른 화면 검사의 누름을 가려(로그아웃 되풀이가 30초 멈춤) 둘러보기는 따로 본다(D-099)
-  const page = async ({ autoTour = false } = {}) => {
+  const page = async ({
+    autoTour = false,
+    viewport = { width: WIDTH, height: HEIGHT },
+  } = {}) => {
     const context = await browser.newContext({
-      viewport: { width: WIDTH, height: HEIGHT },
+      viewport,
       colorScheme: "light",
       reducedMotion: "reduce",
       locale: "ko-KR",
@@ -1326,6 +1333,46 @@ async function main() {
         failures.push(
           "둘러보기: 로그인한 첫 화면에서 첫 안내가 저절로 뜨지 않음(D-093)"
         )
+      await c.close()
+    }
+    // 태블릿 폭(iPad 세로 834×1194) — 안내 카드는 최대 400(웹 둘러보기 카드 `--kui-panel-w`) · 아래 시트는 최대 640(`--kui-sheet-wide`) · 둘 다 가운데
+    // (D-103 — 사용자 「아이패드에서 모달 너비가 너무 길어.」 · 앞 판은 둘 다 화면 폭을 꽉 채움)
+    {
+      const tablet = { width: 834, height: 1194 }
+      const c = await page({ autoTour: true, viewport: tablet })
+      await signIn(c)
+      await c.p.getByTestId("tour-start").waitFor({ timeout: STEP_MS })
+      const across = (id) =>
+        c.p.getByTestId(id).evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return { left: r.left, right: r.right, width: r.width }
+        })
+      const centred = (r) => Math.abs(r.left - (tablet.width - r.right)) <= 1
+      const card = await until(
+        () => across("tour-card"),
+        (r) => r.width > 0
+      )
+      if (card.width > 400 + 0.5 || !centred(card))
+        failures.push(
+          `태블릿 834: 안내 카드 폭 ${Math.round(card.width)}(400 이하 · 가운데여야 함 — 왼쪽 ${Math.round(card.left)} · 오른쪽 ${Math.round(tablet.width - card.right)} · D-103)`
+        )
+      await c.p.getByTestId("tour-later").click()
+      const ok = c.p.getByTestId("tour-pointer-ok")
+      await ok
+        .waitFor({ timeout: STEP_MS })
+        .then(() => ok.click())
+        .catch(() => {})
+      await c.p.getByTestId("tab-rooms").click()
+      await c.p.getByTestId("book-open").click()
+      await dialogOpen(c.p)
+      const sheet = await across("sheet")
+      if (sheet.width > 640 + 0.5 || !centred(sheet))
+        failures.push(
+          `태블릿 834: 아래 시트 폭 ${Math.round(sheet.width)}(640 이하 · 가운데여야 함 — 왼쪽 ${Math.round(sheet.left)} · D-103)`
+        )
+      await measure(c.p, AxeBuilder, "태블릿 834 M-3 예약 시트", failures)
+      if (c.errors.length > 0)
+        failures.push(`태블릿 834: 페이지 오류 ${c.errors[0]}`)
       await c.close()
     }
     // 관리자 내 예약을 화면보다 길게(시드 예약을 취소하고 내일 여섯 건 — 오늘 입장권 없음) — 「내 예약과 입장권」 칸이 내용 영역보다 커서
