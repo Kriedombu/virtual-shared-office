@@ -784,6 +784,8 @@ function PlanView({
           data-part="plan-device"
           data-device={id}
           data-room={roomId}
+          // 안내 「도면 제어」(일반 사용자)가 짚는 곳 — 방 기기(라운지 뺌). 좁은 화면에서 예약한 방이 도면 상자 밖이면 안내가 도면을 옮김(D-094 후속)
+          data-tour={roomId === plan.lounge.id ? undefined : "user-control"}
           data-power={reported.power}
           data-fault={fault === undefined ? undefined : ""}
         >

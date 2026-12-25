@@ -389,7 +389,10 @@ function findTargets(selector: string): readonly HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(selector)].filter(visible)
 }
 
-/** 짚은 곳에서 연 목록(aria-controls로 이은 목록 상자 — 짚은 곳 밖 맨 위 층에 그려짐) */
+/**
+ * 짚은 곳에서 연 목록(aria-controls로 이은 목록 상자 — 짚은 곳 밖 맨 위 층에 그려짐).
+ * 목록 상자만 — 기기 표시가 aria-controls로 가리키는 기기 카드(대화상자)를 세면 기기 카드를 연 동안 안내 카드가 사라졌다(D-094 후속 R-6)
+ */
 function openedFrom(els: readonly Element[]): readonly HTMLElement[] {
   const out: HTMLElement[] = []
   for (const el of els)
@@ -398,7 +401,11 @@ function openedFrom(els: readonly Element[]): readonly HTMLElement[] {
     )) {
       const id = trigger.getAttribute("aria-controls")
       const opened = id === null ? null : document.getElementById(id)
-      if (opened !== null && !el.contains(opened) && visible(opened))
+      const list =
+        trigger.getAttribute("aria-haspopup") === "listbox" ||
+        opened?.matches('[role="listbox"]') === true ||
+        opened?.querySelector('[role="listbox"]') != null
+      if (opened !== null && list && !el.contains(opened) && visible(opened))
         out.push(opened)
     }
   return out
@@ -435,6 +442,20 @@ function reveal(
   if (els.length > 1) {
     const header = headerBand()
     const rest = [...els]
+    // 가로로 스크롤되는 상자(좁은 화면의 도면) 안에서 화면 밖에 있는 짚은 곳은 그 상자 안에서 먼저 보이게 — 가장 큰 짚은 곳(상자 전체)은 뺌.
+    // 창 스크롤만 하던 앞 판은 390폭에서 예약한 방이 도면 오른쪽 밖에 남았다(D-094 후속)
+    const areaOf = (e: HTMLElement) => {
+      const r = e.getBoundingClientRect()
+      return r.width * r.height
+    }
+    const biggest = rest.reduce((a, e) => (areaOf(e) > areaOf(a) ? e : a))
+    rest
+      .find((e) => {
+        if (e === biggest) return false
+        const r = e.getBoundingClientRect()
+        return r.left < 0 || r.right > innerWidth
+      })
+      ?.scrollIntoView({ block: "nearest", inline: "center" })
     while (rest.length > 1) {
       const b = span(rest)
       if (b.bottom - b.top <= limit - header) {
@@ -871,7 +892,8 @@ function Tour({
           place,
           size,
           tokenPx("--kui-k"),
-          selector === undefined ? [] : controlsIn(findTargets(selector))
+          selector === undefined ? [] : controlsIn(findTargets(selector)),
+          selector === undefined ? [] : columnsIn(findTargets(selector))
         )
       : hole
   // 이 단계의 자리를 적어 둠 — 다음 단계가 여기서 출발
@@ -966,7 +988,8 @@ function clipHole(
   place: { readonly top: number; readonly left: number },
   card: { readonly width: number; readonly height: number },
   gap: number,
-  controls: readonly DOMRect[]
+  controls: readonly DOMRect[],
+  columns: readonly DOMRect[]
 ): Box | undefined {
   if (hole === undefined) return undefined
   const cardTop = place.top
@@ -994,18 +1017,25 @@ function clipHole(
   ]
   // 남는 쪽 안에 든 누를 것(단추 · 링크 · 스위치)이 많은 쪽 — 같으면 넓은 쪽. 넓이만 보던 앞 판은 0.26% 차이로 왼쪽을 남겨
   // 일반 사용자 「도면 제어」에서 예약한 방(회의실 B) 쪽을 잘랐다(D-094 후속 R-5)
-  const inside = (o: Box) =>
-    controls.filter((r) => {
-      const x = r.left + r.width / 2
-      const y = r.top + r.height / 2
-      return (
-        x >= o.left &&
-        x <= o.left + o.width &&
-        y >= o.top &&
-        y <= o.top + o.height
-      )
-    }).length
-  const scored = options.map((o) => ({ o, n: inside(o) }))
+  const holds = (o: Box, r: DOMRect) => {
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    return (
+      x >= o.left &&
+      x <= o.left + o.width &&
+      y >= o.top &&
+      y <= o.top + o.height
+    )
+  }
+  // 표 · 시간표는 줄은 잘라도 열은 자르지 않는다 — 밝힌 칸 안의 열 머리를 모두 남기는 쪽 가운데서만 고름.
+  // 누를 것만 세면 줄마다 링크가 있는 제어 기록 표에서 왼쪽을 남겨 「결과」 열이 잘렸다(D-094 후속 R-7)
+  const heads = columns.filter((r) => holds(hole, r))
+  const whole = options.filter((o) => heads.every((r) => holds(o, r)))
+  const pool = whole.length > 0 ? whole : options
+  const scored = pool.map((o) => ({
+    o,
+    n: controls.filter((r) => holds(o, r)).length,
+  }))
   return (
     scored.reduce<{ o: Box; n: number } | undefined>(
       (best, c) =>
@@ -1017,6 +1047,15 @@ function clipHole(
           : best,
       undefined
     )?.o ?? hole
+  )
+}
+
+/** 짚은 곳 안의 표 열 머리 자리 — 붙인 카드가 밝힌 칸을 자를 때 열을 자르지 않게 */
+function columnsIn(els: readonly Element[]): readonly DOMRect[] {
+  return els.flatMap((el) =>
+    [...el.querySelectorAll('th, [role="columnheader"]')]
+      .map((c) => c.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0)
   )
 }
 
