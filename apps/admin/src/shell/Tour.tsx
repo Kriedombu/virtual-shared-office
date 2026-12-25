@@ -452,6 +452,16 @@ function findTarget(selector: string): HTMLElement | undefined {
   return findTargets(selector)[0]
 }
 
+/** 비모달 팝오버(기기 카드 — 모달 막 밖 · 안내 밖 대화상자) 안의 요소 */
+function inNonModalPopover(el: HTMLElement): boolean {
+  const d = el.closest('[role="dialog"]')
+  return (
+    d !== null &&
+    d.closest('[data-part="tour"]') === null &&
+    d.closest(MODAL_SHELL) === null
+  )
+}
+
 /**
  * 짚은 곳을 화면 안으로 — 이미 다 보이면 움직이지 않는다(기기 카드 같은 비모달 팝오버는 스크롤하면 닫힘).
  * 좁은 화면은 아래에 붙은 카드 위로(위쪽에), 넓으면 가운데
@@ -461,6 +471,10 @@ function reveal(
   cardHeight: number,
   smooth: boolean
 ): void {
+  // 짚은 곳이 비모달 팝오버(기기 카드) 안이면 창을 움직이지 않는다 — 바탕이 스크롤되면 팝오버가 닫혀 짚을 곳이 사라진다
+  // (React Aria isNonModal · 높이 585 안팎에서 카드 위로 끌어오려다 매번 닫힘 · D-102). 팝오버는 스스로 화면 안에 자리를 잡고,
+  // 안내 카드와 겹치면 카드를 줄이거나 올리며(compact · raise), 팝오버 안에서 넘친 곳은 keepInView가 몸통 안에서 옮긴다
+  if (els.some(inNonModalPopover)) return
   const narrow = innerWidth < TOUR_NARROW_PX
   const limit = narrow ? innerHeight - cardHeight : innerHeight
   const behavior = smooth ? "smooth" : "auto"
