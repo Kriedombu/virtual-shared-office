@@ -738,7 +738,13 @@ function Tour({
   // 붙인 카드가 화면보다 긴 볼 곳(좁은 화면의 수치 카드 여섯)을 덮으면 밝힌 칸을 카드에 가리지 않는 쪽까지만
   const shown =
     place.side === "dock" && !listOpen
-      ? clipHole(hole, place, size, tokenPx("--kui-k"))
+      ? clipHole(
+          hole,
+          place,
+          size,
+          tokenPx("--kui-k"),
+          selector === undefined ? [] : controlsIn(findTargets(selector))
+        )
       : hole
   // 이 단계의 자리를 적어 둠 — 다음 단계가 여기서 출발
   const spotTop = place.top
@@ -824,7 +830,8 @@ function clipHole(
   hole: Box | undefined,
   place: { readonly top: number; readonly left: number },
   card: { readonly width: number; readonly height: number },
-  gap: number
+  gap: number,
+  controls: readonly DOMRect[]
 ): Box | undefined {
   if (hole === undefined) return undefined
   const cardTop = place.top
@@ -850,14 +857,44 @@ function clipHole(
     ...(before > 0 ? [{ ...hole, width: before }] : []),
     ...(after > 0 ? [{ ...hole, left: cardRight + gap, width: after }] : []),
   ]
+  // 남는 쪽 안에 든 누를 것(단추 · 링크 · 스위치)이 많은 쪽 — 같으면 넓은 쪽. 넓이만 보던 앞 판은 0.26% 차이로 왼쪽을 남겨
+  // 일반 사용자 「도면 제어」에서 예약한 방(회의실 B) 쪽을 잘랐다(D-094 후속 R-5)
+  const inside = (o: Box) =>
+    controls.filter((r) => {
+      const x = r.left + r.width / 2
+      const y = r.top + r.height / 2
+      return (
+        x >= o.left &&
+        x <= o.left + o.width &&
+        y >= o.top &&
+        y <= o.top + o.height
+      )
+    }).length
+  const scored = options.map((o) => ({ o, n: inside(o) }))
   return (
-    options.reduce<Box | undefined>(
-      (best, o) =>
-        best === undefined || o.width * o.height > best.width * best.height
-          ? o
+    scored.reduce<{ o: Box; n: number } | undefined>(
+      (best, c) =>
+        best === undefined ||
+        c.n > best.n ||
+        (c.n === best.n &&
+          c.o.width * c.o.height > best.o.width * best.o.height)
+          ? c
           : best,
       undefined
-    ) ?? hole
+    )?.o ?? hole
+  )
+}
+
+/** 짚은 곳 안의 누를 것 자리 — 붙인 카드가 밝힌 칸을 자를 때 남길 쪽을 고르는 데 씀 */
+function controlsIn(els: readonly Element[]): readonly DOMRect[] {
+  return els.flatMap((el) =>
+    [
+      ...el.querySelectorAll(
+        'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="link"], [role="tab"]'
+      ),
+    ]
+      .map((c) => c.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0)
   )
 }
 
