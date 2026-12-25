@@ -1255,6 +1255,7 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 판정 표: 20 NT-16(승인된 줄 — C-110) · docs/모바일.md 길마다 확인 줄
 - 시험: `notify-os.native.test.ts` — 채널 거절이어도 권한을 묻고 trigger null로 냄 · 채널이 되면 그 채널로 · 채널 실패를 기억하지 않음
 - 배포 뒤(2026-12-26): 공개 Expo Go 링크(`exps://…/go/…`)로 같은 차례를 에뮬레이터에서 다시 — 권한 창 · 허용 · 알림 뜸(기본 채널) · 누르면 Expo Go 첫 화면. `public:headers` 0 · `smoke:public` 0
+- 실기기(2026-12-26 · 공개 링크): 갤럭시 SM-S931N(Android 17 · Expo Go 58.0.7) — 권한 창 「Expo Go에서 알림을 보내도록 허용하시겠습니까?」 → 허용 → 장애 6.8초 뒤 알림(제목 · 본문 맞음 · 기본 채널 · 중요도 4). **알림을 누르면 Expo Go가 꺼지고 휴대폰 홈으로 감** — logcat `host.exp.exponent.LauncherActivity.onCreate` `IllegalStateException: Cannot access database on the main thread` FATAL → Expo Go 결함(앱 코드가 닿기 전 Expo Go 시작 화면에서 꺼짐). 「누르면 Expo Go 첫 화면」은 에뮬레이터에서만 맞음 — 누르면 M-2는 설치 파일(길 3)에서 봄 · 아이패드 Expo Go는 권한이 이미 허용이라 권한 창은 못 봄(다시 깔려면 App Store 로그인) · 배너 6.1초 · 누르면 M-2 그 줄 · 46초 뒤로 → 「1건」(검증기록 20 §5-4)
 
 ## D-102 낮은 화면에서 데모 안내가 기기 카드 안을 짚을 때 창을 스크롤하지 않는다 (2026-12-26 · 사용자 「아이패드랑 안드로이드 둘다 확인해봐. 앞서 말한 액션플랜포함해서 실기기 테스트 진행해.」 — 갤럭시 실기기 확인 중 찾음)
 
@@ -1270,3 +1271,4 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 고침: 안내 카드 좌우 여백 = `max(--kui-gut, (화면 폭 − 400) / 2)`(세로 자리 `placeCard`는 그대로) · 아래 시트 `width: 100%` · `maxWidth: 640` · 가운데. 값은 kriedombu-ui 토큰 `fixed.panel-w` · `fixed.sheet-wide`를 모바일 값 파일로 뽑아 씀(`check-tokens` FIXED에 둘을 더함 · `tokens:build`)
 - kriedombu-ui 아래 시트는 폭 100%라 시트 최대 폭은 앱이 고른 값 → 협업 요청 C-111 · kriedombu-ui 요청 K-37
 - 시험: `check:mobile-web`에 태블릿 834 칸(안내 카드 400 이하 · 시트 640 이하 · 둘 다 가운데 · 예약 시트 axe · 줄 여백). 고치기 전 빨강(카드 802 · 시트 834) → 고친 뒤 화면 41 통과. 줄 여백 검사의 기준을 「화면 왼쪽 0」에서 「놓인 면 왼쪽 끝(시트 안이면 시트 왼쪽)」으로 — 휴대폰은 시트 왼쪽이 0이라 앞과 같음
+- 실기기(2026-12-26 · 배포 뒤 공개 Expo Go 링크 · iPad Pro 11 세로 834×1194): 안내 카드 x 217-617(폭 400) · 예약 시트 x 97-737(폭 640) — 둘 다 가운데. 그림 `ipad-s6-tour-card.png` · `ipad-s6-book-sheet.png`(세션 작업 폴더)
