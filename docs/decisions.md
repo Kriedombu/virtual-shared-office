@@ -1254,3 +1254,4 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 잰 것 ②(고친 코드 · 맥 Metro 8090 · 에뮬레이터 Expo Go): 권한 묻지 않은 처음 상태 → 「알림 켜기」 → 시스템 권한 창 → 허용 → 장애 → 알림 「회의실 A 조명 1 연결이 끊겼습니다」(채널 expo_notifications_fallback_notification_channel). 알림을 누르면 Expo Go 첫 화면이 열림(프로젝트로 가지 않음) — Expo Go 쪽 동작으로 추정(같은 증상의 확정 기록은 못 찾음 · 포럼 보고만 · 설치 파일은 누르면 M-2 — §5-3). 앞 판 iOS 문서의 「꺼진 Expo Go는 첫 화면만」과 비슷한 꼴
 - 판정 표: 20 NT-16(승인된 줄 — C-110) · docs/모바일.md 길마다 확인 줄
 - 시험: `notify-os.native.test.ts` — 채널 거절이어도 권한을 묻고 trigger null로 냄 · 채널이 되면 그 채널로 · 채널 실패를 기억하지 않음
+- 배포 뒤(2026-12-26): 공개 Expo Go 링크(`exps://…/go/…`)로 같은 차례를 에뮬레이터에서 다시 — 권한 창 · 허용 · 알림 뜸(기본 채널) · 누르면 Expo Go 첫 화면. `public:headers` 0 · `smoke:public` 0
