@@ -466,18 +466,7 @@ function reveal(
     const rest = [...els]
     // 가로로 스크롤되는 상자(좁은 화면의 도면) 안에서 화면 밖에 있는 짚은 곳은 그 상자 안에서 먼저 보이게 — 가장 큰 짚은 곳(상자 전체)은 뺌.
     // 창 스크롤만 하던 앞 판은 390폭에서 예약한 방이 도면 오른쪽 밖에 남았다(D-094 후속)
-    const areaOf = (e: HTMLElement) => {
-      const r = e.getBoundingClientRect()
-      return r.width * r.height
-    }
-    const biggest = rest.reduce((a, e) => (areaOf(e) > areaOf(a) ? e : a))
-    rest
-      .find((e) => {
-        if (e === biggest) return false
-        const r = e.getBoundingClientRect()
-        return r.left < 0 || r.right > innerWidth
-      })
-      ?.scrollIntoView({ block: "nearest", inline: "center" })
+    outsideX(rest)?.scrollIntoView({ block: "nearest", inline: "center" })
     while (rest.length > 1) {
       const b = span(rest)
       if (b.bottom - b.top <= limit - header) {
@@ -502,6 +491,21 @@ function reveal(
     block: narrow ? "start" : "center",
     inline: "nearest",
     behavior,
+  })
+}
+
+/** 가장 큰 짚은 곳(상자 전체)을 뺀 짚은 곳 가운데 화면 가로 밖에 있는 첫 요소 — 가로로 스크롤되는 상자(좁은 화면의 도면) 안 */
+function outsideX(els: readonly HTMLElement[]): HTMLElement | undefined {
+  if (els.length < 2) return undefined
+  const areaOf = (e: HTMLElement) => {
+    const r = e.getBoundingClientRect()
+    return r.width * r.height
+  }
+  const biggest = els.reduce((a, e) => (areaOf(e) > areaOf(a) ? e : a))
+  return els.find((e) => {
+    if (e === biggest) return false
+    const r = e.getBoundingClientRect()
+    return r.left < 0 || r.right > innerWidth
   })
 }
 
@@ -700,6 +704,8 @@ function Tour({
   useEffect(() => {
     let frame = 0
     let revealed = 0
+    // 짚은 곳이 가로 상자 밖으로 밀려나면 단계마다 한 번 다시 옮김 — 사람이 도면을 옮긴 뒤에는 되돌리지 않게 한 번만
+    let shiftedX = false
     const heights = new Map<HTMLElement, number>()
     const started = performance.now()
     let foundAt: number | undefined
@@ -752,7 +758,10 @@ function Tour({
         setListOpen((v) => (v === lists ? v : lists))
         // 짚을 곳 수가 바뀌면(「끊김」 줄이 뒤늦게 생김 · 기기가 돌아와 사라짐) 다시 한 번 화면 안으로(R-4)
         const all = findTargets(selector)
-        if (el !== undefined && all.length !== revealed) {
+        // 화면을 옮긴 뒤 도면이 표시 겹침을 재고 넓어지면(약 25ms 뒤) 예약한 방이 가로 밖으로 밀려나는데 짚은 곳 수는 그대로라 다시 옮기지 않았다(D-094 후속 R-8)
+        const outX = !shiftedX && outsideX(all) !== undefined
+        if (el !== undefined && (all.length !== revealed || outX)) {
+          if (outX) shiftedX = true
           revealed = all.length
           foundAt = performance.now()
           reveal(all, cardRef.current?.offsetHeight ?? 0, !reduced)
