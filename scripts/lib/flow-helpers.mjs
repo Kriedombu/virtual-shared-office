@@ -472,8 +472,8 @@ async function settleInView(locator, timeout) {
 }
 
 /** 데모 안내 둘러보기의 설명 카드(비모달 대화상자 「데모 안내」 — D-077) */
-export const demoDrawer = (page) =>
-  page.getByRole("dialog", { name: "데모 안내" })
+// 카드의 접근 이름은 단계 글이라(D-094 ① — 카드에 role=dialog · aria-label=단계 제목) 이름이 아니라 표지로 잡는다
+export const demoDrawer = (page) => page.locator('[data-part="tour-card"]')
 
 /**
  * 머리의 「데모 안내」 단추로 둘러보기를 연다(첫 안내부터) — 보조 단추가 하나라 좁은 폭에서도 「더보기」로 접지 않는다(kriedombu-ui v0.10.1 · 장부 K-6).
@@ -481,6 +481,15 @@ export const demoDrawer = (page) =>
  */
 export async function openDemoGuide(page) {
   const card = demoDrawer(page)
+  // 떠 있는 것이 닫은 뒤 「데모 안내」 단추 짚기(D-094)면 확인으로 거두고 연다 — 그 카드를 둘러보기로 알고 다음을 찾다 멈췄다
+  const tour = page.locator('[data-part="tour"]')
+  if (
+    (await tour.count()) > 0 &&
+    (await tour.getAttribute("data-tour-step")) === "pointer"
+  ) {
+    await page.locator('[data-part="tour-pointer-ok"]').click()
+    await tour.waitFor({ state: "detached" })
+  }
   if ((await card.count()) === 0)
     await page.locator('[data-part="demo-guide-open"]').click()
   await page.locator('[data-part="tour-card"][data-measured="true"]').waitFor()
@@ -492,7 +501,20 @@ export async function closeDemoGuide(page) {
   const card = demoDrawer(page)
   if ((await card.count()) === 0) return
   await card.locator('[data-part="tour-close"]').click()
-  await card.waitFor({ state: "detached" })
+  // 처음 닫으면 「데모 안내」 단추 자리를 짚는 한 장이 뜬다(D-094 — 앱을 연 뒤 한 번) → 확인
+  const tour = page.locator('[data-part="tour"]')
+  const step =
+    (await tour.count()) > 0 ? await tour.getAttribute("data-tour-step") : null
+  if (step === "pointer")
+    await page.locator('[data-part="tour-pointer-ok"]').click()
+  else {
+    const ok = page.locator('[data-part="tour-pointer-ok"]')
+    await ok
+      .waitFor({ timeout: 1_500 })
+      .then(() => ok.click())
+      .catch(() => {})
+  }
+  await tour.waitFor({ state: "detached" })
 }
 
 /** 주소의 화면 표지가 보일 때까지 */

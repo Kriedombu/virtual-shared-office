@@ -249,7 +249,7 @@ export const messages = {
     webNote: "휴대폰 앱에서는 이상이 생기면 알림이 뜹니다",
     unavailable: "이 실행 환경에서는 휴대폰 알림을 보낼 수 없습니다",
     unavailableNote:
-      "Android Expo Go가 알림 채널을 만들지 못합니다. 이상은 아래 목록에서 봅니다",
+      "Expo Go(Android)의 알려진 결함으로 알림 채널을 만들지 못합니다(Expo 쪽 문제 · 고쳐지기를 기다림). 이상은 아래 목록에서 봅니다",
     missed: (n: number) => `앱이 백그라운드에 있는 동안 생긴 이상 ${n}건`,
     missedNote: "그때는 알림을 보내지 못했습니다. 아래 목록에서 봅니다",
     ack: "확인",
@@ -358,8 +358,6 @@ export const messages = {
     tabRow: (n: number, tab: string) => `${n + 1}. ${tab} 탭`,
     tabSub: (count: number, done: boolean) =>
       `${count}단계 · ${done ? "모두 봄" : "아직 보지 않음"}`,
-    tabRowName: (n: number, tab: string, done: boolean) =>
-      `${n + 1}. ${tab} 탭 — ${done ? "모두 봄" : "아직 보지 않음"}`,
     pointerTitle: "데모 안내는 여기서 다시 볼 수 있습니다",
     pointerText:
       "위 줄의 「데모 안내」 단추를 누르면 언제든 둘러보기를 처음부터 다시 볼 수 있습니다",

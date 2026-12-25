@@ -44,12 +44,14 @@ import { takeTourAsk } from "../demo-link.ts"
 import { messages } from "../messages.ts"
 import { tabBarBottom } from "../model/tab-bar.ts"
 import {
+  clipHole,
   hideValue,
   holeOf,
   placeCard,
   sameBox,
   scrollDelta,
   tourSteps,
+  unionBox,
   type Box,
   type TourRole,
   type TourStep,
@@ -71,6 +73,12 @@ const TICK_MS = 200
 const MISSING_AFTER_MS = 1_500
 /** 탭을 옮긴 뒤 · 스크롤한 뒤 화면이 그려지기를 기다림 */
 const SETTLE_MS = 120
+/**
+ * 짚을 곳이 아직 자리를 잡는 동안(탭을 처음 열어 스크롤 담당이 늦게 등록됨 · 데이터가 와서 단추가 아래로 밀림) 다시 스크롤하는 횟수와 시간.
+ * 앞 판은 첫 잼에서 한 번만 스크롤해, 예약 탭을 처음 열 때 스크롤 담당이 없으면 단추가 화면 밖에 남아 칸이 비었다(D-099)
+ */
+const SCROLL_TRIES = 3
+const SCROLL_FOR_MS = 3_000
 
 /** 「오늘 하루 보지 않기」 저장 키(값 hide:<한국 날짜>) */
 const HIDE_KEY = "vso-mobile-demo-card"
@@ -101,6 +109,7 @@ type Scroller = { readonly toTop: () => void; readonly by: (d: number) => void }
 type TourCtx = {
   readonly active: boolean
   readonly start: () => void
+  /** 같은 id를 여럿이 등록하면 모두를 덮는 칸을 밝힘(칩 줄 + 목록 첫 줄 — D-099) */
   readonly registerTarget: (
     id: TourStepId,
     ref: RefObject<Host | null>
@@ -261,7 +270,7 @@ export function TourProvider({
   }, [])
   // 닫은 뒤 「데모 안내」 단추 자리를 짚는 한 장
   const [pointer, setPointer] = useState(false)
-  const targets = useRef(new Map<TourStepId, RefObject<Host | null>>())
+  const targets = useRef(new Map<TourStepId, Set<RefObject<Host | null>>>())
   const scrollers = useRef(new Map<TourTab, Scroller>())
   const opener = useRef<RefObject<Host | null> | null>(null)
   const nav = useRef(navigate)
@@ -276,9 +285,13 @@ export function TourProvider({
       },
 
       registerTarget: (id, ref) => {
-        targets.current.set(id, ref)
+        const set = targets.current.get(id) ?? new Set()
+        set.add(ref)
+        targets.current.set(id, set)
         return () => {
-          if (targets.current.get(id) === ref) targets.current.delete(id)
+          set.delete(ref)
+          if (set.size === 0 && targets.current.get(id) === set)
+            targets.current.delete(id)
         }
       },
       registerScroll: (tab, s) => {
@@ -329,8 +342,13 @@ export function TourProvider({
           hideValue(seoulDate(Date.now()))
         ).catch(() => {})
       setIndex(null)
-      // 짚기는 처음 닫을 때 한 번(D-094)
-      if (pointerDone) return
+      // 짚기는 처음 닫을 때 한 번(D-094). 짚기가 없는 닫기도 초점을 「데모 안내」 단추로 돌린다(MB-71) —
+      // D-094가 짚기를 한 번으로 줄인 뒤 둘째 닫기부터 초점이 사라졌다(D-099 모바일 웹 검사)
+      if (pointerDone) {
+        const back = opener.current
+        if (back !== null) setTimeout(() => focusOn(back), SETTLE_MS)
+        return
+      }
       pointerDone = true
       void AsyncStorage.setItem(POINTER_KEY, "shown").catch(() => {})
       setPointer(true)
@@ -404,7 +422,7 @@ function TourLayer({
   readonly onIndex: (i: number) => void
   /** hide = 오늘 하루 보지 않기 */
   readonly onClose: (hide?: boolean) => void
-  readonly targets: ReadonlyMap<TourStepId, RefObject<Host | null>>
+  readonly targets: ReadonlyMap<TourStepId, ReadonlySet<RefObject<Host | null>>>
   readonly scrollers: ReadonlyMap<TourTab, Scroller>
   /** 위 줄 「데모 안내」 단추(pointer가 짚음) */
   readonly opener: RefObject<RefObject<Host | null> | null>
@@ -438,13 +456,15 @@ function TourLayer({
     if (!ready || step === undefined || step.kind === "intro") return
     let alive = true
     let timer: ReturnType<typeof setTimeout> | undefined
-    let scrolled = false
+    let scrolls = 0
     let prev: Box | undefined
     const started = Date.now()
     const tab = step.kind === "step" ? step.tab : undefined
     if (tab !== undefined) navigate(tab)
-    const scroller = tab === undefined ? undefined : scrollers.get(tab)
-    scroller?.toTop()
+    // 스크롤 담당은 잴 때마다 다시 찾는다 — 처음 여는 탭은 navigate 뒤에야 그려져 등록된다
+    const scrollerNow = () =>
+      tab === undefined ? undefined : scrollers.get(tab)
+    scrollerNow()?.toTop()
     const later = (ms: number) => {
       timer = setTimeout(tick, ms)
     }
@@ -458,37 +478,61 @@ function TourLayer({
     }
     function tick() {
       if (!alive) return
-      const node =
+      const nodes = (
         step.kind === "step"
-          ? targets.get(step.id)?.current
-          : opener.current?.current
-      if (node === null || node === undefined) return lost()
-      node.measureInWindow((x, y, w, h) => {
+          ? [...(targets.get(step.id) ?? [])].map((r) => r.current)
+          : [opener.current?.current]
+      ).filter((n): n is Host => n !== null && n !== undefined)
+      if (nodes.length === 0) return lost()
+      void Promise.all(
+        nodes.map(
+          (n) =>
+            new Promise<Box | undefined>((done) =>
+              n.measureInWindow((x, y, w, h) =>
+                done(
+                  w === 0 && h === 0
+                    ? undefined
+                    : {
+                        top: y - origin.current.top,
+                        left: x - origin.current.left,
+                        width: w,
+                        height: h,
+                      }
+                )
+              )
+            )
+        )
+      ).then((boxes) => {
         if (!alive) return
-        if (w === 0 && h === 0) return lost()
-        const box = {
-          top: y - origin.current.top,
-          left: x - origin.current.left,
-          width: w,
-          height: h,
-        }
+        const box = unionBox(boxes.filter((b) => b !== undefined))
+        if (box === undefined) return lost()
         const now = live.current
-        if (!scrolled) {
-          scrolled = true
-          const d = scrollDelta({
-            target: box,
-            cardHeight: now.cardHeight,
-            view: now.view,
-            gap: size["c-g"],
-            safeTop: now.safeTop,
-            safeBottom: now.safeBottom,
-          })
-          if (d !== 0 && scroller !== undefined) {
-            scroller.by(d)
-            return later(SETTLE_MS)
-          }
+        const d = scrollDelta({
+          target: box,
+          cardHeight: now.cardHeight,
+          view: now.view,
+          gap: size["c-g"],
+          safeTop: now.safeTop,
+          safeBottom: now.safeBottom,
+        })
+        if (
+          d !== 0 &&
+          tab !== undefined &&
+          scrolls < SCROLL_TRIES &&
+          Date.now() - started < SCROLL_FOR_MS
+        ) {
+          const scroller = scrollerNow()
+          // 스크롤 담당이 아직 없으면 칸을 그리지 않고 다시 잰다(화면 밖 칸 · 잘린 칸을 먼저 보이지 않게)
+          if (scroller === undefined) return later(TICK_MS)
+          scrolls += 1
+          scroller.by(d)
+          return later(SETTLE_MS)
         }
-        const next = holeOf(box, gap["space-1"], now.view)
+        if (d === 0) scrolls = SCROLL_TRIES
+        const next = holeOf(box, gap["space-1"], now.view, {
+          top: now.safeTop,
+          bottom: now.view.height - now.safeBottom,
+        })
         if (!sameBox(prev, next)) setHole((prev = next))
         setMissing(false)
         setSettled(true)
@@ -549,7 +593,11 @@ function TourLayer({
     safeBottom,
   })
   const shown = settled && cardHeight > 0 && view.height > 0
-  const h = step.kind === "intro" ? undefined : hole
+  // 카드가 칸에 겹치면(화면보다 큰 칸) 겹친 몫을 막으로 덮음 — 카드가 밝힌 자리 안에 떠 보이지 않게(D-099)
+  const h =
+    step.kind === "intro"
+      ? undefined
+      : clipHole(hole, { top: place.top, height: cardHeight }, gap["space-1"])
   const last = index === steps.length - 1
 
   return (
@@ -639,11 +687,7 @@ function TourLayer({
                 <Pressable
                   key={r.tab}
                   accessibilityRole="button"
-                  accessibilityLabel={t.tabRowName(
-                    n,
-                    messages.tabs[r.tab],
-                    r.done
-                  )}
+                  // 이름은 보이는 글 그대로(WCAG 2.5.3) — 따로 붙인 이름이 「n단계」를 빠뜨려 axe label-content-name-mismatch(D-099)
                   onPress={() => onIndex(r.index)}
                   testID={`tour-tab-${r.tab}`}
                   style={({ pressed }) => [s.row, pressed && s.rowPressed]}
@@ -667,9 +711,11 @@ function TourLayer({
                       {t.tabSub(r.count, r.done)}
                     </Txt>
                   </View>
-                  <Txt variant="small" muted>
-                    ›
-                  </Txt>
+                  <View {...({ "aria-hidden": true } as object)}>
+                    <Txt variant="small" muted>
+                      ›
+                    </Txt>
+                  </View>
                 </Pressable>
               ))}
             </View>

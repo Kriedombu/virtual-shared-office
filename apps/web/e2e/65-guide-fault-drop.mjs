@@ -70,6 +70,26 @@ export async function run(ctx) {
     (await ctx.api.state(admin)).devices.find((d) => d.id === LIGHT).fault
   const row = async () =>
     (await ctx.deviceRows(page)).find((r) => r.name === LIGHT_NAME)
+  // 밝힌 칸이 그 조명 줄에 있음 — 끊기기 전 · 끊긴 동안 · 돌아온 뒤 내내(D-099 ② — 앞 판은 끊긴 때만 그 줄을 짚고
+  // 그 밖에는 수치 카드로 옮겨 「다른 곳 → 끊김 → 다른 곳」으로 튀었다)
+  const holeOnRow = () =>
+    page.evaluate((id) => {
+      const hole = document
+        .querySelector('[data-part="tour-hole"]')
+        ?.getBoundingClientRect()
+      const tr = document
+        .querySelector(`[data-part="devices"] tr[data-row-id="${id}"]`)
+        ?.getBoundingClientRect()
+      if (hole === undefined || tr === undefined || hole.width === 0)
+        return false
+      const mid = hole.y + hole.height / 2
+      return mid >= tr.y && mid <= tr.y + tr.height
+    }, LIGHT)
+  const faultLine = (part) =>
+    page
+      .locator(`[data-part="${part}"]`)
+      .innerText()
+      .catch(() => "")
   const turnOn = async () => {
     await ctx.openFold(page, "fault-fold")
     await ctx.chooseOption(
@@ -89,6 +109,11 @@ export async function run(ctx) {
   // ① 켬 — 켜자마자 켜짐 · 다음 목록 받기(2초) 뒤에도 그대로
   await turnOn()
   await ctx.waitFor("W2-10 안내 중 켜자마자 켜짐", isOn, { timeout: 3_000 })
+  // 켜진 동안 「10초 동안 돌고 저절로 끝납니다」(D-099 ① — 스위치가 몇 초 뒤 저절로 내려가는 까닭을 화면에 적음)
+  ctx.check(
+    (await faultLine("fault-ends")).includes("10초 동안 돌고 저절로 끝납니다"),
+    `W2-10 켜진 스위치 아래 끝나는 때 안내 없음 — 「${await faultLine("fault-ends")}」`
+  )
   await page.waitForTimeout(2_500)
   ctx.check(await isOn(), "W2-10 안내 중 켠 뒤 2.5초에 스위치 · 표시가 꺼짐")
 
@@ -99,12 +124,22 @@ export async function run(ctx) {
     `W1-52 「다음」이 live-drop-see가 아님 — ${await stepOf(page)}`
   )
   await page.waitForURL(/\/dashboard/)
+  await still(ctx, page, "live-drop-see 끊기기 전")
+  ctx.check(
+    (await row())?.link !== "stale" && (await holeOnRow()),
+    `W1-52 끊기기 전 밝힌 칸이 그 조명 줄이 아님(D-099) — 끊김 ${(await row())?.link}`
+  )
   await ctx.waitFor(
     "W1-24 안내 「다음」 대시보드에 그 조명 끊김",
     async () => (await row())?.link === "stale",
     { timeout: 8_000 }
   )
   // 안내 글 「끊김」과 「마지막 수신」 시각(live-drop-see check) — 독립 평가 빈틈 2
+  await still(ctx, page, "live-drop-see 끊긴 동안")
+  ctx.check(
+    await holeOnRow(),
+    "W1-52 끊긴 동안 밝힌 칸이 그 조명 줄이 아님(D-099)"
+  )
   const dropped = await row()
   ctx.check(
     /^마지막 수신 \d{2}:\d{2}:\d{2}$/.test(dropped?.last ?? ""),
@@ -125,6 +160,11 @@ export async function run(ctx) {
     },
     { timeout: 15_000 }
   )
+  await still(ctx, page, "live-drop-see 돌아온 뒤")
+  ctx.check(
+    await holeOnRow(),
+    "W1-52 돌아온 뒤 밝힌 칸이 그 조명 줄이 아님(D-099)"
+  )
 
   // ③ 이전 → 도면 제어 — 돌아온 뒤 스위치 꺼짐
   await press(ctx, page, "tour-prev", "live-drop-see")
@@ -132,6 +172,15 @@ export async function run(ctx) {
     .locator(`[data-part="device-detail"][data-device="${LIGHT}"]`)
     .waitFor()
   await ctx.waitFor("W2-10 돌아온 뒤 스위치 꺼짐", isOff, { timeout: 5_000 })
+  // 꺼진 스위치 아래 「마지막으로 건 장애」 — 무엇을 언제 걸었고 저절로 꺼졌는지(D-099 ①). 화면을 옮겨 와 카드를 다시 열었으니 칸을 펼침
+  await ctx.openFold(page, "fault-fold")
+  const last = await faultLine("fault-last")
+  ctx.check(
+    last.includes(LABEL) &&
+      /\d{2}:\d{2}:\d{2}에 걸었습니다/.test(last) &&
+      last.includes("끝나면 스위치가 저절로 꺼짐"),
+    `W2-10 돌아온 뒤 「마지막으로 건 장애」 줄이 없거나 다름 — 「${last}」`
+  )
   ctx.check(
     (await serverFault()) === null,
     "W2-10 돌아온 뒤 서버에 장애가 남음"

@@ -175,7 +175,12 @@ const SOFT: Readonly<Record<Tone, string>> = {
 }
 
 type View = "plan" | "table"
-type FaultInfo = { readonly source: FaultSourceView; readonly label: string }
+type FaultInfo = {
+  readonly source: FaultSourceView
+  readonly label: string
+  /** 남은 장애 단계 수(명령 장애는 명령에 쓰일 때마다 줄고 0이면 풀림) */
+  readonly remaining: number
+}
 type FaultMap = ReadonlyMap<string, FaultInfo>
 
 /** 방 카드로 낸 명령 한 벌 — 기기마다 명령 ID(거절된 기기는 까닭) */
@@ -666,6 +671,20 @@ type FaultBoardView = {
     readonly name: string
     readonly label: string
   }[]
+  /** 기기마다 마지막으로 건 시간 장애(장애 기록의 마지막 시간 단계) — 끈 뒤 「저절로 끝났다」를 보임(D-099) */
+  readonly lastTimed: ReadonlyMap<
+    string,
+    { readonly label: string; readonly at: string; readonly duration: string }
+  >
+}
+
+/** 시간 단계의 길이 글 — 시간 단계가 아니면 undefined */
+function timedDuration(step: {
+  readonly kind: string
+  readonly ms?: number
+}): string | undefined {
+  const f = t.fault.durations[step.kind]
+  return f === undefined || step.ms === undefined ? undefined : f(step.ms)
 }
 
 function useFaultBoard(
@@ -685,13 +704,29 @@ function useFaultBoard(
       map.set(a.deviceId, {
         source: a.fault.source,
         label: faultLabel(a.fault.source, labels),
+        remaining: a.fault.remaining,
       })
+  const lastTimed = new Map<
+    string,
+    { label: string; at: string; duration: string }
+  >()
+  for (const e of q.data?.log ?? []) {
+    const duration = timedDuration(e.step as { kind: string; ms?: number })
+    if (duration === undefined) continue
+    lastTimed.set(e.deviceId, {
+      label: faultLabel(e.source, labels),
+      // 서버가 한국 시간 ISO(+09:00)로 준다 — 시각만
+      at: e.at.slice(11, 19),
+      duration,
+    })
+  }
   return {
     map,
     scenarios: (q.data?.scenarios ?? []).map((s) => ({
       name: s.name,
       label: t.scenarios[s.name] ?? s.label,
     })),
+    lastTimed,
   }
 }
 
@@ -1507,6 +1542,12 @@ function FaultControls({
         ? active.source.name
         : RANDOM
   const [failed, setFailed] = useState(false)
+  // 걸린 시간 장애의 길이 — 시간 단계는 거는 순간 장애 기록에 남는다(이름이 같을 때만)
+  const last = faults.lastTimed.get(deviceId)
+  const activeDuration =
+    active !== undefined && last !== undefined && last.label === active.label
+      ? last.duration
+      : undefined
   const pending = inject.isPending || clear.isPending
   const change = (on: boolean) => {
     setFailed(false)
@@ -1539,6 +1580,18 @@ function FaultControls({
       >
         {t.fault.switchLabel}
       </Switch>
+      {active !== undefined && (
+        <p data-part="fault-ends">
+          {activeDuration !== undefined
+            ? t.fault.endsBy(activeDuration)
+            : t.fault.endsByCommand(active.remaining)}
+        </p>
+      )}
+      {active === undefined && last !== undefined && (
+        <p data-part="fault-last">
+          {t.fault.lastRun(last.label, last.at, last.duration)}
+        </p>
+      )}
       {failed && (
         <Alert
           tone="danger"

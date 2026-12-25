@@ -47,6 +47,7 @@ import { connectionView, useNow } from "../connection-view.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
 import { DemoPage } from "../shell/DemoPage.tsx"
+import { DEMO_LIGHT } from "../shell/guide.ts"
 import { navigate, paths } from "../router.ts"
 import type { SessionAccount, SessionStore } from "../session.ts"
 import { linkTone, occupancyTone } from "../status.ts"
@@ -417,7 +418,7 @@ function Tiles({
   return (
     <LiveStatTiles
       label={t.tiles.label}
-      data-tour="live-refresh live-drop-see"
+      data-tour="live-refresh"
       stats={stats}
       formatValue={numberText}
     />
@@ -541,8 +542,9 @@ const COLUMNS: Column<DeviceRow>[] = [
         tone={linkTone(r.link)}
         data-part="device-link"
         data-link={r.link}
-        // 안내 「끊긴 기기 보기」가 짚는 곳 — 표 전체가 아니라 끊긴 줄의 「끊김」 · 「마지막 수신」(D-094 후속 P-2)
-        data-tour={r.link === "stale" ? "live-drop-see" : undefined}
+        // 안내 「끊긴 기기 보기」가 짚는 곳 — 장애를 건 시연용 조명 줄의 「연결」 · 「마지막 수신」에 늘 붙임(D-099).
+        // 끊긴 줄에만 붙이던 앞 꼴(D-094 후속 P-2)은 끊기기 전 · 돌아온 뒤 수치 카드로 옮겨 가 밝힌 칸이 오갔다(사용자 2026-12-26)
+        data-tour={r.id === DEMO_LIGHT ? "live-drop-see" : undefined}
       >
         {r.link === "stale" ? t.disconnected : t.devices.connected}
       </StatusBadge>
@@ -554,7 +556,7 @@ const COLUMNS: Column<DeviceRow>[] = [
     label: t.devices.lastReport,
     cell: (r) => {
       const text = r.lastReport === null ? t.noReport : t.lastSeen(r.lastReport)
-      return r.link === "stale" ? (
+      return r.id === DEMO_LIGHT ? (
         <span data-tour="live-drop-see">{text}</span>
       ) : (
         text

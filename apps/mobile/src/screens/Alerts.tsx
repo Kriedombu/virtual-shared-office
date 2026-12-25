@@ -37,6 +37,9 @@ const SKELETON_ROWS = 3
 
 const n = messages.notify
 
+/** 둘러보기 「이상 알림」이 칩 줄과 함께 밝히는 알림 줄 수 */
+const TOUR_LINES = 2
+
 export function AlertsScreen({
   navigation,
   route,
@@ -112,9 +115,13 @@ export function AlertsScreen({
             <Skeleton rows={SKELETON_ROWS} label={t.loading} />
           )
         ) : today !== undefined && today.todayTotal === 0 ? (
-          <StateBox title={t.empty} text={t.howTo} testID="alerts-empty" />
+          <TourTarget id="alert-filters">
+            <StateBox title={t.empty} text={t.howTo} testID="alerts-empty" />
+          </TourTarget>
         ) : today !== undefined && today.lines.length === 0 ? (
-          <StateBox title={t.filteredEmpty} testID="alerts-filtered-empty" />
+          <TourTarget id="alert-filters">
+            <StateBox title={t.filteredEmpty} testID="alerts-filtered-empty" />
+          </TourTarget>
         ) : null}
       </View>
     </View>
@@ -139,20 +146,25 @@ export function AlertsScreen({
         keyExtractor={(a) => a.id}
         ListHeaderComponent={head}
         contentContainerStyle={s.list}
+        // 둘러보기 「이상 알림」은 칩 줄과 처음 알림 줄들을 함께 밝힌다 — 칩 줄만 짚던 앞 판은 띠 하나만 밝혀 알림이 어디 쌓이는지 보이지 않았다(D-099)
         renderItem={({ item, index }) => (
-          <AlertCard
-            line={item}
-            first={index === 0}
-            last={index === (today?.lines.length ?? 0) - 1}
-            opened={item.id === opened}
-            onPress={() =>
-              navigation.navigate("control", {
-                ...(item.deviceId === null ? {} : { deviceId: item.deviceId }),
-                ...(item.roomId === null ? {} : { roomId: item.roomId }),
-                at: Date.now(),
-              })
-            }
-          />
+          <TourTarget id={index < TOUR_LINES ? "alert-filters" : undefined}>
+            <AlertCard
+              line={item}
+              first={index === 0}
+              last={index === (today?.lines.length ?? 0) - 1}
+              opened={item.id === opened}
+              onPress={() =>
+                navigation.navigate("control", {
+                  ...(item.deviceId === null
+                    ? {}
+                    : { deviceId: item.deviceId }),
+                  ...(item.roomId === null ? {} : { roomId: item.roomId }),
+                  at: Date.now(),
+                })
+              }
+            />
+          </TourTarget>
         )}
       />
     </TabScreen>

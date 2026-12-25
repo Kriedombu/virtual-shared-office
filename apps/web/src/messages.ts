@@ -141,9 +141,9 @@ export const messages = {
             "걸자마자 끊기고, 끊긴 10초 동안 스위치가 켜져 있습니다. 건 뒤 바로 「다음」을 누르면 관제 대시보드에서 끊긴 모습을 봅니다. 10초 뒤에 저절로 돌아오고 스위치도 꺼집니다. 스위치를 끄면 그 자리에서 돌아옵니다",
         },
         "live-drop-see": {
-          text: "관제 대시보드에서 끊긴 기기를 봅니다",
+          text: "관제 대시보드에서 장애를 건 회의실 A 조명 1 줄을 봅니다",
           check:
-            "끊긴 기기는 「끊김」과 「마지막 수신」 시각으로 보이고, 「연결된 기기」 수가 줄었다가 10초 뒤 돌아옵니다",
+            "건 뒤 5초쯤 지나면 「끊김」으로 바뀌고 「마지막 수신」 시각이 멈춥니다. 건 때부터 10초가 지나면 「연결됨」으로 돌아옵니다. 위 「연결된 기기」 수도 함께 줄었다가 돌아옵니다",
         },
         "command-on": {
           text: "도면 제어에서 회의실 A 조명을 켜 봅니다",
@@ -596,6 +596,25 @@ export const messages = {
       onShort: "장애 주입 켜짐",
       randomLabel: (seed: string) => `무작위(시드 ${seed})`,
       failed: "장애 주입을 바꾸지 못했습니다. 다시 시도해 주십시오",
+      // 시간으로 도는 장애는 끝나면 스위치가 저절로 꺼진다 — 화면에 알리지 않아 「몇 초 뒤 내려갔다」로 보였다(사용자 2026-12-26 · D-099)
+      endsBy: (duration: string) =>
+        `${duration} 동안 돌고 저절로 끝납니다. 끝나면 스위치도 꺼집니다`,
+      // 명령으로 도는 장애(늦은 응답 · 실패 등)는 다음 명령에 쓰이면 풀리고 스위치가 꺼진다(D-099)
+      endsByCommand: (remaining: number) =>
+        `다음에 보내는 명령에 걸리고 끝납니다(남은 단계 ${remaining}개). 끝나면 스위치도 꺼집니다`,
+      // 장애 기록에는 끈 때가 남지 않아 「저절로 끝났다」고 단정하지 않는다 — 손으로 껐을 수도 있음
+      lastRun: (label: string, at: string, duration: string) =>
+        `마지막으로 건 장애: ${label} — ${at}에 걸었습니다(${duration}짜리 · 끝나면 스위치가 저절로 꺼짐)`,
+      // 시간 단계의 길이(simulator faults.ts SCENARIOS와 같은 값)
+      durations: {
+        disconnect: (ms: number) => `${ms / 1000}초`,
+        sensorSilence: (ms: number) =>
+          ms >= 60_000 && ms % 60_000 === 0 && ms > 60_000
+            ? `${ms / 60_000}분`
+            : `${ms / 1000}초`,
+        lateOldReport: (ms: number) => `${ms / 1000}초`,
+        lateZero: (ms: number) => `${ms / 1000}초`,
+      } as Readonly<Record<string, (ms: number) => string>>,
     },
     scenarios,
   },

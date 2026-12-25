@@ -8,7 +8,8 @@
 // - 360: 카드는 위나 아래에 붙고 화면 안 · 밝힌 곳을 가리지 않음
 export const name = "AD-76 데모 안내 둘러보기"
 
-const card = (page) => page.getByRole("dialog", { name: "데모 안내" })
+// 카드의 접근 이름은 단계 글이라(D-094 ①) 표지로 잡는다
+const card = (page) => page.locator('[data-part="tour-card"]')
 const stepOf = (page) =>
   page.locator('[data-part="tour"]').getAttribute("data-tour-step")
 
@@ -26,12 +27,15 @@ const STEPS = [
   [
     "control-suggestions",
     "/suggestions",
-    sel("suggestions-table", "suggestions-empty"),
+    sel("suggestion-tabs", "suggestions-table", "suggestions-empty"),
   ],
   ["flow-usage", "/usage", sel("usage-table", "usage-empty")],
-  ["flow-users", "/users", sel("users-table")],
+  ["flow-users", "/users", sel("users-table", "user-detail")],
   ["flow-terminal", "/terminals", sel("issue-open")],
 ]
+/** 마지막 단계 — 짚을 곳 없이 키오스크 체험 단말에서 이어 보기(D-095 · guide.ts flow-kiosk) */
+const KIOSK_STEP = "flow-kiosk"
+const TOTAL = STEPS.length + 1
 const ADMIN_ONLY = new Set([
   "server-reset",
   "control-log",
@@ -75,13 +79,24 @@ function geometry(page, part) {
       p.x <= b.right &&
       p.y >= b.top &&
       p.y <= b.bottom
+    // 밝힌 칸 안의 짚은 요소마다 그 몫 가운데를 누르면 그 요소에 닿음 — 짚을 곳이 둘(표 + 열린 상세)이면 칸은 둘을 덮어
+    // 칸 가운데가 둘 사이 빈 곳일 수 있다(D-094 「하이라이트가 대화상자를 따라감」)
     let reach = null
-    if (hole !== null) {
-      const el = document.elementFromPoint(
-        (hole.left + hole.right) / 2,
-        (hole.top + hole.bottom) / 2
-      )
-      reach = el !== null && targets.some((t) => t.contains(el))
+    let reachWhat = null
+    if (hole !== null && targets.length > 0) {
+      reach = targets.every((t) => {
+        const r = t.getBoundingClientRect()
+        const l = Math.max(r.left, hole.left)
+        const rt = Math.min(r.right, hole.right, innerWidth)
+        const tp = Math.max(r.top, hole.top)
+        const bt = Math.min(r.bottom, hole.bottom, innerHeight)
+        if (rt <= l || bt <= tp) return false
+        const el = document.elementFromPoint((l + rt) / 2, (tp + bt) / 2)
+        const ok = el !== null && t.contains(el)
+        if (!ok)
+          reachWhat = `${t.getAttribute("data-part")} 가운데 → ${el === null ? "없음" : `${el.tagName.toLowerCase()} ${el.closest("[data-part]")?.getAttribute("data-part") ?? ""}`}`
+        return ok
+      })
     }
     const corners = [
       { x: 2, y: 2 },
@@ -104,25 +119,33 @@ function geometry(page, part) {
       card: cardBox,
       measured: cardEl?.getAttribute("data-measured") === "true",
       reach,
+      reachWhat,
       blocked: corners.length > 0 && blocked,
-      focus:
-        active !== null &&
-        cardEl !== null &&
-        cardEl.contains(active) &&
-        /^H[2-6]$/.test(active.tagName),
+      // 초점은 카드(role=dialog · 이름 = 단계 제목) — 제목에 두던 앞 판은 누를 수 없는 제목에 고리가 그려져 카드로 옮겼다(D-094 ①)
+      focus: active !== null && cardEl !== null && active === cardEl,
       view: { width: innerWidth, height: innerHeight },
       path: location.pathname + location.search,
     }
   }, part)
 }
 
-const covers = (outer, inner, view) =>
-  outer !== null &&
-  inner !== null &&
-  outer.top <= Math.max(0, inner.top) + 1 &&
-  outer.left <= Math.max(0, inner.left) + 1 &&
-  outer.bottom >= Math.min(view.height, inner.bottom) - 1 &&
-  outer.right >= Math.min(view.width, inner.right) - 1
+/**
+ * 밝힌 칸이 짚은 요소의 화면 안 몫을 감쌈. 짚은 요소가 커서 아래 붙은 카드에 닿으면 카드 위까지만(카드와 겹친 몫은 잘라 냄 —
+ * clipHole · 카드 사이 띄움 32 안)
+ */
+const covers = (outer, inner, view, card) => {
+  if (outer === null || inner === null) return false
+  const below =
+    card !== null && card.top > inner.top && card.top < inner.bottom
+      ? card.top - 32
+      : Infinity
+  return (
+    outer.top <= Math.max(0, inner.top) + 1 &&
+    outer.left <= Math.max(0, inner.left) + 1 &&
+    outer.bottom >= Math.min(view.height, inner.bottom, below) - 1 &&
+    outer.right >= Math.min(view.width, inner.right) - 1
+  )
+}
 const overlaps = (a, b) =>
   a !== null &&
   b !== null &&
@@ -137,10 +160,21 @@ async function settled(ctx, page, id, part, what) {
   await page
     .locator('[data-part="tour"][data-still="true"]')
     .waitFor({ state: "attached" })
-  await ctx.waitFor(`AD-76 ${what} ${id} 볼 곳 밝힘`, async () => {
-    const g = await geometry(page, part)
-    return g.id === id && g.measured && covers(g.hole, g.target, g.view)
-  })
+  let last = null
+  await ctx
+    .waitFor(`AD-76 ${what} ${id} 볼 곳 밝힘`, async () => {
+      const g = await geometry(page, part)
+      last = g
+      return (
+        g.id === id && g.measured && covers(g.hole, g.target, g.view, g.card)
+      )
+    })
+    .catch((e) => {
+      // 무엇이 어긋났는지(단계 · 잼 · 칸 · 짚은 곳 · 화면)를 붙여 다시 던짐
+      throw new Error(
+        `${e.message} — 단계 ${last?.id} · 잼 ${last?.measured} · 칸 ${JSON.stringify(last?.hole)} · 짚은 곳 ${JSON.stringify(last?.target)} · 화면 ${JSON.stringify(last?.view)}`
+      )
+    })
   // 카드 · 밝힌 칸 · 어두운 막의 옮김(app.css transition 0.2초)이 끝날 때까지 — 옮기는 도중 잠깐 멈춘 그림을 끝으로 보지 않게(web 52와 같음 · 검증기록 13 §11-15)
   await ctx.motionDone(
     page,
@@ -200,7 +234,7 @@ export async function run(ctx) {
     intro.id === "intro" && intro.side === "center" && intro.hole === null,
     `AD-76 첫 안내 — 단계 ${intro.id} · 자리 ${intro.side} · 밝힌 칸 ${JSON.stringify(intro.hole)}`
   )
-  ctx.check(intro.focus, "AD-76 첫 안내 — 초점이 카드 제목에 없음")
+  ctx.check(intro.focus, "AD-76 첫 안내 — 초점이 카드에 없음")
   ctx.check(
     intro.blocked,
     `AD-76 첫 안내 — 어두운 곳이 누름을 막지 않음${intro.blocked ? "" : ` · 증거 ${await ctx.shadeEvidence(page)}`}`
@@ -209,17 +243,20 @@ export async function run(ctx) {
   for (const want of [
     "① 함께 쓰는 서버 상태",
     "② 명령과 실제 상태 · 자동화",
-    "③ 사용자 웹 → 관리자 웹 → 키오스크 반영",
+    "③ 입주자 웹 → 관리자 웹 → 키오스크 반영",
     "되돌리는 법",
   ])
     ctx.check(introText.includes(want), `AD-76 첫 안내에 「${want}」 없음`)
   await ctx.wide(ctx, page, "AD-76 첫 안내")
   // 「나중에」 → 닫고 기억 · 새로고침에 다시 열지 않음
   await card(page).locator('[data-part="tour-close"]').click()
+  // 처음 닫으면 「데모 안내」 단추 자리를 짚는 한 장 → 확인(D-094 — 짚기는 한 번)
+  await page.locator('[data-part="tour-pointer-ok"]').click()
   await card(page).waitFor({ state: "detached" })
+  // 「나중에」는 오늘 하루 보지 않기가 아님 — 이 탭에서 다시 저절로 열지 않을 뿐(D-092 · D-093 — 계정마다 탭 하나에 한 번)
   ctx.check(
-    (await closedKey(page)) === "collapsed",
-    "AD-76 나중에 뒤 이 브라우저에 기억하지 않았다"
+    (await closedKey(page)) === null,
+    `AD-76 「나중에」가 오늘 하루 보지 않기로 남음 — ${await closedKey(page)}`
   )
   await page.reload()
   await ctx.waitAdmin(page)
@@ -272,8 +309,8 @@ export async function run(ctx) {
     const text = await card(page).innerText()
     texts.push(text)
     ctx.check(
-      text.includes(`${i + 1} / ${STEPS.length}`),
-      `AD-76 ${id} 카드에 「${i + 1} / ${STEPS.length}」 없음`
+      text.includes(`${i + 1} / ${TOTAL}`),
+      `AD-76 ${id} 카드에 「${i + 1} / ${TOTAL}」 없음`
     )
     ctx.check(
       !text.includes("관리자로 들어가면"),
@@ -281,7 +318,10 @@ export async function run(ctx) {
     )
     const g = await settled(ctx, page, id, part, "1280")
     ctx.check(!g.missing, `AD-76 ${id} 볼 곳을 찾지 못함`)
-    ctx.check(g.reach, `AD-76 ${id} 밝힌 칸 가운데가 짚은 요소에 닿지 않음`)
+    ctx.check(
+      g.reach,
+      `AD-76 ${id} 밝힌 칸 가운데가 짚은 요소에 닿지 않음 — 닿은 것 ${g.reachWhat} · 칸 ${JSON.stringify(g.hole)} · 짚은 곳 ${JSON.stringify(g.target)}`
+    )
     ctx.check(
       g.blocked,
       `AD-76 ${id} 어두운 곳이 누름을 막지 않음${g.blocked ? "" : ` · 증거 ${await ctx.shadeEvidence(page)}`}`
@@ -290,7 +330,7 @@ export async function run(ctx) {
       !overlaps(g.card, g.hole),
       `AD-76 ${id} 카드(${g.side})가 밝힌 곳을 가림 — 카드 ${JSON.stringify(g.card)} · 칸 ${JSON.stringify(g.hole)}`
     )
-    ctx.check(g.focus, `AD-76 ${id} 초점이 카드 제목에 없음`)
+    ctx.check(g.focus, `AD-76 ${id} 초점이 카드에 없음`)
     {
       const bad = await ctx.tourMotionProblems(page, id)
       ctx.check(bad.length === 0, `AD-76 ${bad.join(" · ")}`)
@@ -308,6 +348,21 @@ export async function run(ctx) {
       !re.test(texts.join("\n")),
       `AD-76 둘러보기에 개발 기록 「${what}」`
     )
+  // 마지막 — 키오스크에서 이어 보기(짚을 곳 없음 · 카드 가운데)
+  await stepTo(ctx, page, KIOSK_STEP)
+  {
+    const text = await card(page).innerText()
+    ctx.check(
+      text.includes(`${TOTAL} / ${TOTAL}`),
+      `AD-76 ${KIOSK_STEP} 카드에 「${TOTAL} / ${TOTAL}」 없음`
+    )
+    const link = card(page).locator('a[href*="demo=trial"]')
+    ctx.check(
+      (await link.count()) === 1 &&
+        /[?&]tour=1/.test((await link.getAttribute("href")) ?? ""),
+      `AD-76 ${KIOSK_STEP} 키오스크 체험 단말 이어 보기 링크 없음`
+    )
+  }
   const finish = card(page).locator('[data-part="tour-next"]')
   ctx.check(
     (await finish.innerText()).trim() === "마치기",
@@ -336,6 +391,33 @@ export async function run(ctx) {
   await settled(ctx, page, "server-tiles", sel("status-tiles"), "이전")
   await page.keyboard.press("Escape")
   await card(page).waitFor({ state: "detached" })
+
+  // ── 밝힌 표 안의 링크로 다른 화면에 가면 앞 칸을 곧바로 거둠(D-099 ③ — 규칙 이름을 누르면 규칙 편집으로 넘어가도
+  //    앞 화면의 칸이 4초 남아 엉뚱한 곳을 밝혔다) ──
+  await ctx.openDemoGuide(page)
+  await stepTo(ctx, page, "control-rules")
+  await settled(
+    ctx,
+    page,
+    "control-rules",
+    sel("rules-table", "rules-empty"),
+    "링크 전"
+  )
+  const ruleLink = page.locator('[data-part="rules-table"] tbody a').first()
+  if ((await ruleLink.count()) > 0) {
+    await ruleLink.click()
+    await page.waitForURL(/\/rules\/edit/)
+    const movedAt = Date.now()
+    await ctx.waitFor(
+      "AD-76 다른 화면으로 가면 앞 칸을 곧바로 거둠",
+      async () => (await page.locator('[data-part="tour-hole"]').count()) === 0,
+      { timeout: 1_000 }
+    )
+    ctx.note(`AD-76 링크로 옮긴 뒤 칸 거둠 ${Date.now() - movedAt}ms`)
+  } else
+    ctx.check(false, "AD-76 규칙 표에 누를 규칙 이름 링크가 없음(시드 규칙)")
+  // 링크로 옮긴 뒤 초점은 새 화면에 있어 Esc가 카드에 닿지 않는다 — 카드의 닫기로
+  await ctx.closeDemoGuide(page)
 
   // ── 360 — 위나 아래에 붙음 · 화면 안 · 밝힌 곳을 가리지 않음 ──
   const { height } = page.viewportSize()
@@ -367,31 +449,40 @@ export async function run(ctx) {
   await page.setViewportSize({ width: 1280, height })
   await page.context().close()
 
-  // ── 운영자 — 관리자 줄 안내 · 볼 곳이 없는 화면은 「그 화면으로 가기」 ──
+  // ── 운영자 — 관리자만 하는 줄은 빼고 그 역할 차례로(D-095 scenariosFor — 앞 판은 관리자 줄도 보이고 「관리자 안내」를 달았다) ──
+  const OP_STEPS = STEPS.filter(([id]) => !ADMIN_ONLY.has(id))
+  const opTotal = OP_STEPS.length + 1
   const { page: op } = await ctx.open()
   await ctx.adminSignIn(op, ctx.base, "operator")
   await ctx.openDemoGuide(op)
-  for (const [id] of STEPS) {
+  const opSeen = []
+  for (const [i, [id, path, part]] of OP_STEPS.entries()) {
     await stepTo(ctx, op, id)
-    const note = await card(op)
-      .locator('[data-part="tour-needs-admin"]')
-      .count()
+    opSeen.push(id)
+    const text = await card(op).innerText()
     ctx.check(
-      note === (ADMIN_ONLY.has(id) ? 1 : 0),
-      `AD-76 운영자 ${id} 관리자 안내 ${note}개`
+      text.includes(`${i + 1} / ${opTotal}`),
+      `AD-76 운영자 ${id} 카드에 「${i + 1} / ${opTotal}」 없음`
     )
-    if (id === "control-log") {
-      // 운영자 화면에는 기록 표가 없음 → 찾지 못함 안내 + 「그 화면으로 가기」
-      await card(op).locator('[data-part="tour-missing"]').waitFor()
-      ctx.check(
-        (await card(op).locator('[data-part="tour-retry"]').count()) === 1,
-        "AD-76 운영자 제어 기록 — 「그 화면으로 가기」 없음"
-      )
-      await ctx.wide(ctx, op, "AD-76 운영자 찾지 못함")
-    }
+    ctx.check(
+      (await card(op).locator('[data-part="tour-needs-admin"]').count()) === 0,
+      `AD-76 운영자 ${id}에 관리자 안내가 붙음`
+    )
+    await ctx.waitFor(
+      `AD-76 운영자 ${id} ${path}로 앱 안 이동`,
+      async () => (await op.evaluate(() => location.pathname)) === path
+    )
+    const g = await settled(ctx, op, id, part, "운영자")
+    ctx.check(!g.missing, `AD-76 운영자 ${id} 볼 곳을 찾지 못함`)
+    if (i === 0) await ctx.wide(ctx, op, "AD-76 운영자 둘러보기")
   }
+  await stepTo(ctx, op, KIOSK_STEP)
+  ctx.check(
+    (await card(op).innerText()).includes(`${opTotal} / ${opTotal}`),
+    `AD-76 운영자 ${KIOSK_STEP} 카드에 「${opTotal} / ${opTotal}」 없음`
+  )
   await op.context().close()
   ctx.note(
-    `AD-76 둘러보기 ${STEPS.length}단계 — ${seen.join(" · ")} · 첫 방문 저절로 · 나중에 기억 · 화면 일곱 배지 · 이전 · Esc · 360 붙임 · 운영자 안내 · 찾지 못함`
+    `AD-76 둘러보기 ${TOTAL}단계 — ${seen.join(" · ")} · ${KIOSK_STEP} · 첫 방문 저절로 · 나중에 · 화면 일곱 배지 · 이전 · Esc · 링크로 옮기면 칸 거둠 · 360 붙임 · 운영자 ${opTotal}단계(${opSeen.join(" · ")})`
   )
 }

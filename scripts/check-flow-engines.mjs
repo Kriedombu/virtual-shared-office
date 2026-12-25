@@ -949,10 +949,16 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
     const seen = errors.join(" · ")
     const own = e instanceof Error && e.message === seen
     const focus = await focusSnapshot(contexts)
+    // 던진 자리(모듈 파일의 줄) — 같은 꼴의 기다림이 여럿인 모듈에서 어느 것이 멈췄는지 가른다
+    const frame = (e instanceof Error ? (e.stack ?? "") : "")
+      .split("\n")
+      .flatMap((l) => l.match(/\/e2e\/([^/]+\.mjs:\d+)/)?.[1] ?? [])
+      .slice(0, 3)
+      .join(" ← ")
     // 실패 글은 부르는 쪽이 쌓는다 — 커널 기록에 웹킷 segfault가 있으면 한 번 다시 돌리고 두 글을 함께 남긴다(kernel-log.mjs)
     return {
       ok: false,
-      failure: `${where}: ${brief(e)}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""} · ${loop.text()}`,
+      failure: `${where}: ${brief(e)}${frame ? ` · 던진 자리 ${frame}` : ""}${!own && seen !== "" ? ` · 페이지 사건: ${seen}` : ""}${focus ? ` · 그때 페이지: ${focus}` : ""} · ${loop.text()}`,
       where,
       from: t0,
       to: Date.now(),

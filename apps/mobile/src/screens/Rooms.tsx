@@ -226,51 +226,60 @@ export function RoomsScreen() {
             />
           ) : (
             // 둘러보기 「내 예약과 입장권」(D-081) — 오늘 입장권 · 내 예약 목록
-            <TourTarget id="mine" style={s.pad}>
+            // 오늘 입장권이 있으면 그 카드만 밝힌다 — 목록까지 감싸던 앞 판은 칸이 화면보다 커서 카드가 밝힌 자리 안에 떴다(D-099)
+            <View style={s.pad}>
               {shown !== undefined && (
-                <TodayCard
-                  line={shown}
-                  now={now}
-                  gone={gone && card === undefined}
-                  local={local}
-                  busy={busy}
-                  onPress={(a) => press(shown, a)}
-                />
+                <TourTarget id="mine">
+                  <TodayCard
+                    line={shown}
+                    now={now}
+                    gone={gone && card === undefined}
+                    local={local}
+                    busy={busy}
+                    onPress={(a) => press(shown, a)}
+                  />
+                </TourTarget>
               )}
-              <Txt variant="section" accessibilityRole="header">
-                {t.mine}
-              </Txt>
-              {lines.length === 0 ? (
-                <StateBox
-                  title={t.empty}
-                  text={t.emptyHint}
-                  testID="rooms-empty"
-                />
-              ) : (
-                byDay(lines).map((group) => (
-                  <View key={group.day} style={s.stack}>
-                    <Txt role="strong">{t.day(dayLabel(group.day, now))}</Txt>
-                    {group.lines.map((l) => (
-                      <Card key={l.id} testID={`mine-${l.id}`}>
-                        <Txt role="strong">{l.room}</Txt>
-                        <Txt variant="small">{l.time}</Txt>
-                        <StatusBadge
-                          line={l}
-                          now={now}
-                          testID={`status-${l.id}`}
-                        />
-                        <Actions
-                          line={l}
-                          disabled={local || busy}
-                          prefix=""
-                          onPress={(a) => press(l, a)}
-                        />
-                      </Card>
-                    ))}
-                  </View>
-                ))
-              )}
-            </TourTarget>
+              {/* 오늘 입장권이 없으면 내 예약 머리와 목록(큰 칸은 카드와 겹친 몫을 잘라 냄) */}
+              <TourTarget
+                id={shown === undefined ? "mine" : undefined}
+                style={s.part}
+              >
+                <Txt variant="section" accessibilityRole="header">
+                  {t.mine}
+                </Txt>
+                {lines.length === 0 ? (
+                  <StateBox
+                    title={t.empty}
+                    text={t.emptyHint}
+                    testID="rooms-empty"
+                  />
+                ) : (
+                  byDay(lines).map((group) => (
+                    <View key={group.day} style={s.stack}>
+                      <Txt role="strong">{t.day(dayLabel(group.day, now))}</Txt>
+                      {group.lines.map((l) => (
+                        <Card key={l.id} testID={`mine-${l.id}`}>
+                          <Txt role="strong">{l.room}</Txt>
+                          <Txt variant="small">{l.time}</Txt>
+                          <StatusBadge
+                            line={l}
+                            now={now}
+                            testID={`status-${l.id}`}
+                          />
+                          <Actions
+                            line={l}
+                            disabled={local || busy}
+                            prefix=""
+                            onPress={(a) => press(l, a)}
+                          />
+                        </Card>
+                      ))}
+                    </View>
+                  ))
+                )}
+              </TourTarget>
+            </View>
           )}
           <TourTarget id="book-open">
             <Btn
@@ -630,6 +639,7 @@ const s = StyleSheet.create({
     backgroundColor: ink.background,
   },
   pad: { paddingHorizontal: size.gut, gap: size.k },
+  part: { gap: size.k },
   stack: { gap: size["c-g"] },
   buttons: { flexDirection: "row", gap: size["c-g"] },
   cell: { flex: 1 },

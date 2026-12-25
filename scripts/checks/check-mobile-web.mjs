@@ -317,6 +317,11 @@ const tourRects = (p, id) =>
       shown: card !== null && getComputedStyle(card).opacity === "1",
       target: rect(`[data-testid="tour-target-${id}"]`),
       tabs: rect('[data-testid="tab-control"]'),
+      // 「이상 알림」이 함께 밝혀야 하는 것 — 칩 하나와 첫 알림 줄(없으면 빈 상태 · D-099)
+      chip: rect('[data-testid^="filter-"]'),
+      firstLine: rect(
+        '[data-testid^="alert-"], [data-testid="alerts-empty"], [data-testid="alerts-filtered-empty"]'
+      ),
       missing: document.querySelector('[data-testid="tour-missing"]') !== null,
       // 막의 칠한 색 투명도 — 0이면 막이 보이지 않음(react-native-web이 읽지 못한 색은 배경을 버림 · D-081)
       shadeAlpha: (() => {
@@ -332,6 +337,48 @@ const tourRects = (p, id) =>
         document.querySelector('[data-testid="tour-title"]')?.textContent ?? "",
     }
   }, id)
+
+/**
+ * 둘러보기 한 줄이 자리를 잡음(MB-69 · D-099): 제목 · 막 · 짚을 곳 중 내용 영역 안 몫이 고리 안 ·
+ * 고리와 카드가 겹치지 않음 · 카드와 고리가 아래 탭 막대 위 · 「이상 알림」은 칩과 첫 알림 줄(빈 상태)을 함께 밝힘
+ */
+function tourPlaced(id, title, r) {
+  if (!r.shown || r.missing || r.title !== title) return false
+  if (r.hole === null || r.target === null || r.card === null) return false
+  const floor = r.tabs === null ? HEIGHT : r.tabs.y
+  const top = Math.max(r.target.y, 0)
+  const bottom = Math.min(r.target.y + r.target.height, floor)
+  let seen = { ...r.target, y: top, height: bottom - top }
+  // 카드가 덮은 몫은 밝히지 않음 — 짚을 곳이 화면보다 크면 카드 위 · 아래 가운데 큰 쪽이 밝혀짐
+  const cardTop = r.card.y
+  const cardBottom = r.card.y + r.card.height
+  if (cardTop < seen.y + seen.height && cardBottom > seen.y) {
+    const above = cardTop - seen.y
+    const below = seen.y + seen.height - cardBottom
+    seen =
+      above >= below
+        ? { ...seen, height: above - 4 }
+        : { ...seen, y: cardBottom + 4, height: below - 4 }
+  }
+  if (id === "alert-filters") {
+    if (r.chip === null || r.firstLine === null) return false
+    const line = {
+      ...r.firstLine,
+      height:
+        Math.min(r.firstLine.y + r.firstLine.height, floor) - r.firstLine.y,
+    }
+    if (!insideBox(r.chip, r.hole) || line.height <= 0) return false
+    if (!insideBox(line, r.hole)) return false
+  }
+  return (
+    seen.height > 0 &&
+    insideBox(seen, r.hole) &&
+    overlapArea(r.card, r.hole) === 0 &&
+    r.card.y >= 0 &&
+    r.card.y + r.card.height <= floor + 1 &&
+    r.hole.y + r.hole.height <= floor + 1
+  )
+}
 
 /** 조건이 설 때까지 다시 읽음(고정 시간 뒤 한 번 읽지 않음) — 끝까지 서지 않으면 마지막 값 */
 async function until(read, ok, ms = STEP_MS) {
@@ -369,13 +416,26 @@ async function main() {
   const failures = []
   const opened = []
   const browser = await chromium.launch()
-  const page = async () => {
+  // autoTour = 로그인 뒤 첫 안내가 저절로 뜨게 둠. 기본은 「오늘 하루 보지 않기」를 미리 적어 둔다 — 첫 안내가 계정마다 저절로 뜨고(D-093)
+  // 그 막이 다른 화면 검사의 누름을 가려(로그아웃 되풀이가 30초 멈춤) 둘러보기는 따로 본다(D-099)
+  const page = async ({ autoTour = false } = {}) => {
     const context = await browser.newContext({
       viewport: { width: WIDTH, height: HEIGHT },
       colorScheme: "light",
       reducedMotion: "reduce",
       locale: "ko-KR",
     })
+    if (!autoTour)
+      await context.addInitScript(() => {
+        const day = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Seoul",
+        }).format(new Date())
+        try {
+          localStorage.setItem("vso-mobile-demo-card", `hide:${day}`)
+        } catch {
+          // 저장소를 못 쓰면 첫 안내가 뜸 — 그 화면 검사가 막을 만나 실패로 드러남
+        }
+      })
     const p = await context.newPage()
     const errors = []
     const posts = []
@@ -1251,6 +1311,39 @@ async function main() {
 
     // 데모 안내 둘러보기(D-081 · 판정 표 15 MB-68 - MB-72) — 첫 안내 · 줄 여덟을 탭을 옮겨 가며 · 고리가 짚을 곳을 감쌈 · 카드는 고리와 겹치지 않고 탭 막대 위 ·
     //   단계마다 제목에 초점 · 막은 바깥 누름을 막고 비운 곳은 누름이 닿음 · 이전 · 마치기 · 나중에 · Esc · 닫으면 초점이 「데모 안내」로
+    // 첫 안내는 로그인한 첫 화면에서 저절로 뜬다(D-093) — 미리 적어 둔 「오늘 하루 보지 않기」 없이
+    {
+      const c = await page({ autoTour: true })
+      await signIn(c)
+      const auto = await c.p
+        .getByTestId("tour-start")
+        .waitFor({ timeout: STEP_MS })
+        .then(
+          () => true,
+          () => false
+        )
+      if (!auto)
+        failures.push(
+          "둘러보기: 로그인한 첫 화면에서 첫 안내가 저절로 뜨지 않음(D-093)"
+        )
+      await c.close()
+    }
+    // 관리자 내 예약을 화면보다 길게(시드 예약을 취소하고 내일 여섯 건 — 오늘 입장권 없음) — 「내 예약과 입장권」 칸이 내용 영역보다 커서
+    // 탭 막대 위로 자르고 카드와 겹친 몫을 잘라 내는지 본다(D-099 — 휴대폰에서 칸이 탭 막대 · 카드까지 덮던 결함)
+    {
+      const { token } = await rsvApi.login("demo-admin")
+      for (const x of (await rsvApi.reservations(token)).reservations)
+        if (x.createdBy?.id === "demo-admin" && !x.cancelled)
+          await rsvApi.cancel(token, x.id)
+      const from = nextSlot((await serverNow()) + 24 * 60 * MIN)
+      for (let k = 0; k < 6; k++)
+        await rsvApi.reserve(token, {
+          roomId: "room-b",
+          title: `긴 목록 ${k + 1}`,
+          startAt: toSeoulIso(from + k * 30 * MIN),
+          endAt: toSeoulIso(from + k * 30 * MIN + 15 * MIN),
+        })
+    }
     {
       const c = await page()
       await signIn(c)
@@ -1280,6 +1373,19 @@ async function main() {
         )
       await measure(c.p, AxeBuilder, "둘러보기 첫 안내", failures)
       await c.p.getByTestId("tour-later").click()
+      // 처음 닫으면 「데모 안내」 단추 자리를 짚는 한 장(D-094) → 확인
+      const pointed = await c.p
+        .getByTestId("tour-pointer-ok")
+        .waitFor({ timeout: STEP_MS })
+        .then(
+          () => true,
+          () => false
+        )
+      if (!pointed)
+        failures.push(
+          "둘러보기 첫 안내: 처음 닫은 뒤 「데모 안내」 단추 짚기가 뜨지 않음(D-094)"
+        )
+      else await c.p.getByTestId("tour-pointer-ok").click()
       if (!(await gone()))
         failures.push("둘러보기 첫 안내: 「나중에」로 닫히지 않음(MB-71)")
       if (!(await focusIn(c.p, "tour-open")))
@@ -1294,34 +1400,12 @@ async function main() {
         await tabSelected(c.p, tab, where, failures)
         const r = await until(
           () => tourRects(c.p, id),
-          (r) => {
-            if (!r.shown || r.missing || r.title !== title) return false
-            if (r.hole === null || r.target === null || r.card === null)
-              return false
-            // 짚을 곳 중 화면 안 몫이 고리 안
-            const top = Math.max(r.target.y, 0)
-            const bottom = Math.min(r.target.y + r.target.height, HEIGHT)
-            const seen = { ...r.target, y: top, height: bottom - top }
-            return (
-              seen.height > 0 &&
-              insideBox(seen, r.hole) &&
-              overlapArea(r.card, r.hole) === 0 &&
-              r.card.y >= 0 &&
-              (r.tabs === null || r.card.y + r.card.height <= r.tabs.y + 1)
-            )
-          }
+          (r) => tourPlaced(id, title, r)
         )
-        const pass =
-          r.shown &&
-          !r.missing &&
-          r.title === title &&
-          r.hole !== null &&
-          r.target !== null &&
-          r.card !== null &&
-          overlapArea(r.card, r.hole) === 0
+        const pass = tourPlaced(id, title, r)
         if (!pass) {
           failures.push(
-            `${where}: 고리 · 카드가 자리를 잡지 못함(MB-69) — ${JSON.stringify(r)}`
+            `${where}: 고리 · 카드가 자리를 잡지 못함(MB-69 · D-099 — 탭 막대 위 · 카드와 겹치지 않음 · 이상 알림은 칩 + 첫 줄) — ${JSON.stringify(r)}`
           )
           break
         }

@@ -89,14 +89,57 @@ export type View_ = { readonly width: number; readonly height: number }
 const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(v, Math.max(lo, hi)))
 
-/** 밝힐 칸 — 짚은 곳 둘레에 pad만큼 넓히고 화면 안으로 자른다(화면 밖이면 undefined) */
-export function holeOf(target: Box, pad: number, view: View_): Box | undefined {
-  const top = Math.max(0, target.top - pad)
+/** 내용 영역(위 안전 영역 아래 · 아래 탭 막대 위) — 밝힌 칸이 이 밖(상태 줄 · 탭 막대 · 시스템 내비게이션)으로 나가지 않음(D-099) */
+export type Area = { readonly top: number; readonly bottom: number }
+
+/** 밝힐 칸 — 짚은 곳 둘레에 pad만큼 넓히고 내용 영역(없으면 화면) 안으로 자른다(그 밖이면 undefined) */
+export function holeOf(
+  target: Box,
+  pad: number,
+  view: View_,
+  area: Area = { top: 0, bottom: view.height }
+): Box | undefined {
+  const top = Math.max(area.top, 0, target.top - pad)
   const left = Math.max(0, target.left - pad)
-  const bottom = Math.min(view.height, target.top + target.height + pad)
+  const bottom = Math.min(
+    area.bottom,
+    view.height,
+    target.top + target.height + pad
+  )
   const right = Math.min(view.width, target.left + target.width + pad)
   if (bottom <= top || right <= left) return undefined
   return { top, left, width: right - left, height: bottom - top }
+}
+
+/** 짚은 곳 여럿(칩 줄 + 목록 첫 줄들처럼 한 칸으로 감쌀 수 없는 것)을 덮는 칸 */
+export function unionBox(boxes: readonly Box[]): Box | undefined {
+  if (boxes.length === 0) return undefined
+  const top = Math.min(...boxes.map((b) => b.top))
+  const left = Math.min(...boxes.map((b) => b.left))
+  const bottom = Math.max(...boxes.map((b) => b.top + b.height))
+  const right = Math.max(...boxes.map((b) => b.left + b.width))
+  return { top, left, width: right - left, height: bottom - top }
+}
+
+/**
+ * 카드와 겹친 칸을 잘라 낸다 — 카드 위 몫과 아래 몫 가운데 큰 쪽(gap만큼 띄움). 카드가 칸을 다 덮으면 undefined.
+ * 화면보다 큰 칸(내 예약 목록)은 placeCard가 카드를 칸 위에 올리는데, 카드가 밝힌 자리 안에 떠 보이던 것(D-099)
+ */
+export function clipHole(
+  hole: Box | undefined,
+  card: { readonly top: number; readonly height: number },
+  gap: number
+): Box | undefined {
+  if (hole === undefined) return undefined
+  const holeBottom = hole.top + hole.height
+  const cardBottom = card.top + card.height
+  if (cardBottom <= hole.top || card.top >= holeBottom) return hole
+  const above = card.top - gap - hole.top
+  const below = holeBottom - (cardBottom + gap)
+  if (above <= 0 && below <= 0) return undefined
+  return above >= below
+    ? { ...hole, height: above }
+    : { ...hole, top: cardBottom + gap, height: below }
 }
 
 export type Placement = {

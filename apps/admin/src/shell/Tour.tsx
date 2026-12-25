@@ -830,8 +830,14 @@ function Tour({
         } else if (el !== undefined) resizedAt = undefined
         if (el !== undefined) lostAt = undefined
         else if (lostAt === undefined) lostAt = now
+        // 밝힌 곳 안 링크로 다른 화면에 갔으면(규칙 이름 → 규칙 수정) 기다리지 않고 칸을 거둠 — 4초 동안 앞 칸이 새 화면 위에 떠 있었다
+        // (사용자 2026-12-26 「항목 누르면 하이라이트가 또 이상해」 · D-099). 같은 화면에서 잠깐 사라진 것(팝오버 닫힘)은 그대로 기다림
+        const away = () =>
+          href !== undefined &&
+          new URL(href, location.href).pathname !== location.pathname
         const lost =
-          el === undefined && now - (lostAt ?? started) > MISSING_AFTER_MS
+          el === undefined &&
+          (away() || now - (lostAt ?? started) > MISSING_AFTER_MS)
         const next =
           el === undefined
             ? lost
@@ -867,7 +873,7 @@ function Tour({
         setMissing(
           el === undefined &&
             (lost || prevHole === undefined) &&
-            now - started > MISSING_AFTER_MS
+            (away() || now - started > MISSING_AFTER_MS)
         )
       }
       // 볼 곳이 다른 대화상자(기기 카드 팝오버) 안이면 초점은 그쪽에 둠 — 비모달 팝오버는 초점이 밖으로 나가면 닫힌다(React Aria)

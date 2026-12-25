@@ -2,12 +2,14 @@
 import { describe, expect, test } from "vitest"
 
 import {
+  clipHole,
   holeOf,
   placeCard,
   sameBox,
   scrollDelta,
   TOUR_ROWS,
   tourSteps,
+  unionBox,
 } from "./tour.ts"
 
 const VIEW = { width: 360, height: 800 }
@@ -53,6 +55,54 @@ describe("D-081 밝힌 칸", () => {
     expect(sameBox(a, { ...a, top: 3 })).toBe(false)
     expect(sameBox(undefined, undefined)).toBe(true)
     expect(sameBox(a, undefined)).toBe(false)
+  })
+})
+
+describe("D-099 밝힌 칸 — 내용 영역 · 여럿 · 카드와 겹침", () => {
+  const area = { top: 24, bottom: 800 - 72 }
+  test("탭 막대 · 시스템 내비게이션(내용 영역 아래)과 상태 줄(위)로 나가지 않음", () => {
+    const tall = { top: 10, left: 0, width: 360, height: 900 }
+    const h = holeOf(tall, 4, VIEW, area)
+    expect(h).toEqual({ top: 24, left: 0, width: 360, height: 704 })
+    expect((h?.top ?? 0) + (h?.height ?? 0)).toBe(area.bottom)
+    // 탭 막대 뒤에만 있는 칸은 없음
+    expect(
+      holeOf({ top: 740, left: 0, width: 50, height: 30 }, 4, VIEW, area)
+    ).toBeUndefined()
+  })
+  test("칩 줄 + 알림 줄 여럿을 덮는 한 칸", () => {
+    expect(
+      unionBox([
+        { top: 100, left: 16, width: 328, height: 40 },
+        { top: 220, left: 16, width: 328, height: 80 },
+        { top: 300, left: 16, width: 328, height: 80 },
+      ])
+    ).toEqual({ top: 100, left: 16, width: 328, height: 280 })
+    expect(unionBox([])).toBeUndefined()
+  })
+  test("카드와 겹친 몫을 잘라 냄 — 큰 쪽을 남기고 카드가 다 덮으면 없음", () => {
+    const hole = { top: 24, left: 0, width: 360, height: 704 }
+    // 카드가 아래쪽 — 위 몫을 남김
+    expect(clipHole(hole, { top: 500, height: 200 }, 4)).toEqual({
+      ...hole,
+      height: 500 - 4 - 24,
+    })
+    // 카드가 위쪽 — 아래 몫을 남김
+    expect(clipHole(hole, { top: 32, height: 200 }, 4)).toEqual({
+      ...hole,
+      top: 236,
+      height: 728 - 236,
+    })
+    // 겹치지 않으면 그대로 · 다 덮으면 없음
+    const small = { top: 100, left: 0, width: 360, height: 40 }
+    expect(clipHole(small, { top: 160, height: 200 }, 4)).toBe(small)
+    expect(clipHole(small, { top: 90, height: 200 }, 4)).toBeUndefined()
+    // 카드 자리와 자른 칸이 겹치지 않음(placeCard가 큰 칸 위에 카드를 올린 경우)
+    const p = placeCard({ ...BASE, hole, cardHeight: 220 })
+    const cut = clipHole(hole, { top: p.top, height: 220 }, 4)
+    expect(cut).toBeDefined()
+    const cutBottom = (cut?.top ?? 0) + (cut?.height ?? 0)
+    expect(cutBottom <= p.top || (cut?.top ?? 0) >= p.top + 220).toBe(true)
   })
 })
 
