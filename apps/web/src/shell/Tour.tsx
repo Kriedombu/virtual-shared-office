@@ -411,6 +411,23 @@ function findTargets(selector: string): readonly HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(selector)].filter(visible)
 }
 
+/** 열린 비모달 팝오버(기기 카드 등) 자리 — 안내 층 · 알림 · 모달 겉은 뺌 */
+function popoverRects(): readonly DOMRect[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      '[role="dialog"],[role="alertdialog"]'
+    ),
+  ]
+    .filter(
+      (d) =>
+        visible(d) &&
+        d.closest('[data-part="tour"]') === null &&
+        d.closest('[data-slot="toast"],[data-slot="toast-region"]') === null &&
+        d.closest(MODAL_SHELL) === null
+    )
+    .map((d) => d.getBoundingClientRect())
+}
+
 /**
  * 짚은 곳에서 연 목록(aria-controls로 이은 목록 상자 — 짚은 곳 밖 맨 위 층에 그려짐).
  * 목록 상자만 — 기기 표시가 aria-controls로 가리키는 기기 카드(대화상자)를 세면 기기 카드를 연 동안 안내 카드가 사라졌다(D-094 후속 R-6)
@@ -698,12 +715,18 @@ function Tour({
   const [missing, setMissing] = useState(false)
   // 짚은 곳에서 목록 상자를 열었는지 — 좁은 화면의 붙인 카드가 목록을 덮으면 고를 수 없다(D-094 후속 N-3)
   const [listOpen, setListOpen] = useState(false)
+  // 짚은 곳에서 연 비모달 팝오버(기기 카드)가 원래 크기 카드 자리와 겹치는지 — 좁은 화면에서 카드를 단추 줄만으로 줄임(R-9)
+  const [compact, setCompact] = useState(false)
+  const compactRef = useRef(false)
+  compactRef.current = compact
   const [example, setExample] = useState(false)
 
   // 짚을 곳 · 카드 크기를 그림마다 잼(스크롤 · 크기 바뀜 · 늦게 그려지는 화면 · 열리고 닫히는 카드를 한 고리로)
   useEffect(() => {
     let frame = 0
     let revealed = 0
+    let fullTop = 0
+    let fullBottom = 0
     // 짚은 곳이 가로 상자 밖으로 밀려나면 단계마다 한 번 다시 옮김 — 사람이 도면을 옮긴 뒤에는 되돌리지 않게 한 번만
     let shiftedX = false
     const heights = new Map<HTMLElement, number>()
@@ -756,6 +779,18 @@ function Tour({
         const el = findTarget(selector)
         const lists = openedFrom(findTargets(selector)).length > 0
         setListOpen((v) => (v === lists ? v : lists))
+        // 원래 크기 카드 자리는 줄이지 않았을 때 잰 것 — 줄인 카드로 재면 겹침이 사라져 줄었다 늘었다 한다
+        const cardEl = cardRef.current
+        if (cardEl !== null && !compactRef.current) {
+          const r = cardEl.getBoundingClientRect()
+          fullTop = r.top
+          fullBottom = r.bottom
+        }
+        const under =
+          vw < TOUR_NARROW_PX &&
+          fullBottom > fullTop &&
+          popoverRects().some((r) => r.bottom > fullTop && r.top < fullBottom)
+        setCompact((v) => (v === under ? v : under))
         // 짚을 곳 수가 바뀌면(「끊김」 줄이 뒤늦게 생김 · 기기가 돌아와 사라짐) 다시 한 번 화면 안으로(R-4)
         const all = findTargets(selector)
         // 화면을 옮긴 뒤 도면이 표시 겹침을 재고 넓어지면(약 25ms 뒤) 예약한 방이 가로 밖으로 밀려나는데 짚은 곳 수는 그대로라 다시 옮기지 않았다(D-094 후속 R-8)
@@ -1028,6 +1063,7 @@ function Tour({
             }
             onExample={() => setExample(true)}
             onClose={() => onClose()}
+            compact={compact}
           />
         )}
       </div>
@@ -1365,6 +1401,7 @@ function StepCard({
   prepare,
   onExample,
   onClose,
+  compact,
 }: {
   readonly step: Extract<TourStep, { kind: "step" }>
   readonly role: Role
@@ -1379,6 +1416,8 @@ function StepCard({
   readonly prepare: (() => Promise<void>) | undefined
   readonly onExample: () => void
   readonly onClose: () => void
+  /** 짚은 곳에서 연 팝오버가 붙인 카드 자리와 겹침 — 단추 줄만(R-9) */
+  readonly compact: boolean
 }) {
   const text = stepText(role, step.step.id)
   const id = step.step.id
@@ -1402,6 +1441,20 @@ function StepCard({
   const hasExample =
     EXAMPLES[step.step.id] !== undefined &&
     exampleText[step.step.id] !== undefined
+  // 짚은 곳에서 연 팝오버(기기 카드)가 붙인 카드 자리와 겹치면 단추 줄만 — 줄인 만큼 밝힌 칸이 내려와 팝오버 안 스위치를 누를 수 있다.
+  // 감추면 「다음」 · 「그만 보기」를 누를 수 없어(R-6) 단추 줄은 남긴다(D-094 후속 R-9)
+  const footer = (
+    <ButtonGroup align="end">
+      <CloseButton onClose={onClose} />
+      <Button variant="outline" onPress={onPrev} data-part="tour-prev">
+        {tt.prev}
+      </Button>
+      <Button variant="primary" onPress={onNext} data-part="tour-next">
+        {last ? tt.done : tt.next}
+      </Button>
+    </ButtonGroup>
+  )
+  if (compact) return <Panel aria-label={text.text}>{footer}</Panel>
   return (
     <Panel
       title={text.text}
@@ -1463,15 +1516,7 @@ function StepCard({
             {tt.list}
           </Button>
         </ButtonGroup>
-        <ButtonGroup align="end">
-          <CloseButton onClose={onClose} />
-          <Button variant="outline" onPress={onPrev} data-part="tour-prev">
-            {tt.prev}
-          </Button>
-          <Button variant="primary" onPress={onNext} data-part="tour-next">
-            {last ? tt.done : tt.next}
-          </Button>
-        </ButtonGroup>
+        {footer}
       </Stack>
     </Panel>
   )
