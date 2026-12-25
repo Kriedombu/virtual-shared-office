@@ -104,14 +104,25 @@ export async function run(ctx) {
     async () => (await row())?.link === "stale",
     { timeout: 8_000 }
   )
+  // 안내 글 「끊김」과 「마지막 수신」 시각(live-drop-see check) — 독립 평가 빈틈 2
+  const dropped = await row()
+  ctx.check(
+    /^마지막 수신 \d{2}:\d{2}:\d{2}$/.test(dropped?.last ?? ""),
+    `W1-24 끊긴 줄에 「마지막 수신 hh:mm:ss」 없음 — ${dropped?.last}`
+  )
   const t = await ctx.tiles(page)
   ctx.check(
     t.connected.value < t.connected.of,
     `W1-24 끊긴 동안 연결된 기기가 줄지 않음 — ${t.connected.text}`
   )
+  // 돌아옴 = 그 줄의 끊김이 풀리고 연결된 기기 수도 다시 참(독립 평가 빈틈 3)
   await ctx.waitFor(
-    "W1-24 10초 뒤 저절로 돌아옴",
-    async () => (await row())?.link !== "stale",
+    "W1-24 10초 뒤 저절로 돌아옴 · 연결된 기기 수 다시 참",
+    async () => {
+      if ((await row())?.link === "stale") return false
+      const back = await ctx.tiles(page)
+      return back.connected.value === back.connected.of
+    },
     { timeout: 15_000 }
   )
 
@@ -132,6 +143,7 @@ export async function run(ctx) {
   await ctx.openFold(page, "fault-fold")
   await page.locator('[data-part="fault-switch"]').click()
   await ctx.waitFor("W2-10 끄면 그 자리에서 꺼짐", isOff, { timeout: 3_000 })
+  const offAt = Date.now()
   ctx.check((await serverFault()) === null, "W2-10 끈 뒤 서버에 장애가 남음")
   // 닫기 → 「다시 여는 곳」 짚기(pointer) 단계 → 확인 — 공용 closeDemoGuide는 낡은 자리 지정이라(④에서 안내 시험과 함께 고침) 여기서 직접
   await still(ctx, page, "닫기 전")
@@ -143,6 +155,12 @@ export async function run(ctx) {
   if ((await stepOf(page).catch(() => null)) === "pointer")
     await page.locator('[data-part="tour-pointer-ok"]').click()
   await page.locator('[data-part="tour"]').waitFor({ state: "detached" })
-  // 반영 확인까지 기다림(powerFor 기본 status applied · 15초) — 끊긴 채면 답이 없어 실패
-  await ctx.powerFor(page, "on")
+  // 끄면 그 자리에서 다시 붙음 — 끈 뒤 7초 안에 반영 확인(독립 평가 빈틈 4). 끄기가 다시 붙이지 못하면 켠 때(끄기 약 1초 앞) + 10초에야
+  // 붙어 끈 뒤 약 9초 — 7초 한도를 넘어 빨강(앞 판은 15초 한도라 10초 복귀로도 초록일 수 있었다)
+  const left = 7_000 - (Date.now() - offAt)
+  ctx.check(
+    left > 2_000,
+    `W2-10 안내를 닫는 데 ${7_000 - left}ms — 다시 붙음을 잴 틈이 없음`
+  )
+  await ctx.powerFor(page, "on", "applied", left)
 }

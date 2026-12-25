@@ -1,4 +1,4 @@
-// 판정 표 08 W2-10 — 장애 주입 스위치를 시나리오 12개 모두로 화면에서 켜고 끔(D-096 ② · D-098)
+// 판정 표 08 W2-10 — 장애 주입 스위치를 시나리오 12개 모두 · 시연용 기기 넷 모두로 화면에서 켜고 끔(D-096 ② · D-098)
 // 28은 지정 시나리오 하나(늦은 응답 3초 — 명령 단계)만 스위치로 켜, 시간으로 도는 장애(끊김 · 보고 멈춤 · 늦은 0명 · 옛 보고)가
 // 켜자마자 꺼지던 결함을 놓쳤다. 여기서는 시나리오마다:
 //   ① 켜면 스위치 켜짐 · 상세 「장애 주입 켜짐 — <시나리오>」 · 다음 목록 받기(FAULT_POLL_MS 2초) 뒤에도 그대로
@@ -10,6 +10,8 @@ export const name = "W2-10 장애 주입 스위치 — 시나리오 12개"
 
 const LIGHT = "room-a-light-1"
 const OCC = "room-a-occ"
+const HVAC = "room-a-hvac"
+const OUTLET = "room-a-outlet-1"
 
 // 화면 글은 apps/web/src/messages.ts scenarios와 같다(판정 표 W2-10 「장애 주입 켜짐 — <시나리오>」)
 const CASES = [
@@ -59,6 +61,14 @@ const CASES = [
     device: OCC,
     ends: 35_000,
   },
+  // 시연용 기기 넷 모두 화면 스위치로(독립 평가 D-098 빈틈 2) — 시간 장애 하나 · 명령 장애 하나
+  {
+    name: "drop-and-return",
+    label: "10초 끊겼다 돌아옴",
+    device: HVAC,
+    ends: 10_000,
+  },
+  { name: "slow-response", label: "늦은 응답(3초)", device: OUTLET },
 ]
 
 /** 다음 장애 목록 받기(2초)를 한 번 넘기는 실제 시간 */
@@ -82,11 +92,21 @@ export async function run(ctx) {
     await ctx.openFold(page, "fault-fold")
     await page.locator('[data-part="fault-switch"]').click()
   }
+  // 도면의 그 기기 표시에 장애 표시(data-fault · 덧표시 아이콘 — W2-10 · W2-53) — 상세 글 · 스위치만 보면 도면 표시만 빠지는 결함을 놓침(독립 평가 빈틈 1)
+  const marked = (device) =>
+    page
+      .locator(
+        `[data-part="plan-device"][data-device="${device}"][data-fault] [data-part="device-marker"][data-extra]`
+      )
+      .count()
   const isOn = async (c) =>
     (await switchOn()) &&
-    (await detail()).includes(`장애 주입 켜짐 — ${c.label}`)
-  const isOff = async () =>
-    !(await switchOn()) && !(await detail()).includes("장애 주입 켜짐")
+    (await detail()).includes(`장애 주입 켜짐 — ${c.label}`) &&
+    (await marked(c.device)) === 1
+  const isOff = async (c) =>
+    !(await switchOn()) &&
+    !(await detail()).includes("장애 주입 켜짐") &&
+    (await marked(c.device)) === 0
   const stillOn = async (c, when) => {
     await page.waitForTimeout(PAST_POLL_MS)
     ctx.check(await isOn(c), `W2-10 ${c.name} ${when}에 스위치 · 표시가 꺼짐`)
@@ -110,7 +130,7 @@ export async function run(ctx) {
   }
   const turnOff = async (c, when) => {
     await press()
-    await ctx.waitFor(`W2-10 ${c.name} ${when} 끄면 꺼짐`, isOff, {
+    await ctx.waitFor(`W2-10 ${c.name} ${when} 끄면 꺼짐`, () => isOff(c), {
       timeout: 5_000,
     })
     ctx.check(
@@ -132,8 +152,14 @@ export async function run(ctx) {
     } else {
       await at(c.ends - 2_000)
       await stillOn(c, `${(c.ends - 2_000) / 1000}초 뒤`)
+      // 켜진 상태의 3폭 · axe — 시계가 멈춰 있어 재는 동안 끝나지 않음(독립 평가 빈틈 3). 폭을 바꾸면 카드가 다시 그려져 다시 엶
+      if (c.name === "drop-and-return" && c.device === LIGHT) {
+        await ctx.wide(ctx, page, "W2-10 시간 장애 켜짐")
+        await ctx.openControl(page, ctx.base, c.device)
+        ctx.check(await isOn(c), "W2-10 3폭을 잰 뒤 스위치 · 표시가 꺼짐")
+      }
       await at(c.ends + 1_000)
-      await ctx.waitFor(`W2-10 ${c.name} 끝나면 저절로 꺼짐`, isOff, {
+      await ctx.waitFor(`W2-10 ${c.name} 끝나면 저절로 꺼짐`, () => isOff(c), {
         timeout: 10_000,
       })
       ctx.check(
@@ -148,7 +174,7 @@ export async function run(ctx) {
     await turnOff(c, "도는 도중")
     await at(c.long ? 120_000 : c.ends + 1_000)
     await page.waitForTimeout(PAST_POLL_MS)
-    ctx.check(await isOff(), `W2-10 ${c.name} 끈 뒤 끝 시각이 지나 다시 켜짐`)
+    ctx.check(await isOff(c), `W2-10 ${c.name} 끈 뒤 끝 시각이 지나 다시 켜짐`)
   }
   await ctx.api.resume()
   await ctx.wide(ctx, page, "W2-10 시나리오 12개 끈 뒤")

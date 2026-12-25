@@ -142,6 +142,53 @@ describe("장애 주입 스위치 — 시나리오 12개(W2-10 · D-096 ②)", (
     )
   })
 
+  // 독립 평가(D-098) 빈틈 5 — 장애를 다 쓴 뒤에도 「켜짐」이 남는 결함
+  test.each(CASES.filter((c) => c.ends === "command"))(
+    "$name — 다음 명령(둘)에 다 쓰면 꺼짐",
+    async ({ name, device }) => {
+      const { clock, server, active, inject } = await setup()
+      const conn = await connect(server, await login(server, "demo-admin"))
+      const gen = generationOf(server)
+      await inject(device, name)
+      for (const [i, power] of (["on", "off"] as const).entries()) {
+        await command(conn, device, {
+          commandId: `${name}-${i}`,
+          target: { power },
+          generation: gen,
+        })
+        await server.idle()
+        // 늦춤(8초) · 적용 미룸(8초)보다 길게
+        await clock.advance(10_000)
+        await server.idle()
+      }
+      expect(await active(device)).toBeNull()
+    }
+  )
+
+  // 독립 평가(D-098) 빈틈 4 — 시간 장애가 다른 기기까지 끊는 결함
+  test.each(CASES.filter((c) => c.ends !== "command"))(
+    "$name — 도는 동안 다른 기기(시연용 아님)는 명령에 그대로 답함",
+    async ({ name, device }) => {
+      const { clock, server, inject } = await setup()
+      const conn = await connect(server, await login(server, "demo-admin"))
+      const gen = generationOf(server)
+      await inject(device, name)
+      await clock.advance(1_000)
+      await server.idle()
+      await command(conn, "room-a-light-2", {
+        commandId: `${name}-other`,
+        target: { power: "on" },
+        generation: gen,
+      })
+      await server.idle()
+      await clock.advance(1_000)
+      await server.idle()
+      expect(
+        responses(conn, `${name}-other`).find((m) => m.type === "response")
+      ).toMatchObject({ ok: true })
+    }
+  )
+
   test("같은 기기에 시간 장애가 도는 동안 다시 걸어도 앞 단계를 두 번 돌리지 않음", async () => {
     const { clock, server, active, inject } = await setup()
     await inject(OCC, "sensor-silence")
