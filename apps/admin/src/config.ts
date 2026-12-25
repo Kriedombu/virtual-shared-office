@@ -12,6 +12,11 @@ export const httpUrl: string =
 /** MQTT over WebSocket 주소 */
 export const wsUrl: string = `${httpUrl.replace(/^http/, "ws")}/mqtt`
 
+/** 키오스크 주소(끝 / 없음) — 데모 안내 마지막 줄 「키오스크에서 이어 보기」(D-095 · 배포는 scripts/deploy/targets.mjs crossLinks) */
+export const kioskUrl: string =
+  (import.meta.env.VITE_KIOSK_URL as string | undefined)?.replace(/\/+$/, "") ||
+  "http://localhost:5175"
+
 /**
  * 공개 데모 배포(simulator `DEMO_MODE=1`)를 가리키는 빌드인가 — `vite build --mode demo`(빌드 결과 `dist-demo`).
  * 서버는 데모 모드를 알려 주지 않으므로(계약에 칸 없음) 화면이 미리 잠글 것(체험 단말의 폐기 · 재발급 — 판정 표 10 AD-48 · D-021

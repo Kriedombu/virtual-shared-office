@@ -10,6 +10,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createApiClient } from "@vso/api"
 import { demoRoleOf, withoutDemo } from "@vso/core"
+import { keepTourAsk, withoutTour } from "./shell/tour-ask.ts"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { httpUrl, wsUrl } from "./config.ts"
 import { Live, renewToken } from "./live.ts"
@@ -84,11 +85,13 @@ export function App({ sessions }: { readonly sessions?: SessionStore }) {
   const search = useSearch()
   const live = useLive(store, session)
   // 주소의 역할(처음 그릴 때 한 번 읽음 — 지우는 것은 effect에서)
-  const [wanted, setWanted] = useState(() =>
-    demoRoleOf(location.search, DEMO_ROLES)
-  )
+  const [wanted, setWanted] = useState(() => {
+    // 주소의 둘러보기 요청(`?tour=` — 다른 앱의 「이어 보기」 · D-095)도 처음 그릴 때 받아 둔다 — 로그인 화면으로 옮기며 주소 뒤쪽이 사라지므로
+    keepTourAsk(location.search)
+    return demoRoleOf(location.search, DEMO_ROLES)
+  })
   useEffect(() => {
-    const next = withoutDemo(location.search)
+    const next = withoutTour(withoutDemo(location.search))
     if (next !== location.search)
       navigate(`${location.pathname}${next}${location.hash}`, {
         replace: true,

@@ -18,12 +18,23 @@ export type GuideStep = {
   readonly parts: readonly string[]
   /** 다른 앱에서 해 볼 것 — 카드에 새 탭 링크(입주자 웹 주소 밑은 config.ts) */
   readonly webPath?: string
+  /** 다음 앱으로 이어 보기(짚을 곳 없음 — parts는 빈 목록 · D-095) */
+  readonly next?: "desktop" | "mobile"
 }
 
 export type Scenario = {
   readonly id: ScenarioId
   readonly steps: readonly GuideStep[]
 }
+
+/**
+ * 마지막 시나리오 — 데스크톱 키오스크 안내 · 모바일 앱으로 이어 보기(사용자 2026-12-25 「입주자 웹, 회의실 키오스크, 모바일 앱, 데스크톱 키오스크를 모두 훑어볼 수 있는 데모안내 흐름」 · D-095).
+ * 데스크톱 앱(Electron) 안에서는 넣지 않는다 — 그 창이 바로 데스크톱 키오스크이고 새 탭 링크가 열리지 않는다
+ */
+const MORE_STEPS: readonly GuideStep[] = [
+  { id: "more-desktop", parts: [], next: "desktop" },
+  { id: "more-mobile", parts: [], next: "mobile" },
+]
 
 const DOOR: readonly Scenario[] = [
   {
@@ -41,6 +52,7 @@ const DOOR: readonly Scenario[] = [
     id: "door-flow",
     steps: [{ id: "door-schedule", parts: ["schedule"], webPath: "/rooms" }],
   },
+  { id: "door-more", steps: MORE_STEPS },
 ]
 
 const FLOOR: readonly Scenario[] = [
@@ -58,9 +70,16 @@ const FLOOR: readonly Scenario[] = [
       { id: "floor-flow", parts: ["floor-list-panel"], webPath: "/rooms" },
     ],
   },
+  { id: "floor-more", steps: MORE_STEPS },
 ]
 
-/** 그 화면의 시나리오 */
-export function scenariosFor(screen: Screen): readonly Scenario[] {
-  return screen === "door" ? DOOR : FLOOR
+/** 그 화면의 시나리오 — 데스크톱 앱 안이면 다른 앱으로 잇는 마지막 시나리오를 뺀다 */
+export function scenariosFor(
+  screen: Screen,
+  inDesktop = false
+): readonly Scenario[] {
+  const all = screen === "door" ? DOOR : FLOOR
+  return inDesktop
+    ? all.filter((sc) => sc.steps.every((st) => st.next === undefined))
+    : all
 }

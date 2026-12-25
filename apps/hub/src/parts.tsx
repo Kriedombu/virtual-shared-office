@@ -54,14 +54,15 @@ export function AppButtons({ app }: { readonly app: AppId }) {
     case "web":
       return (
         <ButtonGroup align="start">
-          <ButtonLink href={demoLink(urls.web, "user")}>
-            {t.roles.user}
+          {/* 채운 단추는 모든 기능을 가진 관리자 — 이 역할 둘러보기가 관리자 웹 · 키오스크 · 모바일 앱으로 이어진다(D-095) */}
+          <ButtonLink href={demoLink(urls.web, "admin")}>
+            {t.roles.admin}
           </ButtonLink>
           <ButtonLink variant="outline" href={demoLink(urls.web, "operator")}>
             {t.roles.operator}
           </ButtonLink>
-          <ButtonLink variant="outline" href={demoLink(urls.web, "admin")}>
-            {t.roles.admin}
+          <ButtonLink variant="outline" href={demoLink(urls.web, "user")}>
+            {t.roles.user}
           </ButtonLink>
         </ButtonGroup>
       )

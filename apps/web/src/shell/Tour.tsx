@@ -23,14 +23,17 @@
 import {
   Button,
   ButtonGroup,
+  ButtonLink,
+  List,
+  ListRow,
   Panel,
   Prose,
   Row,
   Stack,
   StatusIcon,
-  TextLink,
   useReducedMotion,
 } from "kriedombu-ui"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import {
   createContext,
   useCallback,
@@ -47,6 +50,7 @@ import { seoulDate } from "@vso/core"
 import { adminUrl, kioskUrl } from "../config.ts"
 import { messages } from "../messages.ts"
 import { navigate } from "../router.ts"
+import { takeTourAsk } from "./tour-ask.ts"
 import { AccountContext } from "./account.ts"
 import { ExampleDialog, type ExampleText } from "./ExampleDialog.tsx"
 import { hasPrep, type Prepare } from "./prep.ts"
@@ -59,6 +63,8 @@ import {
 } from "./guide.ts"
 import {
   TOUR_NARROW_PX,
+  TOUR_PARAM,
+  askedIndex,
   holeOf,
   placeCard,
   tourSelector,
@@ -231,6 +237,17 @@ function hrefOf(step: TourStep): string | undefined {
   return step.kind === "step" && step.step.target.kind === "web"
     ? step.step.target.href
     : undefined
+}
+
+/** 받아 둔 `?tour=`(tour-ask.ts — 로그인을 거쳐도 남음)의 단계 — 없거나 모르는 값이면 undefined */
+function takeAsked(steps: readonly TourStep[]): number | undefined {
+  const value = takeTourAsk()
+  return value === undefined ? undefined : askedIndex(steps, value)
+}
+
+/** 시나리오 줄의 주소 — 누름은 앱 안에서 받고(Intro), 새 탭으로 열면 그 시나리오부터 */
+function scenarioHref(id: ScenarioId): string {
+  return `${location.pathname}?${TOUR_PARAM}=${id}`
 }
 
 function goTo(href: string | undefined): void {
@@ -596,9 +613,17 @@ export function TourProvider({
     spot.current = undefined
     setFrom(undefined)
   }, [])
-  // 로그인하고 들어간 첫 화면에서 한 번(계정마다) — 오늘 하루 보지 않기면 뜨지 않음
+  // 로그인하고 들어간 첫 화면에서 한 번(계정마다) — 오늘 하루 보지 않기면 뜨지 않음.
+  // 주소에 `?tour=`가 있으면(다른 앱의 「이어 보기」 — D-095) 오늘 하루 보지 않기와 상관없이 그 단계부터
   useEffect(() => {
-    if (userId === undefined || !shouldAutoOpen(userId)) return
+    if (userId === undefined) return
+    const asked = takeAsked(steps)
+    if (asked !== undefined) {
+      markShown(userId)
+      go(asked)
+      return
+    }
+    if (!shouldAutoOpen(userId)) return
     markShown(userId)
     go(0)
     // 계정이 바뀔 때만(go는 역할을 따라 바뀜 — 같은 계정이면 다시 띄우지 않음)
@@ -1272,6 +1297,8 @@ type ScenarioRow = {
   readonly index: number
   /** 그 시나리오 단계를 모두 봄 */
   readonly done: boolean
+  /** 그 시나리오 단계 수 */
+  readonly count: number
 }
 
 /** 첫 안내의 시나리오 줄 — 누르면 첫 단계로 · 단계를 모두 봤으면 체크 */
@@ -1285,6 +1312,7 @@ function scenarioRows(
     label: scenarioLabel(role, sc.id),
     index: steps.findIndex((st) => st.kind === "step" && st.scenario === sc.id),
     done: sc.steps.every((st) => seen.has(st.id)),
+    count: sc.steps.length,
   }))
 }
 
@@ -1351,33 +1379,62 @@ function Intro({
         <Prose>
           <p>{s.sharedDemo.text}</p>
         </Prose>
-        {/* 시나리오 줄 — 누르면 그 시나리오 첫 단계로(본 것은 체크 · 안 본 것은 점). BulletList는 누를 수 없고 표시가 체크 · 없음뿐이라 단추 줄로 근사 — 요청 장부 K-33 */}
-        <Stack gap="none" data-part="tour-scenarios">
+        {/* 시나리오 줄 — 줄 전체가 그 시나리오 첫 단계로 가는 링크 · 이름 뒤 화살표(사용자 2026-12-25 「단계를 클릭할 수 있다는게 직관적이지 않아 … 버튼 길이도 제각각」 · D-095).
+            패키지 List(패널 안 flush) · ListRow(href — 행 전체 링크) · 이름 앞은 본 것 체크 · 안 본 것 점. 앱 안 누름은 여기서 받아 주소 이동 없이 그 단계로 */}
+        <div
+          data-part="tour-scenarios"
+          onClickCapture={(e) => {
+            if (
+              e.button !== 0 ||
+              e.metaKey ||
+              e.ctrlKey ||
+              e.shiftKey ||
+              e.altKey
+            )
+              return
+            const li = (e.target as Element).closest("[data-scenario]")
+            const r = rows.find(
+              (x) => x.id === li?.getAttribute("data-scenario")
+            )
+            if (r === undefined) return
+            e.preventDefault()
+            e.stopPropagation()
+            onPick(r.index)
+          }}
+        >
           <Prose>
             <p>{tt.pickHint}</p>
           </Prose>
-          {rows.map((r) => (
-            <Row key={r.id} justify="start">
-              <Button
-                variant="ghost"
-                onPress={() => onPick(r.index)}
-                startIcon={
+          <List label={tt.pickLabel} variant="flush" isOrdered>
+            {rows.map((r) => (
+              <ListRow
+                key={r.id}
+                href={scenarioHref(r.id)}
+                badge={
                   r.done ? (
                     <StatusIcon kind="success" size={16} />
                   ) : (
                     <span className="vso-tour-disc" aria-hidden="true" />
                   )
                 }
-                aria-label={`${r.label} — ${r.done ? tt.seen : tt.unseen}`}
+                title={
+                  <>
+                    {r.label}{" "}
+                    <ChevronRight
+                      className="vso-tour-chevron"
+                      size={16}
+                      aria-hidden="true"
+                    />
+                  </>
+                }
+                description={`${tt.stepCount(r.count)} · ${r.done ? tt.seen : tt.unseen}`}
                 data-part="tour-scenario"
                 data-scenario={r.id}
                 data-done={r.done ? "true" : "false"}
-              >
-                {r.label}
-              </Button>
-            </Row>
-          ))}
-        </Stack>
+              />
+            ))}
+          </List>
+        </div>
         <Prose>
           <p>{g.reset}</p>
         </Prose>
@@ -1448,35 +1505,61 @@ function StepCard({
   }
   const prepText = hasPrep(id) ? tt.prep.what[id] : undefined
   const target = step.step.target
+  // 다음 앱 — 같은 역할로 바로 들어가 그 앱 둘러보기 첫 단계부터(키오스크는 체험 단말 — D-095)
   const external =
     target.kind === "admin"
-      ? { href: adminUrl, label: tt.openAdmin }
+      ? {
+          href: `${adminUrl}/?demo=${role === "user" ? "admin" : role}&${TOUR_PARAM}=1`,
+          label: tt.openAdmin,
+        }
       : target.kind === "kiosk"
-        ? { href: `${kioskUrl}/?tour=1`, label: tt.openKiosk }
+        ? {
+            href: `${kioskUrl}/?demo=trial&${TOUR_PARAM}=1`,
+            label: tt.openKiosk,
+          }
         : undefined
   const hasExample =
     EXAMPLES[step.step.id] !== undefined &&
     exampleText[step.step.id] !== undefined
   // 짚은 곳에서 연 팝오버(기기 카드)가 붙인 카드 자리와 겹치면 단추 줄만 — 줄인 만큼 밝힌 칸이 내려와 팝오버 안 스위치를 누를 수 있다.
   // 감추면 「다음」 · 「그만 보기」를 누를 수 없어(R-6) 단추 줄은 남긴다(D-094 후속 R-9)
-  const footer = (
+  const moves = (
     <ButtonGroup align="end">
       <CloseButton onClose={onClose} />
       <Button variant="outline" onPress={onPrev} data-part="tour-prev">
         {tt.prev}
       </Button>
-      <Button variant="primary" onPress={onNext} data-part="tour-next">
+      {/* 이어 보기가 있는 단계는 그 단추가 주된 일 — 다음 · 마치기는 테두리(채운 단추 하나) */}
+      <Button
+        variant={external === undefined ? "primary" : "outline"}
+        onPress={onNext}
+        data-part="tour-next"
+      >
         {last ? tt.done : tt.next}
       </Button>
     </ButtonGroup>
   )
-  if (compact) return <Panel aria-label={text.text}>{footer}</Panel>
+  if (compact) return <Panel aria-label={text.text}>{moves}</Panel>
+  // 「시나리오 목록」은 이 단계의 할 일(준비 · 예시 · 이어 보기)과 떼어 패널 머리 자리 — 좁은 카드(480 미만)에서는 시나리오 이름 · 단계 번호 바로 아래 줄(D-095).
+  // 아래 단추 줄 끝에 두면 넓은 화면에서도 카드 폭(400)을 넘어 두 줄로 접혔다
+  const listButton = (
+    <Button
+      variant="ghost"
+      onPress={onList}
+      startIcon={<ChevronLeft size={16} aria-hidden="true" />}
+      data-part="tour-list"
+    >
+      {tt.list}
+    </Button>
+  )
+  const footer = moves
   return (
     <Panel
       title={text.text}
       headingLevel={2}
       titleRef={titleRef}
       description={`${scenarioLabel(role, step.scenario)} · ${tt.count(step.n, step.total)}`}
+      actions={listButton}
     >
       <Stack gap="tight">
         <Prose>
@@ -1494,44 +1577,47 @@ function StepCard({
           </p>
         </Prose>
         {external !== undefined && (
-          <TextLink
+          <ButtonLink
             href={external.href}
-            isExternal
-            isStandalone
+            target="_blank"
+            variant="primary"
             data-part="tour-external"
           >
             {external.label}
-          </TextLink>
+          </ButtonLink>
         )}
-        <ButtonGroup align="start">
-          {prepare !== undefined && (
-            <Button
-              variant="outline"
-              onPress={runPrep}
-              isPending={prep === "busy"}
-              data-part="tour-prep"
-            >
-              {tt.prep.label}
-            </Button>
-          )}
-          {missing && (
-            <Button variant="outline" onPress={onRetry} data-part="tour-retry">
-              {tt.goThere}
-            </Button>
-          )}
-          {hasExample && (
-            <Button
-              variant="outline"
-              onPress={onExample}
-              data-part="guide-example-open"
-            >
-              {g.example.open}
-            </Button>
-          )}
-          <Button variant="ghost" onPress={onList} data-part="tour-list">
-            {tt.list}
-          </Button>
-        </ButtonGroup>
+        {(prepare !== undefined || missing || hasExample) && (
+          <ButtonGroup align="start">
+            {prepare !== undefined && (
+              <Button
+                variant="outline"
+                onPress={runPrep}
+                isPending={prep === "busy"}
+                data-part="tour-prep"
+              >
+                {tt.prep.label}
+              </Button>
+            )}
+            {missing && (
+              <Button
+                variant="outline"
+                onPress={onRetry}
+                data-part="tour-retry"
+              >
+                {tt.goThere}
+              </Button>
+            )}
+            {hasExample && (
+              <Button
+                variant="outline"
+                onPress={onExample}
+                data-part="guide-example-open"
+              >
+                {g.example.open}
+              </Button>
+            )}
+          </ButtonGroup>
+        )}
         {footer}
       </Stack>
     </Panel>

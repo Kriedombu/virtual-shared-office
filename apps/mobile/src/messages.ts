@@ -352,11 +352,12 @@ export const messages = {
       user: "예약 · 기기 · 알림 탭 차례로 볼 곳을 밝힙니다. 먼저 예약해야 그 방의 기기가 보입니다",
     },
     hideToday: "오늘 하루 보지 않기",
-    // 첫 안내 탭 줄 · 단계 카드 「단계 목록」(D-094 — 웹 둘러보기와 같은 꼴)
+    // 첫 안내 탭 줄 · 단계 카드 「탭 목록」(D-094 · D-095 — 웹 둘러보기와 같은 꼴: 줄 전체를 누름 · 오른쪽 화살표)
     pickHint: "탭 줄을 누르면 그 탭의 첫 단계부터 봅니다",
-    list: "단계 목록",
-    tabRow: (n: number, tab: string, done: boolean) =>
-      `${done ? "✓" : "•"} ${n + 1}. ${tab} 탭`,
+    list: "탭 목록",
+    tabRow: (n: number, tab: string) => `${n + 1}. ${tab} 탭`,
+    tabSub: (count: number, done: boolean) =>
+      `${count}단계 · ${done ? "모두 봄" : "아직 보지 않음"}`,
     tabRowName: (n: number, tab: string, done: boolean) =>
       `${n + 1}. ${tab} 탭 — ${done ? "모두 봄" : "아직 보지 않음"}`,
     pointerTitle: "데모 안내는 여기서 다시 볼 수 있습니다",

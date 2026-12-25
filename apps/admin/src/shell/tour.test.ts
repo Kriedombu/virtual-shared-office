@@ -60,9 +60,13 @@ describe("AD-76 데모 안내 둘러보기 — 단계", () => {
         st.id
       ).toBe(true)
   })
-  it("가는 곳은 모두 이 앱 안 주소", () => {
+  it("가는 곳은 모두 이 앱 안 주소(이어 보기 줄은 가는 곳 없음 — D-095)", () => {
     for (const sc of SCENARIOS)
-      for (const st of sc.steps) expect(st.href.startsWith("/")).toBe(true)
+      for (const st of sc.steps)
+        expect(
+          st.href === undefined ? st.next : st.href.startsWith("/"),
+          st.id
+        ).toBeTruthy()
   })
 })
 

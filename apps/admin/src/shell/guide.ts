@@ -2,7 +2,8 @@
 // 시나리오 셋마다 해 볼 것 · 줄마다 설명 한 줄(글은 messages.ts guide.steps) · 가는 곳(이 앱 안 주소) · 밝힐 곳(그 화면의 `data-part` — 여럿이면 보이는 첫 것)
 // - 목록 화면은 표와 빈 상태를 함께 적는다 — 처음 상태(명령 0건 · 규칙 · 제안을 모두 지움)에서는 표 대신 빈 상태가 그려져 짚을 곳을 못 찾았다(D-083)
 // - 역할마다 줄이 다르다(사용자 2026-12-25 「일반 사용자, 운영자, 관리자의 데모안내가 달라야하지 않을까?」 · D-092): 관리자 = 여덟 ·
-//   운영자 = 관리자만 하는 줄(초기화 · 제어 기록 · 사용자 권한 · 단말 등록 코드)을 뺀 넷. 할 수 없는 줄을 보이던 꼴은 뺐다
+//   운영자 = 관리자만 하는 줄(초기화 · 제어 기록 · 사용자 권한 · 단말 등록 코드)을 뺀 다섯. 할 수 없는 줄을 보이던 꼴은 뺐다
+// - 마지막 줄은 키오스크로 이어 보기(D-095 — 사용자 「입주자웹-관리자 웹에서 시나리오가 끊겨」): 짚을 곳 없이 가운데 카드 + 「키오스크에서 이어 보기」
 // - 판정 표 링크 · 「다 봄」 체크 상자는 두지 않는다(D-065 — 데모 화면에 개발 기록을 싣지 않음)
 import type { SessionAccount } from "../session.ts"
 import { paths } from "../router.ts"
@@ -16,17 +17,20 @@ export type StepId =
   | "flow-usage"
   | "flow-users"
   | "flow-terminal"
+  | "flow-kiosk"
 
 export type ScenarioId = "server" | "control" | "flow"
 
 export type GuideStep = {
   readonly id: StepId
-  /** 가는 곳 — 앱 안 이동 */
-  readonly href: string
+  /** 가는 곳 — 앱 안 이동(없으면 지금 화면 그대로) */
+  readonly href?: string
   /** 밝힐 곳 — 그 화면 요소의 data-part(여럿이면 보이는 첫 것 — 표 · 빈 상태) */
   readonly parts: readonly string[]
   /** 관리자만 하는 줄 — 운영자 둘러보기에 넣지 않는다 */
   readonly adminOnly?: true
+  /** 다음 앱으로 이어 보기(짚을 곳 없음 — parts는 빈 목록) */
+  readonly next?: "kiosk"
 }
 
 export type Scenario = {
@@ -90,6 +94,7 @@ export const SCENARIOS: readonly Scenario[] = [
         parts: ["issue-open"],
         adminOnly: true,
       },
+      { id: "flow-kiosk", parts: [], next: "kiosk" },
     ],
   },
 ]

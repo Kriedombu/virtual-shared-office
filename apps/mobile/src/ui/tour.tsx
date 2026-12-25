@@ -30,6 +30,7 @@ import {
   BackHandler,
   findNodeHandle,
   Platform,
+  Pressable,
   StyleSheet,
   View,
   type NativeScrollEvent,
@@ -39,6 +40,7 @@ import {
 } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { takeTourAsk } from "../demo-link.ts"
 import { messages } from "../messages.ts"
 import { tabBarBottom } from "../model/tab-bar.ts"
 import {
@@ -55,6 +57,7 @@ import {
   type TourTab,
 } from "../model/tour.ts"
 import { corner, gap, ink, size } from "../theme.ts"
+import { StatusGlyph } from "./icons.tsx"
 import { Btn, Txt } from "./parts.tsx"
 
 const t = messages.tour
@@ -297,6 +300,12 @@ export function TourProvider({
   // 로그인하고 들어간 첫 화면에서 한 번(계정마다) — 오늘 하루 보지 않기면 뜨지 않음
   useEffect(() => {
     if (shownFor.has(userId)) return
+    // 다른 앱의 「모바일 앱에서 이어 보기」(?tour=1 — D-095) — 오늘 하루 보지 않기와 상관없이 첫 단계부터
+    if (takeTourAsk()) {
+      shownFor.add(userId)
+      setIndex(steps.length > 1 ? 1 : 0)
+      return
+    }
     let alive = true
     AsyncStorage.getItem(HIDE_KEY)
       .catch(() => null)
@@ -624,21 +633,46 @@ function TourLayer({
             ))}
             {/* 탭 줄 — 누르면 그 탭 첫 단계로 · 그 탭 단계를 모두 봤으면 ✓(D-094) */}
             <Txt variant="small">{t.pickHint}</Txt>
-            {tabRows(steps, seen).map((r, n) => (
-              <View key={r.tab} style={s.buttons}>
-                <Btn
-                  label={t.tabRow(n, messages.tabs[r.tab], r.done)}
+            {/* 줄 전체를 누름 · 폭 가득 · 오른쪽 화살표(웹 둘러보기 시나리오 줄과 같은 꼴 — D-095) */}
+            <View style={s.rows}>
+              {tabRows(steps, seen).map((r, n) => (
+                <Pressable
+                  key={r.tab}
+                  accessibilityRole="button"
                   accessibilityLabel={t.tabRowName(
                     n,
                     messages.tabs[r.tab],
                     r.done
                   )}
-                  variant="outline"
                   onPress={() => onIndex(r.index)}
                   testID={`tour-tab-${r.tab}`}
-                />
-              </View>
-            ))}
+                  style={({ pressed }) => [s.row, pressed && s.rowPressed]}
+                >
+                  <View style={s.mark}>
+                    {r.done ? (
+                      <StatusGlyph
+                        kind="success"
+                        color={ink.success}
+                        size={gap["space-4"]}
+                      />
+                    ) : (
+                      <View style={s.disc} />
+                    )}
+                  </View>
+                  <View style={s.rowText}>
+                    <Txt variant="small" role="strong">
+                      {t.tabRow(n, messages.tabs[r.tab])}
+                    </Txt>
+                    <Txt variant="small" muted>
+                      {t.tabSub(r.count, r.done)}
+                    </Txt>
+                  </View>
+                  <Txt variant="small" muted>
+                    ›
+                  </Txt>
+                </Pressable>
+              ))}
+            </View>
             <View style={s.buttons}>
               <Btn
                 label={t.hideToday}
@@ -684,9 +718,20 @@ function TourLayer({
           </>
         ) : (
           <>
-            <Txt variant="small" muted testID="tour-count">
-              {t.count(step.n, step.total)}
-            </Txt>
+            {/* 「탭 목록」은 단계 번호 줄 오른쪽 — 이 단계의 할 일과 떼어 둠(웹 둘러보기 「시나리오 목록」 자리와 같은 뜻 · D-095) */}
+            <View style={s.buttons}>
+              <Txt variant="small" muted testID="tour-count">
+                {t.count(step.n, step.total)}
+              </Txt>
+              <View style={s.grow} />
+              <Btn
+                label={`‹ ${t.list}`}
+                accessibilityLabel={t.list}
+                variant="outline"
+                onPress={() => onIndex(0)}
+                testID="tour-list"
+              />
+            </View>
             <View ref={title} tabIndex={-1} accessible style={s.title}>
               <Txt
                 variant="section"
@@ -703,14 +748,6 @@ function TourLayer({
                 {t.missing}
               </Txt>
             )}
-            <View style={s.buttons}>
-              <Btn
-                label={t.list}
-                variant="outline"
-                onPress={() => onIndex(0)}
-                testID="tour-list"
-              />
-            </View>
             <View style={s.buttons}>
               <Btn
                 label={t.stop}
@@ -766,22 +803,49 @@ const s = StyleSheet.create({
     gap: size["c-g"],
   },
   grow: { flexGrow: 1 },
+  // 첫 안내 탭 줄(D-095) — 줄 사이 선 · 표시 · 글 · 화살표
+  rows: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: ink.border,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: size["c-g"],
+    paddingVertical: gap["space-2"],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: ink.border,
+  },
+  rowPressed: { backgroundColor: ink.press },
+  rowText: { flex: 1 },
+  mark: { width: gap["space-4"], alignItems: "center" },
+  disc: {
+    width: gap["space-2"],
+    height: gap["space-2"],
+    borderRadius: gap["space-2"] / 2,
+    backgroundColor: ink.muted,
+  },
   // 웹 내보내기 — 단계마다 초점을 받는 제목에 초점 고리를 그리지 않음(누를 수 없는 제목 · D-094). 네이티브에는 뜻 없음
-  title: { outlineWidth: 0 },
+  // 선 꼴을 solid로 — Chrome은 outline-style auto면 두께 0을 무시하고 고리를 그린다(첫 안내 제목에 보였음 · D-095)
+  title: { outlineWidth: 0, outlineStyle: "solid" },
 })
 
 /** 첫 안내의 탭 줄 — 도는 차례대로 · 그 탭 첫 단계 · 모두 봤는지 */
 function tabRows(
   steps: readonly TourStep[],
   seen: ReadonlySet<TourStepId>
-): readonly { tab: TourTab; index: number; done: boolean }[] {
-  const rows: { tab: TourTab; index: number; done: boolean }[] = []
+): readonly { tab: TourTab; index: number; done: boolean; count: number }[] {
+  const rows: { tab: TourTab; index: number; done: boolean; count: number }[] =
+    []
   steps.forEach((st, i) => {
     if (st.kind !== "step") return
     const row = rows.find((r) => r.tab === st.tab)
     if (row === undefined)
-      rows.push({ tab: st.tab, index: i, done: seen.has(st.id) })
-    else if (!seen.has(st.id)) row.done = false
+      rows.push({ tab: st.tab, index: i, done: seen.has(st.id), count: 1 })
+    else {
+      row.count += 1
+      if (!seen.has(st.id)) row.done = false
+    }
   })
   return rows
 }

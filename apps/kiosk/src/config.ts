@@ -19,6 +19,13 @@ export const webUrl: string =
 export const adminUrl: string =
   trim(import.meta.env.VITE_ADMIN_URL as string | undefined) ??
   "http://localhost:5174"
+/** 모바일 앱 웹 내보내기 주소 — 데모 안내 마지막 줄 「모바일 앱에서 이어 보기」(D-095 · 로컬에서도 공개 주소) */
+export const mobileUrl: string =
+  trim(import.meta.env.VITE_MOBILE_URL as string | undefined) ??
+  "https://virtual-shared-office-mobile.vercel.app"
+/** 데스크톱 키오스크 문서(공개 레포 docs/데스크톱.md — 한글 이름은 퍼센트 꼴) */
+export const desktopDocUrl =
+  "https://github.com/Kriedombu/virtual-shared-office/blob/main/docs/%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1.md"
 
 /**
  * 갱신 자격을 두는 sessionStorage 키 — 값은 갱신 자격 글 하나(D-010 5번 · KI-23 · KI-24).

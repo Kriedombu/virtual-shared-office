@@ -73,7 +73,7 @@ export function App({ terminals }: { readonly terminals?: TerminalStore }) {
     params.delete(TOUR_PARAM)
     const query = params.toString()
     const next = query === "" ? "" : `?${query}`
-    if (tourAsked) requestGuide()
+    if (tourAsked) requestGuide(1)
     if (next !== location.search)
       history.replaceState(
         history.state,

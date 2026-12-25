@@ -83,7 +83,10 @@ export const DEPLOY = { ...APPS, mobile: MOBILE, hub: HUB }
 /** simulator가 REST CORS를 허용할 출처 — render.yaml ALLOWED_ORIGINS와 같아야 한다(vercel-config 시험) */
 export const ORIGINS = Object.values(DEPLOY).map((a) => a.url)
 
-/** 앱 빌드에 넣는 다른 앱 주소(데모 안내 둘러보기의 관리자 웹 · 키오스크 링크) — config.ts가 읽는 이름 그대로 */
+/**
+ * 앱 빌드에 넣는 다른 앱 주소(데모 안내 둘러보기의 「이어 보기」 — 입주자 웹 → 관리자 웹 → 키오스크 → 모바일 앱 · D-095) — config.ts가 읽는 이름 그대로.
+ * 모바일은 로컬 공개 꼴에서도 공개 주소(웹 내보내기를 로컬에서 띄우지 않음)
+ */
 export function crossLinks(
   urls = { web: APPS.web.url, admin: APPS.admin.url, kiosk: APPS.kiosk.url }
 ) {
@@ -91,5 +94,6 @@ export function crossLinks(
     VITE_WEB_URL: urls.web,
     VITE_ADMIN_URL: urls.admin,
     VITE_KIOSK_URL: urls.kiosk,
+    VITE_MOBILE_URL: MOBILE.url,
   }
 }

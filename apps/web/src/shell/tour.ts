@@ -44,6 +44,19 @@ export function tourSteps(role: Role): readonly TourStep[] {
   ]
 }
 
+/** 주소 `?tour=` — 다른 앱의 「이어 보기」 · 시나리오 줄 링크가 둘러보기를 그 자리에서 연다(D-095) */
+export const TOUR_PARAM = "tour"
+
+/** `?tour=` 값의 단계 — 「1」이면 첫 단계 · 시나리오 ID면 그 시나리오 첫 단계 · 그 밖은 없음(평소처럼 첫 안내) */
+export function askedIndex(
+  steps: readonly TourStep[],
+  value: string
+): number | undefined {
+  if (value === "1") return steps.length > 1 ? 1 : undefined
+  const i = steps.findIndex((st) => st.kind === "step" && st.scenario === value)
+  return i < 0 ? undefined : i
+}
+
 /**
  * 표지를 붙일 수 없는 곳(디자인 시스템 머리글의 meta 글 — 글만 받음)을 함께 짚는 단계 — 글이 보라고 하는 「마지막 갱신」이 막 밑이었다(D-094 시험 P-2)
  */

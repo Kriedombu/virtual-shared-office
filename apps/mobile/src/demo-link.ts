@@ -20,3 +20,23 @@ export function takeDemoRole(): DemoRole | undefined {
     )
   return role
 }
+
+/**
+ * 주소 `?tour=1`(키오스크 둘러보기의 「모바일 앱에서 이어 보기」 — D-095) — 들어가면 첫 안내를 건너 둘러보기 첫 단계부터. 읽으면서 주소에서 지운다.
+ * 웹 내보내기에서만(iOS · Android 앱은 주소가 없음)
+ */
+export function takeTourAsk(): boolean {
+  if (Platform.OS !== "web") return false
+  const loc = globalThis.location as Location | undefined
+  if (loc === undefined) return false
+  const q = new URLSearchParams(loc.search)
+  if (!q.has("tour")) return false
+  q.delete("tour")
+  const rest = q.toString()
+  globalThis.history?.replaceState(
+    globalThis.history.state,
+    "",
+    `${loc.pathname}${rest === "" ? "" : `?${rest}`}${loc.hash}`
+  )
+  return true
+}

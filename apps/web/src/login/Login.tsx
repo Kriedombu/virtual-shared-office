@@ -26,8 +26,8 @@ import type { SessionStore } from "../session.ts"
 
 const t = messages.login
 
-/** 단추 차례 — 일반 사용자 · 운영자 · 관리자(화면 정리 S-1) */
-const ORDER = ["user", "operator", "admin"] as const
+/** 단추 차례 — 관리자 · 운영자 · 일반 사용자. 채운 단추(포인트 색)는 모든 기능을 가진 관리자(사용자 2026-12-25 「모든 기능을 가진 사용자에 포인트컬러」 · D-095 — 화면 정리 S-1의 차례를 바꿈) */
+const ORDER = ["admin", "operator", "user"] as const
 
 export function Login({
   api,
@@ -150,7 +150,7 @@ export function Login({
                 <Button
                   key={a.userId}
                   fullWidth
-                  variant={a.role === "user" ? "primary" : "outline"}
+                  variant={a.role === "admin" ? "primary" : "outline"}
                   isPending={pending === a.userId}
                   isDisabled={pending !== undefined && pending !== a.userId}
                   pendingLabel={t.pending}

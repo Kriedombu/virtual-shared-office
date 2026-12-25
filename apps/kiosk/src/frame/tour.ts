@@ -27,8 +27,11 @@ export type TourStep =
 export const OPEN_SELECTOR = '[data-part="demo-guide-open"]'
 
 /** 첫 안내 + 줄 열(그 역할 시나리오 차례) */
-export function tourSteps(screen: Screen): readonly TourStep[] {
-  const rows = scenariosFor(screen).flatMap((sc) =>
+export function tourSteps(
+  screen: Screen,
+  inDesktop = false
+): readonly TourStep[] {
+  const rows = scenariosFor(screen, inDesktop).flatMap((sc) =>
     sc.steps.map((step) => ({ scenario: sc.id, step }))
   )
   return [
@@ -46,7 +49,7 @@ export function tourSteps(screen: Screen): readonly TourStep[] {
 /** 짚을 곳을 찾는 선택자 — 첫 안내는 없음(가운데 카드) */
 export function tourSelector(step: TourStep): string | undefined {
   if (step.kind === "pointer") return OPEN_SELECTOR
-  if (step.kind === "intro") return undefined
+  if (step.kind === "intro" || step.step.parts.length === 0) return undefined
   return step.step.parts.map((p) => `[data-part="${p}"]`).join(", ")
 }
 

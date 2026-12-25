@@ -78,3 +78,10 @@ html[data-tour-open] {
       opacity var(--kui-motion-moderate-01) var(--kui-ease-out);
   }
 }
+
+/* 데모 안내 시나리오 줄 이름 뒤 화살표(앱 아이콘 — D-095). 줄 끝에 둘 자리가 패키지 ListRow에 없어(좁은 부모에서 meta가 다음 줄) 이름 뒤에 둔다 — 요청 장부 K-35 */
+.vso-tour-chevron {
+  display: inline-block;
+  vertical-align: -0.2em;
+  color: var(--muted);
+}
