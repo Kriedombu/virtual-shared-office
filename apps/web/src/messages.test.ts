@@ -46,7 +46,10 @@ test("W1-52 시나리오 셋 · 시나리오마다 해 볼 것 3-5줄 · 줄마�
   expect(SCENARIOS.map((sc) => sc.id)).toEqual(["live", "command", "flow"])
   for (const sc of SCENARIOS) {
     expect(g.scenarios[sc.id], sc.id).toBeTruthy()
-    expect(sc.steps.length, sc.id).toBeGreaterThanOrEqual(3)
+    // 흐름 시나리오는 웹 몫(예약) 뒤 관리자 웹으로 이어 본다 — 앱 사이 이어 보기(D-095)라 웹 안 줄이 짧음
+    expect(sc.steps.length, sc.id).toBeGreaterThanOrEqual(
+      sc.id === "flow" ? 2 : 3
+    )
     expect(sc.steps.length, sc.id).toBeLessThanOrEqual(5)
     for (const step of sc.steps) {
       expect(g.steps[step.id].text.length, step.id).toBeGreaterThan(0)

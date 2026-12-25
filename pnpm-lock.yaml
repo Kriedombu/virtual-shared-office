@@ -106,6 +106,8 @@ overrides:
   '@expo/fingerprint>minimatch': 11.0.10
   simple-plist>plist: 5.1.3
 
+packageExtensionsChecksum: sha256-t2chG9zXzxY2k/7EyF6hScDGD4F/VdG+ENqKQ4APRX8=
+
 importers:
 
   .:
@@ -157,7 +159,7 @@ importers:
         version: link:../../packages/ui
       kriedombu-ui:
         specifier: github:Kriedombu/kriedombu-ui#v0.13.0
-        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(@types/react@19.2.7)(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       lucide-react:
         specifier: 1.48.0
         version: 1.48.0(react@19.2.8)
@@ -272,7 +274,7 @@ importers:
         version: 3.2.6(tailwindcss@4.3.3)
       kriedombu-ui:
         specifier: github:Kriedombu/kriedombu-ui#v0.13.0
-        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(@types/react@19.2.7)(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       lucide-react:
         specifier: 1.48.0
         version: 1.48.0(react@19.2.8)
@@ -354,7 +356,7 @@ importers:
         version: link:../../packages/ui
       kriedombu-ui:
         specifier: github:Kriedombu/kriedombu-ui#v0.13.0
-        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(@types/react@19.2.7)(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       lucide-react:
         specifier: 1.48.0
         version: 1.48.0(react@19.2.8)
@@ -576,7 +578,7 @@ importers:
         version: link:../../packages/ui
       kriedombu-ui:
         specifier: github:Kriedombu/kriedombu-ui#v0.13.0
-        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(@types/react@19.2.7)(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       lucide-react:
         specifier: 1.48.0
         version: 1.48.0(react@19.2.8)
@@ -714,7 +716,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
       kriedombu-ui:
         specifier: github:Kriedombu/kriedombu-ui#v0.13.0
-        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(@types/react@19.2.7)(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       react:
         specifier: catalog:web
         version: 19.2.8
@@ -818,7 +820,7 @@ importers:
         version: 21.0.4
       kriedombu-ui:
         specifier: github:Kriedombu/kriedombu-ui#v0.13.0
-        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(@types/react@19.2.7)(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       lucide-react:
         specifier: 1.48.0
         version: 1.48.0(react@19.2.8)
@@ -3617,6 +3619,7 @@ packages:
     peerDependencies:
       '@heroui/react': 3.2.6
       '@heroui/styles': 3.2.6
+      '@types/react': '*'
       next: 16.5.0
       pretendard: 1.3.9
       react: 19.2.8
@@ -3625,6 +3628,8 @@ packages:
       react-dom: 19.2.8
       tailwindcss: 4.3.3
     peerDependenciesMeta:
+      '@types/react':
+        optional: true
       next:
         optional: true
 
@@ -8507,7 +8512,7 @@ snapshots:
 
   kleur@3.0.3: {}
 
-  ? kriedombu-ui@https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+  ? kriedombu-ui@https://codeload.github.com/Kriedombu/kriedombu-ui/tar.gz/3f186e867e33c203311434f5ffd47e6e424ddd3b(@heroui/react@3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3))(@heroui/styles@3.2.6(tailwindcss@4.3.3))(@types/react@19.2.7)(pretendard@1.3.9)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
   : dependencies:
       '@heroui/react': 3.2.6(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-aria/utils@3.34.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@react-spectrum/provider@3.11.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-aria-components@1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-aria@3.52.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       '@heroui/styles': 3.2.6(tailwindcss@4.3.3)
@@ -8520,6 +8525,8 @@ snapshots:
       react-aria-components: 1.21.1(@types/react@19.2.7)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-dom: 19.2.8(react@19.2.8)
       tailwindcss: 4.3.3
+    optionalDependencies:
+      '@types/react': 19.2.7
 
   lan-network@0.2.1: {}
 

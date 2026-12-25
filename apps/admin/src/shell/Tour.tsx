@@ -727,7 +727,8 @@ function Tour({
     height: from?.height ?? 0,
   })
   const [view, setView] = useState({ width: innerWidth, height: innerHeight })
-  const [missing, setMissing] = useState(false)
+  // 볼 곳 없음 — 「away」는 밝힌 곳 안 링크로 다른 화면에 간 것(오류가 아님 — 돌아가면 다시 밝힘 · D-104) · 「lost」는 이 화면에서 못 찾음
+  const [missing, setMissing] = useState<false | "away" | "lost">(false)
   // 짚은 곳에서 목록 상자를 열었는지 — 좁은 화면의 붙인 카드가 목록을 덮으면 고를 수 없다(D-094 후속 N-3)
   const [listOpen, setListOpen] = useState(false)
   // 짚은 곳에서 연 비모달 팝오버(기기 카드)가 원래 크기 카드 자리와 겹치는지 — 좁은 화면에서 카드를 단추 줄만으로 줄임(R-9)
@@ -888,6 +889,10 @@ function Tour({
           el === undefined &&
             (lost || prevHole === undefined) &&
             (away() || now - started > MISSING_AFTER_MS)
+            ? away()
+              ? "away"
+              : "lost"
+            : false
         )
       }
       // 볼 곳이 다른 대화상자(기기 카드 팝오버) 안이면 초점은 그쪽에 둠 — 비모달 팝오버는 초점이 밖으로 나가면 닫힌다(React Aria)
@@ -1450,7 +1455,7 @@ function StepCard({
   readonly step: Extract<TourStep, { kind: "step" }>
   readonly role: SessionAccount["role"]
   readonly titleRef: Ref<HTMLHeadingElement>
-  readonly missing: boolean
+  readonly missing: false | "away" | "lost"
   readonly last: boolean
   readonly onPrev: () => void
   readonly onNext: () => void
@@ -1512,7 +1517,11 @@ function StepCard({
       <Stack gap="tight">
         <Prose>
           <p>{text.check}</p>
-          {missing && <p data-part="tour-missing">{tt.missing}</p>}
+          {missing && (
+            <p data-part="tour-missing" data-why={missing}>
+              {missing === "away" ? tt.away : tt.missing}
+            </p>
+          )}
         </Prose>
         {external !== undefined && (
           <ButtonLink
@@ -1527,7 +1536,7 @@ function StepCard({
         {missing && (
           <ButtonGroup align="start">
             <Button variant="outline" onPress={onRetry} data-part="tour-retry">
-              {tt.goThere}
+              {missing === "away" ? tt.goBack : tt.goThere}
             </Button>
           </ButtonGroup>
         )}

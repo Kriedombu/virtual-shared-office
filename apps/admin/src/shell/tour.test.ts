@@ -26,7 +26,10 @@ describe("AD-76 데모 안내 둘러보기 — 단계", () => {
     for (const s of steps.slice(1))
       if (s.kind === "step")
         expect(tourSelector(s)).toBe(
-          s.step.parts.map((p) => `[data-part="${p}"]`).join(", ")
+          // 다른 앱으로 이어 보는 줄(flow-kiosk — D-095)은 짚을 곳이 없음
+          s.step.parts.length === 0
+            ? undefined
+            : s.step.parts.map((p) => `[data-part="${p}"]`).join(", ")
         )
   })
   it("짚을 곳(data-part)이 그 화면 소스에 있음 — 화면을 고쳐 표지가 사라지면 빨강", () => {

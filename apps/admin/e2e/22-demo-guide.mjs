@@ -414,6 +414,18 @@ export async function run(ctx) {
       { timeout: 1_000 }
     )
     ctx.note(`AD-76 링크로 옮긴 뒤 칸 거둠 ${Date.now() - movedAt}ms`)
+    // 다른 화면에 간 것이지 볼 곳이 사라진 것이 아님 — 오류처럼 읽히지 않게 「돌아가기」 글(D-104 · 사용자 2026-12-26)
+    await ctx.waitFor(
+      "AD-76 다른 화면에서는 「그 화면으로 돌아가기」 안내",
+      async () =>
+        (await card(page)
+          .locator('[data-part="tour-missing"][data-why="away"]')
+          .count()) === 1 &&
+        (await card(page)
+          .getByRole("button", { name: "그 화면으로 돌아가기" })
+          .count()) === 1,
+      { timeout: 6_000 }
+    )
   } else
     ctx.check(false, "AD-76 규칙 표에 누를 규칙 이름 링크가 없음(시드 규칙)")
   // 링크로 옮긴 뒤 초점은 새 화면에 있어 Esc가 카드에 닿지 않는다 — 카드의 닫기로

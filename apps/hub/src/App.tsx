@@ -6,12 +6,14 @@ import { doc, serverUrl, urls } from "./config.ts"
 import { Apps } from "./Apps.tsx"
 import { messages } from "./messages.ts"
 import { ServerNotice } from "./parts.tsx"
+import { useHashTarget } from "./hash.ts"
 import { useServerStatus } from "./server.ts"
 
 const t = messages
 
 export function App() {
   const status = useServerStatus(serverUrl)
+  useHashTarget(status.phase)
   return (
     <SiteFrame
       brand={{ name: t.appName, href: "/" }}

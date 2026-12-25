@@ -24,7 +24,12 @@ describe("W1-52 데모 안내 둘러보기 — 단계", () => {
     for (const s of steps.slice(1)) {
       if (s.kind !== "step") continue
       if (s.step.target.kind === "web")
-        expect(tourSelector(s)).toBe(`[data-tour~="${s.step.id}"]`)
+        expect(tourSelector(s)).toBe(
+          // 「지금 새로 고침」은 페이지 머리(갱신 시각)도 함께 짚음(D-094)
+          s.step.id === "live-refresh"
+            ? `[data-tour~="${s.step.id}"],[data-slot="page-head"]`
+            : `[data-tour~="${s.step.id}"]`
+        )
       else expect(tourSelector(s)).toBeUndefined()
     }
   })

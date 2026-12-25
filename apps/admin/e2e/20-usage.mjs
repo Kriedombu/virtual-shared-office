@@ -20,7 +20,7 @@ const NAV = [
 const COLS = [
   "방",
   "오늘 예약",
-  "예약 시간",
+  "지난 예약 시간",
   "재실 있음 시간",
   "자동 해제",
   "예약 대비 재실",
@@ -102,7 +102,7 @@ async function tableMatch(ctx, page, where, role = "admin") {
       const want = {
         방: room.name,
         "오늘 예약": `${room.reservations}건`,
-        "예약 시간": minutes(room.reservedMinutes),
+        "지난 예약 시간": minutes(room.reservedMinutes),
         "재실 있음 시간": minutes(room.presentMinutes),
         "자동 해제": `${room.releasedCount}건`,
       }
@@ -129,7 +129,7 @@ async function tableMatch(ctx, page, where, role = "admin") {
         )
       if (room.reservedMinutes === 0) {
         if (
-          row.cells["예약 대비 재실"] !== "예약 시간 없음" ||
+          row.cells["예약 대비 재실"] !== "지난 예약 시간 없음" ||
           meter.length !== 0
         )
           throw new Error(
@@ -154,7 +154,7 @@ async function tableMatch(ctx, page, where, role = "admin") {
       await page.locator('[data-part="usage-tiles"]').innerText()
     ).replace(/\s+/g, " ")
     for (const want of [
-      `예약 시간 합 ${minutes(sum("reservedMinutes"))}`,
+      `지난 예약 시간 합 ${minutes(sum("reservedMinutes"))}`,
       `재실 있음 시간 합 ${minutes(sum("presentMinutes"))}`,
       `자동 해제된 예약 ${sum("releasedCount")}`,
       "갱신 시각",

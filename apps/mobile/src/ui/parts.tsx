@@ -21,6 +21,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import {
   CHIP_TOUCH,
   FONT,
@@ -417,18 +418,25 @@ export function Sheet({
   readonly children: ReactNode
   readonly footer?: ReactNode
 }) {
+  // 화면 아래 안전 영역(Android 탐색 막대 · iPhone · iPad 홈 표시줄) — 시트는 화면 끝까지 그려지므로 아래 줄을 그만큼 올린다.
+  // kui BottomSheet의 `padding-bottom: calc(… + env(safe-area-inset-bottom))`과 같은 몫(D-104 — 갤럭시에서 「예약 확인」이 탐색 막대 뒤에 깔림)
+  const { top, bottom } = useSafeAreaInsets()
   // 닫혀 있으면 그리지 않는다 — 탭 화면이 살아 있는 동안 빈 대화 상자 · 빈 제목이 남지 않게(MB-57)
   if (!open) return null
   return (
     <Modal
       visible
       transparent
+      // Android: 막이 상태 표시줄 · 탐색 막대 뒤까지 덮고 시트는 위 안전 영역 몫만큼 올림(기기 · 판마다 같게)
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType="slide"
       onRequestClose={onClose}
       // 대화 상자의 이름 = 제목(RN 웹 Modal이 바깥 칸에 넘김 · 열린 뒤 role="dialog" — MB-57 axe aria-dialog-name)
       {...({ "aria-label": title } as object)}
     >
-      <View style={s.backdrop}>
+      {/* 막은 상태 표시줄 뒤까지 · 시트는 그 아래까지만 자람(maxHeight 100%) */}
+      <View style={[s.backdrop, { paddingTop: top }]}>
         <Pressable
           style={s.backdropHit}
           onPress={onClose}
@@ -447,9 +455,20 @@ export function Sheet({
             {children}
           </ScrollView>
           {footer ? (
-            <View style={s.sheetFoot}>{footer}</View>
+            <View
+              style={[
+                s.sheetFoot,
+                { paddingBottom: s.sheetFoot.paddingBottom + bottom },
+              ]}
+              testID="sheet-foot"
+            >
+              {footer}
+            </View>
           ) : (
-            <View style={s.sheetEnd} />
+            <View
+              style={[s.sheetEnd, { height: s.sheetEnd.height + bottom }]}
+              testID="sheet-end"
+            />
           )}
           {/* kui 시트 닫기 × — 오른쪽 위 구석(머리 줄과 겹치지 않게 제목 칸이 오른쪽을 비움) */}
           <Pressable
