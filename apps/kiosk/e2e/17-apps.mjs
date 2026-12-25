@@ -2,7 +2,7 @@
 // KI-67 web 문맥(일반 사용자)이 회의실 C를 예약 → 시계 건너뛰기로 시작을 지남 → 서버 자동화가 그 방 조명 · 냉난방을 켬(서버 기록 ·
 //       web W-3 예약 상세 「자동으로 켰습니다」 — 서버 실행 기록이 있을 때만) → 그 방 K-2 · K-4가 「쓰는 중」(사람 2명 — 재실 보고로 체크인).
 //       키오스크는 기기 상태를 보지 않음(D-014 — 「켜짐」 글 없음)
-// KI-68 ① web에서 만든 예약이 K-2에 보임(주최 성만) ② admin 화면에서 코드를 내준 단말이 K-2를 띄움 · 목록 「등록됨」 · admin에서 폐기하면 K-1
+// KI-68 ① web에서 만든 예약이 K-2에 보임(주최 성만) ② admin 화면에서 코드를 내준 단말이 K-2를 띄움 · 목록 「등록됨」 · 활성 연결 1개(AD-44) · admin에서 폐기하면 K-1
 //       ③ admin 「초기화」 → web · kiosk 모두 다시 맞춤 · 시드 예약으로 ④ K-3에서 만든 예약이 web 화면 W-3에 「현장 예약」
 export const name = "KI-67 · KI-68 앱을 잇는 흐름"
 export const only = "chromium"
@@ -119,10 +119,18 @@ export async function run(ctx) {
     (await ctx.doorView(dd)).room === "회의실 D",
     "KI-68 ② admin이 내준 코드로 K-2(회의실 D)가 아님"
   )
-  await ctx.waitFor("KI-68 ② admin 목록 등록됨", async () => {
-    const rows = await ctx.adminRows(admin, "terminals-table")
-    return rows.find((r) => r.id === terminalId)?.cells?.["상태"] === "등록됨"
-  })
+  // 활성 연결은 키오스크 화면이 연 실제 연결(판정 표 10 AD-44 — admin 10은 등록 · 연결을 REST · 시험 쪽 mqtt.js로 대신해 화면 연결을 세지 못했다 · D-098)
+  await ctx.waitFor(
+    "KI-68 ② · AD-44 admin 목록 등록됨 · 활성 연결 1개",
+    async () => {
+      const row = (await ctx.adminRows(admin, "terminals-table")).find(
+        (r) => r.id === terminalId
+      )
+      return (
+        row?.cells?.["상태"] === "등록됨" && row.cells["활성 연결"] === "1개"
+      )
+    }
+  )
   await ctx.goAdmin(admin, "/terminals", `?terminal=${terminalId}`)
   await admin.locator('[data-part="revoke-open"]').click()
   const revoke = admin.locator('[data-part="revoke-dialog"]')

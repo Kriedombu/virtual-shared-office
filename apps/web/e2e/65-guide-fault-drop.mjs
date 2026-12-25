@@ -1,0 +1,148 @@
+// 판정 표 07 W1-52(밝힌 곳은 그대로 눌러 해 볼 수 있음) · 08 W2-10 · 07 W1-24 — 데모 안내 「끊김」 단계를 안내 글대로 화면에서 해 봄(D-098)
+// 사용자가 지나간 길: 안내 중 도면 제어 기기 카드 「장애 주입」에서 「10초 끊겼다 돌아옴」을 켬 → 「다음」 → 관제 대시보드에서 끊긴 모습.
+// 52는 같은 단계에서 목록을 열고 Esc로 닫기만 해(고르지도 켜지도 않음) 「스위치가 켜지지 않음」(D-096 ②)을 놓쳤다.
+// 단언하는 것은 안내 글(apps/web/src/messages.ts tour live-drop · live-drop-see)이 약속한 것:
+//   켜자마자 스위치 켜짐 · 「장애 주입 켜짐 — 10초 끊겼다 돌아옴」 · 「다음」 → 대시보드에 그 조명 「끊김」 · 연결된 기기 줆 → 저절로 돌아옴 ·
+//   돌아오면 스위치 꺼짐 · 다시 켜서 끄면 그 자리에서 꺼짐(서버에 장애 없음)
+// 시계는 실제로 흐른다(안내 글이 말하는 10초가 사람이 겪는 시간) — 「끊김」은 보고가 5초 넘게 늦은 때라 5-10초 사이에 본다
+export const name = "W1-52 · W2-10 · W1-24 안내 「끊김」 단계를 해 봄"
+
+const LIGHT = "room-a-light-1"
+const LIGHT_NAME = "회의실 A 조명 1"
+const LABEL = "10초 끊겼다 돌아옴"
+
+// 카드의 접근 이름은 단계 글이라(「데모 안내」가 아님) 표지로 잡는다
+const card = (page) => page.locator('[data-part="tour-card"]')
+const stepOf = (page) =>
+  page.locator('[data-part="tour"]').getAttribute("data-tour-step")
+
+/** 안내 카드가 옮김을 마칠 때까지(옮기는 도중 누르면 뗀 곳이 단추 밖이 되어 누름이 취소됨 — 52 stepTo와 같은 까닭) */
+async function still(ctx, page, what) {
+  await page
+    .locator('[data-part="tour"][data-still="true"]')
+    .waitFor({ state: "attached" })
+  await ctx.motionDone(page, '[data-part="tour"]', `W1-52 ${what} 옮김 끝`)
+}
+
+async function press(ctx, page, part, from) {
+  await still(ctx, page, `${from} ${part} 누르기 전`)
+  await card(page).locator(`[data-part="${part}"]`).click()
+  await ctx.waitFor(
+    `W1-52 ${from}에서 ${part}`,
+    async () => (await stepOf(page)) !== from
+  )
+}
+
+async function stepTo(ctx, page, id) {
+  for (let i = 0; i < 20; i += 1) {
+    const now = await stepOf(page)
+    if (now === id) return still(ctx, page, id)
+    await press(
+      ctx,
+      page,
+      (await card(page).locator('[data-part="tour-start"]').count()) > 0
+        ? "tour-start"
+        : "tour-next",
+      now
+    )
+  }
+  throw new Error(`W1-52 ${id} 단계에 닿지 못함`)
+}
+
+export async function run(ctx) {
+  const { page } = await ctx.open()
+  await ctx.signIn(page, ctx.base, "admin")
+  const admin = await ctx.tokenOf(ctx.api, "admin")
+  await ctx.waitLive(page)
+
+  const detail = () =>
+    page
+      .locator('[data-part="device-detail"]')
+      .innerText()
+      .catch(() => "")
+  const switchOn = () =>
+    page.locator('[data-part="fault-switch"] input').isChecked()
+  const isOn = async () =>
+    (await switchOn()) && (await detail()).includes(`장애 주입 켜짐 — ${LABEL}`)
+  const isOff = async () =>
+    !(await switchOn()) && !(await detail()).includes("장애 주입 켜짐")
+  const serverFault = async () =>
+    (await ctx.api.state(admin)).devices.find((d) => d.id === LIGHT).fault
+  const row = async () =>
+    (await ctx.deviceRows(page)).find((r) => r.name === LIGHT_NAME)
+  const turnOn = async () => {
+    await ctx.openFold(page, "fault-fold")
+    await ctx.chooseOption(
+      page,
+      page.locator('[data-part="fault-scenario"] button'),
+      LABEL
+    )
+    await page.locator('[data-part="fault-switch"]').click()
+  }
+
+  await ctx.openDemoGuide(page)
+  await stepTo(ctx, page, "live-drop")
+  await page
+    .locator(`[data-part="device-detail"][data-device="${LIGHT}"]`)
+    .waitFor()
+
+  // ① 켬 — 켜자마자 켜짐 · 다음 목록 받기(2초) 뒤에도 그대로
+  await turnOn()
+  await ctx.waitFor("W2-10 안내 중 켜자마자 켜짐", isOn, { timeout: 3_000 })
+  await page.waitForTimeout(2_500)
+  ctx.check(await isOn(), "W2-10 안내 중 켠 뒤 2.5초에 스위치 · 표시가 꺼짐")
+
+  // ② 「다음」 → 대시보드에 끊긴 조명(5초 넘게 보고 없음) · 연결된 기기 줆 → 저절로 돌아옴
+  await press(ctx, page, "tour-next", "live-drop")
+  ctx.check(
+    (await stepOf(page)) === "live-drop-see",
+    `W1-52 「다음」이 live-drop-see가 아님 — ${await stepOf(page)}`
+  )
+  await page.waitForURL(/\/dashboard/)
+  await ctx.waitFor(
+    "W1-24 안내 「다음」 대시보드에 그 조명 끊김",
+    async () => (await row())?.link === "stale",
+    { timeout: 8_000 }
+  )
+  const t = await ctx.tiles(page)
+  ctx.check(
+    t.connected.value < t.connected.of,
+    `W1-24 끊긴 동안 연결된 기기가 줄지 않음 — ${t.connected.text}`
+  )
+  await ctx.waitFor(
+    "W1-24 10초 뒤 저절로 돌아옴",
+    async () => (await row())?.link !== "stale",
+    { timeout: 15_000 }
+  )
+
+  // ③ 이전 → 도면 제어 — 돌아온 뒤 스위치 꺼짐
+  await press(ctx, page, "tour-prev", "live-drop-see")
+  await page
+    .locator(`[data-part="device-detail"][data-device="${LIGHT}"]`)
+    .waitFor()
+  await ctx.waitFor("W2-10 돌아온 뒤 스위치 꺼짐", isOff, { timeout: 5_000 })
+  ctx.check(
+    (await serverFault()) === null,
+    "W2-10 돌아온 뒤 서버에 장애가 남음"
+  )
+
+  // ④ 다시 켜서 곧바로 끔 — 그 자리에서 꺼지고 서버에 장애 없음 · 조명이 명령에 답함(다시 붙음)
+  await turnOn()
+  await ctx.waitFor("W2-10 다시 켜짐", isOn, { timeout: 3_000 })
+  await ctx.openFold(page, "fault-fold")
+  await page.locator('[data-part="fault-switch"]').click()
+  await ctx.waitFor("W2-10 끄면 그 자리에서 꺼짐", isOff, { timeout: 3_000 })
+  ctx.check((await serverFault()) === null, "W2-10 끈 뒤 서버에 장애가 남음")
+  // 닫기 → 「다시 여는 곳」 짚기(pointer) 단계 → 확인 — 공용 closeDemoGuide는 낡은 자리 지정이라(④에서 안내 시험과 함께 고침) 여기서 직접
+  await still(ctx, page, "닫기 전")
+  await card(page).locator('[data-part="tour-close"]').click()
+  await ctx.waitFor(
+    "W1-52 닫기 → 다시 여는 곳 짚기",
+    async () => (await stepOf(page).catch(() => null)) !== "live-drop"
+  )
+  if ((await stepOf(page).catch(() => null)) === "pointer")
+    await page.locator('[data-part="tour-pointer-ok"]').click()
+  await page.locator('[data-part="tour"]').waitFor({ state: "detached" })
+  // 반영 확인까지 기다림(powerFor 기본 status applied · 15초) — 끊긴 채면 답이 없어 실패
+  await ctx.powerFor(page, "on")
+}
