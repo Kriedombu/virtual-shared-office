@@ -22,6 +22,8 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 
 import { ROOT, load } from "./lib/flow-env.mjs"
+import { ADMIN_KEYS } from "./lib/flow-admin.mjs"
+import { DEMO_GUIDE_CLOSED, hideDemoGuides } from "./lib/flow-helpers.mjs"
 
 const FFMPEG = process.env.FFMPEG ?? "/opt/homebrew/bin/ffmpeg"
 const SIZE = { width: 1280, height: 800 }
@@ -526,14 +528,11 @@ async function main() {
         recordVideo: { dir, size: SIZE },
       })
       await context.addInitScript(overlay)
-      // 관리자 웹은 A-1 첫 방문에 데모 안내 둘러보기가 열린다(D-083) — 차례 표에 그 걸음이 없어 닫아 본 브라우저로(키는 apps/admin/src/shell/Tour.tsx DEMO_CARD_KEY · scripts/lib/flow-admin.mjs ADMIN_KEYS.demoGuide)
+      // 관리자 웹은 A-1 첫 방문에 데모 안내 둘러보기가 열린다(D-083) — 차례 표에 그 걸음이 없어 그날 「오늘 하루 보지 않기」를 누른 브라우저로(키는 apps/admin/src/shell/Tour.tsx DEMO_CARD_KEY · scripts/lib/flow-admin.mjs ADMIN_KEYS.demoGuide)
       if (w === "admin")
-        await context.addInitScript(() => {
-          try {
-            localStorage.setItem("vso-admin-demo-card", "collapsed")
-          } catch {
-            // 저장소가 없는 문서
-          }
+        await context.addInitScript(hideDemoGuides, {
+          keys: [ADMIN_KEYS.demoGuide],
+          prefix: DEMO_GUIDE_CLOSED.prefix,
         })
       const page = await context.newPage()
       created[w] = Date.now()

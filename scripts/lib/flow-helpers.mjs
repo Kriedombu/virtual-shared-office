@@ -289,13 +289,33 @@ export const SCREEN_MARK = {
 }
 
 /**
- * 데모 안내 둘러보기(W1-11 · D-077) — W-1은 첫 방문에 둘러보기(화면을 덮는 투어)가 저절로 열리고, 닫으면 이 저장 키에 값을 적어 다시 열지 않는다.
- * 실행기 `ctx.open`은 이 값을 미리 넣어 「닫아 본 브라우저」로 시작한다(열린 둘러보기가 W-1 조작을 막지 않게 — 한 곳). 첫 방문을 보는 모듈(04)만
- * `ctx.open({ demoGuide: "first" })`. 키 · 값은 앱 `apps/web/src/shell/Tour.tsx` `DEMO_CARD_KEY` · readClosed와 같아야 한다 — 실행기가 시작 때 맞춰 본다
+ * 데모 안내 둘러보기(W1-11 · D-077) — 로그인하고 들어간 첫 화면에서 첫 안내(화면을 덮는 투어)가 저절로 열리고, 저장 키 값이
+ * 「hide:<그날 한국 날짜>」(오늘 하루 보지 않기)면 그날은 열지 않는다(D-092 · D-093). 실행기 `ctx.open`은 이 값을 미리 넣어 「오늘 하루 보지 않기를 누른
+ * 브라우저」로 시작한다(열린 둘러보기가 조작을 막지 않게 — 한 곳). 첫 안내를 보는 모듈(04 · 52 · admin 22)만 `ctx.open({ demoGuide: "first" })`.
+ * 키 · 앞머리는 앱 `apps/web/src/shell/Tour.tsx` · `apps/admin/src/shell/Tour.tsx` `DEMO_CARD_KEY` · hideValue와 같아야 한다 — 실행기가 시작 때 맞춰 본다.
+ * 앞 값 "collapsed"는 D-092부터 앱이 읽지 않아 모든 모듈이 첫 안내에 막혔다(CI 58bca85부터 — 실행기 값만 고침)
  */
 export const DEMO_GUIDE_CLOSED = {
   key: "vso-web-demo-card",
-  value: "collapsed",
+  prefix: "hide:",
+}
+
+/**
+ * 브라우저 안에서 도는 초기 스크립트(addInitScript) — 키마다 「hide:<그날 한국 날짜>」를 넣는다. 날짜는 문서를 열 때 브라우저 시계로 셈(자정을 넘는 긴
+ * 실행에도 그날 값 · 한국은 일광 절약 시간이 없어 UTC+9 고정 — @vso/core seoulDate와 같은 YYYY-MM-DD). 비었거나 지난 날의 hide 값일 때만 넣어,
+ * 모듈이 스스로 넣은 다른 값은 건드리지 않는다. 함수 본문만 브라우저로 가므로 바깥 이름을 쓰지 않는다
+ */
+export function hideDemoGuides({ keys, prefix }) {
+  try {
+    const today = `${prefix}${new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)}`
+    for (const key of keys) {
+      const v = localStorage.getItem(key)
+      if (v === null || (v.startsWith(prefix) && v !== today))
+        localStorage.setItem(key, today)
+    }
+  } catch {
+    // about:blank 등 저장소가 없는 문서
+  }
 }
 
 /** 누름 감쌈을 깐 표시(Locator 원형에 한 번) */

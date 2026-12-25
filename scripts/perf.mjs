@@ -17,7 +17,11 @@ import { join } from "node:path"
 import { performance } from "node:perf_hooks"
 
 import { load, ROOT, startPreview } from "./lib/flow-env.mjs"
-import { DEMO_GUIDE_CLOSED, signIn } from "./lib/flow-helpers.mjs"
+import {
+  DEMO_GUIDE_CLOSED,
+  hideDemoGuides,
+  signIn,
+} from "./lib/flow-helpers.mjs"
 import {
   clockDrift,
   distribution,
@@ -177,14 +181,6 @@ function pageProbe(variant) {
   }
 }
 
-function demoGuideClosed({ key, value }) {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // 저장소를 못 쓰면 서랍이 열린 채 — 재는 화면은 같다
-  }
-}
-
 // ── 서버 프로세스 ──────────────────────────────────────────────────
 
 function startServerProcess() {
@@ -235,7 +231,11 @@ async function oneRun(n, variant, chromium) {
     locale: "ko-KR",
     timezoneId: "Asia/Seoul",
   })
-  await context.addInitScript(demoGuideClosed, DEMO_GUIDE_CLOSED)
+  // 첫 안내를 그날 보지 않게(저장소를 못 쓰면 열린 채 — 재는 화면은 같다)
+  await context.addInitScript(hideDemoGuides, {
+    keys: [DEMO_GUIDE_CLOSED.key],
+    prefix: DEMO_GUIDE_CLOSED.prefix,
+  })
   await context.addInitScript(pageProbe, variant)
   const page = await context.newPage()
   try {

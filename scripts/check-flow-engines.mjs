@@ -403,15 +403,22 @@ if (paintSpans.length) {
 }
 
 // 데모 안내 둘러보기의 저장 키 · 값(ctx.open이 미리 넣음)이 앱과 같은지 — 다르면 모든 모듈이 W-1에서 열린 둘러보기(화면을 덮음)에 막힌다(W1-11 · D-077)
-const demoSource = readFileSync(join(WEB, "src/shell/Tour.tsx"), "utf8")
-if (
-  !demoSource.includes(`"${helpers.DEMO_GUIDE_CLOSED.key}"`) ||
-  !demoSource.includes(`"${helpers.DEMO_GUIDE_CLOSED.value}"`)
-) {
-  console.error(
-    `데모 안내 저장 키 · 값(${helpers.DEMO_GUIDE_CLOSED.key} = ${helpers.DEMO_GUIDE_CLOSED.value})이 apps/web/src/shell/Tour.tsx에 없습니다 — scripts/lib/flow-helpers.mjs DEMO_GUIDE_CLOSED를 맞춥니다`
-  )
-  process.exit(2)
+// 값은 「앞머리 + seoulDate」 — 앱이 hideValue를 그 꼴로 만드는지까지 본다(앞 판은 키 · 값 글자만 봐서, 앱이 값을 바꾼 뒤에도 주석에 남은 옛 값으로 통과했다)
+const HIDE_VALUE_SHAPE = `\`${helpers.DEMO_GUIDE_CLOSED.prefix}\${seoulDate(`
+for (const [dir, app, key] of [
+  [WEB, "web", helpers.DEMO_GUIDE_CLOSED.key],
+  [ADMIN, "admin", adminHelpers.ADMIN_KEYS.demoGuide],
+]) {
+  const demoSource = readFileSync(join(dir, "src/shell/Tour.tsx"), "utf8")
+  if (
+    !demoSource.includes(`"${key}"`) ||
+    !demoSource.includes(HIDE_VALUE_SHAPE)
+  ) {
+    console.error(
+      `데모 안내 저장 키 · 값(${key} = ${helpers.DEMO_GUIDE_CLOSED.prefix}<한국 날짜>)이 apps/${app}/src/shell/Tour.tsx와 다릅니다 — scripts/lib/flow-helpers.mjs DEMO_GUIDE_CLOSED · hideDemoGuides를 맞춥니다`
+    )
+    process.exit(2)
+  }
 }
 
 // admin 도우미는 flow-helpers 위에 얹으므로 이름이 겹치면 web 도우미를 덮는다 — 겹치지 않게(판정 표 10)
@@ -811,24 +818,13 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       quietClose(context)
       // 사용자 웹 · 관리자 웹의 키 둘을 함께(출처마다 자기 키만 읽음 · 관리자 웹은 A-1 첫 방문에 열림 — D-083)
       if (demoGuide !== "first")
-        await context.addInitScript(
-          ({ keys, value }) => {
-            try {
-              for (const key of keys)
-                if (localStorage.getItem(key) === null)
-                  localStorage.setItem(key, value)
-            } catch {
-              // about:blank 등 저장소가 없는 문서
-            }
-          },
-          {
-            keys: [
-              helpers.DEMO_GUIDE_CLOSED.key,
-              adminHelpers.ADMIN_KEYS.demoGuide,
-            ],
-            value: helpers.DEMO_GUIDE_CLOSED.value,
-          }
-        )
+        await context.addInitScript(helpers.hideDemoGuides, {
+          keys: [
+            helpers.DEMO_GUIDE_CLOSED.key,
+            adminHelpers.ADMIN_KEYS.demoGuide,
+          ],
+          prefix: helpers.DEMO_GUIDE_CLOSED.prefix,
+        })
       // 그림마다 크기를 바꾸는 ResizeObserver 고리 — 두 엔진 모두 알림이 남을 때마다 window 오류 사건을 내지만 Playwright 페이지 오류로는
       // 크로뮴은 0번 · 웹킷은 한 번만 온다(잼: 2초 고리 — 크로뮴 사건 120 · pageerror 0 / 웹킷 pageerror 1). 페이지 안에서 세어 RESIZE_LOOP_MAX를 넘으면 한 번 알린다
       // (주입: 그림마다 크기를 바꾸는 고리 → 크로뮴 · 웹킷 모두 1 · 한 번만 바꿈 → 모두 0)
