@@ -537,11 +537,20 @@ export function defaultTimes(date: string, now: number): TimesInput {
   return timesAt(start, start + HALF_HOUR_MS)
 }
 
-/** 빈 칸에서 연 대화상자의 처음 값 — 방 · 시작 = 그 칸 · 끝 = 고른 마지막 칸 끝(한 칸이면 30분 뒤 — W3-63) */
-export function cellTimes(start: number, end: number): TimesInput {
+/**
+ * 빈 칸에서 연 대화상자의 처음 값 — 방 · 시작 = 그 칸 · 끝 = 고른 마지막 칸 끝(한 칸이면 30분 뒤 — W3-63).
+ * 한 칸이면 끝을 `limit`(그 방 다음 칸이 차 있으면 그 칸 시작)에서 자른다 — 다음 예약과 겹쳐 거절되지 않게(D-094 후속 N-2)
+ */
+export function cellTimes(
+  start: number,
+  end: number,
+  limit = Number.POSITIVE_INFINITY
+): TimesInput {
   return timesAt(
     start,
-    end - start <= BOOKING_STEP_MS ? start + HALF_HOUR_MS : end
+    end - start <= BOOKING_STEP_MS
+      ? Math.max(end, Math.min(start + HALF_HOUR_MS, limit))
+      : end
   )
 }
 

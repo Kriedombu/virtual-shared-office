@@ -381,6 +381,21 @@ function findTargets(selector: string): readonly HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(selector)].filter(visible)
 }
 
+/** 짚은 곳에서 연 목록(aria-controls로 이은 목록 상자 — 짚은 곳 밖 맨 위 층에 그려짐) */
+function openedFrom(els: readonly Element[]): readonly HTMLElement[] {
+  const out: HTMLElement[] = []
+  for (const el of els)
+    for (const trigger of el.querySelectorAll<HTMLElement>(
+      '[aria-expanded="true"][aria-controls]'
+    )) {
+      const id = trigger.getAttribute("aria-controls")
+      const opened = id === null ? null : document.getElementById(id)
+      if (opened !== null && !el.contains(opened) && visible(opened))
+        out.push(opened)
+    }
+  return out
+}
+
 /** 보이는 첫 요소 */
 function findTarget(selector: string): HTMLElement | undefined {
   return findTargets(selector)[0]
@@ -390,15 +405,38 @@ function findTarget(selector: string): HTMLElement | undefined {
  * 짚은 곳을 화면 안으로 — 이미 다 보이면 움직이지 않는다(기기 카드 같은 비모달 팝오버는 스크롤하면 닫힘).
  * 좁은 화면은 아래에 붙은 카드 위로(위쪽에), 넓으면 가운데
  */
-function reveal(el: HTMLElement, cardHeight: number, smooth: boolean): void {
+function reveal(
+  els: readonly HTMLElement[],
+  cardHeight: number,
+  smooth: boolean
+): void {
+  const first = els[0]
+  if (first === undefined) return
   const narrow = innerWidth < TOUR_NARROW_PX
-  const r = el.getBoundingClientRect()
-  const bottom = narrow ? innerHeight - cardHeight : innerHeight
-  if (r.top >= 0 && r.bottom <= bottom) return
-  el.scrollIntoView({
+  const rects = els.map((e) => e.getBoundingClientRect())
+  const top = Math.min(...rects.map((r) => r.top))
+  const bottom = Math.max(...rects.map((r) => r.bottom))
+  const limit = narrow ? innerHeight - cardHeight : innerHeight
+  if (top >= 0 && bottom <= limit) return
+  const behavior = smooth ? "smooth" : "auto"
+  // 한 단계에 여럿을 짚었으면(수치 칸 + 끊긴 줄) 모두 보이게 — 함께 들어가면 창을 그만큼, 안 들어가면 마지막(가장 좁게 짚은 곳 — 표의 줄)을
+  // 처음 하나만 보면 이미 보이는 수치 칸 때문에 움직이지 않아 표의 줄이 화면 밖에 남는다(D-094 후속 P-2)
+  if (els.length > 1) {
+    const header =
+      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
+      0
+    const room = limit - header
+    if (bottom - top <= room) {
+      const gap = narrow ? 0 : (room - (bottom - top)) / 2
+      scrollBy({ top: top - header - gap, behavior })
+      return
+    }
+  }
+  const pick = els.length > 1 ? (els.at(-1) ?? first) : first
+  pick.scrollIntoView({
     block: narrow ? "start" : "center",
     inline: "nearest",
-    behavior: smooth ? "smooth" : "auto",
+    behavior,
   })
 }
 
@@ -578,11 +616,13 @@ function Tour({
   })
   const [view, setView] = useState({ width: innerWidth, height: innerHeight })
   const [missing, setMissing] = useState(false)
+  // 짚은 곳에서 목록 상자를 열었는지 — 좁은 화면의 붙인 카드가 목록을 덮으면 고를 수 없다(D-094 후속 N-3)
+  const [listOpen, setListOpen] = useState(false)
 
   // 짚을 곳 · 카드 크기를 그림마다 잼(스크롤 · 크기 바뀜 · 늦게 그려지는 화면 · 열리고 닫히는 카드를 한 고리로)
   useEffect(() => {
     let frame = 0
-    let revealed = false
+    let revealed = 0
     const heights = new Map<HTMLElement, number>()
     const started = performance.now()
     let foundAt: number | undefined
@@ -631,10 +671,14 @@ function Tour({
       }
       if (selector !== undefined) {
         const el = findTarget(selector)
-        if (el !== undefined && !revealed) {
-          revealed = true
+        const lists = openedFrom(findTargets(selector)).length > 0
+        setListOpen((v) => (v === lists ? v : lists))
+        // 짚을 곳이 늘면(「끊김」 줄이 뒤늦게 생김) 다시 한 번 화면 안으로
+        const all = findTargets(selector)
+        if (el !== undefined && all.length > revealed) {
+          revealed = all.length
           foundAt = performance.now()
-          reveal(el, cardRef.current?.offsetHeight ?? 0, !reduced)
+          reveal(all, cardRef.current?.offsetHeight ?? 0, !reduced)
         }
         // 대화상자 · 팝오버 안 스크롤 몸통에서 넘친 짚은 곳(펼친 칸)을 몸통 안으로
         keepInView(findTargets(selector), heights)
@@ -792,7 +836,7 @@ function Tour({
   const measured = size.width > 0 && (still || from !== undefined)
   // 붙인 카드가 화면보다 긴 볼 곳(좁은 화면의 수치 카드 여섯)을 덮으면 밝힌 칸을 카드에 가리지 않는 쪽까지만
   const shown =
-    place.side === "dock"
+    place.side === "dock" && !listOpen
       ? clipHole(hole, place, size, tokenPx("--kui-k"))
       : hole
   // 이 단계의 자리를 적어 둠 — 다음 단계가 여기서 출발
@@ -820,6 +864,8 @@ function Tour({
       data-trigger=""
       data-tour-step={step.kind === "step" ? step.step.id : step.kind}
       data-side={place.side}
+      // 붙인 카드는 짚은 곳에서 연 목록이 열린 동안 비켜남(감춤 — 목록을 고르면 닫히고 카드가 돌아옴 · N-3)
+      data-yield={listOpen && place.side === "dock" ? "true" : undefined}
       data-moving={moving ? "true" : undefined}
       data-still={still ? "true" : "false"}
       data-missing={missing ? "true" : undefined}

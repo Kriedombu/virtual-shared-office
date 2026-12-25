@@ -151,7 +151,9 @@ export function TimeGrid({
     roomId: string,
     from: number,
     to: number,
-    opener: HTMLElement | null
+    opener: HTMLElement | null,
+    /** 한 칸만 골랐을 때 이어 쓸 수 있는 끝(다음 칸이 비면 그 칸 끝 · 차 있으면 이 칸 끝 — N-2) */
+    reach: number
   ) => void
   readonly onDetail: (id: string, opener: HTMLElement | null) => void
   readonly onRoom: (roomId: string) => void
@@ -217,7 +219,11 @@ export function TimeGrid({
     from: number,
     to: number,
     el: HTMLElement | null
-  ) => onBook(room, slotAt(date, from), slotAt(date, to), el)
+  ) => {
+    const segs = lines.find((l) => l.row.id === room)?.segments ?? []
+    const reach = stretch(segs, from, from + 1, free).to
+    onBook(room, slotAt(date, from), slotAt(date, to), el, slotAt(date, reach))
+  }
 
   const stopOf = (el: Element | null): HTMLElement | null =>
     el instanceof HTMLElement ? el.closest<HTMLElement>("[data-stop]") : null

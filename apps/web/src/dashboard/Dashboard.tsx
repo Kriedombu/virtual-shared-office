@@ -341,12 +341,7 @@ export function Dashboard({
           </Panel>
         ))}
       </Columns>
-      <Panel
-        title={t.devices.title}
-        headingLevel={2}
-        data-part="devices"
-        data-tour="live-drop-see"
-      >
+      <Panel title={t.devices.title} headingLevel={2} data-part="devices">
         <PanelBoundary>
           <DataTable
             label={t.devices.label}
@@ -546,6 +541,8 @@ const COLUMNS: Column<DeviceRow>[] = [
         tone={linkTone(r.link)}
         data-part="device-link"
         data-link={r.link}
+        // 안내 「끊긴 기기 보기」가 짚는 곳 — 표 전체가 아니라 끊긴 줄의 「끊김」 · 「마지막 수신」(D-094 후속 P-2)
+        data-tour={r.link === "stale" ? "live-drop-see" : undefined}
       >
         {r.link === "stale" ? t.disconnected : t.devices.connected}
       </StatusBadge>
@@ -555,8 +552,14 @@ const COLUMNS: Column<DeviceRow>[] = [
   {
     id: "last",
     label: t.devices.lastReport,
-    cell: (r) =>
-      r.lastReport === null ? t.noReport : t.lastSeen(r.lastReport),
+    cell: (r) => {
+      const text = r.lastReport === null ? t.noReport : t.lastSeen(r.lastReport)
+      return r.link === "stale" ? (
+        <span data-tour="live-drop-see">{text}</span>
+      ) : (
+        text
+      )
+    },
     isNowrap: true,
   },
   {

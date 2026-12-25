@@ -459,8 +459,8 @@ export function Rooms({
             0,
             initialSlot(date, today, now) - (date === today ? LEAD_SLOTS : 0)
           )}
-          onBook={(roomId, from, to, opener) =>
-            setBook({ roomId, times: cellTimes(from, to), opener })
+          onBook={(roomId, from, to, opener, reach) =>
+            setBook({ roomId, times: cellTimes(from, to, reach), opener })
           }
           onDetail={openDetail}
           onRoom={openRoom}
