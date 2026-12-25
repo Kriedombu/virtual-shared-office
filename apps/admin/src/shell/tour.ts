@@ -92,8 +92,9 @@ export function placeCard({
       side: "center",
     }
   const narrow = view.width < TOUR_NARROW_PX
-  // 붙일 자리 — 볼 곳이 화면 아래쪽이면 위에, 아니면 아래에(좁은 화면 · 들어갈 자리가 없을 때)
-  const low = hole.top + hole.height / 2 > view.height / 2
+  // 붙일 자리 — 볼 곳이 화면 아래쪽에서 시작하면 위에, 아니면 아래에(좁은 화면 · 들어갈 자리가 없을 때). 가운데로 재던 앞 판은 화면을 채우는
+  // 긴 표에서 카드를 위에 붙여 머리줄 · 최근 줄을 가렸다(D-094 시험 A1 — 머리는 위에 있으므로 시작 자리로 잰다)
+  const low = hole.top > view.height / 2
   const dock: Placement = {
     top: low ? margin : clamp(maxTop, margin, maxTop),
     left: narrow ? margin : clamp(maxLeft, margin, maxLeft),

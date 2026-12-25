@@ -79,7 +79,8 @@ export const SCENARIOS: readonly Scenario[] = [
       {
         id: "flow-users",
         href: paths.users,
-        parts: ["users-table"],
+        // 표 + 오른쪽 상세(고르면 「수정」 — 표만 짚으면 그 단추가 막 밑이었다 · D-094 시험 A3)
+        parts: ["users-table", "user-detail"],
         adminOnly: true,
       },
       {

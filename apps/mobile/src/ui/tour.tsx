@@ -80,7 +80,7 @@ let pointerDone = false
 const seenFor = new Map<string, ReadonlySet<TourStepId>>()
 
 /** 앱을 연 뒤 저절로 띄운 계정 — 로그인하고 들어간 첫 화면에서 계정마다 한 번. 같은 계정이 로그인 시간이 끝나 다시 들어와도(MB-21) 다시 뜨지 않고, 다른 계정으로 들어오면 뜬다(D-093) */
-let shownFor: string | null = null
+const shownFor = new Set<string>()
 
 /** 역할마다 다른 줄 글(관리자 글이 바탕) */
 function stepText(
@@ -296,14 +296,14 @@ export function TourProvider({
 
   // 로그인하고 들어간 첫 화면에서 한 번(계정마다) — 오늘 하루 보지 않기면 뜨지 않음
   useEffect(() => {
-    if (shownFor === userId) return
+    if (shownFor.has(userId)) return
     let alive = true
     AsyncStorage.getItem(HIDE_KEY)
       .catch(() => null)
       .then((v) => {
         // 남기는 것은 읽은 뒤 — 개발용 StrictMode가 효과를 두 번 돌려 첫 번이 정리돼도 둘째 번이 엶
         if (!alive) return
-        shownFor = userId
+        shownFor.add(userId)
         if (v !== hideValue(seoulDate(Date.now()))) setIndex(0)
       })
     return () => {
@@ -513,11 +513,15 @@ function TourLayer({
             k: string,
             f: (e: { key: string }) => void
           ) => void
+          querySelector: (q: string) => unknown
         }
       }
     ).document
     const onKey = (e: { key: string }) => {
-      if (e.key === "Escape") onClose()
+      if (e.key !== "Escape") return
+      // 시트(Modal — RN 웹은 aria-modal)가 열려 있으면 Esc는 시트 몫 — 안내까지 닫지 않음(× 단추와 같게 · D-094 시험 M1)
+      if (doc?.querySelector('[aria-modal="true"]') != null) return
+      onClose()
     }
     if (Platform.OS === "web") doc?.addEventListener("keydown", onKey)
     return () => {

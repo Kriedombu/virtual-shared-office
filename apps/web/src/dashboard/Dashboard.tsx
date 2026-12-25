@@ -341,7 +341,12 @@ export function Dashboard({
           </Panel>
         ))}
       </Columns>
-      <Panel title={t.devices.title} headingLevel={2} data-part="devices">
+      <Panel
+        title={t.devices.title}
+        headingLevel={2}
+        data-part="devices"
+        data-tour="live-drop-see"
+      >
         <PanelBoundary>
           <DataTable
             label={t.devices.label}

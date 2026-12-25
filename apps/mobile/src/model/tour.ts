@@ -134,10 +134,9 @@ export function placeCard({
   if (below <= maxTop) return { top: below, side: "below" }
   const above = hole.top - gap - cardHeight
   if (above >= minTop) return { top: above, side: "above" }
-  // 둘 다 안 들어감 — 넓은 쪽 끝에 붙임(칸을 조금 가릴 수 있음 → scrollDelta가 먼저 칸을 옮김)
-  const roomBelow = view.height - safeBottom - (hole.top + hole.height)
-  const roomAbove = hole.top - safeTop
-  return roomBelow >= roomAbove
+  // 둘 다 안 들어감 — 짚은 칸이 화면 아래쪽에서 시작하면 위 끝에, 아니면 아래 끝에 붙임(칸을 조금 가릴 수 있음 → scrollDelta가 먼저 칸을 옮김).
+  // 넓은 쪽으로 고르던 앞 판은 화면을 채우는 긴 칸(내 예약 목록)에서 카드를 위에 붙여 머리를 가렸다(D-094 시험 M2 — 머리는 위에 있음)
+  return hole.top <= view.height / 2
     ? { top: maxTop, side: "below" }
     : { top: minTop, side: "above" }
 }

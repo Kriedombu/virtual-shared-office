@@ -1230,7 +1230,11 @@ function DeviceDetail({
         </Stack>
       )}
       {controls && (
-        <Stack gap="tight" data-part="progress" data-tour="command-retry">
+        <Stack
+          gap="tight"
+          data-part="progress"
+          data-tour="command-retry command-on"
+        >
           {latest === undefined ? (
             <CommandProgress text={t.noCommand} tone="neutral" />
           ) : (

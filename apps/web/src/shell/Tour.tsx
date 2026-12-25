@@ -162,9 +162,24 @@ function writeSeen(userId: string | undefined, ids: ReadonlySet<StepId>) {
 }
 
 /** 들어올 때 첫 안내를 저절로 띄울지 */
+/**
+ * 이 탭에서 첫 안내를 띄운 계정들 — 앞 판은 마지막 계정 하나만 적어, 관리자 → 운영자 → 관리자로 돌아오면 다시 떴다(D-094 시험 X-3).
+ * 앞 판 값(JSON이 아닌 계정 ID 하나)도 읽음
+ */
+function shownIds(): readonly string[] {
+  const raw = sessionStorage.getItem(SHOWN_KEY)
+  if (raw === null) return []
+  try {
+    const v: unknown = JSON.parse(raw)
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [raw]
+  } catch {
+    return [raw]
+  }
+}
+
 export function shouldAutoOpen(userId: string, now = Date.now()): boolean {
   try {
-    if (sessionStorage.getItem(SHOWN_KEY) === userId) return false
+    if (shownIds().includes(userId)) return false
     return localStorage.getItem(DEMO_CARD_KEY) !== hideValue(now)
   } catch {
     return true
@@ -173,7 +188,9 @@ export function shouldAutoOpen(userId: string, now = Date.now()): boolean {
 
 function markShown(userId: string): void {
   try {
-    sessionStorage.setItem(SHOWN_KEY, userId)
+    const ids = shownIds()
+    if (!ids.includes(userId))
+      sessionStorage.setItem(SHOWN_KEY, JSON.stringify([...ids, userId]))
   } catch {
     // 저장이 막힌 브라우저 — 들어올 때마다 뜸
   }
@@ -234,9 +251,70 @@ const visible = (el: Element) => {
   return r.width > 0 && r.height > 0
 }
 
+/**
+ * 넘침을 자르는 조상(기기 카드 팝오버의 스크롤 몸통 등)으로 자른 상자 — 잘려 안 보이는 곳까지 밝히면 그 밝은 자리 누름이 밑 화면으로 가서
+ * 기기 카드가 바깥 누름으로 닫혔다(D-094 시험 P-1 · 1440×700 · 390×844 · 세 엔진). 모두 잘리면 없음
+ */
+function clippedRect(el: Element): DOMRect | undefined {
+  const r = el.getBoundingClientRect()
+  let { top, left, right, bottom } = r
+  for (
+    let a = el.parentElement;
+    a !== null && a !== document.body && a !== document.documentElement;
+    a = a.parentElement
+  ) {
+    const s = getComputedStyle(a)
+    if (s.overflowX === "visible" && s.overflowY === "visible") continue
+    const c = a.getBoundingClientRect()
+    if (s.overflowY !== "visible") {
+      top = Math.max(top, c.top)
+      bottom = Math.min(bottom, c.bottom)
+    }
+    if (s.overflowX !== "visible") {
+      left = Math.max(left, c.left)
+      right = Math.min(right, c.right)
+    }
+  }
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : undefined
+}
+
+/**
+ * 짚은 곳이 대화상자 · 팝오버 안 스크롤 몸통 밖으로 넘치면(펼친 장애 주입 칸 · 앞 명령 결과로 길어진 기기 카드) 그 몸통만 내림 — 창 스크롤은
+ * 비모달 팝오버를 닫으므로 쓰지 않는다. 처음 볼 때와 키가 커질 때만(사람이 몸통을 스크롤해도 되돌리지 않음 · D-094 시험 P-1)
+ */
+function keepInView(
+  el: HTMLElement,
+  heights: Map<HTMLElement, number>,
+  smooth: boolean
+): void {
+  const h = el.offsetHeight
+  const prev = heights.get(el)
+  heights.set(el, h)
+  if (prev !== undefined && h <= prev + 1) return
+  for (
+    let a = el.parentElement;
+    a !== null && a !== document.body;
+    a = a.parentElement
+  ) {
+    if (a.closest('[role="dialog"]') === null) return
+    const oy = getComputedStyle(a).overflowY
+    if ((oy !== "auto" && oy !== "scroll") || a.scrollHeight <= a.clientHeight)
+      continue
+    const er = el.getBoundingClientRect()
+    const cr = a.getBoundingClientRect()
+    // 아래를 보이게 내리되 위가 몸통 밖으로 나가지 않을 만큼만
+    const down = Math.min(er.bottom - cr.bottom, er.top - cr.top)
+    if (down > 0)
+      a.scrollBy({ top: down, behavior: smooth ? "smooth" : "auto" })
+    return
+  }
+}
+
 /** 모달 대화상자의 겉(HeroUI Modal · Drawer — 뒤를 막는 막 안) */
 const MODAL_SHELL =
-  '[data-slot="modal-container"],[data-slot="modal-backdrop"],[aria-modal="true"]'
+  '[data-slot="modal-container"],[data-slot="modal-backdrop"],[data-slot="drawer-backdrop"],[aria-modal="true"]'
 
 /**
  * 밝힐 상자 — 짚은 요소들(같은 표지가 여럿이면 보이는 것 모두) + 그 안 단추가 연 목록(aria-controls — Select 목록은 본문 끝 팝오버에 따로 그려짐) +
@@ -253,15 +331,22 @@ function targetBox(els: readonly HTMLElement[]): Box {
   ].filter((d) => visible(d) && !inTour(d) && !related(d))
   const modal = dialogs.filter((d) => d.closest(MODAL_SHELL) !== null).at(-1)
   const rects: DOMRect[] = []
+  // 다 잘려 보이지 않는 것만 짚었으면(스크롤하기 전) 자르지 않은 상자로 — 짚을 곳을 화면 안으로 옮길 자리를 잃지 않게
+  const whole: DOMRect[] = []
+  const push = (x: Element) => {
+    whole.push(x.getBoundingClientRect())
+    const r = clippedRect(x)
+    if (r !== undefined) rects.push(r)
+  }
   const add = (el: Element) => {
-    rects.push(el.getBoundingClientRect())
+    push(el)
     for (const trigger of el.querySelectorAll<HTMLElement>(
       '[aria-expanded="true"][aria-controls]'
     )) {
       const id = trigger.getAttribute("aria-controls")
       const opened = id === null ? null : document.getElementById(id)
       if (opened === null || el.contains(opened)) continue
-      if (visible(opened)) rects.push(opened.getBoundingClientRect())
+      if (visible(opened)) push(opened)
     }
   }
   if (modal !== undefined) add(modal)
@@ -270,6 +355,7 @@ function targetBox(els: readonly HTMLElement[]): Box {
     // 비모달 팝오버(기기 카드) — 어두운 막이 밖을 막으므로 열린 팝오버는 밝힌 곳에서 연 것뿐
     for (const d of dialogs) if (d.closest(MODAL_SHELL) === null) add(d)
   }
+  if (rects.length === 0) rects.push(...whole)
   const top = Math.min(...rects.map((r) => r.top))
   const left = Math.min(...rects.map((r) => r.left))
   return {
@@ -492,6 +578,7 @@ function Tour({
   useEffect(() => {
     let frame = 0
     let revealed = false
+    const heights = new Map<HTMLElement, number>()
     const started = performance.now()
     let foundAt: number | undefined
     let lostAt: number | undefined
@@ -544,6 +631,8 @@ function Tour({
           foundAt = performance.now()
           reveal(el, cardRef.current?.offsetHeight ?? 0, !reduced)
         }
+        // 대화상자 · 팝오버 안 스크롤 몸통에서 넘친 짚은 곳(펼친 칸)을 몸통 안으로
+        for (const t of findTargets(selector)) keepInView(t, heights, !reduced)
         // 볼 곳이 잠깐 사라져도(「다음」을 누르는 순간 기기 카드 팝오버가 바깥 누름으로 닫힘) 찾지 못함 판정 전까지는 밝힌 칸 · 카드 자리를 그대로 —
         // 누르는 사이 카드가 옮겨 가면 포인터를 뗀 곳이 단추 밖이라 누름이 취소된다(firefox에서 재현)
         const now = performance.now()
@@ -803,24 +892,49 @@ function Tour({
   )
 }
 
-/** 붙인 카드(위 · 아래)와 겹치는 밝힌 칸을 카드 반대쪽으로 자름 — 남는 곳이 없으면 그대로 */
+/**
+ * 붙인 카드와 겹치는 밝힌 칸을 카드 밖 네 쪽(위 · 아래 · 왼쪽 · 오른쪽) 가운데 남는 넓이가 가장 큰 쪽으로 자름 — 남는 곳이 없으면 그대로.
+ * 앞 판은 위아래로만 잘라, 옆으로 조금 겹친 카드에도 짚은 단추 윗부분이 잘렸다(D-094 시험 K1 · A1)
+ */
 function clipHole(
   hole: Box | undefined,
-  place: { readonly top: number },
-  card: { readonly height: number },
+  place: { readonly top: number; readonly left: number },
+  card: { readonly width: number; readonly height: number },
   gap: number
 ): Box | undefined {
   if (hole === undefined) return undefined
   const cardTop = place.top
   const cardBottom = place.top + card.height
+  const cardLeft = place.left
+  const cardRight = place.left + card.width
   const bottom = hole.top + hole.height
-  if (bottom <= cardTop || hole.top >= cardBottom) return hole
-  // 카드가 아래 — 위쪽만 남김 · 카드가 위 — 아래쪽만 남김
+  const right = hole.left + hole.width
+  if (
+    bottom <= cardTop ||
+    hole.top >= cardBottom ||
+    right <= cardLeft ||
+    hole.left >= cardRight
+  )
+    return hole
   const above = cardTop - gap - hole.top
   const below = bottom - (cardBottom + gap)
-  if (above >= below && above > 0) return { ...hole, height: above }
-  if (below > 0) return { ...hole, top: cardBottom + gap, height: below }
-  return hole
+  const before = cardLeft - gap - hole.left
+  const after = right - (cardRight + gap)
+  const options: Box[] = [
+    ...(above > 0 ? [{ ...hole, height: above }] : []),
+    ...(below > 0 ? [{ ...hole, top: cardBottom + gap, height: below }] : []),
+    ...(before > 0 ? [{ ...hole, width: before }] : []),
+    ...(after > 0 ? [{ ...hole, left: cardRight + gap, width: after }] : []),
+  ]
+  return (
+    options.reduce<Box | undefined>(
+      (best, o) =>
+        best === undefined || o.width * o.height > best.width * best.height
+          ? o
+          : best,
+      undefined
+    ) ?? hole
+  )
 }
 
 /** 어두운 막을 눌러도 초점이 옮겨 가지 않음(밝힌 곳의 팝오버는 초점이 밖으로 나가면 닫힘) */
