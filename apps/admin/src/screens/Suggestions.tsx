@@ -670,6 +670,29 @@ function SuggestionDrawer({
             ]}
           />
         </Stack>
+        {/* 계산 방식 — 계산하지 않고 방식만 밝힘(SG-32 · D-097) */}
+        <Stack gap="tight" data-part="suggestion-method">
+          <SectionHead
+            title={`${sg.methodLabel} · ${sg.methodNote}`}
+            level={3}
+          />
+          <DetailList
+            items={[
+              ...(["input", "calc", "threshold", "output"] as const).map(
+                (k) => ({
+                  key: k,
+                  label: sg.methodRows[k],
+                  value: sg.method[s.change.field][k],
+                })
+              ),
+              {
+                key: "common",
+                label: sg.methodRows.common,
+                value: sg.methodCommon,
+              },
+            ]}
+          />
+        </Stack>
         <ValueCompare
           label={sg.compareLabel}
           leftLabel={compare.leftLabel}
