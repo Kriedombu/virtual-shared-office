@@ -580,6 +580,8 @@ function Tour({
   const [listOpen, setListOpen] = useState(false)
   // 짚은 곳에서 연 비모달 팝오버(기기 카드)가 원래 크기 카드 자리와 겹치는지 — 좁은 화면에서 카드를 단추 줄만으로 줄임(R-9)
   const [compact, setCompact] = useState(false)
+  // 줄인 카드도 아래에서 팝오버와 겹치면 머리줄 띠 아래로 올림 — 아래로 열린 기기 카드 맨 아래 「닫기」가 깔리던 것(R-10)
+  const [raise, setRaise] = useState(false)
   const compactRef = useRef(false)
   compactRef.current = compact
 
@@ -644,6 +646,18 @@ function Tour({
           fullBottom > fullTop &&
           popoverRects().some((r) => r.bottom > fullTop && r.top < fullBottom)
         setCompact((v) => (v === under ? v : under))
+        let up = false
+        if (cardEl !== null && compactRef.current) {
+          const h = cardEl.offsetHeight
+          const margin = tokenPx("--kui-gut")
+          const lowTop = vh - h - margin
+          const highTop = headerBand()
+          const pops = popoverRects()
+          up =
+            pops.some((r) => r.bottom > lowTop && r.top < vh - margin) &&
+            !pops.some((r) => r.bottom > highTop && r.top < highTop + h)
+        }
+        setRaise((v) => (v === up ? v : up))
         // 짚을 곳 수가 바뀌면(「끊김」 줄이 뒤늦게 생김 · 기기가 돌아와 사라짐) 다시 한 번 화면 안으로(R-4)
         const all = findTargets(selector)
         // 화면을 옮긴 뒤 도면이 표시 겹침을 재고 넓어지면(약 25ms 뒤) 예약한 방이 가로 밖으로 밀려나는데 짚은 곳 수는 그대로라 다시 옮기지 않았다(D-094 후속 R-8)
@@ -794,10 +808,12 @@ function Tour({
     margin: tokenPx("--kui-gut"),
   })
   // 볼 곳이 멈추기 전에는 앞 단계 자리 그대로(카드 · 밝힌 칸이 팝오버가 열리는 움직임을 따라 흔들리지 않게)
-  const place =
+  const settledPlace =
     !still && from !== undefined
       ? { ...placed, top: from.top, left: from.left }
       : placed
+  const place =
+    compact && raise ? { ...settledPlace, top: headerBand() } : settledPlace
   // 그리기 전 첫 그림(카드 크기를 모름) · 처음 열 때 볼 곳이 멈추기 전은 감춤 — 엉뚱한 자리에서 튀어 오지 않게
   const measured = size.width > 0 && (still || from !== undefined)
   // 붙인 카드가 화면보다 긴 볼 곳(좁은 화면의 수치 카드 여섯)을 덮으면 밝힌 칸을 카드에 가리지 않는 쪽까지만
