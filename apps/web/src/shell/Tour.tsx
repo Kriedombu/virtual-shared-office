@@ -280,35 +280,67 @@ function clippedRect(el: Element): DOMRect | undefined {
     : undefined
 }
 
-/**
- * 짚은 곳이 대화상자 · 팝오버 안 스크롤 몸통 밖으로 넘치면(펼친 장애 주입 칸 · 앞 명령 결과로 길어진 기기 카드) 그 몸통만 내림 — 창 스크롤은
- * 비모달 팝오버를 닫으므로 쓰지 않는다. 처음 볼 때와 키가 커질 때만(사람이 몸통을 스크롤해도 되돌리지 않음 · D-094 시험 P-1)
- */
-function keepInView(
-  el: HTMLElement,
-  heights: Map<HTMLElement, number>,
-  smooth: boolean
-): void {
-  const h = el.offsetHeight
-  const prev = heights.get(el)
-  heights.set(el, h)
-  if (prev !== undefined && h <= prev + 1) return
+/** 몸통 안 짚은 곳 위에 남길 틈 — 스위치의 숨은 input이 글보다 위에 있어 그만큼(keepInView) */
+const FOCUS_GAP = 8
+
+/** 이번 그림에서 키가 커진 짚은 곳이 있는 몸통(keepInView) */
+const changed = new Set<HTMLElement>()
+
+/** 대화상자 · 팝오버 안에서 짚은 곳을 담은 가장 가까운 스크롤 몸통 */
+function scrollBodyOf(el: HTMLElement): HTMLElement | undefined {
   for (
     let a = el.parentElement;
     a !== null && a !== document.body;
     a = a.parentElement
   ) {
-    if (a.closest('[role="dialog"]') === null) return
+    if (a.closest('[role="dialog"]') === null) return undefined
     const oy = getComputedStyle(a).overflowY
-    if ((oy !== "auto" && oy !== "scroll") || a.scrollHeight <= a.clientHeight)
-      continue
-    const er = el.getBoundingClientRect()
-    const cr = a.getBoundingClientRect()
-    // 아래를 보이게 내리되 위가 몸통 밖으로 나가지 않을 만큼만
-    const down = Math.min(er.bottom - cr.bottom, er.top - cr.top)
-    if (down > 0)
-      a.scrollBy({ top: down, behavior: smooth ? "smooth" : "auto" })
-    return
+    if ((oy === "auto" || oy === "scroll") && a.scrollHeight > a.clientHeight)
+      return a
+  }
+  return undefined
+}
+
+/**
+ * 짚은 곳이 대화상자 · 팝오버 안 스크롤 몸통 밖으로 넘치면(펼친 장애 주입 칸 · 앞 명령 결과로 길어진 기기 카드) 그 몸통만 내림 — 창 스크롤은
+ * 비모달 팝오버를 닫으므로 쓰지 않는다. 처음 볼 때와 키가 커질 때만(사람이 몸통을 스크롤해도 되돌리지 않음 · D-094 시험 P-1).
+ * 같은 몸통 안의 짚은 곳을 모두 합친 상자로 재고 위에 몸통 안 여백만큼 틈을 둔다 — 뒤의 것(장애 주입 칸)만 맞추던 첫 판은 앞의 것(조명 스위치)을
+ * 몸통 위 가장자리에 붙였고, 스위치를 누르면 React Aria가 숨은 input에 preventScroll 없이 초점을 주어 브라우저가 창까지 스크롤해 기기 카드가 닫혔다.
+ * 그림마다 다시 부르므로 즉시 스크롤(부드러운 스크롤을 거듭 부르면 앞 움직임 위에 더해져 흔들림)
+ */
+function keepInView(
+  els: readonly HTMLElement[],
+  heights: Map<HTMLElement, number>
+): void {
+  const groups = new Map<HTMLElement, HTMLElement[]>()
+  for (const el of els) {
+    const h = el.offsetHeight
+    const prev = heights.get(el)
+    heights.set(el, h)
+    const box = scrollBodyOf(el)
+    if (box === undefined) continue
+    groups.set(box, [...(groups.get(box) ?? []), el])
+    if (prev === undefined || h > prev + 1) changed.add(box)
+  }
+  for (const [box, list] of groups) {
+    if (!changed.delete(box)) continue
+    const rs = list.map((el) => el.getBoundingClientRect())
+    const top = Math.min(...rs.map((r) => r.top))
+    const bottom = Math.max(...rs.map((r) => r.bottom))
+    const cr = box.getBoundingClientRect()
+    const pad = parseFloat(getComputedStyle(box).paddingTop) || 0
+    // 위 한계 — 몸통 안 여백 아래이면서 페이지 scroll-padding-top(kriedombu-ui 머리줄 높이 + 12) 아래. 그 띠 안의 요소에 초점이 가면
+    // 브라우저가 「머리줄에 가렸다」며 창을 올려 비모달 팝오버가 닫힌다(390 · 숨은 스위치 input은 글보다 몇 px 위 — FOCUS_GAP)
+    const header =
+      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
+      0
+    const minTop = Math.max(cr.top + pad, header + FOCUS_GAP)
+    // 아래가 넘치면 내리되 위가 한계 밖으로 나가지 않을 만큼만 · 위가 이미 한계 밖이면 올림
+    const down =
+      bottom > cr.bottom
+        ? Math.min(bottom - cr.bottom, top - minTop)
+        : Math.min(0, top - minTop)
+    if (down !== 0) box.scrollBy({ top: down })
   }
 }
 
@@ -632,7 +664,7 @@ function Tour({
           reveal(el, cardRef.current?.offsetHeight ?? 0, !reduced)
         }
         // 대화상자 · 팝오버 안 스크롤 몸통에서 넘친 짚은 곳(펼친 칸)을 몸통 안으로
-        for (const t of findTargets(selector)) keepInView(t, heights, !reduced)
+        keepInView(findTargets(selector), heights)
         // 볼 곳이 잠깐 사라져도(「다음」을 누르는 순간 기기 카드 팝오버가 바깥 누름으로 닫힘) 찾지 못함 판정 전까지는 밝힌 칸 · 카드 자리를 그대로 —
         // 누르는 사이 카드가 옮겨 가면 포인터를 뗀 곳이 단추 밖이라 누름이 취소된다(firefox에서 재현)
         const now = performance.now()
