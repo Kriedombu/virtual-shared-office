@@ -33,6 +33,8 @@ export async function run(ctx) {
     Object.keys(st.local).length === 0 && Object.keys(st.session).length === 0,
     `H2 1 KI-23 체험 단말 저장소가 비어 있지 않음 — ${JSON.stringify(st)}`
   )
+  // 주소로 체험을 시작해도 들어간 첫 화면이라 데모 안내가 한 번 저절로 뜸(D-093) — 보고 닫은 뒤 화면을 잰다
+  await ctx.closeAutoGuide(page)
   await ctx.fixedSize(ctx, page, "H2 K-2(주소로 체험 시작)", "door", {
     oneScreen: true,
   })

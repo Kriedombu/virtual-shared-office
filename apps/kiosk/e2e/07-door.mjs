@@ -50,6 +50,8 @@ export async function run(ctx) {
   await page.getByRole("button", { name: ctx.TRIAL_BUTTON.door }).click()
   const loading = page.locator('[data-part="door-loading"]')
   await loading.waitFor()
+  // 체험 시작 직후 저절로 뜬 데모 안내(D-093)를 닫고 로딩 화면을 잰다 — 연 채면 안내가 페이지를 덮은 상태를 잼
+  await ctx.closeAutoGuide(page)
   ctx.check(
     (await loading.getAttribute("aria-label")) === "현황을 불러오는 중입니다" ||
       (await loading.innerText()).includes("현황을 불러오는 중입니다"),

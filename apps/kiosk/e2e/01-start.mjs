@@ -106,15 +106,25 @@ function checkShell(ctx, s, where) {
   )
 }
 
-/** 데모 안내 Drawer(D2) — 시나리오 셋 · 개발 기록 없음(D-065 — 판정 표 링크 · 판정 ID · 「확인할 것」) · 닫기 */
-async function demoGuide(ctx, page, where) {
-  await page.locator('[data-part="demo-guide-open"]').click()
-  const drawer = page.locator('[data-part="demo-drawer"]')
+/**
+ * 데모 안내 첫 안내(D2 — 둘러보기 D-077) — 시나리오 넷(지금 상태 · 현장 예약 · 입주자 웹 반영 · 더 보기 — apps/kiosk/src/frame/guide.ts · D-095) ·
+ * 개발 기록 없음(D-065 — 판정 표 링크 · 판정 ID · 「확인할 것」) · 닫기. auto면 등록 · 체험 시작 직후 저절로 뜬 것(D-093)을 본다
+ */
+async function demoGuide(ctx, page, where, { auto = false } = {}) {
+  const drawer = page.locator('[data-part="tour-card"]')
+  if (auto)
+    await ctx.waitFor(
+      `${where} KI-1 체험 시작 뒤 데모 안내가 저절로 열림(D-093)`,
+      async () => (await drawer.count()) > 0
+    )
+  else await page.locator('[data-part="demo-guide-open"]').click()
   await drawer.waitFor()
-  const scenarios = await drawer.locator("[data-scenario]").count()
+  const scenarios = await drawer
+    .locator('[data-part="tour-scenarios"] [data-scenario]')
+    .count()
   ctx.check(
-    scenarios === 3,
-    `${where} KI-1 데모 안내 시나리오 ${scenarios}(기대 3)`
+    scenarios === 4,
+    `${where} KI-1 데모 안내 시나리오 ${scenarios}(기대 4)`
   )
   const text = await drawer.innerText()
   const hrefs = await drawer
@@ -125,8 +135,7 @@ async function demoGuide(ctx, page, where) {
       !hrefs.some((h) => /docs\/judgement|github\.com/.test(h)),
     `${where} KI-1 D-065 데모 안내에 개발 기록이 남음`
   )
-  await page.keyboard.press("Escape")
-  await drawer.waitFor({ state: "detached" })
+  await ctx.closeDemoGuide(page)
 }
 
 export async function run(ctx) {
@@ -237,7 +246,7 @@ export async function run(ctx) {
     s2.lead === "지원자 개인 데모",
     `KI-1 K-2 맨 위 줄 왼쪽 「${s2.lead}」`
   )
-  await demoGuide(ctx, page, "K-2")
+  await demoGuide(ctx, page, "K-2", { auto: true })
   const st2 = await ctx.kioskStorage(page)
   ctx.check(
     Object.keys(st2.local).length === 0 &&

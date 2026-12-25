@@ -20,10 +20,11 @@ export async function run(ctx) {
   )
   // 이름(읽는 이름)과 차례 — 단추 글에는 처리 중 글이 자리만 잡혀 있어 보이는 글 대신 역할 이름으로 찾는다
   const order = []
+  // 차례는 관리자(채움) · 운영자 · 일반 사용자(D-095 ⑥ — 데모 안내 이어 보기가 관리자로 열림 · 협업 요청 C-103)
   for (const label of [
-    "일반 사용자로 들어가기",
-    "운영자로 들어가기",
     "관리자로 들어가기",
+    "운영자로 들어가기",
+    "일반 사용자로 들어가기",
   ]) {
     const b = page.getByRole("button", { name: label, exact: true })
     ctx.check((await b.count()) === 1, `W1-1 단추 없음 — ${label}`)

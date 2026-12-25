@@ -793,8 +793,14 @@ function Tour({
         )
       }
       if (selector !== undefined) {
-        const el = findTarget(selector)
-        const lists = openedFrom(findTargets(selector)).length > 0
+        // 단계 화면(href 경로)이 아닌 곳에서는 같은 표지가 있어도 볼 곳이 없음 — 모든 화면에 있는 페이지 머리를 짚는 단계(live-refresh)가
+        // 다른 화면의 머리를 밝히고 「그 화면으로 돌아가기」가 나오지 않았다(D-104 · 웹 52 시험이 잡음)
+        const offPage =
+          href !== undefined &&
+          new URL(href, location.href).pathname !== location.pathname
+        const targetsHere = () => (offPage ? [] : findTargets(selector))
+        const el = offPage ? undefined : findTarget(selector)
+        const lists = openedFrom(targetsHere()).length > 0
         setListOpen((v) => (v === lists ? v : lists))
         // 원래 크기 카드 자리는 줄이지 않았을 때 잰 것 — 줄인 카드로 재면 겹침이 사라져 줄었다 늘었다 한다
         const cardEl = cardRef.current
@@ -821,7 +827,7 @@ function Tour({
         }
         setRaise((v) => (v === up ? v : up))
         // 짚을 곳 수가 바뀌면(「끊김」 줄이 뒤늦게 생김 · 기기가 돌아와 사라짐) 다시 한 번 화면 안으로(R-4)
-        const all = findTargets(selector)
+        const all = targetsHere()
         // 화면을 옮긴 뒤 도면이 표시 겹침을 재고 넓어지면(약 25ms 뒤) 예약한 방이 가로 밖으로 밀려나는데 짚은 곳 수는 그대로라 다시 옮기지 않았다(D-094 후속 R-8)
         const outX = !shiftedX && outsideX(all) !== undefined
         if (el !== undefined && (all.length !== revealed || outX)) {
@@ -831,7 +837,7 @@ function Tour({
           reveal(all, cardRef.current?.offsetHeight ?? 0, !reduced)
         }
         // 대화상자 · 팝오버 안 스크롤 몸통에서 넘친 짚은 곳(펼친 칸)을 몸통 안으로
-        keepInView(findTargets(selector), heights)
+        keepInView(targetsHere(), heights)
         // 볼 곳이 잠깐 사라져도(「다음」을 누르는 순간 기기 카드 팝오버가 바깥 누름으로 닫힘) 찾지 못함 판정 전까지는 밝힌 칸 · 카드 자리를 그대로 —
         // 누르는 사이 카드가 옮겨 가면 포인터를 뗀 곳이 단추 밖이라 누름이 취소된다(firefox에서 재현)
         const now = performance.now()
@@ -858,14 +864,10 @@ function Tour({
             ? lost
               ? undefined
               : prevHole
-            : holeOf(
-                targetBox(findTargets(selector)),
-                tokenPx("--kui-space-2"),
-                {
-                  width: vw,
-                  height: vh,
-                }
-              )
+            : holeOf(targetBox(targetsHere()), tokenPx("--kui-space-2"), {
+                width: vw,
+                height: vh,
+              })
         if (!settled) {
           if (!same(raw, next)) {
             raw = next

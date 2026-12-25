@@ -27,8 +27,8 @@ const OLD_FOOTER = "지원자 개인 데모 · 가상 공유오피스 IoT 기기
 const RESET = "되돌리는 법: 매일 04:00(한국 시간)"
 const SCENARIOS = [
   "① 실시간 관제",
-  "② 명령과 실제 상태",
-  "③ 사용자 웹 → 관리자 웹 → 키오스크 반영",
+  "② 명령 · 끊김과 실제 상태",
+  "③ 입주자 웹 → 관리자 웹 → 키오스크 반영",
 ]
 
 async function render(ctx, page, where) {
@@ -141,6 +141,16 @@ async function shellAt(ctx, page, where, tones) {
         1,
       `W1-12 ${where} 드로어에 메뉴 ${label} 없음`
     )
+  // 창을 줄이면 마우스 아래로 도면 기기 점이 와 툴팁이 열릴 수 있고, 열린 툴팁은 첫 Esc를 먼저 받아 자기만 닫는다(React Aria · WCAG 1.4.13 —
+  // 닫힘 지연 0.5초 안에 누르면 Drawer가 남음 · kriedombu-ui 요청 K-39). 사람처럼 툴팁이 닫힌 뒤 Esc로 Drawer를 닫는지 본다
+  await ctx.waitFor(`W1-12 ${where} 툴팁 닫힘 · 초점이 드로어 안`, () =>
+    page.evaluate(
+      () =>
+        document.querySelector('[role="tooltip"]') === null &&
+        document.activeElement?.closest('[role="dialog"][aria-label="메뉴"]') !=
+          null
+    )
+  )
   await page.keyboard.press("Escape")
   await drawer.waitFor({ state: "detached" })
   await page.setViewportSize({ width: 1280, height })
@@ -148,7 +158,7 @@ async function shellAt(ctx, page, where, tones) {
   await render(ctx, page, where)
 }
 
-/** 저장 키(닫음 기억)의 값 */
+/** 저장 키(오늘 하루 보지 않기 — hide:<한국 날짜>)의 값 */
 const remembered = (ctx, page) =>
   page.evaluate((k) => localStorage.getItem(k), ctx.DEMO_GUIDE_CLOSED.key)
 
@@ -160,7 +170,7 @@ export async function run(ctx) {
   await render(ctx, page, "S-1")
   await ctx.signIn(page, ctx.base, "admin")
 
-  // ── W1-11 W-1 첫 방문 — 서랍이 저절로 한 번 열림 · 닫으면 이 브라우저에 기억 ──
+  // ── W1-11 W-1 첫 방문 — 첫 안내가 저절로 열림 · 「닫기」는 이 탭에서만(D-092 — 들어올 때마다 탭 하나에 한 번 · 「오늘 하루 보지 않기」면 그날은 새 탭에서도 안 뜸) ──
   await ctx.waitFor(
     "W1-11 W-1 첫 방문 서랍 열림",
     async () => (await ctx.demoDrawer(page).count()) === 1
@@ -172,9 +182,35 @@ export async function run(ctx) {
   )
   await ctx.closeDemoGuide(page)
   ctx.check(
-    (await remembered(ctx, page)) === ctx.DEMO_GUIDE_CLOSED.value,
-    "W1-11 W-1 서랍을 닫았는데 이 브라우저에 기억하지 않았다"
+    (await remembered(ctx, page)) === null,
+    `W1-11 W-1 「닫기」가 오늘 하루 보지 않기로 남음 — ${await remembered(ctx, page)}`
   )
+  // 같은 브라우저 새 탭 — 다시 저절로 뜸 → 「오늘 하루 보지 않기」 → 또 새 탭에서는 안 뜸
+  {
+    const tab = await page.context().newPage()
+    await ctx.signIn(tab, ctx.base, "admin")
+    await ctx.waitFor(
+      "W1-11 W-1 새 탭에서 첫 안내가 다시 저절로 열림",
+      async () => (await ctx.demoDrawer(tab).count()) === 1
+    )
+    await ctx.demoDrawer(tab).locator('[data-part="tour-hide-today"]').click()
+    await ctx.demoDrawer(tab).waitFor({ state: "detached" })
+    const hidden = await remembered(ctx, tab)
+    ctx.check(
+      hidden?.startsWith(ctx.DEMO_GUIDE_CLOSED.prefix) === true,
+      `W1-11 W-1 「오늘 하루 보지 않기」를 기억하지 않음 — ${hidden}`
+    )
+    await tab.close()
+    const again = await page.context().newPage()
+    await ctx.signIn(again, ctx.base, "admin")
+    await ctx.waitLive(again)
+    await again.waitForTimeout(1_500)
+    ctx.check(
+      (await ctx.demoDrawer(again).count()) === 0,
+      "W1-11 W-1 「오늘 하루 보지 않기」 뒤 새 탭에서 첫 안내가 또 열림"
+    )
+    await again.close()
+  }
 
   // ── W1-12 사이드 · 상단 바 ──
   for (const label of ["관제 대시보드", "도면 제어", "회의실 예약"])
@@ -220,7 +256,7 @@ export async function run(ctx) {
   )
   await page.keyboard.press("Escape")
 
-  // ── W1-11 머리 배지 · 단추 · 서랍 — W-1(닫음 기억 — 다시 열어도 저절로 안 열림) · 도면 제어 · 회의실 예약 ──
+  // ── W1-11 머리 배지 · 단추 · 서랍 — W-1(이 탭에서 닫음 — 다시 읽어도 저절로 안 열림) · 도면 제어 · 회의실 예약 ──
   const tones = []
   await shellAt(ctx, page, "W-1", tones)
   await page.reload()

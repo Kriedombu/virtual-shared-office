@@ -2,7 +2,13 @@
 // 판정 표 11(먼저 순서 11). 이름이 flow-helpers · flow-admin과 겹치지 않게 kiosk 쪽 이름을 쓴다(실행기가 겹침을 막음)
 // 고정 sleep 없이 사건 · 상태를 기다린다(flow-helpers waitFor). 누름은 Locator로만(실행기 정적 검사 — installSteadyClick)
 import { adminCall } from "./flow-admin.mjs"
-import { check, mqttStream, tokenOf, waitFor } from "./flow-helpers.mjs"
+import {
+  check,
+  closeDemoGuide,
+  mqttStream,
+  tokenOf,
+  waitFor,
+} from "./flow-helpers.mjs"
 
 /** 갱신 자격을 두는 sessionStorage 키(apps/kiosk/src/config.ts REFRESH_KEY와 같아야 함 — 실행기가 시작 때 맞춰 봄) */
 export const KIOSK_REFRESH_KEY = "vso-kiosk-refresh"
@@ -77,23 +83,47 @@ export async function waitStart(page, timeout = 20_000) {
     .waitFor({ timeout })
 }
 
-/** K-1에서 체험 단말로 시작 → K-2(문 앞) · K-4(층 입구) 맞춤 끝 */
-export async function startTrial(page, base, kind = "door") {
+/**
+ * 등록 · 체험 시작 직후 저절로 뜨는 데모 안내(D-093)가 열렸는지 보고 닫는다 — 열린 채 두면 어두운 막이 누름을 막아 등록 뒤 첫 누름이
+ * 모두 걸렸다(키오스크 11 · 17 — D-104). 안내 자체를 보는 시험은 guide: "keep"
+ */
+export async function closeAutoGuide(page) {
+  await waitFor(
+    "kiosk 등록 · 체험 시작 뒤 데모 안내가 저절로 열림(D-093)",
+    async () =>
+      (await page
+        .locator('[data-part="tour-card"][data-measured="true"]')
+        .count()) > 0,
+    { timeout: 10_000 }
+  )
+  await closeDemoGuide(page)
+}
+
+/** K-1에서 체험 단말로 시작 → K-2(문 앞) · K-4(층 입구) 맞춤 끝 · 저절로 뜬 안내를 닫음(guide: "keep"이면 둠) */
+export async function startTrial(page, base, kind = "door", { guide } = {}) {
   await page.goto(`${base}/`)
   await waitStart(page)
   await page.getByRole("button", { name: TRIAL_BUTTON[kind] }).click()
   await waitKiosk(page)
+  if (guide !== "keep") await closeAutoGuide(page)
 }
 
-/** K-1 등록 코드 칸에 넣고 「등록」 — 맞춤 끝까지 기다릴지는 wait */
-export async function registerCode(page, base, code, { wait = true } = {}) {
+/** K-1 등록 코드 칸에 넣고 「등록」 — 맞춤 끝까지 기다릴지는 wait(기다리면 저절로 뜬 안내를 닫음 — guide: "keep"이면 둠) */
+export async function registerCode(
+  page,
+  base,
+  code,
+  { wait = true, guide } = {}
+) {
   if (!(await page.locator('[data-part="start"]').count())) {
     await page.goto(`${base}/`)
     await waitStart(page)
   }
   await page.getByLabel("등록 코드").fill(code)
   await page.getByRole("button", { name: "등록", exact: true }).click()
-  if (wait) await waitKiosk(page)
+  if (!wait) return
+  await waitKiosk(page)
+  if (guide !== "keep") await closeAutoGuide(page)
 }
 
 /** 관리자 토큰(demo-admin) */
