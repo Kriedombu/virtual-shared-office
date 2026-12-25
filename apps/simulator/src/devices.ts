@@ -47,6 +47,12 @@ export type DeviceMessage =
 const PRUNE_INTERVAL_MS = 10_000
 
 type ActiveFault = { source: FaultSource; steps: FaultStep[] }
+/** 도는 중인 시간 단계(끊김 · 보고 멈춤 · 늦은 보고) — 끝날 때 finish · 끄면 그 자리에서 cancel */
+type RunningStep = {
+  readonly source: FaultSource
+  readonly finish: () => void
+  readonly cancel: () => void
+}
 
 export type DeviceSimDeps = {
   readonly bus: Bus
@@ -74,6 +80,12 @@ export class DeviceSim {
   /** 순서 바꿈에서 뒤 명령을 기다리는 중 → 기다림 한도 타이머 */
   private readonly holding = new Map<string, number>()
   private readonly faults = new Map<string, ActiveFault>()
+  /**
+   * 도는 중인 시간 단계 — 끝나기 전까지 「걸려 있음」으로 센다(faultState). 앞 판은 시작하는 순간 다 쓴 것으로 지워
+   * 10초 끊김 · 보고 멈춤이 도는 동안에도 화면 스위치가 곧바로 꺼졌고, 끄기를 눌러도 끝까지 돌았다
+   * (사용자 2026-12-25 「장애 주입 켜기 스위치가 안켜져」 · D-096). 끄면(clearFaults) 그 자리에서 끝냄
+   */
+  private readonly running = new Map<string, RunningStep>()
   private readonly lastReport = new Map<string, DeviceReport>()
   private readonly rng: () => number
   /** 처리한 명령 수 — 기기마다(시험의 증거: 같은 명령이 두 번 와도 한 번) */
@@ -360,8 +372,10 @@ export class DeviceSim {
 
   /** 시간으로 도는 단계(끊김 · 침묵 · 옛 보고) — 차례가 되면 곧바로 시작하고 끝나면 다음 단계로 */
   private runTimeSteps(id: string): void {
+    if (this.running.has(id)) return
     const step = this.peek(id)
-    if (step === undefined) return
+    const source = this.faults.get(id)?.source
+    if (step === undefined || source === undefined) return
     const now = this.deps.clock.now()
     if (step.kind === "disconnect") {
       this.consume(id, `${step.ms}ms 끊김`)
@@ -372,7 +386,7 @@ export class DeviceSim {
         generation: this.deps.generation,
         connected: false,
       })
-      this.deps.timers.after(step.ms, () => {
+      const back = () => {
         this.down.delete(id)
         this.send(id, {
           type: "link",
@@ -381,15 +395,15 @@ export class DeviceSim {
           connected: true,
         })
         this.pump(id)
-        this.runTimeSteps(id)
-      })
+      }
+      this.runFor(id, step.ms, { source, finish: back, cancel: back })
     } else if (step.kind === "sensorSilence") {
       this.consume(id, `${step.ms}ms 보고 멈춤`)
       this.silentUntil.set(id, now + step.ms)
-      this.deps.timers.after(step.ms, () => {
+      const speak = () => {
         this.silentUntil.delete(id)
-        this.runTimeSteps(id)
-      })
+      }
+      this.runFor(id, step.ms, { source, finish: speak, cancel: speak })
     } else if (step.kind === "lateZero") {
       // 지금 「0명」 보고를 만든다(순번은 다음 것 · 만든 때 = 지금) → ms 동안 다른 보고 없이 붙잡음 → 보냄(받은 때 − 만든 때 = ms).
       // 붙잡는 동안 보고가 없으므로 이 보고의 순번이 받은 쪽에서 가장 크다(옛 보고가 아니라 「늦은 0명」 — D-014)
@@ -407,10 +421,16 @@ export class DeviceSim {
         `0명 보고 순번 ${r.report.reportSeq}를 ${step.ms}ms 붙잡았다 보냄`
       )
       this.silentUntil.set(id, now + step.ms)
-      this.deps.timers.after(step.ms, () => {
-        this.silentUntil.delete(id)
-        this.sendReport(r.report)
-        this.runTimeSteps(id)
+      this.runFor(id, step.ms, {
+        source,
+        finish: () => {
+          this.silentUntil.delete(id)
+          this.sendReport(r.report)
+        },
+        // 끄면 붙잡은 「0명」은 버린다 — 다음 주기 보고의 순번이 더 크다
+        cancel: () => {
+          this.silentUntil.delete(id)
+        },
       })
     } else if (step.kind === "lateOldReport") {
       const old = this.lastReport.get(id)
@@ -418,11 +438,25 @@ export class DeviceSim {
         id,
         `보고 순번 ${old?.reportSeq ?? "없음"}을 ${step.ms}ms 뒤 다시 보냄`
       )
-      this.deps.timers.after(step.ms, () => {
-        if (old !== undefined) this.send(id, { type: "report", report: old })
-        this.runTimeSteps(id)
+      this.runFor(id, step.ms, {
+        source,
+        finish: () => {
+          if (old !== undefined) this.send(id, { type: "report", report: old })
+        },
+        cancel: () => {},
       })
     }
+  }
+
+  /** 시간 단계를 ms 동안 「도는 중」으로 두고, 끝나면 finish 뒤 다음 단계로(끈 뒤면 아무것도 안 함) */
+  private runFor(id: string, ms: number, entry: RunningStep): void {
+    this.running.set(id, entry)
+    this.deps.timers.after(ms, () => {
+      if (this.running.get(id) !== entry) return
+      this.running.delete(id)
+      entry.finish()
+      this.runTimeSteps(id)
+    })
   }
 
   /** 시나리오를 건다 — 「시연용」이 아닌 기기는 거절(false) */
@@ -454,15 +488,31 @@ export class DeviceSim {
   clearFaults(deviceId?: string): void {
     if (deviceId === undefined) this.faults.clear()
     else this.faults.delete(deviceId)
+    const ids =
+      deviceId === undefined
+        ? [...this.running.keys()]
+        : this.running.has(deviceId)
+          ? [deviceId]
+          : []
+    for (const id of ids) {
+      const r = this.running.get(id)
+      this.running.delete(id)
+      r?.cancel()
+    }
   }
 
   faultState(
     deviceId: string
   ): { source: FaultSource; remaining: number } | undefined {
     const f = this.faults.get(deviceId)
-    return f === undefined
-      ? undefined
-      : { source: f.source, remaining: f.steps.length }
+    const r = this.running.get(deviceId)
+    const source = f?.source ?? r?.source
+    if (source === undefined) return undefined
+    // 도는 중인 시간 단계도 끝나지 않은 단계로 센다(계약 FaultState.remaining 「남은 장애 단계 수」)
+    return {
+      source,
+      remaining: (f?.steps.length ?? 0) + (r === undefined ? 0 : 1),
+    }
   }
 
   /**

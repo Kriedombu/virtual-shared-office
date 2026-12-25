@@ -118,7 +118,7 @@ export function Start({ terminals }: { readonly terminals: TerminalStore }) {
                 {t.trialDoor}
               </Button>
               <Button
-                variant="secondary"
+                variant="outline"
                 fullWidth
                 isPending={busy === "floor"}
                 pendingLabel={t.pending}

@@ -370,7 +370,7 @@ function DoorBody({
             )}
             {actions.extend && (
               <Button
-                variant="secondary"
+                variant="outline"
                 isDisabled={locked || actions.extendBlocked !== undefined}
                 onPress={() => onOpen({ kind: "extend", n: count + 1 })}
                 data-part="extend"

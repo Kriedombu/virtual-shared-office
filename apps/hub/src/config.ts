@@ -40,5 +40,16 @@ export const doc = (path: string): string => `${urls.repo}/blob/main/${path}`
 export const demoLink = (base: string, role: string): string =>
   `${base}/?demo=${role}`
 
-/** 데스크톱 문서 docs/데스크톱.md(README 시안 A — 주제별 파일 · 한글 이름은 퍼센트 꼴) */
-export const desktopDoc = doc("docs/%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1.md")
+/** 데스크톱 문서 docs/데스크톱.md의 「빠른 시작」(README 시안 A — 주제별 파일 · 한글 이름 · 앵커는 퍼센트 꼴 · D-096) */
+export const desktopDoc = doc(
+  "docs/%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1.md#%EB%B9%A0%EB%A5%B8-%EC%8B%9C%EC%9E%91"
+)
+
+/** 데스크톱 키오스크 빠른 시작 — 붙여 넣기만으로(docs/데스크톱.md 「빠른 시작」과 같은 줄 · D-096) */
+export const desktopQuickStart = [
+  "npm install -g pnpm@11.29.1",
+  `git clone ${urls.repo}.git`,
+  "cd virtual-shared-office",
+  "pnpm install --frozen-lockfile",
+  "pnpm desktop:kiosk",
+].join("\n")

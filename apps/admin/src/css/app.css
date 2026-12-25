@@ -85,3 +85,10 @@ html[data-tour-open] {
   vertical-align: -0.2em;
   color: var(--muted);
 }
+
+/* 오늘 회의실 사용 표 「예약 대비 재실」 막대를 감싼 칸 — 표 칸 위아래 여백이 0이라 막대가 행 아래 선에 붙고, 칸 좌우 여백(8px)만으로는 끝이 붙어 보였다.
+   감싼 칸에 위아래 · 좌우 여백만 준다(Meter 부품은 덮지 않음 — 옆 꼴 선택지는 요청 장부 K-36 · D-096) */
+.vso-usage-meter {
+  padding-block: var(--kui-space-2);
+  padding-inline: var(--kui-space-1);
+}

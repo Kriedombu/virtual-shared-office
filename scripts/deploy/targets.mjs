@@ -95,5 +95,6 @@ export function crossLinks(
     VITE_ADMIN_URL: urls.admin,
     VITE_KIOSK_URL: urls.kiosk,
     VITE_MOBILE_URL: MOBILE.url,
+    VITE_HUB_URL: HUB.url,
   }
 }

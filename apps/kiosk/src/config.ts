@@ -23,9 +23,13 @@ export const adminUrl: string =
 export const mobileUrl: string =
   trim(import.meta.env.VITE_MOBILE_URL as string | undefined) ??
   "https://virtual-shared-office-mobile.vercel.app"
-/** 데스크톱 키오스크 문서(공개 레포 docs/데스크톱.md — 한글 이름은 퍼센트 꼴) */
+/** 데모 허브 — 안내 마지막 고르기 「모바일 앱으로」가 허브의 모바일 칸(QR · 설치 파일)을 엶(D-096 · 로컬에서도 공개 주소) */
+export const hubUrl: string =
+  trim(import.meta.env.VITE_HUB_URL as string | undefined) ??
+  "https://virtual-shared-office.vercel.app"
+/** 데스크톱 키오스크 문서의 「빠른 시작」(공개 레포 docs/데스크톱.md — 한글 이름 · 앵커는 퍼센트 꼴 · D-096) */
 export const desktopDocUrl =
-  "https://github.com/Kriedombu/virtual-shared-office/blob/main/docs/%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1.md"
+  "https://github.com/Kriedombu/virtual-shared-office/blob/main/docs/%EB%8D%B0%EC%8A%A4%ED%81%AC%ED%86%B1.md#%EB%B9%A0%EB%A5%B8-%EC%8B%9C%EC%9E%91"
 
 /**
  * 갱신 자격을 두는 sessionStorage 키 — 값은 갱신 자격 글 하나(D-010 5번 · KI-23 · KI-24).

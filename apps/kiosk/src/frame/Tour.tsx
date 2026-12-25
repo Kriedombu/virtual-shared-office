@@ -30,7 +30,7 @@ import {
   type Ref,
 } from "react"
 import { createPortal } from "react-dom"
-import { desktopDocUrl, mobileUrl, webUrl } from "../config.ts"
+import { desktopDocUrl, hubUrl, mobileUrl, webUrl } from "../config.ts"
 import { takeGuide } from "../guide-request.ts"
 import { storesInDesktop } from "../terminal.ts"
 import { messages } from "../messages.ts"
@@ -1263,22 +1263,32 @@ function StepCard({
   const text = stepText(step.step.id)
   const webPath = step.step.webPath
   const next = step.step.next
-  // 다른 앱 링크(새 탭) — 입주자 웹 예약은 관리자로 바로 들어가 예약 단계부터 · 모바일은 관리자로 첫 단계부터 · 데스크톱은 띄우는 법 문서(D-095).
+  // 다른 앱 링크(새 탭) — 입주자 웹 예약은 관리자로 바로 들어가 예약 단계부터(D-095).
+  // 마지막 고르기는 셋(휴대폰 화면 — 관리자로 첫 단계부터 · 모바일 앱 — 허브 모바일 칸 · 데스크톱 — 문서 빠른 시작 · D-096).
   // 데스크톱 앱(Electron) 안에서는 새 탭이 열리지 않아 두지 않는다
-  const external = storesInDesktop()
-    ? undefined
-    : next === "mobile"
-      ? { href: `${mobileUrl}/?demo=admin&tour=1`, label: tt.openMobile }
-      : next === "desktop"
-        ? { href: desktopDocUrl, label: tt.openDesktop }
-        : webPath !== undefined
-          ? {
-              href: `${webUrl}${webPath}?demo=admin&tour=flow`,
-              label: tt.openWeb,
-            }
-          : undefined
-  // 이어 보기가 주된 일인 단계(모바일 앱)는 그 단추를 채우고 다음 · 마치기는 테두리(채운 단추 하나)
-  const lead = next === "mobile" && external !== undefined
+  const inDesktop = storesInDesktop()
+  const choices =
+    !inDesktop && next === "choose"
+      ? [
+          {
+            id: "mobile-web",
+            href: `${mobileUrl}/?demo=admin&tour=1`,
+            label: tt.openMobileWeb,
+          },
+          {
+            id: "mobile-app",
+            href: `${hubUrl}/#mobile`,
+            label: tt.openMobileApp,
+          },
+          { id: "desktop", href: desktopDocUrl, label: tt.openDesktop },
+        ]
+      : []
+  const external =
+    !inDesktop && webPath !== undefined
+      ? { href: `${webUrl}${webPath}?demo=admin&tour=flow`, label: tt.openWeb }
+      : undefined
+  // 고르기가 주된 일인 단계는 첫 길(휴대폰 화면)을 채우고 다음 · 마치기는 테두리(채운 단추 하나)
+  const lead = choices.length > 0
   // 짚은 곳에서 연 팝오버(기기 카드)가 붙인 카드 자리와 겹치면 단추 줄만 — 줄인 만큼 밝힌 칸이 내려와 팝오버 안 스위치를 누를 수 있다.
   // 감추면 「다음」 · 「그만 보기」를 누를 수 없어(R-6) 단추 줄은 남긴다(D-094 후속 R-9)
   const moves = (
@@ -1327,11 +1337,34 @@ function StepCard({
           <ButtonLink
             href={external.href}
             target="_blank"
-            variant={lead ? "primary" : "outline"}
+            variant="outline"
             data-part="tour-external"
           >
             {external.label}
           </ButtonLink>
+        )}
+        {choices.length > 0 && (
+          <div
+            role="group"
+            aria-label={tt.chooseLabel}
+            data-part="tour-choices"
+          >
+            <Stack gap="tight">
+              {choices.map((c, i) => (
+                <ButtonLink
+                  key={c.id}
+                  href={c.href}
+                  target="_blank"
+                  variant={i === 0 ? "primary" : "outline"}
+                  fullWidth
+                  data-part="tour-external"
+                  data-choice={c.id}
+                >
+                  {c.label}
+                </ButtonLink>
+              ))}
+            </Stack>
+          </div>
         )}
         {footer}
       </Stack>
