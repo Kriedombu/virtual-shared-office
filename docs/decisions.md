@@ -1243,5 +1243,14 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 찾은 것: 뒤 35초 동안 10초 끊겼다 돌아온 이상은 알림 · 「n건」 · M-2 목록 어디에도 남지 않는다. 앱은 돌아와 맞춘 지금 상태만 보고(C-41 — 앱이 받은 값으로 만든 목록) 뒤에서 도는 작업이 없으므로(NT-11) 동작은 설계대로다. 그런데 M-2 글 「앱이 백그라운드에 있을 때 발생한 이상은 앱을 열면 보입니다」는 그 이상도 보인다고 말해 동작과 다름 · 판정 표 MB-35의 뜻(「백그라운드에 있던 동안은 모른다는 한 줄」)과도 다름
 - 정함(권고안 · C-109): 글을 「앱이 백그라운드에 있는 동안 생겼다가 풀린 이상은 남지 않습니다. 앱을 열 때 이어지는 이상은 다시 보입니다」로. 동작(서버 이상 기록으로 목록을 다시 짜기)은 바꾸지 않음 — 플랜에 없는 기능
 - 판정 표: 15 MB-35 · 20 NT-11 인용 글을 같이 바꿈(승인된 줄 — C-109)
-- 설치 파일에는 이 글이 채널 preview 업데이트를 올려야 들어간다 — 이번에는 웹 내보내기 · Expo Go(자체 호스팅)만 다시 배포. preview 업데이트는 C-68 ②(새 네이티브 모듈 — 다시 빌드 먼저) 차례에 함께
+- 설치 파일에는 이 글이 채널 preview 업데이트를 올려야 들어간다 — 이번에는 웹 내보내기 · Expo Go(자체 호스팅)만 다시 배포. 덧: 설치 파일(2026-12-22 빌드) 뒤에 네이티브 모듈 `@react-native-async-storage/async-storage`가 들어와(D-092 58bca85) 옛 설치 파일에 새 업데이트를 올리면 멈출 수 있음 → preview 업데이트 전에 `pnpm eas:build apk-preview`로 다시 빌드하고 docs/모바일.md 길 3 링크를 바꿈
 - ④로 넘김(이번에 찾음 · 원래 있던 실패): 모바일 `messages.test.ts` 「D-063 옛 화면 말」 4건 — 안내 글 `tour.introTabs.user` 「차례」 · `roleSteps.operator.room-chips` · `power` 「맡은」 · `roleSteps.user.power` 「까닭」(D-092 58bca85부터 · 고치기 전 판으로도 같은 4건)
+
+## D-101 Expo Go(Android)에서도 알림 — 우리 채널이 거절되면 권한은 묻고 라이브러리 기본 채널로 낸다 (2026-12-26 · 사용자 「expo go 알림이 차단되어있어서 알림이 안왔던건 아니야?」 · 「권한 허용 요청을 넣을 수는 없나?」 · 「expo go 알림 허용한 다음 알림 오는지 테스트해봐.」)
+
+- 잰 것 ①(옛 코드 · 공개 업데이트): 에뮬레이터 Expo Go 58.0.7의 알림 권한은 처음 `granted=false` · appops `ignore`. `pm grant`로 허용한 뒤 열어도 알림 탭은 「보낼 수 없습니다」 · 장애 → M-2 줄은 생기고 운영체제 알림 0 → **권한이 원인이 아님**. 옛 코드가 우리 채널(`alerts`) 만들기 거절(expo/expo#53907)을 「알림 불가」로 보고 권한도 묻지 않고 알림도 내지 않았던 것
+- 원인을 고친 자리: expo-notifications 58.1.12 `BaseNotificationBuilder` — trigger에 채널이 없으면 기본 채널 `expo_notifications_fallback_notification_channel`을 운영체제 `NotificationManager`로 바로 만듦(Expo Go에서 거절되는 채널 관리자를 거치지 않음)
+- 고침: `notify-os.native.ts` — 채널을 못 만들어도 권한을 읽고 묻는다 · 알림은 우리 채널이 있으면 `{ channelId: "alerts" }`, 없으면 `trigger: null`. 「unavailable」은 권한 읽기마저 거절될 때만(그 글도 「알림 권한을 읽지 못했습니다」로 — 「Expo Go 알려진 결함」 글 지움)
+- 잰 것 ②(고친 코드 · 맥 Metro 8090 · 에뮬레이터 Expo Go): 권한 묻지 않은 처음 상태 → 「알림 켜기」 → 시스템 권한 창 → 허용 → 장애 → 알림 「회의실 A 조명 1 연결이 끊겼습니다」(채널 expo_notifications_fallback_notification_channel). 알림을 누르면 Expo Go 첫 화면이 열림(프로젝트로 가지 않음) — Expo Go 쪽 동작으로 추정(같은 증상의 확정 기록은 못 찾음 · 포럼 보고만 · 설치 파일은 누르면 M-2 — §5-3). 앞 판 iOS 문서의 「꺼진 Expo Go는 첫 화면만」과 비슷한 꼴
+- 판정 표: 20 NT-16(승인된 줄 — C-110) · docs/모바일.md 길마다 확인 줄
+- 시험: `notify-os.native.test.ts` — 채널 거절이어도 권한을 묻고 trigger null로 냄 · 채널이 되면 그 채널로 · 채널 실패를 기억하지 않음

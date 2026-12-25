@@ -6,7 +6,8 @@
 // - 꺼진 앱을 알림으로 열었으면 시작 때 getLastNotificationResponse로 받는다
 // 🔴 이 파일의 함수는 거절(reject) · 던짐을 밖으로 내지 않는다(D-068) — 네이티브 약속 거절이 잡히지 않으면 개발 화면에 붉은 LogBox가 뜬다.
 //   Expo Go Android(SDK 58)는 알림 채널 읽기 · 쓰기가 모두 NullPointerException으로 거절된다(expo/expo#53907 — 열림 · 에뮬레이터에서 재현).
-//   문서는 「Expo Go에서 로컬 알림은 된다」고 하지만 채널이 없으면 Android 8+는 알림을 보이지 못하고 권한 창도 뜨지 않는다 → 권한을 「unavailable」로 알린다
+//   그래도 권한은 묻고(권한 창은 뜬다 — 2026-12-26 에뮬레이터에서 잼) 알림은 trigger null로 낸다 → 라이브러리 기본 채널이 운영체제
+//   NotificationManager로 바로 만들어져 알림이 뜬다(D-101). 「unavailable」은 권한 읽기마저 거절될 때만
 import * as Notifications from "expo-notifications"
 import { Linking, Platform } from "react-native"
 import { messages } from "./messages.ts"
@@ -69,34 +70,31 @@ const alertIdOf = (r: Notifications.NotificationResponse): string | null => {
 
 export const notifyOs: NotifyOs = {
   supported: true,
+  // 우리 채널을 못 만들어도(Expo Go Android) 권한은 묻는다 — 알림은 라이브러리 기본 채널로 낸다(present)
   permission: () =>
-    settle(
-      async () =>
-        (await ensureChannel())
-          ? toPermission(await Notifications.getPermissionsAsync())
-          : "unavailable",
-      "unavailable"
-    ),
-  // 채널이 없으면 권한 창이 뜨지 않는다(공식 문서) → 묻지 않고 unavailable
+    settle(async () => {
+      await ensureChannel()
+      return toPermission(await Notifications.getPermissionsAsync())
+    }, "unavailable"),
   request: () =>
-    settle(
-      async () =>
-        (await ensureChannel())
-          ? toPermission(await Notifications.requestPermissionsAsync())
-          : "unavailable",
-      "unavailable"
-    ),
+    settle(async () => {
+      await ensureChannel()
+      return toPermission(await Notifications.requestPermissionsAsync())
+    }, "unavailable"),
   openSettings: () => settle(() => Linking.openSettings(), undefined),
   present: (note) =>
     settle(async () => {
-      if (!(await ensureChannel())) return
+      // 우리 채널이 없으면 trigger null — expo-notifications가 기본 채널(expo_notifications_fallback_notification_channel)을
+      // 운영체제 NotificationManager로 바로 만들어 씀(BaseNotificationBuilder.fallbackNotificationChannel — Expo Go에서 거절되는 채널 관리자를 거치지 않음)
+      const own = await ensureChannel()
       await Notifications.scheduleNotificationAsync({
         content: {
           title: note.title,
           body: note.body,
           data: { alertId: note.alertId },
         },
-        trigger: Platform.OS === "android" ? { channelId: CHANNEL } : null,
+        trigger:
+          Platform.OS === "android" && own ? { channelId: CHANNEL } : null,
       })
     }, undefined),
   onOpen: (fn) => {
