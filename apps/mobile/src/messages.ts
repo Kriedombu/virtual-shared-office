@@ -195,7 +195,8 @@ export const messages = {
     filterLabel: "알림 거르기",
     today: "오늘",
     scope: "이 휴대폰이 연결돼 있는 동안 본 알림만 보입니다",
-    background: "앱이 백그라운드에 있을 때 발생한 이상은 앱을 열면 보입니다",
+    background:
+      "앱이 백그라운드에 있는 동안 생겼다가 풀린 이상은 남지 않습니다. 앱을 열 때 이어지는 이상은 다시 보입니다",
     loading: "알림을 불러오는 중입니다",
     empty: "오늘 이상 알림이 없습니다",
     filteredEmpty: "고른 종류의 알림이 오늘 없습니다",
