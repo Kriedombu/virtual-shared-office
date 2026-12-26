@@ -350,6 +350,50 @@ describe("재실 0명 규칙(AR-19 - AR-22)", () => {
     expect(powers(server)).toEqual(["on", "on", "on"])
   })
 
+  test("AR-20 분을 바꾼 규칙(3분)도 30초 넘게 늦은 「0명」은 셈에 쓰지 않음(late-zero 35초 — S-34 · S-49 꼴)", async () => {
+    // 09:21 — 회의실 A 예약이 시작돼 켜짐 · 사람 3명(시드)
+    const { server, clock } = await start({ periodicReports: true })
+    await walk(clock, at("09:21"))
+    expect(powers(server)).toEqual(["on", "on", "on"])
+    const token = await login(server, "demo-admin")
+    expect(
+      (
+        await put(server, token, "/api/rules/rule-empty", {
+          name: "재실 0명 3분",
+          condition: { kind: "emptyFor", minutes: 3 },
+          roomIds: ["room-a"],
+          kinds: ["light", "hvac"],
+          revision: 1,
+        })
+      ).status
+    ).toBe(200)
+    // 다음 0명 보고를 35초 붙잡았다 보냄(만든 때는 붙잡기 시작) — 붙잡은 사이 사람이 나감
+    expect(
+      (
+        await api(server, "/api/faults", {
+          token,
+          body: { deviceId: "room-a-occ", scenario: "late-zero" },
+        })
+      ).status
+    ).toBe(200)
+    const held = clock.now()
+    server.setPeople("room-a", 0)
+    await server.idle()
+    await walk(clock, held + 35_000 + 1000)
+    const late = server.world().store.occupancy.get("room-a")!
+    expect(late.count).toBe(0)
+    // 늦은 0명의 만든 때(붙잡기 시작)에서 3분 + 10초 — 늦은 보고로 셌다면 이미 껐다
+    await walk(clock, held + 3 * 60_000 + 10_000)
+    expect(emptyOffs(server)).toEqual([])
+    expect(powers(server)).toEqual(["on", "on", "on"])
+    // 그 뒤 첫 정상 보고(붙잡기 끝 + 1초 안)부터 3분이 지나면 끔 · 기록에 바뀐 규칙의 수정 순번
+    await walk(clock, held + 36_000 + 3 * 60_000 + 2000)
+    const offs = emptyOffs(server)
+    expect(offs).toMatchObject([{ ruleRevision: 2, note: "재실 0명 3분 — 끔" }])
+    expect(offs[0]!.at).toBeGreaterThanOrEqual(held + 35_000 + 3 * 60_000)
+    expect(powers(server)).toEqual(["off", "off", "off"])
+  })
+
   test("AR-21 끈 동안은 안 끔 · 다시 켠 뒤 그때부터 셈(몰아 돌리지 않음)", async () => {
     const { server, clock, token, t0 } = await emptyRoom()
     await put(server, token, "/api/rules/rule-empty/enabled", {
