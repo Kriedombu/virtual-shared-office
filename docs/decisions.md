@@ -1366,3 +1366,11 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 찾은 것: 기다림 조건 안의 `locator.innerText().catch(() => "")` — `innerText()`는 요소가 생길 때까지 기다려 빨강일 때 읽기 한 번이 수 초씩 막힘(판정은 그대로지만 실패가 늦게 드러나고 기다림 시간이 흐려짐). 자리 다섯: web e2e 28 · 64(둘) · 65(둘)
 - 고침: `scripts/lib/flow-helpers.mjs` `textNow(locator)`(지금 없으면 "" · 있으면 1초 안에 읽음) · 다섯 자리를 이것으로. 막음: 실행기 정적 검사 — 모듈에 `.innerText().catch(` 꼴이 있으면 종료 2. 위반 주입(28에 그 꼴 한 줄) → 종료 2 → 되돌림
 - 확인: 28 · 64 · 65 × chromium · firefox · webkit 모두 통과
+
+## D-113 401 뒤 다시 보내기를 packages/api 한 곳으로 — 앱마다 손으로 적은 목록이 규칙 저장을 빠뜨림 (2026-12-27 · AP-24 갈래 G 보고 · 판정 표 18 AR-37 · AR-40 9)
+
+- 찾은 것: 관리자 웹에서 실시간 연결이 새 토큰을 받기 전에 규칙을 저장하면 401 한 번으로 「규칙을 저장하지 못했습니다」 — AR-37 기대(401 → 새 토큰 → 다시)와 다름. 17 AR-37은 `401,409`도 받는 꼴이었지만 늘 연결이 먼저 토큰을 바꿔 401 길을 거치지 않아 놓침
+- 원인 꼴: web · admin · kiosk의 `renewing.ts`가 감쌀 연산을 손으로 적음 — 뒤에 생긴 연산(관리자: 규칙 · 제안 · 사용량 · 제어 기록 · 웹: 상태 · 규칙 · 장애 주입 등)이 빠짐
+- 고침: `packages/api/src/renewing.ts` 하나 — 클라이언트의 연산 모두를 감싸고 `NOT_RENEWED`(scope · listDemoAccounts · login · registerTerminal · refreshTerminal · startTrialTerminal · adminReset)만 뺌 · 앱 셋은 `@vso/api`의 `renewing`을 씀(앱 파일 지움). 새 연산은 저절로 감싸짐
+- 막음: `renewing.test.ts` — 실제 클라이언트의 연산 이름 모두로 만든 가짜에서 뺀 것 말고는 401 → renew → 같은 인자로 다시 · 뺀 이름이 클라이언트에 있는지(이름이 바뀌어 빼기가 헛도는 것) · 403은 다시 안 보냄 · AR-37 규칙 저장 · 켜고 끄기 같은 키. 17 AR-37 409 단계는 첫 저장만 처음 상태로 전 토큰으로 바꿔 `401,409` · 같은 키를 정확히 봄
+- 확인: 주입(`updateRule`을 감싸기에서 뺌) → 단위 1 · 17 종료 1 · 되돌림 → 0 · 17 동시 3 × 10번 10/10 · 토큰 관련 흐름 web 11 · admin 10 · kiosk 9(chromium) 통과 · api · web · admin · kiosk 형 검사 · 시험 · 린트 0

@@ -2,7 +2,7 @@
 import { ApiError, createApiClient, type FetchLike } from "@vso/api"
 import { expect, test } from "vitest"
 import { commandFailure } from "./errors.ts"
-import { renewing } from "../renewing.ts"
+import { renewing } from "@vso/api"
 
 const problem = (
   status: number,

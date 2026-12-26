@@ -13,7 +13,7 @@ import { requestGuide, TOUR_PARAM } from "./guide-request.ts"
 import { Door } from "./door/Door.tsx"
 import { Floor } from "./floor/Floor.tsx"
 import { Live } from "./live.ts"
-import { renewing } from "./renewing.ts"
+import { renewing } from "@vso/api"
 import { Start } from "./start/Start.tsx"
 import { TerminalStore } from "./terminal.ts"
 

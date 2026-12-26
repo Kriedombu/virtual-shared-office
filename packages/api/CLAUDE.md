@@ -12,6 +12,7 @@
 | `schema.d.ts` | 계약에서 뽑은 타입(생성 파일 — `pnpm --filter @vso/api contract:types`). 서식 · 린트에서 뺀다                                                                                                                                                                                                       | 손으로 고치기                             |
 | `types.ts`    | 계약 타입의 짧은 이름(`components["schemas"]`) · `OkBody` · `BodyOf`                                                                                                                                                                                                                                | 모양을 손으로 쓰기                        |
 | `client.ts`   | `createApiClient` — fetch 주입 · 기본 주소 · `Authorization: Bearer`만(주소 쿼리 · 오류 글에 토큰 없음) · 모든 요청 `cache: "no-store"` · 한도 10초 · 오류 꼴 `ApiError.failure.kind`(auth · forbidden · problem · network · timeout · unexpected) · `commandAttempt`(submit 새 키 · retry 같은 키) | DOM · Node 형 · 다시 보내기를 스스로 하기 |
+| `renewing.ts` | `renewing(client, renew)` — 401이면 renew 뒤 같은 인자(같은 Idempotency-Key)로 한 번 다시 · 클라이언트 연산 모두를 감싸고 `NOT_RENEWED`(토큰 받기 · 인증 없음 · scope · adminReset)만 뺌 — 앱 셋(web · admin · kiosk)이 이것 하나를 씀(D-113 · 시험 `renewing.test.ts`)                             | 앱마다 연산 목록을 손으로 적기            |
 | `keys.ts`     | 조회 키 `queryKeys` — `["vso", 주체 범위, …]` · 인증 없는 조회는 `"public"`                                                                                                                                                                                                                         |                                           |
 | `index.ts`    | 진입점 `.` — 위를 다시 내보냄 · 뼈대 자리(`describeApi` · `apiKeys`) — 앱이 아직 부름                                                                                                                                                                                                               | React 가져오기                            |
 | `hooks.ts`    | 진입점 `./hooks` — 조회 훅 · 명령 훅(`submit` · `retry`) · 끝나면(성공 · 실패 모두) 그 조회 키 무효                                                                                                                                                                                                 |                                           |
@@ -22,6 +23,6 @@
 
 ## 시험
 
-- Vitest 단위 · 가짜 fetch · 가짜 타이머: `client.test.ts`(A-6 · A-7 · A-8 · A-18 · 운영 기록 A-27) · `keys.test.ts`(A-12 · A-27) · `types.test.ts`(A-1c · A-4 — 형 검사가 판정)
+- Vitest 단위 · 가짜 fetch · 가짜 타이머: `client.test.ts`(A-6 · A-7 · A-8 · A-18 · 운영 기록 A-27) · `keys.test.ts`(A-12 · A-27) · `renewing.test.ts`(D-113 · AR-37) · `types.test.ts`(A-1c · A-4 — 형 검사가 판정)
 - `hooks.test.ts`는 `// @vitest-environment happy-dom` · `@testing-library/react` `renderHook`(A-11 · A-18). 개발 의존 `@testing-library/react` · `@testing-library/dom` · `happy-dom` · `react-dom`(catalog `web`)
 - 실제 서버에 붙이는 통합 시험은 apps/simulator `test/api-client.test.ts` · `test/contract.test.ts`

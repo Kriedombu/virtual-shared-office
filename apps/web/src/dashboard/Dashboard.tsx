@@ -97,7 +97,7 @@ export function Dashboard({
 }: {
   readonly live: Live
   readonly sessions: SessionStore
-  /** 이상 기록 REST(401이면 새 토큰으로 한 번 다시 — renewing.ts) */
+  /** 이상 기록 REST(401이면 새 토큰으로 한 번 다시 — @vso/api renewing) */
   readonly api: ApiClient
 }) {
   const state = useSyncExternalStore(live.subscribe, live.getState)

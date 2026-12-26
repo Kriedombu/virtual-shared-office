@@ -58,7 +58,7 @@ export type LiveOptions = {
   readonly httpUrl: string
   readonly wsUrl: string
   readonly terminals: TerminalStore
-  /** 단말 토큰을 싣는 REST(401이면 갱신해 한 번 다시 — renewing.ts) */
+  /** 단말 토큰을 싣는 REST(401이면 갱신해 한 번 다시 — @vso/api renewing) */
   readonly api: ApiClient
   readonly fetch?: typeof fetch
 }
@@ -410,7 +410,7 @@ export class Live {
     } catch (e) {
       this.order = finishPoll(this.order).next
       if (this.stopped) return
-      // 인증 거절은 갱신 쪽(renewing.ts · TerminalStore)이 K-1로 보낸다
+      // 인증 거절은 갱신 쪽(@vso/api renewing · TerminalStore)이 K-1로 보낸다
       if (isApiError(e) && e.failure.kind === "auth") return
       const step =
         RECONNECT_STEPS_MS[

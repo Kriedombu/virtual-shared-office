@@ -20,7 +20,7 @@ import {
   type SessionStore,
 } from "./session.ts"
 import { ReleaseNotice } from "./release-notice.tsx"
-import { renewing } from "./renewing.ts"
+import { renewing } from "@vso/api"
 import { Rooms } from "./rooms/Rooms.tsx"
 import { makePrepare } from "./shell/prep.ts"
 import { Shell } from "./shell/Shell.tsx"

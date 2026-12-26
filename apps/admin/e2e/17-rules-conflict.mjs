@@ -214,6 +214,21 @@ export async function run(ctx) {
     await openEdit(ctx, page, "rule-empty")
     await minutesInput(page).fill("33")
     const puts = watchPuts(page, "rule-empty")
+    // 처음 상태로 전의 토큰 — 첫 저장 요청만 이것으로 바꿔 「401 → 새 토큰 → 다시」 길을 반드시 거치게 함(앞 판은 실시간 연결이 먼저 토큰을 바꿔
+    // 401이 나지 않아, 규칙 저장이 다시 보내지 않는 결함을 놓쳤다 — D-113)
+    const stale = await ctx.tokenOf(ctx.api, "admin")
+    let swapped = 0
+    await page.route(/\/api\/rules\/rule-empty$/, (route) => {
+      if (route.request().method() !== "PUT" || swapped > 0)
+        return route.continue()
+      swapped += 1
+      return route.continue({
+        headers: {
+          ...route.request().headers(),
+          authorization: `Bearer ${stale}`,
+        },
+      })
+    })
     await ctx.api.adminReset(await ctx.tokenOf(ctx.api, "admin"))
     const reverted = page.locator('[data-part="rule-reverted"]')
     await reverted.waitFor({ timeout: 20_000 })
@@ -237,9 +252,12 @@ export async function run(ctx) {
     await page
       .locator('[data-part="rule-conflict"]')
       .waitFor({ timeout: 15_000 })
+    await page.unroute(/\/api\/rules\/rule-empty$/)
     ctx.check(
-      ["409", "401,409"].includes(puts.map((x) => x.status).join(",")),
-      `AR-37 저장 응답 ${puts.map((x) => x.status).join(",")}(기대 409 — 옛 토큰이면 401 → 새 토큰 → 409)`
+      swapped === 1 &&
+        puts.map((x) => x.status).join(",") === "401,409" &&
+        puts[0].key === puts[1].key,
+      `AR-37 저장 응답 ${puts.map((x) => x.status).join(",")}(기대 401,409 — 첫 요청은 처음 상태로 전 토큰 → 401 → 새 토큰으로 같은 키 다시 → 409 · 바꾼 요청 ${swapped})`
     )
     const server = await ruleOf(ctx, "rule-empty")
     ctx.check(

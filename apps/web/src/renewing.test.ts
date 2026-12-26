@@ -1,6 +1,6 @@
 import { createApiClient, type FetchLike } from "@vso/api"
 import { expect, test } from "vitest"
-import { renewing } from "./renewing.ts"
+import { renewing } from "@vso/api"
 
 test("W1-58 · W1-60 이상 기록 목록 · 확인도 401이면 새 토큰으로 같은 키 한 번 다시(예약과 같은 감싸기)", async () => {
   const sent: { path: string; auth: string | null; key: string | null }[] = []

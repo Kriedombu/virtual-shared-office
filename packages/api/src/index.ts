@@ -7,6 +7,7 @@ export const packageName = "@vso/api"
 
 export * from "./client.ts"
 export * from "./keys.ts"
+export * from "./renewing.ts"
 export type * from "./types.ts"
 
 /** 뼈대 자리(웹 · 모바일 앱이 아직 부름) — 네트워크 없이 도는 조회 하나 */
