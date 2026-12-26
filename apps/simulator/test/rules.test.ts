@@ -2,7 +2,7 @@
 // 시드 규칙 둘: rule-opening(09:00 · 매일 · 방 넷 · 조명 · 냉난방 켜기) · rule-empty(재실 0명 10분 · 방 넷 · 조명 · 냉난방 끄기)
 // 시드 예약 rsv-seed-1: 회의실 A · 뜬 때 + 20분 - + 80분
 import { describe, expect, test } from "vitest"
-import { seoulInstant } from "@vso/core"
+import { occupancyView, seoulInstant } from "@vso/core"
 import { api, login, start } from "./helpers.ts"
 import type { SimulatorServer } from "../src/server.ts"
 import type { FakeClock } from "./helpers.ts"
@@ -243,6 +243,58 @@ describe("재실 0명 규칙(AR-19 - AR-22)", () => {
     ])
   })
 
+  test("AR-20 분을 바꾼 규칙(3분)도 「알 수 없음」 동안 안 끔 · 「알 수 없음」을 지나면 셈을 다시 시작", async () => {
+    const { server, clock, token, t0 } = await emptyRoom()
+    expect(
+      (
+        await put(server, token, "/api/rules/rule-empty", {
+          name: "재실 0명 3분",
+          condition: { kind: "emptyFor", minutes: 3 },
+          roomIds: ["room-a"],
+          kinds: ["light", "hvac"],
+          revision: 1,
+        })
+      ).status
+    ).toBe(200)
+    // 재실 센서가 60초 말을 멈춤(S-36과 같은 시나리오) — 31초 뒤 「알 수 없음」
+    expect(
+      (
+        await api(server, "/api/faults", {
+          token,
+          body: { deviceId: "room-a-occ", scenario: "sensor-silence" },
+        })
+      ).status
+    ).toBe(200)
+    await walk(clock, t0 + 31_000)
+    expect(
+      occupancyView(server.world().store.occupancy.get("room-a"), clock.now())
+    ).toBe("unknown")
+    // 「0명」이 처음 보고된 때부터 3분이 지나도 끄지 않는다(그 사이 「알 수 없음」이었다)
+    await walk(clock, t0 + 3 * 60_000 + 5000)
+    expect(emptyOffs(server)).toEqual([])
+    expect(powers(server)).toEqual(["on", "on", "on"])
+    // 다시 보고가 온 때(60초 뒤)부터 새로 세어 3분 — 그때 끈다
+    await walk(clock, t0 + 60_000 + 3 * 60_000 + 5000)
+    const offs = emptyOffs(server)
+    expect(offs).toMatchObject([{ ruleRevision: 2, note: "재실 0명 3분 — 끔" }])
+    expect(offs[0]!.at).toBeGreaterThanOrEqual(t0 + 60_000 + 3 * 60_000)
+  })
+
+  test("AR-20 분을 바꾼 규칙(3분)도 손 조작이 앞서는 동안 안 끔(D-026)", async () => {
+    const { server, clock, token, t0 } = await emptyRoom()
+    await put(server, token, "/api/rules/rule-empty", {
+      name: "재실 0명 3분",
+      condition: { kind: "emptyFor", minutes: 3 },
+      roomIds: ["room-a"],
+      kinds: ["light", "hvac"],
+      revision: 1,
+    })
+    server.world().store.manualOverride.set("room-a", "rsv-seed-1")
+    await walk(clock, t0 + 6 * 60_000)
+    expect(emptyOffs(server)).toEqual([])
+    expect(powers(server)).toEqual(["on", "on", "on"])
+  })
+
   test("AR-21 끈 동안은 안 끔 · 다시 켠 뒤 그때부터 셈(몰아 돌리지 않음)", async () => {
     const { server, clock, token, t0 } = await emptyRoom()
     await put(server, token, "/api/rules/rule-empty/enabled", {
@@ -294,7 +346,92 @@ describe("재실 0명 규칙(AR-19 - AR-22)", () => {
   })
 })
 
+/** 자동화가 회의실 A 기기에 낸 명령(예약 자동화 기록 + 규칙 실행 기록) — [때, 까닭, 전원] */
+function roomACommands(server: SimulatorServer) {
+  const store = server.world().store
+  const out: [number, string, string][] = []
+  for (const e of store.automationLog)
+    if (e.roomId === "room-a")
+      for (const c of e.commands) out.push([e.at, e.kind, c.power])
+  for (const [id, r] of store.ruleRuns)
+    for (const room of r.rooms)
+      if (room.roomId === "room-a")
+        for (const c of room.commands) out.push([r.at, id, c.power])
+  return out
+}
+
+describe("예약 자동화와 맞물림(AR-23)", () => {
+  test("AR-23 영업 시작 켜기와 예약 시작 켜기가 같은 때 · 예약 종료 끄기와 0명 끄기가 겹쳐도 끝 상태가 같고 깜박임 없음 · 기록이 따로 남음", async () => {
+    // 08:50에 뜸 → 시드 예약 rsv-seed-1(회의실 A)은 09:10-10:10. 영업 시작 규칙을 09:10으로 옮겨 겹치게 한다
+    const { server, clock } = await start({
+      periodicReports: true,
+      at: at("08:50"),
+    })
+    server.setPeople("room-a", 2)
+    await server.idle()
+    const token = await login(server, "demo-admin")
+    expect(
+      (
+        await put(server, token, "/api/rules/rule-opening", {
+          ...OPENING,
+          revision: 1,
+          condition: { kind: "openingTime", time: "09:10" },
+        })
+      ).status
+    ).toBe(200)
+    await walk(clock, at("09:10:05"))
+    expect(powers(server)).toEqual(["on", "on", "on"])
+    const store = server.world().store
+    // 기록이 따로 — 예약 시작 기록 하나 · 영업 시작 규칙 실행 기록(회의실 A 칸) 하나
+    expect(
+      store.automationLog
+        .filter((e) => e.roomId === "room-a" && e.kind === "start")
+        .map((e) => e.reservationId)
+    ).toEqual(["rsv-seed-1"])
+    expect(
+      run(server, "rule-opening")?.rooms.some((x) => x.roomId === "room-a")
+    ).toBe(true)
+    // 깜박임 없음 — 켜는 때에 끄는 명령이 없다(명령은 목표 상태 「켜짐」뿐)
+    expect(roomACommands(server).map((c) => c[2])).not.toContain("off")
+    // 10:00부터 사람 0명 → 10:10 예약 종료 끄기와 재실 0명 10분 끄기가 겹침
+    await walk(clock, at("10:00"))
+    server.setPeople("room-a", 0)
+    await server.idle()
+    await walk(clock, at("10:12"))
+    expect(powers(server)).toEqual(["off", "off", "off"])
+    expect(
+      store.automationLog
+        .filter((e) => e.roomId === "room-a" && e.kind === "end")
+        .map((e) => e.reservationId)
+    ).toEqual(["rsv-seed-1"])
+    // 10:00 뒤 회의실 A에 낸 명령은 모두 「꺼짐」 — 껐다 다시 켜는 깜박임이 없다
+    expect(
+      roomACommands(server)
+        .filter((c) => c[0] >= at("10:00"))
+        .map((c) => c[2])
+    ).not.toContain("on")
+  })
+})
+
 describe("다시 뜸 · 처음 상태로(AR-24 · AR-25)", () => {
+  test("AR-24 다시 뜬 뒤 — 멈춘 사이 지난 영업 시작 09:00은 돌지 않음 · 실행 기록 없음 · 규칙은 시드", async () => {
+    // 09:00:30에 뜸(그 앞의 09:00에는 서버가 없었다)
+    const { server, clock } = await start({ at: at("09:00:30") })
+    const token = await login(server, "demo-admin")
+    expect(
+      (await rules(server, token)).map((r) => [r.id, r.revision, r.lastRun])
+    ).toEqual([
+      ["rule-opening", 1, null],
+      ["rule-empty", 1, null],
+    ])
+    // 다음 04:00 되돌림 앞까지 — 지난 09:00을 몰아 돌리지 않는다
+    await clock.advance(at("03:59", "2026-12-18") - clock.now())
+    expect(run(server, "rule-opening")).toBeUndefined()
+    expect(
+      (await rules(server, await login(server, "demo-admin")))[0]!.lastRun
+    ).toBeNull()
+  })
+
   test("AR-24 · AR-25 처음 상태로 → 새 세대 · 시드 둘로 · 편집 · 만든 규칙 · 실행 기록 사라짐 · 뜨기 전 지난 시각은 돌지 않음", async () => {
     const { server, clock, token } = await beforeOpening()
     await clock.advance(at("09:00:01") - clock.now())

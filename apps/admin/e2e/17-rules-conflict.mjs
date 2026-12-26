@@ -1,11 +1,12 @@
-// 판정 표 18 AR-9 · AR-10 · AR-26 · AR-37 — 화면 A-4 · A-5 함께 쓰는 상태 · 충돌 · 같은 키 다시 저장 · 다시 맞추는 중(크롬)
+// 판정 표 18 AR-9 · AR-10 · AR-25 · AR-26 · AR-37 — 화면 A-4 · A-5 함께 쓰는 상태 · 충돌 · 같은 키 다시 저장 · 다시 맞추는 중(크롬)
 // AR-26 관리자 문맥이 끈 규칙이 운영자 문맥의 A-4에 보임(주기 받기) · 두 문맥 모두 「여기서 바꾼 규칙은 다른 방문자에게도 적용됩니다」
 // AR-10 고치는 사이 다른 관리자가 먼저 고침(API) → 저장 409 · 서버 규칙 그대로 · 양식이 서버 값으로 다시(수정 순번 · 이름) · 「다른 사람이 먼저 고쳤습니다」
 // AR-9 저장 응답을 끊음(서버는 받음) → 「규칙을 저장하지 못했습니다」 → 값을 바꾸지 않고 다시 저장 → 같은 Idempotency-Key · 서버 수정 순번은 한 번만 오름
 // AR-37 고치는 중 다른 쪽이 처음 상태로(세대 바뀜) → 「서버가 재시작되어 저장 전 규칙이 초기 데이터로 되돌아갔습니다」 · 고치던 값 그대로 ·
 //       저장은 (실시간 연결이 새 토큰을 먼저 받지 못했으면 401 → 새 토큰 →) 시드 규칙이면 수정 순번이 달라 409(AR-10) / 만든 규칙이면 404 「그 규칙이 없습니다」 · 값 그대로
+// AR-25 A-4를 연 채 처음 상태로 → 셸 「데모가 초기화되었습니다」 · 만든 규칙이 사라지고 바꾼 0명 규칙이 시드(켜짐)로 · 서버 실행 기록 없음
 export const name =
-  "AR-9 · AR-10 · AR-26 · AR-37 자동화 규칙 충돌 · 다시 저장 · 다시 맞춤"
+  "AR-9 · AR-10 · AR-25 · AR-26 · AR-37 자동화 규칙 충돌 · 다시 저장 · 다시 맞춤 · 처음 상태로"
 export const only = "chromium"
 
 async function rulesOf(ctx) {
@@ -295,7 +296,86 @@ export async function run(ctx) {
     )
     await ctx.wide(ctx, page, "AR-37 404")
   }
+
+  // ── AR-25 처음 상태로 — 붙어 있던 A-4가 다시 맞춤 · 만든 규칙 · 바꾼 값이 사라지고 시드 둘로 ──
+  {
+    const { page: list, context } = await ctx.open()
+    await ctx.adminSignIn(list, ctx.base, "admin", "/rules")
+    const { token, rules } = await rulesOf(ctx)
+    const base = rules.find((r) => r.id === "rule-empty")
+    const made = await ctx.adminCall(ctx.sim.simUrl, "POST", "/rules", {
+      token,
+      key: crypto.randomUUID(),
+      body: {
+        name: "처음 상태로 사라질 규칙",
+        condition: { kind: "emptyFor", minutes: 30 },
+        roomIds: base.roomIds,
+        kinds: ["light"],
+      },
+    })
+    ctx.check(made.status === 201, `AR-25 준비 — 규칙 만들기 → ${made.status}`)
+    const off = await ctx.adminCall(
+      ctx.sim.simUrl,
+      "PUT",
+      "/rules/rule-empty/enabled",
+      {
+        token,
+        key: crypto.randomUUID(),
+        body: { revision: base.revision, enabled: false },
+      }
+    )
+    ctx.check(off.status === 200, `AR-25 준비 — 0명 규칙 끄기 → ${off.status}`)
+    const madeRow = list.locator(
+      `[data-part="rules-table"] [data-part="rule-switch"][data-rule="${made.body.id}"]`
+    )
+    await ctx.waitFor(
+      "AR-25 준비 — A-4에 만든 규칙 · 꺼진 0명 규칙",
+      async () =>
+        (await madeRow.count()) > 0 &&
+        !(await switchOf(list, "rule-empty").isChecked()),
+      { timeout: 15_000 }
+    )
+    ctx.check(
+      (await list.locator('[data-part="generation-changed"]').count()) === 0,
+      "AR-25 준비 — 처음 상태로 전에 초기화 안내가 있음"
+    )
+    await ctx.api.adminReset(await ctx.tokenOf(ctx.api, "admin"))
+    await ctx.waitFor(
+      "AR-25 A-4 「데모가 초기화되었습니다」",
+      async () =>
+        (
+          await list
+            .locator('[data-part="generation-changed"]')
+            .filter({ visible: true })
+            .allInnerTexts()
+        ).some((t) => t.includes("데모가 초기화되었습니다")),
+      { timeout: 20_000 }
+    )
+    await ctx.waitFor(
+      "AR-25 A-4가 시드 둘로 다시 맞춤(만든 규칙 사라짐 · 0명 규칙 켜짐)",
+      async () =>
+        (await madeRow.count()) === 0 &&
+        (await switchOf(list, "rule-empty").isChecked()),
+      { timeout: 15_000 }
+    )
+    // 시드 영업 시작 규칙은 실행기가 새 세대마다 끈다(openingRule — 수정 순번 2) · 0명 규칙은 시드 그대로(수정 순번 1 · 켜짐)
+    const after = await rulesOf(ctx)
+    const seen = after.rules.map((r) => [
+      r.id,
+      r.lastRun,
+      ...(r.id === "rule-empty" ? [r.revision, r.enabled] : []),
+    ])
+    ctx.check(
+      JSON.stringify(seen) ===
+        JSON.stringify([
+          ["rule-opening", null],
+          ["rule-empty", null, 1, true],
+        ]),
+      `AR-25 처음 상태로 뒤 서버 규칙 — ${JSON.stringify(seen)}`
+    )
+    await context.close()
+  }
   ctx.note(
-    "AR-26 두 문맥(관리자 끔 → 운영자 A-4) / AR-10 API로 먼저 고침 / AR-9 page.route — route.fetch 뒤 abort / AR-37 adminReset(시드 409 · 만든 규칙 404)"
+    "AR-26 두 문맥(관리자 끔 → 운영자 A-4) / AR-10 API로 먼저 고침 / AR-9 page.route — route.fetch 뒤 abort / AR-37 adminReset(시드 409 · 만든 규칙 404) / AR-25 A-4를 연 채 adminReset"
   )
 }
