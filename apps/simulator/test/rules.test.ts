@@ -147,20 +147,34 @@ describe("영업 시작 규칙(AR-14 - AR-18)", () => {
 
   test("AR-17 오늘 이미 지난 시각으로 고치면 오늘은 돌지 않음", async () => {
     const { server, clock, token } = await beforeOpening()
-    await put(server, token, "/api/rules/rule-opening/enabled", {
-      revision: 1,
-      enabled: false,
-    })
+    expect(
+      (
+        await put(server, token, "/api/rules/rule-opening/enabled", {
+          revision: 1,
+          enabled: false,
+        })
+      ).status
+    ).toBe(200)
     await clock.advance(at("09:10") - clock.now())
-    await put(server, token, "/api/rules/rule-opening/enabled", {
-      revision: 2,
-      enabled: true,
-    })
-    await put(server, token, "/api/rules/rule-opening", {
-      ...OPENING,
-      revision: 3,
-      condition: { kind: "openingTime", time: "09:05" },
-    })
+    // 08:50에 받은 토큰은 15분이 지나 끝났다 — 다시 받는다(끝난 토큰이면 401로 아무것도 바뀌지 않아 시험이 헛돈다)
+    const later = await login(server, "demo-admin")
+    expect(
+      (
+        await put(server, later, "/api/rules/rule-opening/enabled", {
+          revision: 2,
+          enabled: true,
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await put(server, later, "/api/rules/rule-opening", {
+          ...OPENING,
+          revision: 3,
+          condition: { kind: "openingTime", time: "09:05" },
+        })
+      ).status
+    ).toBe(200)
     // 다음 04:00 되돌림 앞까지 — 오늘 09:05는 이미 지났다
     await clock.advance(at("03:59", "2026-12-18") - clock.now())
     expect(run(server, "rule-opening")).toBeUndefined()
