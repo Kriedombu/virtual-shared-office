@@ -242,6 +242,22 @@ export async function run(ctx) {
     !new URL(page.url()).searchParams.has("room"),
     `W3-65 방 상세를 닫았는데 주소에 room — ${page.url()}`
   )
+  // 주소의 방이 없으면 「이 방을 찾을 수 없습니다」 + 닫기(「방 표로」) → 주소에서 room이 빠짐
+  await ctx.openRooms(page, ctx.base, { room: "room-x" })
+  const missing = page.locator('[data-part="room-detail"][data-room="room-x"]')
+  const missingText = await missing
+    .locator('[data-part="room-not-found"]')
+    .evaluate((el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "")
+  ctx.check(
+    missingText.includes("이 방을 찾을 수 없습니다"),
+    `W3-65 주소의 방이 없음 — ${missingText}`
+  )
+  await missing.getByRole("button", { name: "방 표로", exact: true }).click()
+  await missing.waitFor({ state: "detached" })
+  ctx.check(
+    !new URL(page.url()).searchParams.has("room"),
+    `W3-65 없는 방 상세를 닫았는데 주소에 room — ${page.url()}`
+  )
 
   // ── W3-45 빈 — 시드가 없는 날(사흘 뒤)을 날짜 단추 달력(숫자 입력)으로 ──
   const later = await ctx.seoulAt(ctx.api, 3 * 24 * 60)
