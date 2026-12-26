@@ -147,6 +147,21 @@ function emailAllowed(email) {
   )
 }
 
+// 커밋 작성자 · 커밋한 사람 메일 — GitHub noreply(D-012) · 웹에서 합친 커밋의 noreply · 시험용 예시 도메인만.
+// 레포 설정 없이 전역 메일로 만든 커밋 8개가 공개 main에 올라간 사고(2026-12-24 커밋 · D-109)에서 더함. 값은 찍지 않는다(CI 로그)
+const IDENTITY_NOTE =
+  "작성자 메일이 noreply가 아님(D-012 — 레포에서 git config --local user.email 을 GitHub noreply로)"
+
+function identityAllowed(email) {
+  const e = email.trim().toLowerCase()
+  return e === "noreply" + "@" + "github" + ".com" || emailAllowed(e)
+}
+
+function identEmail(ident) {
+  const m = /<([^>]*)>/.exec(ident)
+  return m ? m[1] : ""
+}
+
 // 한국 전화번호 — 휴대폰(구분자 있거나 없음) · 지역 번호와 070(구분자 필요) · +82
 const PHONE_RULES = [
   /(?<![\d.])01[016789][-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/u,
@@ -317,6 +332,13 @@ function scanCommits(commits, compiled) {
   scannedCommits = commits.length
   for (const c of commits) {
     const short = c.slice(0, 7)
+    const [author, committer] = git(["log", "-1", "--format=%ae%x00%ce", c])
+      .trim()
+      .split("\0")
+    if (!identityAllowed(author ?? ""))
+      report(`커밋 ${short} 작성자`, IDENTITY_NOTE)
+    if (!identityAllowed(committer ?? ""))
+      report(`커밋 ${short} 커밋한 사람`, IDENTITY_NOTE)
     scanText(commitMessage(c), `커밋 ${short} 메시지`, compiled)
     const raw = git([
       "diff-tree",
@@ -389,6 +411,13 @@ function modeStaged(compiled) {
     "--diff-filter=ACMR",
   ])
   const files = parseRaw(raw)
+  // 만들기 전에 이 레포가 쓸 작성자 메일부터 — 다른 기기의 전역 메일로 만들어지는 것을 처음 자리에서 막음(D-109)
+  for (const [v, where] of [
+    ["GIT_AUTHOR_IDENT", "작성자"],
+    ["GIT_COMMITTER_IDENT", "커밋한 사람"],
+  ])
+    if (!identityAllowed(identEmail(tryGit(["var", v]) ?? "")))
+      report(`git 설정 ${where}`, IDENTITY_NOTE)
   scanFiles(files, compiled)
   gitleaks(["git", "--pre-commit", "--staged", "."], compiled)
   return `스테이징한 파일 ${files.length}개`

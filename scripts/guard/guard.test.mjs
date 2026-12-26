@@ -234,6 +234,54 @@ describe("G-4 · G-5 pre-push(--push)", () => {
   })
 })
 
+describe("G-6 작성자 메일(D-109)", () => {
+  // 합성 개인 메일 — 실행할 때 이어 붙임(레포에 메일 꼴을 적지 않음)
+  const personal = ["someone", "mail-provider.kr"].join("@")
+
+  test("G-6a 스테이징 — 이 레포 작성자 메일이 noreply가 아니면 실패 · 값은 찍지 않음", () => {
+    const dir = stagedRepo("id6a", { "a.txt": "깨끗\n" })
+    sh(dir, "git", ["config", "user.email", personal])
+    const r = guard(dir, ["--staged"])
+    assert.equal(r.code, 1)
+    assert.match(r.out, /git 설정 작성자 · 작성자 메일이 noreply가 아님/)
+    assert.ok(!r.out.includes(personal), "출력에 메일이 찍힘")
+  })
+
+  test("G-6b push — 개인 메일로 만든 커밋 하나만 가리킴 · 값은 찍지 않음", () => {
+    const remote = join(root, "id6b-remote.git")
+    sh(root, "git", ["init", "-q", "--bare", "-b", "main", remote])
+    const dir = makeRepo("id6b")
+    sh(dir, "git", ["remote", "add", "origin", remote])
+    const c0 = commit(dir, "a.txt", "하나\n", "하나")
+    sh(dir, "git", ["push", "-q", "--no-verify", "origin", "main"])
+    sh(dir, "git", ["config", "user.email", personal])
+    const c1 = commit(dir, "b.txt", "둘\n", "둘")
+    sh(dir, "git", ["config", "user.email", ["guard", "example.com"].join("@")])
+    const c2 = commit(dir, "c.txt", "셋\n", "셋")
+    const r = guard(dir, ["--push", "origin", remote], {
+      input: `refs/heads/main ${c2} refs/heads/main ${c0}\n`,
+    })
+    assert.equal(r.code, 1)
+    assert.match(
+      r.out,
+      new RegExp(`커밋 ${c1.slice(0, 7)} 작성자 · 작성자 메일이 noreply가 아님`)
+    )
+    assert.ok(!r.out.includes(c2.slice(0, 7)))
+    assert.ok(!r.out.includes(personal), "출력에 메일이 찍힘")
+  })
+
+  test("GitHub noreply는 통과", () => {
+    const dir = stagedRepo("id6c", { "a.txt": "깨끗\n" })
+    sh(dir, "git", [
+      "config",
+      "user.email",
+      ["1+someone", "users.noreply.github.com"].join("@"),
+    ])
+    const r = guard(dir, ["--staged"])
+    assert.equal(r.code, 0, r.out)
+  })
+})
+
 describe("G-5 CI(--ci)", () => {
   /** 원격(bare)에 main과 새 브랜치를 올리고, actions/checkout(fetch-depth 0)처럼 원격 추적 브랜치가 있는 사본을 만든다 */
   function ciSetup(name) {
