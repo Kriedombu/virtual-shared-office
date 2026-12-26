@@ -55,6 +55,7 @@ import {
   TOUR_PARAM,
   askedIndex,
   holeOf,
+  isSettled,
   placeCard,
   tourSelector,
   tourSteps,
@@ -869,9 +870,17 @@ function Tour({
           }
           if (
             lost ||
-            (el !== undefined &&
-              foundAt !== undefined &&
-              (now - rawSince >= STILL_MS || now - foundAt >= STILL_GIVE_MS))
+            isSettled(
+              {
+                found: el !== undefined,
+                visible: next !== undefined,
+                now,
+                rawSince,
+                foundAt,
+              },
+              STILL_MS,
+              STILL_GIVE_MS
+            )
           ) {
             settled = true
             setStill(true)

@@ -263,11 +263,11 @@ export async function run(ctx) {
   // ── AD-41 2 새로고침 뒤 고른 사용자 유지 ──
   await page.reload()
   await ctx.waitAdmin(page)
-  ctx.check(
+  // 상세 칸이 먼저 서고 사용자 내용은 응답 뒤 — 한 번 읽지 않고 기다림(D-108)
+  await ctx.waitFor("AD-41 2 새로고침 뒤 고른 사용자가 풀림", async () =>
     (await page.locator('[data-part="user-detail"]').innerText()).includes(
       "윤서진"
-    ),
-    "AD-41 2 새로고침 뒤 고른 사용자가 풀림"
+    )
   )
 
   // ── AD-41 1 다른 화면 갔다 뒤로 · 앞으로 — 고른 사용자 그대로 · 표 = 서버 ──

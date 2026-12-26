@@ -190,6 +190,35 @@ if (walkBounds.length) {
   process.exit(2)
 }
 
+// 화면을 연 직후(goto · reload · waitAdmin 뒤 네 줄 안 · 기다림 없이) 「있음」을 count()로 한 번 읽는 단언 — count()는 기다리지 않아
+// 응답이 그려지기 전에 읽으면 빨강(관리자 16 AR-31 — CI 크롬). ctx.waitFor로 기다린다(D-108)
+const oneShotCounts = moduleFiles()
+  .filter(([, path]) => {
+    const lines = readFileSync(path, "utf8").split("\n")
+    return lines.some((l, i) => {
+      if (!/page\.(goto|reload)\(|ctx\.waitAdmin\(/.test(l)) return false
+      const win = lines.slice(i + 1, i + 5)
+      for (let j = 0; j < win.length; j += 1) {
+        if (/waitFor|ctx\.(wait|settle)|expect/.test(win[j])) return false
+        if (
+          /ctx\.check\(/.test(win[j]) &&
+          /\.count\(\)\)\s*(===\s*1|>\s*0|>=\s*1)/.test(
+            win.slice(j, j + 3).join(" ")
+          )
+        )
+          return true
+      }
+      return false
+    })
+  })
+  .map(([f]) => f)
+if (oneShotCounts.length) {
+  console.error(
+    `화면을 연 직후 「있음」을 count()로 한 번 읽는 모듈 — ctx.waitFor로 기다립니다: ${oneShotCounts.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 움직임이 끝나기를 기다리는 곳은 공용 술어 animationsDone(flow-helpers) 하나로만 — 끝없이 도는 스피너를 빼지 않은 기다림이 명령 진행 중인
 // 카드에서 명령 시간 초과(5초)까지 걸려 짧은 상태를 놓쳤다(판정 표 08 W2-32 · 26). 20-a11y-motion은 도는 움직임을 세는 시험이라 기다림이 아니다
 const MOTION_COUNT = new Set(["20-a11y-motion.mjs"])

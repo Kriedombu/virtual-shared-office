@@ -122,12 +122,14 @@ export async function run(ctx) {
       await page.goto(`${ctx.base}${path}`)
       await ctx.waitAdmin(page)
       const forbidden = page.locator('[data-part="rules-forbidden"]')
-      ctx.check(
-        (await forbidden.count()) === 1 &&
+      // 403 응답이 그려질 때까지 기다림 — 화면을 연 직후 count()로 한 번 읽어 CI에서 빨강(D-108)
+      await ctx.waitFor(
+        `AR-31 ${path} 거절 글`,
+        async () =>
+          (await forbidden.count()) === 1 &&
           (await forbidden.innerText()).includes(
             "자동화 규칙은 관리자와 운영자만 바꿀 수 있습니다"
-          ),
-        `AR-31 ${path} 거절 글`
+          )
       )
       ctx.check(
         (await switches(page).count()) === 0 &&

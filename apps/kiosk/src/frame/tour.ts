@@ -136,3 +136,24 @@ export function holeOf(
   if (bottom <= top || right <= left) return undefined
   return { top, left, width: right - left, height: bottom - top }
 }
+
+/**
+ * 멈춤 판정 — 짚은 곳이 화면에 보이고(밝힌 칸이 있음) 그 상자가 `stillMs` 그대로일 때, 또는 찾은 뒤 `giveMs`가 지났을 때(계속 움직이는 화면).
+ * 화면 밖(스크롤로 데려오는 중 — 밝힌 칸 없음)은 「그대로」로 세지 않는다: 단계를 연 지 `stillMs` 뒤에 찾으면 스크롤이 막 시작한 순간 멈춤이 나
+ * 밝힌 칸 · 카드가 움직이는 줄을 쫓아갔다(D-108 · 웹 52 firefox 부하 8번 중 3번)
+ */
+export function isSettled(
+  s: {
+    readonly found: boolean
+    readonly visible: boolean
+    readonly now: number
+    readonly rawSince: number
+    readonly foundAt: number | undefined
+  },
+  stillMs: number,
+  giveMs: number
+): boolean {
+  if (!s.found || s.foundAt === undefined) return false
+  if (s.now - s.foundAt >= giveMs) return true
+  return s.visible && s.now - Math.max(s.rawSince, s.foundAt) >= stillMs
+}

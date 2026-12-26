@@ -2222,13 +2222,22 @@ export function recordTourMotion(page) {
       if (tour && c) {
         const r = c.getBoundingClientRect()
         const hr = h?.getBoundingClientRect()
+        const id = tour.getAttribute("data-tour-step")
+        // 실패 증거 — 창 스크롤 · 옮김 표지 · 짚은 곳 첫 요소의 위 끝(밝힌 칸이 움직인 까닭을 가름)
+        const target = id
+          ? document.querySelector(`[data-tour~="${id}"]`)
+          : null
         window.__tourTrace.push({
-          id: tour.getAttribute("data-tour-step"),
+          id,
           x: r.left,
           y: r.top,
           o: Number(getComputedStyle(c).opacity),
           hx: hr ? hr.left : null,
           hy: hr ? hr.top : null,
+          sy: Math.round(scrollY),
+          m: tour.getAttribute("data-moving") === "true" ? 1 : 0,
+          ty: target ? Math.round(target.getBoundingClientRect().top) : null,
+          t: Math.round(performance.now()),
         })
       }
     }
@@ -2298,9 +2307,22 @@ export async function tourMotionProblems(page, id) {
       `${id} 카드가 앞 단계 자리에서 출발하지 않음 — 앞 ${JSON.stringify(before)} · 첫 ${JSON.stringify(first)}`
     )
   const bent = frames.filter((f) => offSegment(f, before, last) > 3)
+  // 증거 — 밝힌 칸 · 스크롤 · 옮김 표지 · 짚은 곳 위 끝이 바뀐 그림만(시각 ms)
+  const changes = frames
+    .filter(
+      (f, i) =>
+        i === 0 ||
+        f.hy !== frames[i - 1].hy ||
+        f.sy !== frames[i - 1].sy ||
+        f.m !== frames[i - 1].m ||
+        f.ty !== frames[i - 1].ty
+    )
+    .slice(0, 24)
+    .map((f) => `${f.t}:h${Math.round(f.hy ?? -1)}/s${f.sy}/m${f.m}/t${f.ty}`)
+    .join(" ")
   if (bent.length > 0)
     out.push(
-      `${id} 카드가 한 번에 옮기지 않음 — 앞 자리 → 끝 자리 선 밖 ${bent.length}그림(예 ${JSON.stringify(bent[0])} · 앞 ${JSON.stringify(before)} · 끝 ${JSON.stringify(last)})`
+      `${id} 카드가 한 번에 옮기지 않음 — 앞 자리 → 끝 자리 선 밖 ${bent.length}그림(예 ${JSON.stringify(bent[0])} · 앞 ${JSON.stringify(before)} · 끝 ${JSON.stringify(last)}) · 바뀐 그림 ${changes}`
     )
   if (before.hy !== null && last.hy !== null) {
     const ring = (f) => ({ x: f.hx, y: f.hy })
