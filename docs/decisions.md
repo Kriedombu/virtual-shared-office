@@ -1383,5 +1383,5 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 고침: ① `fetchState`가 본문까지 `stateTimeoutMs`(기본 Keep Alive 한 번 = 10초) 안에 오지 않으면 요청을 끊고(AbortSignal — 있는 환경만) 망 실패로 → 간격을 두고 다시 · 10초 넘으면 오프라인 모드(MB-53 길). packages/api 요청과 같은 경주 꼴 ② 클라이언트의 `onStateFailure` — 처음 맞추기(한 번도 실시간이 아니었을 때)의 지금 요청이 망 오류 · 시간 초과 · 5xx면만 부름. Live는 fetch를 감싸지 않고 이것으로 멈춤(W1-32 그대로) · 한 번 맞춘 뒤는 클라이언트가 스스로 다시 붙음. 형: `HttpGet` init의 `signal`은 never(DOM 형 없이 어느 fetch에나 넘김)
 - 같은 꼴 훑기: 시간 제한 없이 망 응답을 기다리는 곳 — packages/api 요청(이미 10초 경주) · web · admin · kiosk `credentials`(api 클라이언트를 거침) · MQTT 구독(연결이 닫히면 풀림 · Keep Alive가 죽은 연결을 잡음). 빈 곳은 `fetchState` 하나
 - 막음: `packages/realtime/src/state-timeout.test.ts`(다시 맞추기의 끝나지 않는 요청 → 한도 뒤 다시 → 실시간 · 늦은 옛 응답 버림 · 처음 맞추기만 알림) · `apps/mobile/src/live-reconnect.test.ts`(실제 클라이언트 + Live: 다시 붙은 뒤 망 오류 한 번 · 끝나지 않는 요청 → 서버 모드 · 처음 맞추기 실패 → 멈춤). 위반 주입: 경주 뺌 → 두 파일 빨강 · Live를 옛 꼴로 → 모바일 1 빨강 · 되돌림 → 초록 · 두 묶음 10번 10/10
-- 확인: `gate:fast` 0 · 웹 W1-32(13-state-error) 세 엔진 통과. 기기 다시 재기는 EAS 업데이트 뒤 검증기록 15 §10
+- 확인: `gate:fast` 0 · 웹 W1-32(13-state-error) 세 엔진 통과. 기기(에뮬레이터 · 설치 파일 앱 · EAS 업데이트 01a2b3f4 묶음으로 도는 것 확인 뒤) 비행기 모드 되풀이 10회 모두 스스로 「서버 연결」(고치기 전 약 40% 멈춤) — 검증기록 15 §10
 - 판정(사람): 처음 맞추기만 오류 화면으로 멈추고 다시 맞추기는 스스로 복구하는 나눔 — 협업 요청 C-118
