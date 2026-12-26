@@ -1,4 +1,4 @@
-// 판정 표 07 W1-30 · W1-31 · W1-45 — W-1 로딩 · 빈 · 넘침 자료(크롬 +3폭)
+// 판정 표 07 W1-30 · W1-31 · W1-45 — W-1 로딩 · 빈 · 넘침 자료(엔진 셋 +3폭 — W1-45 표 층이 3엔진이라 모듈째 엔진 셋 · 렌더 검사 잘린 글은 크롬)
 // 모두 /api/state 응답을 page.route로 붙잡거나 바꿔치기한다(화면 그리기만 봄 — 서버 범위 판정은 S-2 · C-10)
 // W1-30 처음 전체 상태를 받는 동안 「관제 정보를 불러오는 중입니다」 · W1-31 기기 목록이 빈 전체 상태 → 빈 글
 // W1-45 전력 「12,345.6 kW」 · 긴 방 이름 · 기기 1,000대 · 이상 기록 200건(/api/anomalies 바꿔치기 — 펼친 목록이 보조 칸 안에서 스크롤 · W1-54)
@@ -15,7 +15,6 @@ const LONG_TITLE =
 /** 서버 「HH:MM:SS+09:00」 꼴 */
 const seoul = (ms) =>
   `${new Date(ms + 9 * 3_600_000).toISOString().slice(0, 19)}+09:00`
-export const only = "chromium"
 
 const LONG_ROOM =
   "회의실 A — 창가 쪽 열두 명이 앉는 아주 긴 이름의 회의실(동쪽 구역 끝)"
@@ -210,7 +209,11 @@ export async function run(ctx) {
           ? Number(r.getAttribute("aria-rowindex"))
           : -1
       })
-    let at = await focusedRow()
+    // 초점을 준 뒤 그 행이 화면 안에 들 때까지 — 웹킷은 초점 뒤 스크롤이 늦게 끝나 한 번 읽으면 -1(밖)이 나왔다(10번에 4번)
+    let at = await ctx.waitFor("PF-24 첫 행에 초점 · 화면 안", async () => {
+      const n = await focusedRow()
+      return n > 0 ? n : false
+    })
     for (let i = 0; i < 120 && at > 0 && at < 1001; i++) {
       const before = at
       await wide.keyboard.press("PageDown")

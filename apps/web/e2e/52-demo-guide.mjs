@@ -361,6 +361,18 @@ export async function run(ctx) {
       !text.includes("관리자로 들어가면"),
       `W1-52 관리자에게 ${id} 줄 안내가 보인다`
     )
+    // 「다 봄」 체크 상자 · 판정 표 파일 링크를 두지 않는다(D-065) — 카드 글을 읽은 같은 단계에서 셈
+    const marks = await card(page).evaluate((c) => ({
+      boxes: c.querySelectorAll('input[type="checkbox"], [role="checkbox"]')
+        .length,
+      docs: [...c.querySelectorAll("a[href]")]
+        .map((a) => a.getAttribute("href"))
+        .filter((h) => /judgement|\.md([#?]|$)/.test(h)),
+    }))
+    ctx.check(
+      marks.boxes === 0 && marks.docs.length === 0,
+      `W1-52 ${id} 카드에 체크 상자 ${marks.boxes}개 · 판정 표 링크 ${marks.docs.join(" · ") || "0"}`
+    )
     if (path === undefined) {
       // 앞 단계 자리에서 가운데로 옮겨 감 — 끝 자리(밝힌 칸 없음 · 가운데)가 될 때까지
       await ctx.waitFor(`W1-52 ${id} 가운데 카드로 옮김`, async () => {
