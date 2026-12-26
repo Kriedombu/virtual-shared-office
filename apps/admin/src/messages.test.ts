@@ -208,3 +208,12 @@ test("D-065 화면 글에 내부 기록이 없다(판정 표 · 판정 ID · 검
       if (re.test(v)) found.push(`${k} 「${name}」`)
   expect(found).toEqual([])
 })
+
+// 판정 표 10 AD-78 — 둘러보기 「제어 기록」 · 「자동화 규칙」 단계 글이 규칙 이름을 어디서 보는지(제어 기록 상세의 「이유」 칸)를 적는다
+// (사용자 2026-12-26 「자동화 규칙에서 이유라는게 어디있는지 모르겠어」 · D-099)
+test("AD-78 제어 기록 · 자동화 규칙 단계 글 — 규칙 이름은 제어 기록 상세의 「이유」 칸", () => {
+  const steps = messages.guide.steps
+  expect(steps["control-log"].check).toContain("상세의 「이유」 칸")
+  expect(messages.controlLog.detail.cause).toBe("이유")
+  expect(steps["control-rules"].check).toContain("제어 기록 상세")
+})
