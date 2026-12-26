@@ -5,5 +5,12 @@
     "commit": "79db19732fe205b9bf21ed35ccef709f70fb7e9f",
     "fingerprint": "6e1e24569d0dca478316267874364fa4c7eceb4a",
     "at": "2026-12-25T21:15:25.805Z"
+  },
+  "ios-simulator": {
+    "platform": "ios",
+    "buildId": "fc5333e5-badc-4523-a5c3-972cd4cc7571",
+    "commit": "c9a63764b5f3ee92a4c26e0c2b9db256125b63c8",
+    "fingerprint": "d8e913d7b09a0a15bbf3e0a984047767c85223c9",
+    "at": "2026-12-26T20:42:04.014Z"
   }
 }
