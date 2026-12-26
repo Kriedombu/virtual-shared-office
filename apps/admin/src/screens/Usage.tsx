@@ -166,17 +166,17 @@ function UsageScreen({
         return ratio === undefined ? (
           us.noReservation
         ) : (
-          // 표 칸 위아래 여백이 0이라 막대가 행 아래 선에 붙었다 — 감싼 칸에 여백만(부품은 덮지 않음 · D-096 · 요청 장부 K-36)
-          <div className="vso-usage-meter">
-            <Meter
-              label={us.ratioName(r.name)}
-              hideLabel
-              value={ratio.value}
-              maxValue={ratio.max}
-              valueLabel={us.ratioValue(ratio.pct)}
-              data-part="usage-ratio"
-            />
-          </div>
+          // 표 행(36) 높이 그대로 — 작은 막대 + 값 오른쪽 한 줄(kriedombu-ui v0.14.0 K-36 · Carbon progress bar inline · D-099 · D-107)
+          <Meter
+            label={us.ratioName(r.name)}
+            hideLabel
+            size="sm"
+            layout="inline"
+            value={ratio.value}
+            maxValue={ratio.max}
+            valueLabel={us.ratioValue(ratio.pct)}
+            data-part="usage-ratio"
+          />
         )
       },
     },

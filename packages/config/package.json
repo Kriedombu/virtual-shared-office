@@ -31,7 +31,7 @@
     "@types/react": "catalog:web",
     "@types/react-dom": "catalog:web",
     "eslint": "catalog:",
-    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.13.0",
+    "kriedombu-ui": "github:Kriedombu/kriedombu-ui#v0.14.0",
     "react": "catalog:web",
     "react-dom": "catalog:web",
     "vitest": "catalog:"

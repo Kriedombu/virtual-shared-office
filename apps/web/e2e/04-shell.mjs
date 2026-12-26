@@ -141,14 +141,13 @@ async function shellAt(ctx, page, where, tones) {
         1,
       `W1-12 ${where} 드로어에 메뉴 ${label} 없음`
     )
-  // 창을 줄이면 마우스 아래로 도면 기기 점이 와 툴팁이 열릴 수 있고, 열린 툴팁은 첫 Esc를 먼저 받아 자기만 닫는다(React Aria · WCAG 1.4.13 —
-  // 닫힘 지연 0.5초 안에 누르면 Drawer가 남음 · kriedombu-ui 요청 K-39). 사람처럼 툴팁이 닫힌 뒤 Esc로 Drawer를 닫는지 본다
-  await ctx.waitFor(`W1-12 ${where} 툴팁 닫힘 · 초점이 드로어 안`, () =>
+  // 창을 줄이면 마우스 아래로 도면 기기 점이 와 툴팁이 열릴 수 있다 — 모달이 열리면 가려진 트리거의 툴팁은 곧바로 닫히고 첫 Esc는
+  // Drawer가 받는다(kriedombu-ui v0.14.0 K-39 · D-107). 초점이 드로어 안에 든 뒤 바로 Esc
+  await ctx.waitFor(`W1-12 ${where} 초점이 드로어 안`, () =>
     page.evaluate(
       () =>
-        document.querySelector('[role="tooltip"]') === null &&
         document.activeElement?.closest('[role="dialog"][aria-label="메뉴"]') !=
-          null
+        null
     )
   )
   await page.keyboard.press("Escape")

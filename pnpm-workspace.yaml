@@ -47,18 +47,6 @@ catalog:
   # 부품 견본 쪽 접근성 검사(판정 표 06 U-16) — [추가] Deque 공식 Playwright 통합 · 2026-12-17 npm latest(2026-11-24 공개)
   "@axe-core/playwright": 4.14.1
 
-# kriedombu-ui는 react를 peer로 두면서 @types/react는 적지 않는다 — @types/react를 peer로 붙여 쓰는 앱의 판(웹 19.2.7)을 따라가게.
-# 없으면 pnpm 숨은 공용 자리(node_modules/.pnpm/node_modules/@types/react)를 따라가는데, 그 자리는 설치 순서마다 바뀌어
-# 모바일 expo 패치 설치 뒤 모바일 판(19.3.4)이 되어 웹 형 검사가 「같은 이름의 서로 다른 타입 두 벌」로 깨졌다(D-104).
-# 출처: pnpm 문서 Working with TypeScript(packageExtensions · addMissingPeerTypes는 pnpm 12 설정이라 11에서 무시됨). kriedombu-ui 요청 K-38
-packageExtensions:
-  kriedombu-ui:
-    peerDependencies:
-      "@types/react": "*"
-    peerDependenciesMeta:
-      "@types/react":
-        optional: true
-
 # 출처: kriedombu-ui docs/getting-started.md 3장 — react-aria-components를 한 벌로(D-003)
 overrides:
   "@adobe/react-spectrum": 3.47.5

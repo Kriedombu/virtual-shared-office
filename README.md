@@ -94,7 +94,7 @@ flowchart LR
 
 | 갈래     | 쓴 것(판)                                                                                                         |
 | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| 웹       | React 19.2.8 · TypeScript 6.0.3 · Vite 8.4.4 · TanStack Query 5.108.7 · Tailwind CSS 4.3.3 · kriedombu-ui v0.13.0 |
+| 웹       | React 19.2.8 · TypeScript 6.0.3 · Vite 8.4.4 · TanStack Query 5.108.7 · Tailwind CSS 4.3.3 · kriedombu-ui v0.14.0 |
 | 실시간   | MQTT 5 over WebSocket — 화면 쪽 클라이언트는 직접 짰고(D-019) 브로커는 aedes 2.1.0 · ws 8.23.3(D-006)             |
 | 서버     | Node 26(타입 지우기로 `.ts`를 바로 실행) — REST와 MQTT를 한 포트에서                                              |
 | 앱       | Expo SDK 58 · React Native 0.88.2 · React 19.3.0([모바일](docs/모바일.md#모바일-앱appsmobile))                    |

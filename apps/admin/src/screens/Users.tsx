@@ -1,5 +1,5 @@
 // 화면 A-2 사용자 · 권한 — AdminFrame + ListDetailPage(화면 정리 A-2 · 패키지 예제 list-detail-page.tsx · 판정 표 10 AD-32-AD-41)
-// 목록: 사용자 표(이름 · 역할 · 구역 요약 · 열린 연결) — 고른 사용자는 주소 `?user=`(AD-41 점검 2) · 표 최소 폭 0(목록 칸 1280에서 590 — 장부 K-9 · K-26)
+// 목록: 사용자 표(이름 · 역할 · 구역 요약 · 열린 연결) — 고른 사용자는 주소 `?user=`(AD-41 점검 2) · 목록 칸 안 표는 칸을 따름(kriedombu-ui v0.14.0 ListDetailPage 기본 — 장부 K-9 · K-26 · D-107)
 // 상세: 이름 · 역할 → 역할 · 담당 구역(EditableSection) → 권한 표(Mark — core 권한 규칙 결과) → 활성 연결 목록
 // notice(공통 + 문구 둘 + 시드로 돌아감)는 페이지 notice 자리(v0.13.0 ListDetailPage notice — 장부 K-8 · 페이지 전체 폭이라 좁은 폭은 얼럿이 스스로 잼)
 // 운영자(판정 표 10 사람이 정할 것 4번): 목록은 REST가 403 → 요청하지 않고 ErrorState(page) 「사용자와 단말은 관리자만 볼 수 있습니다」
@@ -226,7 +226,6 @@ function AdminUsers({
         isLoading={accounts.isPending}
         loadingLabel={u.loading}
         narrow="list"
-        minWidth={0}
         data-part={accounts.isPending ? "users-loading" : "users-table"}
       />
     )

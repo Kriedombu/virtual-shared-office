@@ -8,7 +8,6 @@ import {
   type GuideStep,
   type Role,
   type ScenarioId,
-  type StepId,
 } from "./guide.ts"
 
 export type TourStep =
@@ -57,23 +56,11 @@ export function askedIndex(
   return i < 0 ? undefined : i
 }
 
-/**
- * 표지를 붙일 수 없는 곳(디자인 시스템 머리글의 meta 글 — 글만 받음)을 함께 짚는 단계 — 글이 보라고 하는 「마지막 갱신」이 막 밑이었다(D-094 시험 P-2)
- */
-// kui-allow overrides: K-40 — 페이지 머리(OverviewPage header)가 앱 표지(data-*)를 받지 않아 부품 안쪽 이름으로 짚음 · 회신 뒤 지움(D-106)
-export const PAGE_HEAD = '[data-slot="page-head"]'
-
-const EXTRA_TARGETS: Partial<Record<StepId, string>> = {
-  "live-refresh": PAGE_HEAD,
-}
-
 /** 짚을 곳을 찾는 선택자 — 웹 밖 단계는 없음 */
 export function tourSelector(step: TourStep): string | undefined {
   if (step.kind === "pointer") return OPEN_SELECTOR
   if (step.kind === "intro" || step.step.target.kind !== "web") return undefined
-  const extra = EXTRA_TARGETS[step.step.id]
-  const own = `[data-tour~="${step.step.id}"]`
-  return extra === undefined ? own : `${own},${extra}`
+  return `[data-tour~="${step.step.id}"]`
 }
 
 export type Box = {

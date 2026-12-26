@@ -168,7 +168,9 @@ export function Dashboard({
     )
 
   // 설명 한 줄(W1-53)은 늘 같은 글 · 갱신 글은 제목 줄 meta 자리(W1-22 — 설명 자리와 다름)
+  // 데모 안내 「지금 새로 고침」이 갱신 시각(meta)이 든 페이지 머리를 함께 짚음 — header의 data-*는 머리 뿌리에 붙음(kriedombu-ui v0.14.0 K-40 · D-094 시험 P-2 · D-107)
   const header = {
+    "data-tour": "live-refresh",
     title: t.title,
     description: t.description,
     meta:

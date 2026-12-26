@@ -1,8 +1,8 @@
 // 만든 파일 — 손으로 고치지 않는다. 다시 만들기 pnpm tokens:build · 검사 pnpm check:tokens(판정 표 14 · D-050)
-// 입력: kriedombu-ui v0.13.0의 tokens.json · 테마 모듈 · 시드 #28b8c5(packages/config/theme.json)
+// 입력: kriedombu-ui v0.14.0의 tokens.json · 테마 모듈 · 시드 #28b8c5(packages/config/theme.json)
 // 단위: 길이는 px 그대로(React Native 밀도 독립 화소) · 시간은 ms · 곡선은 cubic-bezier 네 수
 
-export const source = { kriedombuUi: "v0.13.0", seed: "#28b8c5" } as const
+export const source = { kriedombuUi: "v0.14.0", seed: "#28b8c5" } as const
 export const density = {
   compact: {
     "c-h": 32,

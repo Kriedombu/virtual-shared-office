@@ -1307,3 +1307,13 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
   - 다시 생기지 않게: `gate:fast`에 `check:kui`(2초)를 넣음 — 레포 CLAUDE.md 게이트 표
 - `check:secrets` 원인(거짓 양성): `pnpm eas:update`가 만든 `apps/mobile/dist-update/`(git이 무시 · 공개로 내보냄)의 source map에 라이브러리 주석의 커밋 링크 해시(16진수 40자리 — metro · react-native)와 SVG 낱말 `SourceGraphic`이 함께 있어 `sourcegraph-access-token`(낱말 + 접두사 없는 40자리)에 걸림. `.gitleaks.toml`에 그 규칙 · `apps/mobile/dist-*/` 아래 `*.map` · 접두사 없는 40자리만 허용(AND). 주입(임시 폴더 · 실행마다 무작위 값): 허용 줄 없이 셋 다 잡힘 → 허용 뒤 source map의 커밋 해시만 빠지고 `sgp_` 토큰(같은 source map) · 다른 파일의 40자리는 그대로 잡힘
 - 확인(크롬): kui 검사 0(억제 1 — K-40) · gitleaks 0 · 형 검사 · 린트 · 서식 0 · 단위 web 95 · admin 57 · kiosk 29 · 도우미를 쓰는 흐름 웹 35 · 36 · 37 · 39 · 47 · 48 · 60 · 62 + 안내 52 · 관리자 14 · 15 · 17 · 22 · 키오스크 01 통과
+
+## D-107 kriedombu-ui v0.14.0으로 한 번 올림 — 요청 묶음 E · 멈춘 요청 D의 임시 처리를 지움 · D-106의 게이트 단계 중복 고침 (2026-12-26 · kriedombu-ui 회신 전달문 · 사용자 앞서 「디자인시스템은 수정중이고」)
+
+- 판: `github:Kriedombu/kriedombu-ui#v0.14.0`(release 1670c9da) — 웹 앱 넷 · ui · config 여섯 곳 · 설치 뒤 한 벌 · peer `@types/react ^19`(K-38)로 `packageExtensions` 지움
+- 지운 임시 처리(번호 13개 · 26곳 — 웹 · 관리자 웹 · 키오스크에 같은 것 포함): K-24 예시 대화상자 `size="wide"` + 16:10 · K-25 키오스크 확인 잠금 `disabledReason` · K-26 ① 목록 칸 표 `minWidth={0}` 둘 · K-29 허브 카드 줄 `Columns align="stretch"` · K-31 허브 알림 아이콘 덮기와 억제 · K-32 안내의 window 캡처 듣개 · `data-trigger=""` · `list-dismiss.ts` · K-33 · K-35 안내 줄 `ListRow marker` · `chevron` · K-34 `keepInView` 띠 피하기 · K-36 사용 표 `Meter size="sm" layout="inline"` · K-39 시험 기다림 · K-40 대시보드 `header` `data-tour` → `kui-allow` 억제 0건. 바꾼 것 없음: K-26 ②(앱이 `hideBelow`를 쓰지 않음) · K-27 · K-37(모바일 사본이 이미 같은 꼴). K-28은 묶음 밖 — 열림. 번호마다 받은 꼴은 `docs/kriedombu-ui-요청.md` 표 끝 칸
+- 모바일 값 파일 다시 뽑음(`tokens:build`) — 판 표기 두 줄만 바뀌고 수치는 같음
+- 새로 본 것 K-41: `ListRow marker` 줄의 설명 글이 이름 시작선이 아닌 줄 맨 앞에서 시작(그림 1280 · 390) — 장부에 적고 앱은 그대로
+- D-106 고침의 결함: `gate:fast`에 `check:kui`를 넣으며 `gate:checks`의 같은 단계를 두어 `pnpm gate`가 두 번 돔 — 루트 시험 `scripts/gate-run.test.mjs`(단계 중복 금지)가 잡음(그때 workspace 시험만 돌려 놓침) → `gate:checks`에서 지움
+- 확인: 형 검사 · 린트 · 서식 · README · kui 검사(억제 0) · 단위 시험 0 · 흐름 chromium 웹 04 · 52 · 64 · 65 · 66 · 관리자 08 · 10 · 20 · 22 · 키오스크 01 · 09 · 14 · 17 통과 · 주입: 안내 뿌리 `data-react-aria-top-layer`를 빼면 웹 52 빨강(「어두운 막을 누르자 기기 카드 0개」 — 지운 window 캡처 듣개 자리를 패키지 표지 규칙이 지킴) → 되돌려 초록 · 사용 표 행 높이 36(1280 — 다른 줄과 같음) · 그림(레포 밖): 안내 줄 · 예시 대화상자 1280 · 390 · 관리자 사용 · 사용자 상세 · 허브 1280 · 820 · 390
+- 남은 재기: firefox · webkit 흐름 · 모바일 웹 · desktop은 push 뒤 CI gate(흐름 앱×엔진 아홉 · desktop)와 사람 `pnpm gate:run`이 덮음

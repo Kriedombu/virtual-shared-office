@@ -1,6 +1,6 @@
 // 화면 A-3 단말 등록 · 상태 — AdminFrame + ListDetailPage + FormDialog(코드 내주기) · ConfirmDialog(폐기 · 재발급)(화면 정리 A-3 · 판정 표 10 AD-42-AD-53)
 // 머리: 주요 액션 「등록 코드 발급」(잠기면 이유 글을 단추 아래 — ListDetailPage primaryAction · 장부 K-8) · notice(공통 + 문구 둘 + 결과 — 페이지 전체 폭)
-// 목록: 단말 표(이름 · 맡은 방 · 상태 · 마지막 갱신 · 열린 연결) — 고른 단말은 주소 `?terminal=` · 표 최소 폭 0(목록 칸 1280에서 590 — 장부 K-9 · K-26)
+// 목록: 단말 표(이름 · 맡은 방 · 상태 · 마지막 갱신 · 열린 연결) — 고른 단말은 주소 `?terminal=` · 목록 칸 안 표는 칸을 따름(kriedombu-ui v0.14.0 ListDetailPage 기본 — 장부 K-9 · K-26 · D-107)
 // 상세: 이름 · 맡은 방 · 상태 · 허용 기능(Mark) · 「폐기」 · 「재발급」 · 체험 단말이면 「초기 데이터에 고정 — 넓힐 수 없음」
 // 등록 코드는 대화상자 안 상태에만 둔다 — 닫으면 버리고(mutation.reset) 다시 보이지 않는다 · 브라우저 저장소 · 콘솔에 남기지 않는다(AD-43 · 플랜 337행)
 // 잠금: 체험 단말은 데모 배포(dist-demo)일 때만 화면이 잠근다(D-021 — 검토 모드에서는 폐기 · 재발급이 됨 · 서버는 꼴과 관계없이 DEMO_LOCKED · AD-48)
@@ -299,7 +299,6 @@ function AdminTerminals({
         isLoading={terminals.isPending}
         loadingLabel={tm.loading}
         narrow="list"
-        minWidth={0}
         data-part={
           terminals.isPending ? "terminals-loading" : "terminals-table"
         }

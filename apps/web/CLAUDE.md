@@ -1,6 +1,6 @@
 # apps/web — 사용자 웹(관제 · 제어, 회의실 예약)
 
-- 역할: 사용자 웹. React 19.2.8 · Vite · Tailwind 4.3.3 · kriedombu-ui v0.13.0. 판정 표 `docs/judgement/07-web-관제.md`(W1-1-W1-61) · `08-web-제어.md`(W2-1-W2-56) · `09-web-예약.md`(W3-1-W3-81)
+- 역할: 사용자 웹. React 19.2.8 · Vite · Tailwind 4.3.3 · kriedombu-ui v0.14.0. 판정 표 `docs/judgement/07-web-관제.md`(W1-1-W1-61) · `08-web-제어.md`(W2-1-W2-56) · `09-web-예약.md`(W3-1-W3-81)
   - 지금 있는 화면: S-1 데모 로그인(`/`) · W-1 관제 대시보드(`/dashboard`) · W-2 도면 제어(`/control` · 고른 기기는 주소 `?device=`) · W-3 회의실 예약 · 재실(`/rooms` · 고른 날짜 · 방은 주소 `?date=&room=`) · 셸(AdminFrame — 사이드 메뉴 셋 · 상단 바 · 사람 행) · 화면마다 머리의 데모 안내(배지 · 「데모 안내」 단추 → 둘러보기 — D-077) · 풀리기 전 토스트(세 화면 모두)
 - 가져다 써도 되는 것: packages/ui · api(`.` · `./hooks`) · realtime(`./browser` · `./sim`) · core · kriedombu-ui(개발 의존: packages/config)
 - 건드리면 안 되는 곳: 다른 apps/\* · packages/\*(바꿀 것이 있으면 packages를 먼저 고친다)

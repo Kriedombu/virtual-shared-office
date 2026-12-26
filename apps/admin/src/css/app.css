@@ -33,19 +33,6 @@
   outline: none;
 }
 
-/* 첫 안내 시나리오 줄의 안 본 표시(점) — 본 줄은 kriedombu-ui StatusIcon 체크(요청 장부 K-33) */
-.vso-tour-disc {
-  display: inline-block;
-  flex: none;
-  inline-size: 1em;
-  block-size: 1em;
-  background: radial-gradient(
-    circle closest-side,
-    currentcolor 40%,
-    transparent 46%
-  );
-}
-
 /* 좁은 화면의 붙인 카드 — 짚은 곳에서 연 목록 상자가 열린 동안 비켜남(목록이 카드 밑에 들어가 고를 수 없던 것 · Tour.tsx data-yield · D-094 후속 N-3) */
 .vso-tour[data-yield="true"] .vso-tour-card {
   visibility: hidden;
@@ -77,18 +64,4 @@ html[data-tour-open] {
       height var(--kui-motion-slow-01) var(--kui-ease-enter),
       opacity var(--kui-motion-moderate-01) var(--kui-ease-out);
   }
-}
-
-/* 데모 안내 시나리오 줄 이름 뒤 화살표(앱 아이콘 — D-095). 줄 끝에 둘 자리가 패키지 ListRow에 없어(좁은 부모에서 meta가 다음 줄) 이름 뒤에 둔다 — 요청 장부 K-35 */
-.vso-tour-chevron {
-  display: inline-block;
-  vertical-align: -0.2em;
-  color: var(--muted);
-}
-
-/* 오늘 회의실 사용 표 「예약 대비 재실」 막대를 감싼 칸 — 좌우만 띄운다(칸 좌우 여백 8px만으로는 끝이 붙어 보임 · D-096). Meter 부품은 덮지 않음.
-   위아래 여백은 행을 57로 키워 거둠(사용자 2026-12-26 「테이블 높이를 늘이지 않고」 · D-099) — Meter는 값 줄 + 막대가 위아래로 쌓여 40이라
-   표 행(36) 안 한 줄 꼴(값 옆 · 작은 막대)은 kriedombu-ui 요청 K-36 */
-.vso-usage-meter {
-  padding-inline: var(--kui-space-1);
 }

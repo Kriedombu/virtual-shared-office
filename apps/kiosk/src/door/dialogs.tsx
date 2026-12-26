@@ -4,7 +4,7 @@
 //   화면의 어림 시각이 서버보다 조금 늦으면 그 예약이 「다음 예약」으로 보여 길이가 모두 막혀 다시 보냄이 나가지 않았다(검증기록 11)
 // - 두 번 눌러도 요청 하나(부품의 처리 중 + 여기서 한 번 더 막음 — KI-55)
 // - 연결이 끊겼거나 다시 맞추는 중이면 보내지 않고 까닭(KI-58 · 사람이 정할 것 7번) — FormDialog 보내기 잠금(isSubmitDisabled · disabledReason — v0.13.0 · 장부 K-13)
-//   ConfirmDialog에는 까닭 칸이 없어(isConfirmDisabled뿐) 오류 자리에 미리 보이고 누르면 거절(장부 K-25)
+//   ConfirmDialog도 같은 꼴(isConfirmDisabled · disabledReason — v0.14.0 · 장부 K-25 · D-107)
 // - 보내지 않고 닫는 바닥 단추는 FormDialog 기본 「취소」 · ×는 「{제목} 닫기」(장부 K-18) — ConfirmDialog는 ×가 없어 「닫기」 그대로
 // - 서버가 거절하면 대화상자를 닫지 않고 그 까닭(서버 판정이 기준 — 화면의 사전 검사를 빼도 같은 거절)
 import {
@@ -68,12 +68,6 @@ const lockReason = (lock: Lock): string | undefined =>
     : lock === "local"
       ? door.lockedLocal
       : door.lockedOffline
-
-/** ConfirmDialog 몫 — 까닭 칸이 없어 오류 자리에(장부 K-25) */
-const lockError = (lock: Lock): DialogError | null => {
-  const why = lockReason(lock)
-  return why === undefined ? null : { title: why }
-}
 
 /** 응답의 예약 시각(ms) — 꼴이 틀리면 undefined(KI-59 「서버 500 · 꼴 → 예약하지 못했습니다」 — 틀린 꼴을 성공으로 그리지 않음) */
 function timeOf(
@@ -375,11 +369,6 @@ export function BookingConfirm({
   const c = CONFIRM[kind]
   const attempt = useAttempt()
   const confirm = async () => {
-    const locked = lockError(lock)
-    if (locked !== null) {
-      attempt.setError(locked)
-      throw new Error("locked")
-    }
     await attempt.run(
       (key) =>
         kind === "cancel"
@@ -405,7 +394,9 @@ export function BookingConfirm({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       onConfirm={confirm}
-      error={attempt.error ?? lockError(lock)}
+      isConfirmDisabled={lock !== undefined}
+      disabledReason={lockReason(lock)}
+      error={attempt.error}
       data-part={`${kind}-dialog`}
     />
   )

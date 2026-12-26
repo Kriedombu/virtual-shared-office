@@ -1,6 +1,6 @@
 # apps/kiosk — 입구 사이니지 · 키오스크 화면
 
-- 역할: 입구 사이니지 · 키오스크 화면. React 19.2.8 · Vite · Tailwind 4.3.3 · kriedombu-ui v0.13.0. 판정 표 `docs/judgement/11-kiosk.md`(KI-1-KI-77)
+- 역할: 입구 사이니지 · 키오스크 화면. React 19.2.8 · Vite · Tailwind 4.3.3 · kriedombu-ui v0.14.0. 판정 표 `docs/judgement/11-kiosk.md`(KI-1-KI-77)
   - 화면 넷(주소 이동 없음 — 단말 자격 하나에 화면 하나): K-1 시작 · 단말 등록(등록 코드 칸 · 체험 단말 단추 둘) · K-2 문 앞 현황판(1280×800) · K-3 대화상자(즉시 예약 · 연장 · 취소 · 체크인 · 지금 끝내기) · K-4 층 입구 안내(1920×1080 · 읽기 전용)
   - 라이트 고정 · `roomy` · `data-radius` base. 숨긴 탭 규칙을 쓰지 않는다(늘 보이는 화면 — KI-6)
 - 가져다 써도 되는 것: packages/ui · api(`.`) · realtime(`./browser` · `./sim`) · core · kriedombu-ui(개발 의존: packages/config). api `./hooks`는 쓰지 않는다(키오스크는 사람 세션이 없음)

@@ -30,10 +30,9 @@ import {
   Prose,
   Row,
   Stack,
-  StatusIcon,
   useReducedMotion,
 } from "kriedombu-ui"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import {
   createContext,
   useCallback,
@@ -297,9 +296,6 @@ function clippedRect(el: Element): DOMRect | undefined {
     : undefined
 }
 
-/** 몸통 안 짚은 곳 위에 남길 틈 — 스위치의 숨은 input이 글보다 위에 있어 그만큼(keepInView) */
-const FOCUS_GAP = 8
-
 /** 이번 그림에서 키가 커진 짚은 곳이 있는 몸통(keepInView) */
 const changed = new Set<HTMLElement>()
 
@@ -321,8 +317,8 @@ function scrollBodyOf(el: HTMLElement): HTMLElement | undefined {
 /**
  * 짚은 곳이 대화상자 · 팝오버 안 스크롤 몸통 밖으로 넘치면(펼친 장애 주입 칸 · 앞 명령 결과로 길어진 기기 카드) 그 몸통만 내림 — 창 스크롤은
  * 비모달 팝오버를 닫으므로 쓰지 않는다. 처음 볼 때와 키가 커질 때만(사람이 몸통을 스크롤해도 되돌리지 않음 · D-094 시험 P-1).
- * 같은 몸통 안의 짚은 곳을 모두 합친 상자로 재고 위에 몸통 안 여백만큼 틈을 둔다 — 뒤의 것(장애 주입 칸)만 맞추던 첫 판은 앞의 것(조명 스위치)을
- * 몸통 위 가장자리에 붙였고, 스위치를 누르면 React Aria가 숨은 input에 preventScroll 없이 초점을 주어 브라우저가 창까지 스크롤해 기기 카드가 닫혔다.
+ * 같은 몸통 안의 짚은 곳을 모두 합친 상자로 재고 위에 몸통 안 여백만큼 틈을 둔다(뒤의 것만 맞추면 앞의 것이 몸통 위 가장자리에 붙음).
+ * 머리줄 띠(scroll-padding) 피하기는 kriedombu-ui v0.14.0(K-34 — 팝오버 칸이 그 띠 밖에 놓임)에서 지웠다(D-107).
  * 그림마다 다시 부르므로 즉시 스크롤(부드러운 스크롤을 거듭 부르면 앞 움직임 위에 더해져 흔들림)
  */
 function keepInView(
@@ -346,12 +342,8 @@ function keepInView(
     const bottom = Math.max(...rs.map((r) => r.bottom))
     const cr = box.getBoundingClientRect()
     const pad = parseFloat(getComputedStyle(box).paddingTop) || 0
-    // 위 한계 — 몸통 안 여백 아래이면서 페이지 scroll-padding-top(kriedombu-ui 머리줄 높이 + 12) 아래. 그 띠 안의 요소에 초점이 가면
-    // 브라우저가 「머리줄에 가렸다」며 창을 올려 비모달 팝오버가 닫힌다(390 · 숨은 스위치 input은 글보다 몇 px 위 — FOCUS_GAP)
-    const header =
-      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
-      0
-    const minTop = Math.max(cr.top + pad, header + FOCUS_GAP)
+    // 위 한계 — 몸통 안 여백 아래
+    const minTop = cr.top + pad
     // 아래가 넘치면 내리되 위가 한계 밖으로 나가지 않을 만큼만 · 위가 이미 한계 밖이면 올림
     const down =
       bottom > cr.bottom
@@ -984,23 +976,11 @@ function Tour({
       )
         e.preventDefault()
     }
-    // 어두운 막에서 시작한 누름은 페이지로 보내지 않음 — kriedombu-ui 비모달 Popover(CloseOnOutsidePress)는 document 캡처 pointerdown으로 닫고
-    // React Aria 맨 위 층 표지(data-react-aria-top-layer)를 보지 않는다(요청 장부 K-32). window 캡처가 document 캡처보다 먼저 돈다
-    const hold = (e: Event) => {
-      if (
-        e.target instanceof Element &&
-        root.contains(e.target) &&
-        e.target.closest('[data-part="tour-shade"]') !== null
-      )
-        e.stopPropagation()
-    }
     root.addEventListener("wheel", stop, { passive: false })
     root.addEventListener("touchmove", stop, { passive: false })
-    addEventListener("pointerdown", hold, true)
     return () => {
       root.removeEventListener("wheel", stop)
       root.removeEventListener("touchmove", stop)
-      removeEventListener("pointerdown", hold, true)
     }
   })
 
@@ -1065,15 +1045,12 @@ function Tour({
   }
 
   return createPortal(
-    // data-react-aria-top-layer: 어두운 막 · 카드를 누른 것을 팝오버(React Aria)가 「바깥 누름」으로 보지 않음 — 밝힌 곳의 기기 카드가 닫히지 않게
+    // data-react-aria-top-layer: 어두운 막 · 카드를 누른 것을 팝오버(React Aria · kriedombu-ui v0.14.0 Popover — K-32)가 「바깥 누름」으로 보지 않음 — 밝힌 곳의 기기 카드가 닫히지 않게(D-094 · D-107)
     <div
       ref={shadeRef}
       className="vso-tour"
       data-part="tour"
       data-react-aria-top-layer=""
-      // 카드 · 막을 눌러도 밝힌 곳의 비모달 팝오버(기기 카드)가 닫히지 않게 — kriedombu-ui Popover의 바깥 누름은 [data-trigger] 안을 건너뜀(overlay/Popover.js).
-      // 카드의 「이 단계 준비」 · 「단계 목록」을 누르면 기기 카드가 닫히고 밝힌 칸이 남던 것(사용자 「5단계에서 회의실 조명 팝업이 갑자기 닫혔어」 · D-094). 패키지 고침은 요청 장부 K-32
-      data-trigger=""
       data-tour-step={step.kind === "step" ? step.step.id : step.kind}
       data-side={place.side}
       // 붙인 카드는 짚은 곳에서 연 목록이 열린 동안 비켜남(감춤 — 목록을 고르면 닫히고 카드가 돌아옴 · N-3)
@@ -1439,23 +1416,9 @@ function Intro({
               <ListRow
                 key={r.id}
                 href={scenarioHref(r.id)}
-                badge={
-                  r.done ? (
-                    <StatusIcon kind="success" size={16} />
-                  ) : (
-                    <span className="vso-tour-disc" aria-hidden="true" />
-                  )
-                }
-                title={
-                  <>
-                    {r.label}{" "}
-                    <ChevronRight
-                      className="vso-tour-chevron"
-                      size={16}
-                      aria-hidden="true"
-                    />
-                  </>
-                }
+                marker={r.done ? "check" : "disc"}
+                chevron
+                title={r.label}
                 description={`${tt.stepCount(r.count)} · ${r.done ? tt.seen : tt.unseen}`}
                 data-part="tour-scenario"
                 data-scenario={r.id}

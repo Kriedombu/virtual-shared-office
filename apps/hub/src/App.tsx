@@ -35,12 +35,7 @@ export function App() {
           title: t.hero.title,
           text: t.hero.text,
         }}
-        notice={
-          // .hub-notice — 알림 아이콘 세로 자리를 제목 줄에 맞춤(app.css · 사용자 2026-12-24 「저건 네가 수정할 수 있잖아」 · K-31 회신 뒤 지움)
-          <div className="hub-notice">
-            <ServerNotice status={status} />
-          </div>
-        }
+        notice={<ServerNotice status={status} />}
       >
         <Apps />
       </OverviewPage>

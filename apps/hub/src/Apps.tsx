@@ -1,7 +1,7 @@
 // 앱 카드 — 묶음 둘(사용자 2026-12-25 「입주자 웹, 관리자 웹, 회의실 키오스크는 웹으로 진행 가능하잖아. 이 세개를 웹으로써 한 섹션으로 묶는건」 · D-096):
 // 웹(브라우저로 바로 — 입주자 웹 · 관리자 웹 · 회의실 키오스크) · 기기 앱(모바일 — QR 옆에 길을 두어 넓게 · 데스크톱 — 빠른 시작 명령).
-// 묶음 제목은 h2(Prose) · 카드 제목은 h3. 같은 줄 카드는 높이를 맞춘다(app.css .hub-row)
-import { CodeBlock, Panel, Prose, Stack } from "kriedombu-ui"
+// 묶음 제목은 h2(Prose) · 카드 제목은 h3. 같은 줄 카드는 높이를 맞춘다(Columns align="stretch" — kriedombu-ui v0.14.0 K-29 · D-107)
+import { CodeBlock, Columns, Panel, Prose, Stack } from "kriedombu-ui"
 import { desktopQuickStart } from "./config.ts"
 import { messages } from "./messages.ts"
 import { AppButtons, type AppId, MobileWays } from "./parts.tsx"
@@ -80,27 +80,17 @@ export function Apps() {
   return (
     <>
       <Group id="group-web" title={g.web.title} text={g.web.text}>
-        <div className="hub-row">
-          <div className="hub-cell">
-            <AppPanel app="web" />
-          </div>
-          <div className="hub-cell">
-            <AppPanel app="admin" />
-          </div>
-          <div className="hub-cell">
-            <AppPanel app="kiosk" />
-          </div>
-        </div>
+        <Columns count={3} align="stretch">
+          <AppPanel app="web" />
+          <AppPanel app="admin" />
+          <AppPanel app="kiosk" />
+        </Columns>
       </Group>
       <Group id="group-devices" title={g.devices.title} text={g.devices.text}>
-        <div className="hub-row">
-          <div className="hub-cell" data-wide="">
-            <AppPanel app="mobile" />
-          </div>
-          <div className="hub-cell" data-wide="">
-            <AppPanel app="desktop" />
-          </div>
-        </div>
+        <Columns count={2} align="stretch">
+          <AppPanel app="mobile" />
+          <AppPanel app="desktop" />
+        </Columns>
       </Group>
     </>
   )
