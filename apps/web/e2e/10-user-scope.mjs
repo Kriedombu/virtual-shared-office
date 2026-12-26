@@ -131,6 +131,17 @@ export async function run(ctx) {
     !userList.includes("회의실 B"),
     `W1-25 일반 사용자 이상 목록에 범위 밖 기기 — ${userList.replace(/\s+/g, " ")}`
   )
+  // 줄마다 기기를 관리자 서버 기록으로 맞춰 봄 — 범위 밖 줄은 기기 이름 없이 그려질 수 있어 글자만으로는 못 잡는다(D-110 뒤 증거 채우기 — 서버 거르기를 빼도 글자 검사는 통과했음)
+  const adminRest = await ctx.api.anomalies(await ctx.tokenOf(ctx.api, "admin"))
+  const deviceOf = new Map(adminRest.anomalies.map((a) => [a.id, a.deviceId]))
+  const rowIds = await page
+    .locator('[data-part="anomalies-now"] [data-anomaly]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-anomaly")))
+  const outRows = rowIds.filter((id) => !visible.has(deviceOf.get(id) ?? ""))
+  ctx.check(
+    rowIds.length > 0 && outRows.length === 0,
+    `W1-25 일반 사용자 이상 목록 줄 ${rowIds.length}개 가운데 범위 밖(또는 모르는) 기기 ${outRows.length}개`
+  )
   const userRest = await ctx.api.anomalies(token)
   ctx.check(
     userRest.anomalies.every((a) => visible.has(a.deviceId)),
