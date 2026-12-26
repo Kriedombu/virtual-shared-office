@@ -10,7 +10,7 @@ export type WebSocketCtor = new (
 /** fetch — 쓰는 칸만 */
 export type FetchLike = (
   url: string,
-  init: { headers: Record<string, string>; cache: "no-store" }
+  init: { headers: Record<string, string>; cache: "no-store"; signal?: never }
 ) => Promise<{ readonly status: number; json(): Promise<unknown> }>
 
 type Globals = { WebSocket?: WebSocketCtor; fetch?: FetchLike }
@@ -28,6 +28,10 @@ export function httpGet(fetchFn?: FetchLike): HttpGet {
     const f = fetchFn ?? (globalThis as Globals).fetch
     if (f === undefined)
       return Promise.reject(new Error("fetch가 없는 환경입니다"))
-    return f(url, { headers: { ...init.headers }, cache: init.cache })
+    return f(url, {
+      headers: { ...init.headers },
+      cache: init.cache,
+      ...(init.signal === undefined ? {} : { signal: init.signal }),
+    })
   }
 }

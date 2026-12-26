@@ -167,8 +167,6 @@ export type LiveOptions = {
   readonly notify?: (note: Note) => void
 }
 
-const isStateUrl = (url: string) => /\/api\/state(?:\?|$)/.test(url)
-
 export class Live {
   private readonly opts: LiveOptions
   private client: RealtimeClient
@@ -288,19 +286,6 @@ export class Live {
   }
 
   private makeClient(): RealtimeClient {
-    const baseFetch: FetchLike =
-      this.opts.fetch ?? ((url, init) => globalThis.fetch(url, init))
-    const watched: FetchLike = (url, init) =>
-      baseFetch(url, init).then(
-        (res) => {
-          if (isStateUrl(url) && res.status >= 500) this.failState()
-          return res
-        },
-        (e: unknown) => {
-          if (isStateUrl(url)) this.failState()
-          throw e
-        }
-      )
     return (this.opts.realtime ?? createRealtime)({
       wsUrl: this.opts.wsUrl,
       httpUrl: this.opts.httpUrl,
@@ -317,7 +302,9 @@ export class Live {
         )
       },
       local: createLocalSimulator(),
-      fetch: watched,
+      ...(this.opts.fetch === undefined ? {} : { fetch: this.opts.fetch }),
+      // 처음 맞추기의 전체 상태 실패만 「기기 정보를 받지 못했습니다」 + 다시 시도로 멈춤 — 한 번 맞춘 뒤의 다시 맞추기는 클라이언트가 스스로(D-114)
+      onStateFailure: () => this.failState(),
     })
   }
 

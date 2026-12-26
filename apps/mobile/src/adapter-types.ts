@@ -3,5 +3,5 @@ import type { FetchLike, RealtimeOptions } from "@vso/realtime"
 
 export type AdapterOptions = Pick<
   RealtimeOptions,
-  "wsUrl" | "httpUrl" | "credentials" | "topics" | "local"
+  "wsUrl" | "httpUrl" | "credentials" | "topics" | "local" | "onStateFailure"
 > & { readonly fetch?: FetchLike }

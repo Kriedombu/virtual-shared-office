@@ -1374,3 +1374,14 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 고침: `packages/api/src/renewing.ts` 하나 — 클라이언트의 연산 모두를 감싸고 `NOT_RENEWED`(scope · listDemoAccounts · login · registerTerminal · refreshTerminal · startTrialTerminal · adminReset)만 뺌 · 앱 셋은 `@vso/api`의 `renewing`을 씀(앱 파일 지움). 새 연산은 저절로 감싸짐
 - 막음: `renewing.test.ts` — 실제 클라이언트의 연산 이름 모두로 만든 가짜에서 뺀 것 말고는 401 → renew → 같은 인자로 다시 · 뺀 이름이 클라이언트에 있는지(이름이 바뀌어 빼기가 헛도는 것) · 403은 다시 안 보냄 · AR-37 규칙 저장 · 켜고 끄기 같은 키. 17 AR-37 409 단계는 첫 저장만 처음 상태로 전 토큰으로 바꿔 `401,409` · 같은 키를 정확히 봄
 - 확인: 주입(`updateRule`을 감싸기에서 뺌) → 단위 1 · 17 종료 1 · 되돌림 → 0 · 17 동시 3 × 10번 10/10 · 토큰 관련 흐름 web 11 · admin 10 · kiosk 9(chromium) 통과 · api · web · admin · kiosk 형 검사 · 시험 · 린트 0
+
+## D-114 다시 붙은 뒤 「동기화하는 중」에서 멈춤 — 전체 상태 요청에 한도가 없었음 · 한 번 맞춘 뒤의 실패는 스스로 다시 (2026-12-27 · 판정 표 15 MB-53 자동 측정 · 사용자 「왜 이 상태야?」)
+
+- 찾은 것: 에뮬레이터(설치 파일 앱 · 공개 서버)에서 앱을 앞에 둔 채 비행기 모드 20초 → 끔을 되풀이하면 2-3회에 한 번 「동기화하는 중입니다」 + Skeleton에서 멈춤(4분 넘게 · 뒤로 갔다 와도 그대로). 서버 로그에 그 뒤 연결이 없음 · 콜드스타트 아님(서버는 0.1-0.4초에 답함)
+- 원인(확정): 개발 모드 기록 줄로 멈춘 순간을 찍음 — 다시 붙은 뒤 `subscribing → awaitingGeneration → fetching`까지 가고 `/api/state` 요청이 답도 오류도 없이 50초 넘게 걸림. `packages/realtime` `fetchState`에 한도가 없고 React Native Android fetch는 시간 제한이 없다(NetworkingModule 0 — 망을 껐다 켤 때 나가지 못한 요청은 끝나지 않는다는 보고). MQTT 연결은 살아 있어 다른 복구 장치도 걸리지 않음
+- 같이 고친 것: 앱 Live(모바일 · 웹)가 fetch를 감싸 `/api/state`가 한 번이라도 망 오류 · 5xx면 클라이언트를 멈추고(`failState`) 「…정보를 받지 못했습니다」 + 다시 시도를 보였다 — 다시 맞추는 도중의 일시 오류에도 손으로 다시 시도해야 했고(기기 주입으로 확인), 한도로 버린 옛 요청이 늦게 실패해도 멈췄을 것
+- 고침: ① `fetchState`가 본문까지 `stateTimeoutMs`(기본 Keep Alive 한 번 = 10초) 안에 오지 않으면 요청을 끊고(AbortSignal — 있는 환경만) 망 실패로 → 간격을 두고 다시 · 10초 넘으면 오프라인 모드(MB-53 길). packages/api 요청과 같은 경주 꼴 ② 클라이언트의 `onStateFailure` — 처음 맞추기(한 번도 실시간이 아니었을 때)의 지금 요청이 망 오류 · 시간 초과 · 5xx면만 부름. Live는 fetch를 감싸지 않고 이것으로 멈춤(W1-32 그대로) · 한 번 맞춘 뒤는 클라이언트가 스스로 다시 붙음. 형: `HttpGet` init의 `signal`은 never(DOM 형 없이 어느 fetch에나 넘김)
+- 같은 꼴 훑기: 시간 제한 없이 망 응답을 기다리는 곳 — packages/api 요청(이미 10초 경주) · web · admin · kiosk `credentials`(api 클라이언트를 거침) · MQTT 구독(연결이 닫히면 풀림 · Keep Alive가 죽은 연결을 잡음). 빈 곳은 `fetchState` 하나
+- 막음: `packages/realtime/src/state-timeout.test.ts`(다시 맞추기의 끝나지 않는 요청 → 한도 뒤 다시 → 실시간 · 늦은 옛 응답 버림 · 처음 맞추기만 알림) · `apps/mobile/src/live-reconnect.test.ts`(실제 클라이언트 + Live: 다시 붙은 뒤 망 오류 한 번 · 끝나지 않는 요청 → 서버 모드 · 처음 맞추기 실패 → 멈춤). 위반 주입: 경주 뺌 → 두 파일 빨강 · Live를 옛 꼴로 → 모바일 1 빨강 · 되돌림 → 초록 · 두 묶음 10번 10/10
+- 확인: `gate:fast` 0 · 웹 W1-32(13-state-error) 세 엔진 통과. 기기 다시 재기는 EAS 업데이트 뒤 검증기록 15 §10
+- 판정(사람): 처음 맞추기만 오류 화면으로 멈추고 다시 맞추기는 스스로 복구하는 나눔 — 협업 요청 C-118

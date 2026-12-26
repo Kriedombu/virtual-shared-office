@@ -137,6 +137,7 @@ export type LogKind =
   | "subscribeRejected"
   | "resent" // 재전송(D-010 8번)
   | "unknownCommand"
+  | "stateTimeout" // 3단계 전체 상태가 한도 안에 오지 않음 — 끊고 간격을 두고 다시(D-114)
 
 export type LogEntry = {
   readonly at: number
@@ -228,6 +229,17 @@ export type RealtimeOptions = {
   readonly connectTimeoutMs?: number
   /** 이만큼 서버에 닿지 못하면 로컬로 — 기본 Keep Alive 한 번(화면의 끊김 판정 값) */
   readonly localAfterMs?: number
+  /**
+   * 3단계 전체 상태(본문까지)를 기다리는 한도 — 기본 Keep Alive 한 번. 넘으면 요청을 끊고 망 실패로 본다(간격을 두고 다시 · 로컬로 넘어가는 셈).
+   * React Native Android의 fetch는 시간 제한이 없어(NetworkingModule 0) 망이 바뀐 순간의 요청이 끝나지 않을 수 있다(D-114)
+   */
+  readonly stateTimeoutMs?: number
+  /**
+   * 처음 맞추기(이 클라이언트가 한 번도 실시간이 아니었을 때)의 지금 전체 상태 요청이 실패하면 부른다 — 망 오류 · 시간 초과 · 5xx.
+   * 화면이 「…정보를 받지 못했습니다」 + 다시 시도를 보이고 멈출지 정한다(판정 표 07 W1-32). 한 번 맞춘 뒤의 다시 맞추기에서는
+   * 부르지 않고 끊김으로 보아 스스로 다시 붙는다(MB-53 · D-114). 끝난 · 버린 요청의 늦은 실패로는 부르지 않는다
+   */
+  readonly onStateFailure?: (failure: StateFailure) => void
   /** 잼용 — PINGREQ를 보낸 때 */
   readonly onPing?: (at: number) => void
   /** 잼용 — 실시간 단계에서 이벤트를 받은 때(묶어 적용하기 전 — 판정 표 17 PF-18 「받음」) */
@@ -235,6 +247,12 @@ export type RealtimeOptions = {
   /** 잼용 — false면 실시간 이벤트를 받는 자리에서 하나씩 적용(묶음 처리 전 꼴 · 판정 표 17 PF-25 「전」 판). 기본 true(PF-23) */
   readonly liveBatch?: boolean
 }
+
+/** 처음 맞추기의 전체 상태 실패(onStateFailure) */
+export type StateFailure =
+  | { readonly kind: "network" }
+  | { readonly kind: "timeout"; readonly ms: number }
+  | { readonly kind: "status"; readonly status: number }
 
 export type SendResult =
   | { readonly ok: true; readonly commandId: string; readonly local: boolean }
@@ -819,32 +837,69 @@ export class RealtimeClient {
     this.beginSync()
   }
 
-  /** 3단계 — REST 전체 상태(캐시 없이) */
+  /** 3단계 — REST 전체 상태(캐시 없이) · 한도(stateTimeoutMs) 안에 본문까지 오지 않으면 끊고 망 실패로 */
   private fetchState(round: number): void {
     if (round !== this.round) return
     this.commit({ phase: "fetching" })
+    const limit = this.opts.stateTimeoutMs ?? this.keepaliveS * 1000
+    // 처음 맞추기에서만 화면에 알린다 — 한 번 실시간이었으면 끊김으로 다룬다(D-114)
+    const failed = (failure: StateFailure): void => {
+      if (this.lastLiveGeneration === undefined)
+        this.opts.onStateFailure?.(failure)
+    }
     const run = async (): Promise<void> => {
-      let status: number
-      let body: unknown
-      try {
+      const g = globalThis as unknown as {
+        AbortController?: new () => { readonly signal: unknown; abort(): void }
+      }
+      const controller = g.AbortController ? new g.AbortController() : undefined
+      let timer: TimerId | undefined
+      // 한도는 fetch를 기다리지 않고 곧바로 끝낸다(중단 신호를 받지 않는 fetch도 — packages/api 요청과 같은 꼴)
+      const timedOut = new Promise<"timeout">((resolve) => {
+        timer = this.clock.setTimeout(() => resolve("timeout"), limit)
+      })
+      const read = async (): Promise<{ status: number; body: unknown }> => {
         const res = await this.opts.http(`${this.opts.httpUrl}/api/state`, {
           headers: { authorization: `Bearer ${this.token ?? ""}` },
           cache: "no-store",
+          // 형은 never(env.ts HttpGet) — 값만 싣는다
+          ...(controller === undefined
+            ? {}
+            : { signal: controller.signal as never }),
         })
-        status = res.status
-        body = status === 200 ? await res.json() : undefined
+        return {
+          status: res.status,
+          body: res.status === 200 ? await res.json() : undefined,
+        }
+      }
+      let got: { status: number; body: unknown } | "timeout"
+      try {
+        got = await Promise.race([read(), timedOut])
       } catch {
         if (round !== this.round) return
+        failed({ kind: "network" })
         this.noteOutage("network")
+        this.retryFetch(round)
+        return
+      } finally {
+        if (timer !== undefined) this.clock.clearTimeout(timer)
+      }
+      if (got === "timeout") {
+        controller?.abort()
+        if (round !== this.round) return
+        this.log("stateTimeout", { ms: limit })
+        failed({ kind: "timeout", ms: limit })
+        this.noteOutage("timeout")
         this.retryFetch(round)
         return
       }
       if (round !== this.round) return
+      const { status, body } = got
       if (status === 401 || status === 403) {
         this.enterError({ code: status === 401 ? "auth" : "forbidden", status })
         return
       }
       if (status !== 200) {
+        if (status >= 500) failed({ kind: "status", status })
         this.noteOutage("serverUnavailable")
         this.retryFetch(round)
         return

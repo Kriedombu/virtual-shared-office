@@ -15,7 +15,6 @@ import {
   createBrowserRealtime,
   createPaintScheduler,
   globalPaintEnv,
-  type FetchLike,
   type RealtimeClient,
   type RealtimeSnapshot,
   type SendResult,
@@ -99,8 +98,6 @@ export async function renewToken(
   })
   return r.token
 }
-
-const isStateUrl = (url: string) => /\/api\/state(?:\?|$)/.test(url)
 
 export class Live {
   private readonly opts: LiveOptions
@@ -225,17 +222,6 @@ export class Live {
   private makeClient(): RealtimeClient {
     const baseFetch = this.opts.fetch ?? globalThis.fetch.bind(globalThis)
     const api = createApiClient({ baseUrl: this.opts.httpUrl })
-    const watched: FetchLike = (url, init) =>
-      baseFetch(url, init).then(
-        (res) => {
-          if (isStateUrl(url) && res.status >= 500) this.failState()
-          return res
-        },
-        (e: unknown) => {
-          if (isStateUrl(url)) this.failState()
-          throw e
-        }
-      )
     return createBrowserRealtime({
       wsUrl: this.opts.wsUrl,
       httpUrl: this.opts.httpUrl,
@@ -243,7 +229,9 @@ export class Live {
       // 역할은 부를 때마다 세션에서 — 권한이 바뀌어 다시 로그인하면 새 역할의 구독으로(W1-26)
       topics: (data) => topicsFor(this.account()?.role ?? "user", data),
       local: createLocalSimulator(),
-      fetch: watched,
+      fetch: baseFetch,
+      // 처음 맞추기의 전체 상태 실패만 「…정보를 받지 못했습니다」 + 다시 시도로 멈춤(W1-32) — 한 번 맞춘 뒤의 다시 맞추기는 클라이언트가 스스로(D-114)
+      onStateFailure: () => this.failState(),
       // 성능 기록(판정 표 17 PF-18) — 받은 때는 묶어 적용하기 전(측정 때만 손잡이가 있음)
       onLiveEvent: () => perfHook()?.received(),
       // 본 측정 「전」 판만 묶음 처리를 끈다(D-072 — 평소에는 늘 묶음)

@@ -35,6 +35,11 @@ export type HttpGet = (
   init: {
     readonly headers: Readonly<Record<string, string>>
     readonly cache: "no-store"
+    /**
+     * 한도를 넘긴 요청을 끊는 신호(있는 환경만 — AbortSignal · D-114). 이 패키지는 DOM 형을 쓰지 않으므로 형은 never로 둔다 —
+     * 그래야 이 init을 브라우저 · Node · React Native의 fetch(RequestInit)에 그대로 넘길 수 있다. 값은 실행할 때만 싣는다
+     */
+    readonly signal?: never
   }
 ) => Promise<HttpResponse>
 
