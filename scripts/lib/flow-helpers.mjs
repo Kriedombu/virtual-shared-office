@@ -2145,12 +2145,12 @@ export async function detailAction(page, id, part) {
     .click()
 }
 
-/** 보이는 토스트 글 — [{ kind, text }] */
+/** 보이는 토스트 글 — [{ kind, text }] · 앱 표지 영역(<Toaster data-part="toasts" /> — 데모 안내가 알림을 거르는 표지 · D-106) 안의 것만 센다 — 표지가 빠지면 알림을 보는 시험이 빨강 */
 export async function toasts(page) {
   return page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        '[data-slot="toast"]:not([data-hidden]):not([data-exiting])'
+        '[data-part="toasts"] [data-slot="toast"]:not([data-hidden]):not([data-exiting])'
       ),
     ].map((t) => ({
       kind: t.getAttribute("data-kind"),

@@ -342,6 +342,9 @@ function keepInView(
 }
 
 /** 모달 대화상자의 겉(HeroUI Modal · Drawer — 뒤를 막는 막 안) */
+/** 알림 영역 — main.tsx의 <Toaster data-part="toasts" />(앱 표지 · 부품 안쪽 이름 data-slot을 찾지 않음 — kriedombu-ui check 「라」 · D-106) */
+const TOASTS = '[data-part="toasts"]'
+
 const MODAL_SHELL =
   '[data-slot="modal-container"],[data-slot="modal-backdrop"],[data-slot="drawer-backdrop"],[aria-modal="true"]'
 
@@ -352,8 +355,7 @@ const MODAL_SHELL =
 function targetBox(els: readonly HTMLElement[]): Box {
   const inTour = (d: Element) => d.closest('[data-part="tour"]') !== null
   // 알림(toast — HeroUI role=alertdialog)은 팝오버가 아니다 — 밝힌 칸이 알림까지 늘던 것(D-094 후속 R-2)
-  const toast = (d: Element) =>
-    d.closest('[data-slot="toast"],[data-slot="toast-region"]') !== null
+  const toast = (d: Element) => d.closest(TOASTS) !== null
   const related = (d: Element) =>
     els.some((el) => el.contains(d) || d.contains(el))
   const dialogs = [
@@ -419,7 +421,7 @@ function popoverRects(): readonly DOMRect[] {
       (d) =>
         visible(d) &&
         d.closest('[data-part="tour"]') === null &&
-        d.closest('[data-slot="toast"],[data-slot="toast-region"]') === null &&
+        d.closest(TOASTS) === null &&
         d.closest(MODAL_SHELL) === null
     )
     .map((d) => d.getBoundingClientRect())

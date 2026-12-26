@@ -1297,3 +1297,13 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - 웹 04 360 도면 제어에서 메뉴 Drawer가 첫 Esc에 닫히지 않음 — 원인: 창을 줄이면 마우스 아래로 도면 기기 점이 와 툴팁이 열리고, 열린 툴팁이 document 캡처에서 Esc를 받아 자기만 닫음(React Aria 표준 · WCAG 1.4.13). 공개 웹 재현 — 기기 점 hover 뒤 메뉴 → Esc 한 번에 Drawer 남음 · 두 번에 닫힘 · hover 없으면 한 번에 닫힘. 모달 뒤에 가려진 트리거의 툴팁이 남는 것은 부품 몫 → kriedombu-ui 요청 K-39 · 시험은 툴팁이 닫히고 초점이 Drawer 안일 때 Esc
 - 키오스크 07 · 21의 axe skip-link 오류는 안내가 페이지를 덮은 채 잰 것(안내를 닫은 뒤 0)
 - 확인(크롬): 흐름 웹 65 · 관리자 24 · 키오스크 21 모두 통과 · 단위 web 95 · admin 57 · kiosk 29 · 형 검사 · 린트 0. 세 엔진 · `pnpm gate` 전체는 이어서
+
+## D-106 ④ 제출 전 게이트 첫 실행 — 실패 둘(kriedombu-ui 검사 · gitleaks) 원인과 고침 · `gate:fast`에 `check:kui` (2026-12-26 · 사용자 「진행」 · 「끝났어」)
+
+- `pnpm gate:run` 첫 실행(커밋 c12e9ff · 33단계 · 88.2분): 흐름 E2E 아홉(웹 · 관리자 · 키오스크 × chromium · firefox · webkit) · 모바일 웹 39 · desktop 둘 모두 통과. 실패 둘 — `check:kui` · `check:secrets`
+- `check:kui` 원인: 데모 안내 코드가 부품 안쪽 이름(`[data-slot="toast"]` · `toast-region` · `page-head`)을 찾음 — 검사 「라. 딥 임포트」. 웹 · 관리자 웹 · 키오스크 셋 모두(`pnpm -r`이 웹에서 멈춰 웹만 보였음 — `--no-bail`로 다 셈). 이 검사가 `gate`에만 있고 `gate:fast`에 없어 그 코드를 넣은 D-094 후속 때 걸리지 않음
+  - 알림: `Toaster`가 data-*를 영역에 넘김 → 웹 · 관리자 웹 `<Toaster data-part="toasts" />` · 안내는 `[data-part="toasts"]`로 거름. 키오스크는 `Toaster`를 그리지 않아 죽은 거름을 지움. 공용 시험 도우미 `toasts()`(`scripts/lib/flow-helpers.mjs`)는 그 표지 안의 알림만 셈 — 주입: 웹 표지를 뺀 빌드 → 웹 35 빨강(「W3-2 성공 토스트 — 10초 안에 되지 않음」) → 되돌려 초록
+  - 페이지 머리: header가 data-*를 받지 않아 공개된 길이 없음 → `apps/web/src/shell/tour.ts` `PAGE_HEAD` 한 줄에 패키지가 정한 억제(`kui-allow overrides: K-40` · 장부 1건) · kriedombu-ui 요청 K-40
+  - 다시 생기지 않게: `gate:fast`에 `check:kui`(2초)를 넣음 — 레포 CLAUDE.md 게이트 표
+- `check:secrets` 원인(거짓 양성): `pnpm eas:update`가 만든 `apps/mobile/dist-update/`(git이 무시 · 공개로 내보냄)의 source map에 라이브러리 주석의 커밋 링크 해시(16진수 40자리 — metro · react-native)와 SVG 낱말 `SourceGraphic`이 함께 있어 `sourcegraph-access-token`(낱말 + 접두사 없는 40자리)에 걸림. `.gitleaks.toml`에 그 규칙 · `apps/mobile/dist-*/` 아래 `*.map` · 접두사 없는 40자리만 허용(AND). 주입(임시 폴더 · 실행마다 무작위 값): 허용 줄 없이 셋 다 잡힘 → 허용 뒤 source map의 커밋 해시만 빠지고 `sgp_` 토큰(같은 source map) · 다른 파일의 40자리는 그대로 잡힘
+- 확인(크롬): kui 검사 0(억제 1 — K-40) · gitleaks 0 · 형 검사 · 린트 · 서식 0 · 단위 web 95 · admin 57 · kiosk 29 · 도우미를 쓰는 흐름 웹 35 · 36 · 37 · 39 · 47 · 48 · 60 · 62 + 안내 52 · 관리자 14 · 15 · 17 · 22 · 키오스크 01 통과

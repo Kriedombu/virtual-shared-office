@@ -30,7 +30,7 @@ createRoot(root).render(
     >
       <ThemeConfigProvider config={THEME}>
         <App />
-        <Toaster />
+        <Toaster data-part="toasts" />
         {/* 고친 값이 있는 양식(A-5)을 떠날 때 묻는다 — 앱 뿌리에 하나(판정 표 18 AR-39) */}
         <LeaveGuard
           navigate={(href, mode) =>

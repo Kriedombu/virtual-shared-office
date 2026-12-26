@@ -28,7 +28,7 @@ createRoot(root).render(
     >
       <ThemeConfigProvider config={THEME}>
         <App />
-        <Toaster />
+        <Toaster data-part="toasts" />
       </ThemeConfigProvider>
     </AriaRouter>
   </StrictMode>

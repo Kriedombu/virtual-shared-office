@@ -229,9 +229,6 @@ const MODAL_SHELL =
  */
 function targetBox(els: readonly HTMLElement[]): Box {
   const inTour = (d: Element) => d.closest('[data-part="tour"]') !== null
-  // 알림(toast — HeroUI role=alertdialog)은 팝오버가 아니다 — 밝힌 칸이 알림까지 늘던 것(D-094 후속 R-2)
-  const toast = (d: Element) =>
-    d.closest('[data-slot="toast"],[data-slot="toast-region"]') !== null
   const dialogs = [
     ...document.querySelectorAll<HTMLElement>(
       '[role="dialog"],[role="alertdialog"]'
@@ -240,7 +237,6 @@ function targetBox(els: readonly HTMLElement[]): Box {
     (d) =>
       visible(d) &&
       !inTour(d) &&
-      !toast(d) &&
       !els.some((el) => el.contains(d) || d.contains(el))
   )
   const modal = dialogs.filter((d) => d.closest(MODAL_SHELL) !== null).at(-1)
@@ -300,7 +296,6 @@ function popoverRects(): readonly DOMRect[] {
       (d) =>
         visible(d) &&
         d.closest('[data-part="tour"]') === null &&
-        d.closest('[data-slot="toast"],[data-slot="toast-region"]') === null &&
         d.closest(MODAL_SHELL) === null
     )
     .map((d) => d.getBoundingClientRect())
