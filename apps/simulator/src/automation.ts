@@ -340,7 +340,12 @@ export class Automation {
       commands,
       kept,
       ...(keep ? { keptForNext: true } : {}),
-      note: keep ? "다음 예약이 15분 안에 이어져 둠" : "끔",
+      // 끌 기기가 없으면(모두 이미 꺼짐) 「끔」이라 적지 않는다 — 시작의 「이미 켜져 있어 그대로 둠」과 같은 꼴
+      note: keep
+        ? "다음 예약이 15분 안에 이어져 둠"
+        : commands.length === 0
+          ? "이미 꺼져 있어 그대로 둠"
+          : "끔",
     })
   }
 
@@ -385,7 +390,9 @@ export class Automation {
         ? "체크인이 없어 풂 — 다음 예약이 15분 안에 이어져 둠"
         : unknown
           ? "체크인이 없어 풂 — 재실을 알 수 없어 끄지 않음"
-          : "체크인이 없어 풂 — 끔",
+          : commands.length === 0
+            ? "체크인이 없어 풂 — 이미 꺼져 있어 그대로 둠"
+            : "체크인이 없어 풂 — 끔",
     })
     this.deps.notify?.(released)
   }

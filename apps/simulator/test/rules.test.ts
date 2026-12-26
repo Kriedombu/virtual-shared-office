@@ -223,6 +223,21 @@ async function walk(clock: FakeClock, to: number) {
 }
 
 describe("재실 0명 규칙(AR-19 - AR-22)", () => {
+  test("AR-23 덧 — 0명 규칙이 먼저 다 끈 뒤 예약이 끝나면 종료 기록 글은 「이미 꺼져 있어 그대로 둠」(끈 것이 없는데 「끔」이라 적지 않음)", async () => {
+    const { server, clock, t0 } = await emptyRoom()
+    await walk(clock, t0 + 11 * 60_000)
+    expect(powers(server)).toEqual(["off", "off", "off"])
+    const store = server.world().store
+    const end = () =>
+      store.automationLog.find((e) => e.roomId === "room-a" && e.kind === "end")
+    while (!end() && clock.now() < t0 + 3 * 60 * 60_000)
+      await walk(clock, clock.now() + 10 * 60_000)
+    expect(end()).toMatchObject({
+      commands: [],
+      note: "이미 꺼져 있어 그대로 둠",
+    })
+  })
+
   test("AR-13 시드 0명 규칙 — 10분 뒤 끔 · 기록에 규칙 ID · 수정 순번", async () => {
     const { server, clock, t0 } = await emptyRoom()
     await walk(clock, t0 + 9 * 60_000)
@@ -237,6 +252,34 @@ describe("재실 0명 규칙(AR-19 - AR-22)", () => {
         note: "재실 0명 10분 — 끔",
       },
     ])
+  })
+
+  test("AR-23 덧 — 체크인 없이 풀릴 때 0명 규칙이 이미 다 껐으면 기록 글은 「체크인이 없어 풂 — 이미 꺼져 있어 그대로 둠」", async () => {
+    // 08:50에 뜸 → 시드 예약 rsv-seed-1(회의실 A)은 09:10 시작 · 사람 0명이라 체크인이 없어 10분 뒤 풀림 · 0명 규칙은 3분
+    const { server, clock } = await start({
+      periodicReports: true,
+      at: at("08:50"),
+    })
+    server.setPeople("room-a", 0)
+    await server.idle()
+    const token = await login(server, "demo-admin")
+    await put(server, token, "/api/rules/rule-empty", {
+      name: "재실 0명 3분",
+      condition: { kind: "emptyFor", minutes: 3 },
+      roomIds: ["room-a"],
+      kinds: ["light", "hvac"],
+      revision: 1,
+    })
+    await walk(clock, at("09:40"))
+    const store = server.world().store
+    expect(
+      store.automationLog.find(
+        (e) => e.roomId === "room-a" && e.kind === "release"
+      )
+    ).toMatchObject({
+      commands: [],
+      note: "체크인이 없어 풂 — 이미 꺼져 있어 그대로 둠",
+    })
   })
 
   test("AR-19 분을 바꾸면 곧바로 새 분으로 셈(사람이 정할 것 7번)", async () => {
