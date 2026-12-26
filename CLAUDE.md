@@ -40,7 +40,7 @@ packages/core · tokens               (React에 기대지 않음)
 ## 공개 레포 가드
 
 - 검사 규칙은 `scripts/guard/guard.mjs` 한 벌이다. 훅 셋(`.githooks/`)과 CI가 같은 스크립트를 부르고 입력만 다르다
-- 레포를 받은 뒤 한 번: `git config --local core.hooksPath .githooks` · `git config --local guard.wordlist <레포 밖 금지어 목록 파일>`
+- 레포를 받은 뒤 한 번: `git config --local core.hooksPath .githooks` · `git config --local guard.wordlist <레포 밖 금지어 목록 파일>` · `git config --local user.email <GitHub noreply 메일>`(기기마다 — 전역 메일로 커밋되면 가드가 막는다 · D-109)
 - 금지어 목록은 레포 밖에만 둔다. 목록의 낱말을 레포 파일 · 시험 자료 · 커밋 메시지 · 로그에 옮겨 적지 않는다. 시험은 합성 낱말로 한다
 - 레포 안에 절대 경로(사용자 홈 등) · 이메일 · 전화번호를 쓰지 않는다. 그런 꼴이 필요한 시험 자료는 실행할 때 이어 붙여 만든다
 - 훅을 건너뛰지 않는다(`--no-verify` 금지)

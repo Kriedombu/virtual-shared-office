@@ -1,6 +1,6 @@
 # desktop 운영체제 — Windows 칸 · Windows 시험 결과
 
-- 브랜치 `desktop-windows` · 바탕 `fc3086c`(desktop-os) · 시험한 코드 커밋 `d2b2fe9`(이 파일은 그 다음 커밋)
+- 브랜치 `desktop-windows` · 바탕 `fc3086c`(desktop-os) · 시험한 코드 커밋 `b4d1cb4`(이 파일은 그 다음 커밋)
 - **판정: 통과 — desktop 몫**(단위 · 개발 실행 15/15 · 묶은 앱 15/15 · Fuses DT-24). 사람 확인 대기 줄은 아래 「사람 확인」.
   `pnpm gate:fast`는 **종료 1** — 원인은 모두 desktop 밖(이 브랜치가 건드리지 않은 파일)의 Windows 이식성 네 꼴(§4). desktop의 형 검사 · 린트 · 서식 · 단위는 그 안에서 초록
 - 쓴 날 2026-12-24 · 맥이 합칠 때 결정 기록 · 협업 요청 · 판정 표 · README로 옮긴다(이 파일은 번호를 매기지 않음)

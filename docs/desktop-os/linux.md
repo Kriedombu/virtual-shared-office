@@ -1,6 +1,6 @@
 # desktop 운영체제 — Linux 칸 · Linux 시험 결과
 
-- 브랜치 `desktop-linux` · 바탕 `b5f5eff`(desktop-os — Windows 결과를 맥이 합친 것) · 시험한 코드 = 이 파일과 같은 커밋
+- 브랜치 `desktop-linux` · 바탕 `e306d8d`(desktop-os — Windows 결과를 맥이 합친 것) · 시험한 코드 = 이 파일과 같은 커밋
 - **판정: 통과 — desktop 몫**(단위 106 · 개발 실행 15 중 통과 14 · 건넘 1 · 묶은 앱 15 중 통과 14 · 건넘 1 · Fuses DT-24 · `pnpm gate:fast` 0).
   건넘 1은 DT-30-32다. 이 기계에는 Secret Service가 없어 저장소가 basic_text다. 실제 Secret Service를 띄운 묶음 층에서는 10번 모두 통과했다(§2 · §6-1). 사람 확인 대기 줄은 §9에 모았다
 - 쓴 날 2026-12-24 · 맥이 합칠 때 결정 기록 · 협업 요청 · 판정 표 · README로 옮긴다(이 파일은 번호를 매기지 않음)

@@ -293,7 +293,7 @@ export const SCREEN_MARK = {
  * 「hide:<그날 한국 날짜>」(오늘 하루 보지 않기)면 그날은 열지 않는다(D-092 · D-093). 실행기 `ctx.open`은 이 값을 미리 넣어 「오늘 하루 보지 않기를 누른
  * 브라우저」로 시작한다(열린 둘러보기가 조작을 막지 않게 — 한 곳). 첫 안내를 보는 모듈(04 · 52 · admin 22)만 `ctx.open({ demoGuide: "first" })`.
  * 키 · 앞머리는 앱 `apps/web/src/shell/Tour.tsx` · `apps/admin/src/shell/Tour.tsx` `DEMO_CARD_KEY` · hideValue와 같아야 한다 — 실행기가 시작 때 맞춰 본다.
- * 앞 값 "collapsed"는 D-092부터 앱이 읽지 않아 모든 모듈이 첫 안내에 막혔다(CI 58bca85부터 — 실행기 값만 고침)
+ * 앞 값 "collapsed"는 D-092부터 앱이 읽지 않아 모든 모듈이 첫 안내에 막혔다(CI 83a06f5부터 — 실행기 값만 고침)
  */
 export const DEMO_GUIDE_CLOSED = {
   key: "vso-web-demo-card",
