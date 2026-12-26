@@ -1,5 +1,6 @@
 // 대량 기기 성능 기록(판정 표 17) — 기기 1,000대 × 1초 갱신을 세 영역(서버 · 실시간 전달 · 브라우저)으로 따로 잰다
 // 사용: pnpm perf(빌드 + 승인된 반복) · pnpm perf:pilot(예비 측정 한 번 — PF-1) — 사람이 터미널에서 · 세션은 요약만 읽는다
+// · pnpm check:perf(게이트 — 되돌아감을 막는 짧은 검사 PF-35 · 「묶음 + 가상화」 판 한 번 30초 · 받음 → 그려짐 p95와 긴 작업 최대를 정한 값과 견줌 · 넘으면 종료 1)
 // - 한 실행 = simulator(검토 모드 · 성능 시드 · 성능 기록기 — scripts/perf/server.mjs) + web 빌드(vite preview) + 크롬 W-1 한 탭(관리자 · 1280 · 서버 연결)
 //   셋을 함께 재고 영역마다 따로 적는다(사람이 정할 것 3번 · D-029) — 서버와 브라우저가 같은 맥의 CPU를 나눈다는 것을 조건에 적는다
 // - 시간: 맞춤이 끝난 뒤부터 PERF_SECONDS(기본 600) · 앞 PERF_WARM_SECONDS(기본 60)는 데우기 — 판정 값은 데우기 뒤 표본으로(사람이 정할 것 4번)
@@ -34,14 +35,19 @@ import {
 } from "./lib/perf-stats.mjs"
 
 const PILOT = process.argv.includes("--pilot")
-const RUNS = PILOT ? 1 : Number(process.env.PERF_RUNS ?? 3)
+const GATE = process.argv.includes("--gate")
+// 게이트 값(PF-35 — 사람이 정할 것 8번 권고 「값은 PF-25 뒤」): PF-25 「묶음 + 가상화」 가장 나쁜 실행 그려짐 p95 123.0ms · 긴 작업 가장 긴 것 57ms
+// · 「전」은 p95 1,689ms · 긴 작업 p50 639ms → 기기 차이(CI 리눅스 2코어)를 넉넉히 두고 전 꼴은 확실히 걸리는 값 · 값 승인은 협업 요청 C-117
+const GATE_PAINT_P95_MS = Number(process.env.PERF_GATE_PAINT_P95 ?? 300)
+const GATE_LONGTASK_MAX_MS = Number(process.env.PERF_GATE_LONGTASK_MAX ?? 250)
+const RUNS = PILOT || GATE ? 1 : Number(process.env.PERF_RUNS ?? 3)
 const VARIANT_NAMES = {
   before: "전(PF-22 — 묶음 처리 없음)",
   batch: "묶음(PF-23)",
   full: "묶음 + 가상화(PF-24)",
 }
 const VARIANTS = (
-  process.env.PERF_VARIANTS ?? (PILOT ? "full" : "before,batch,full")
+  process.env.PERF_VARIANTS ?? (PILOT || GATE ? "full" : "before,batch,full")
 )
   .split(",")
   .map((v) => v.trim())
@@ -51,8 +57,8 @@ for (const v of VARIANTS)
     throw new Error(
       `PERF_VARIANTS의 「${v}」를 모릅니다 — ${Object.keys(VARIANT_NAMES).join(" · ")}`
     )
-const SECONDS = Number(process.env.PERF_SECONDS ?? 600)
-const WARM = Number(process.env.PERF_WARM_SECONDS ?? 60)
+const SECONDS = Number(process.env.PERF_SECONDS ?? (GATE ? 30 : 600))
+const WARM = Number(process.env.PERF_WARM_SECONDS ?? (GATE ? 5 : 60))
 const VIEWPORT = { width: 1280, height: 800 }
 const HEAP_EVERY_S = 10
 const GAP_LIMIT_S = 3
@@ -74,7 +80,8 @@ const notifyPath =
   process.env.PERF_NOTIFY ??
   join(homedir(), ".claude", "hooks", "notify-done.sh")
 function notify(file) {
-  if (notifyPath === "" || !existsSync(notifyPath)) return
+  // 게이트는 gate:run이 끝에 한 번 알림(D-047) — 단계마다 울리지 않음
+  if (GATE || notifyPath === "" || !existsSync(notifyPath)) return
   spawnSync(notifyPath, [PILOT ? "perf:pilot" : "perf", file], {
     stdio: "ignore",
     timeout: 30_000,
@@ -447,11 +454,40 @@ function summaryLines(conditions, results) {
   }
   lines.push(...compareLines(valid))
   lines.push(
-    PILOT
-      ? "판정: 예비 측정은 통과 · 실패를 가리지 않는다(PF-1) — 이 값을 근거로 기준 · 반복 횟수를 승인받는다(PF-2)"
-      : "판정: 승인된 기준(PF-2 · 결정 기록)과 견준다 — 기준을 낮춰 통과시키지 않는다(PF-3)"
+    GATE
+      ? gateVerdict(valid, results)
+      : PILOT
+        ? "판정: 예비 측정은 통과 · 실패를 가리지 않는다(PF-1) — 이 값을 근거로 기준 · 반복 횟수를 승인받는다(PF-2)"
+        : "판정: 승인된 기준(PF-2 · 결정 기록)과 견준다 — 기준을 낮춰 통과시키지 않는다(PF-3)"
   )
   return lines
+}
+
+/** 게이트 판정(PF-35) — 유효 실행 모두가 값 안이어야 통과 · 무효 실행이 있으면 실패(재지 못한 것을 통과로 두지 않음) */
+function gateFailures(valid, all) {
+  const out = []
+  if (valid.length === 0 || valid.length !== all.length)
+    out.push(`유효 실행 ${valid.length} / ${all.length}`)
+  for (const r of valid) {
+    const p95 = r.a.browser.paint.p95
+    const lt = r.a.browser.longtasks.max ?? 0
+    if (!(typeof p95 === "number" && p95 <= GATE_PAINT_P95_MS))
+      out.push(
+        `${VARIANT_NAMES[r.variant]} 받음 → 그려짐 p95 ${f1(p95)}ms > ${GATE_PAINT_P95_MS}ms`
+      )
+    if (lt > GATE_LONGTASK_MAX_MS)
+      out.push(
+        `${VARIANT_NAMES[r.variant]} 긴 작업 가장 긴 것 ${f1(lt)}ms > ${GATE_LONGTASK_MAX_MS}ms`
+      )
+  }
+  return out
+}
+
+function gateVerdict(valid, all) {
+  const bad = gateFailures(valid, all)
+  return bad.length === 0
+    ? `판정: 통과(PF-35 게이트 — 받음 → 그려짐 p95 ≤ ${GATE_PAINT_P95_MS}ms · 긴 작업 가장 긴 것 ≤ ${GATE_LONGTASK_MAX_MS}ms)`
+    : `판정: 실패(PF-35 게이트) — ${bad.join(" · ")}`
 }
 
 // 전후 견줌 표(PF-25) — 판마다 유효 실행의 가운데값 · 세 영역 따로(한 숫자로 뭉치지 않음)
@@ -542,4 +578,13 @@ for (const r of results.filter((x) => x.failed))
 writeFileSync(summaryFile, `${lines.join("\n")}\n`)
 console.log(`\n${lines.join("\n")}\n요약: .perf-runs/${id}-요약.txt`)
 notify(summaryFile)
+if (
+  GATE &&
+  exitCode === 0 &&
+  gateFailures(
+    ok.filter((r) => r.a.invalid.length === 0),
+    ok
+  ).length > 0
+)
+  exitCode = 1
 process.exit(exitCode)
