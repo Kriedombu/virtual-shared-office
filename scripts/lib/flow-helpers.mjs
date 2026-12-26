@@ -668,6 +668,19 @@ export async function openAnomalies(page) {
     .waitFor()
 }
 
+/**
+ * 지금 있으면 그 글 · 없으면 "" — 기다리지 않는다(기다림 조건 · 한 번 읽기용).
+ * `locator.innerText()`는 요소가 생길 때까지 기다려, 빨강일 때 기다림 조건 안의 읽기 한 번이 수 초씩 막혔다(갈래 C 보고 · D-112) —
+ * 실행기 정적 검사가 모듈의 `.innerText().catch(` 꼴을 막고 이것으로 바꾸게 한다
+ */
+export async function textNow(locator) {
+  if ((await locator.count()) === 0) return ""
+  return locator
+    .first()
+    .innerText({ timeout: 1000 })
+    .catch(() => "")
+}
+
 /** W-1 이상 목록 묶음 글 — now 「지금」 · resolved 「오늘 해소됨」(펼친 뒤 · 없으면 "") */
 export async function anomalyText(page, group = "now") {
   const l = page.locator(`[data-part="anomalies-${group}"]`)

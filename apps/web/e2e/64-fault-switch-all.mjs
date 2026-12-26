@@ -87,11 +87,7 @@ export async function run(ctx) {
   await ctx.signIn(page, ctx.base, "admin")
   const admin = await ctx.tokenOf(ctx.api, "admin")
 
-  const detail = () =>
-    page
-      .locator('[data-part="device-detail"]')
-      .innerText()
-      .catch(() => "")
+  const detail = () => ctx.textNow(page.locator('[data-part="device-detail"]'))
   const switchOn = () =>
     page.locator('[data-part="fault-switch"] input').isChecked()
   const serverFault = async (device) =>
@@ -115,11 +111,7 @@ export async function run(ctx) {
     !(await switchOn()) &&
     !(await detail()).includes("장애 주입 켜짐") &&
     (await marked(c.device)) === 0
-  const faultLine = (part) =>
-    page
-      .locator(`[data-part="${part}"]`)
-      .innerText()
-      .catch(() => "")
+  const faultLine = (part) => ctx.textNow(page.locator(`[data-part="${part}"]`))
   const endsSaid = async (c) => {
     const said = await faultLine("fault-ends")
     const want =

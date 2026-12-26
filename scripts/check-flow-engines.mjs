@@ -160,6 +160,20 @@ if (rawRewrites.length) {
   process.exit(2)
 }
 
+// 없을 수 있는 요소의 글은 ctx.textNow(locator)로 읽는다 — `.innerText().catch(() => "")`는 요소가 생길 때까지 기다려(기본 시간 초과까지)
+// 기다림 조건 안의 읽기 한 번이 빨강일 때 수 초씩 막혔다(D-112)
+const waitingReads = moduleFiles()
+  .filter(([, path]) =>
+    /\.innerText\(\s*\)\s*\.catch\(/.test(readFileSync(path, "utf8"))
+  )
+  .map(([f]) => f)
+if (waitingReads.length) {
+  console.error(
+    `없을 수 있는 요소를 innerText()로 기다리며 읽는 모듈 — ctx.textNow(locator)로 바꿉니다: ${waitingReads.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 장애 주입 스위치는 ctx.pressReady(ctx.faultSwitch(page), 무엇)로만 누른다 — 처리 중(data-pending-field)인 Switch는 누름을 오류 없이 버려,
 // 「켜짐」이 보이자마자 다시 누른 65 ④ · 33이 느린 CI에서 빨강 또는 장애가 남은 채 초록이었다(D-108)
 const rawFaultPresses = moduleFiles()

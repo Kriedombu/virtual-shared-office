@@ -65,12 +65,11 @@ export async function run(ctx) {
     .click()
   await ctx.waitFor("W2-10 다른 브라우저 표에 시나리오 이름", async () =>
     (
-      await other
-        .locator(
+      await ctx.textNow(
+        other.locator(
           `[data-part="control-table"] table [data-part="fault-badge"][data-device="${LIGHT}"]`
         )
-        .innerText()
-        .catch(() => "")
+      )
     ).includes("장애 주입 켜짐 — 늦은 응답(3초)")
   )
   await ctx.wide(ctx, page, "W2-10 장애 주입 켜짐")

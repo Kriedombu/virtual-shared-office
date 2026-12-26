@@ -56,11 +56,7 @@ export async function run(ctx) {
   const admin = await ctx.tokenOf(ctx.api, "admin")
   await ctx.waitLive(page)
 
-  const detail = () =>
-    page
-      .locator('[data-part="device-detail"]')
-      .innerText()
-      .catch(() => "")
+  const detail = () => ctx.textNow(page.locator('[data-part="device-detail"]'))
   const switchOn = () =>
     page.locator('[data-part="fault-switch"] input').isChecked()
   const isOn = async () =>
@@ -89,11 +85,7 @@ export async function run(ctx) {
       const mid = hole.y + hole.height / 2
       return mid >= tr.y && mid <= tr.y + tr.height
     }, LIGHT)
-  const faultLine = (part) =>
-    page
-      .locator(`[data-part="${part}"]`)
-      .innerText()
-      .catch(() => "")
+  const faultLine = (part) => ctx.textNow(page.locator(`[data-part="${part}"]`))
   const turnOn = async () => {
     await ctx.openFold(page, "fault-fold")
     await ctx.chooseOption(
