@@ -243,7 +243,48 @@ describe("재실 0명 규칙(AR-19 - AR-22)", () => {
     ])
   })
 
-  test("AR-20 분을 바꾼 규칙(3분)도 「알 수 없음」 동안 안 끔 · 「알 수 없음」을 지나면 셈을 다시 시작", async () => {
+  test("AR-20 분을 바꾼 규칙(3분)도 「알 수 없음」 동안 안 끔(15분 끊김 — S-38 꼴)", async () => {
+    const { server, clock, token, t0 } = await emptyRoom()
+    expect(
+      (
+        await put(server, token, "/api/rules/rule-empty", {
+          name: "재실 0명 3분",
+          condition: { kind: "emptyFor", minutes: 3 },
+          roomIds: ["room-a"],
+          kinds: ["light", "hvac"],
+          revision: 1,
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await api(server, "/api/faults", {
+          token,
+          body: { deviceId: "room-a-occ", scenario: "long-sensor-silence" },
+        })
+      ).status
+    ).toBe(200)
+    // 3분이 지나도, 14분이 지나도 「알 수 없음」 동안은 끄지 않는다
+    for (const minutes of [4, 14]) {
+      await walk(clock, t0 + minutes * 60_000 + 1000)
+      expect({
+        minutes,
+        view: occupancyView(
+          server.world().store.occupancy.get("room-a"),
+          clock.now()
+        ),
+        offs: emptyOffs(server).length,
+        powers: powers(server),
+      }).toEqual({
+        minutes,
+        view: "unknown",
+        offs: 0,
+        powers: ["on", "on", "on"],
+      })
+    }
+  })
+
+  test("AR-20 분을 바꾼 규칙(3분)도 「알 수 없음」을 지나면 셈을 다시 시작(60초 끊김 — S-36 꼴)", async () => {
     const { server, clock, token, t0 } = await emptyRoom()
     expect(
       (
