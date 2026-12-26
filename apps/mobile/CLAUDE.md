@@ -1,6 +1,6 @@
 # apps/mobile — 모바일 앱(Expo SDK 58)
 
-- 역할: 모바일 앱. React Native · React 판은 Expo SDK 58이 고른 것(`npx expo install`로 올린다 — D-009). Metro 설정 파일 없이 workspace 패키지를 가져다 쓴다. 판정 표 `docs/judgement/15-mobile.md`(MB-1-MB-81) · `20-모바일-이상-알림.md`(NT-1-NT-28 — M-4) · 결정 D-051 · D-052 · D-061
+- 역할: 모바일 앱. React Native · React 판은 Expo SDK 58이 고른 것(`npx expo install`로 올린다 — D-009). Metro 설정 파일 없이 workspace 패키지를 가져다 쓴다. 판정 표 `docs/judgement/15-mobile.md`(MB-1-MB-82) · `20-모바일-이상-알림.md`(NT-1-NT-28 — M-4) · 결정 D-051 · D-052 · D-061
   - 화면: M-0 데모 로그인 · 아래 탭 셋 — M-1 기기 제어 · M-2 이상 알림 · M-3 회의실 예약과 QR 입장권 · M-4 운영체제 알림(앱이 내는 로컬 알림 — 서버 푸시 아님)
 - 가져다 써도 되는 것: packages/core · realtime(`react-native` 조건 → `./native`) · tokens · api의 `.` 진입점만(개발 의존: packages/config)
 - 가져다 쓰면 안 되는 것: api `./hooks`(React 판이 다르다 — 훅은 이 폴더 안에서 만든다) · packages/ui · kriedombu-ui

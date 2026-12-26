@@ -1,6 +1,6 @@
 # apps/admin — 관리자 웹(서버 · 권한 · 단말 관리)
 
-- 역할: 관리자 웹. React 19.2.8 · Vite · Tailwind 4.3.3 · kriedombu-ui v0.14.0. 판정 표 `docs/judgement/10-admin.md`(AD-1-AD-69) · `18-자동화-규칙-편집기.md`(AR-1-AR-44 — A-4 · A-5) · `19-승인형-제안-카드.md`(SG-1-SG-31 — A-6)
+- 역할: 관리자 웹. React 19.2.8 · Vite · Tailwind 4.3.3 · kriedombu-ui v0.14.0. 판정 표 `docs/judgement/10-admin.md`(AD-1-AD-78) · `18-자동화-규칙-편집기.md`(AR-1-AR-45 — A-4 · A-5) · `19-승인형-제안-카드.md`(SG-1-SG-32 — A-6)
   - 지금 있는 화면: S-1 데모 로그인(`/` — 관리자 · 운영자 단추 둘) · A-1 서버 상태(`/status`) · A-2 사용자 · 권한(`/users` · 고른 사용자는 주소 `?user=`) · A-3 단말(`/terminals` · 고른 단말은 주소 `?terminal=`) · A-4 자동화 규칙(`/rules`) · A-5 규칙 만들기 · 고치기(`/rules/new` · 고치는 규칙은 주소 `/rules/edit?rule=`) · A-6 승인형 제안(`/suggestions` · 탭은 주소 `?tab=done` · 고른 제안은 주소 `?suggestion=`) · 셸(AdminFrame — 사이드 메뉴 다섯 · 상단 바 · 사람 행)
   - 운영자: A-1의 바꾸는 단추는 잠그고 「관리자만 …할 수 있습니다」 · A-2 · A-3 목록은 ErrorState(page) 「사용자와 단말은 관리자만 볼 수 있습니다」(사람이 정할 것 4번 — 화면 잠금은 권한이 아님 · 서버가 403) · A-4 · A-5는 관리자 · 운영자 모두 바꿀 수 있음(서버가 403이면 「자동화 규칙은 관리자와 운영자만 바꿀 수 있습니다」) · A-6은 둘 다 보지만 승인 · 거절은 관리자만(운영자는 단추를 잠그고 「제안은 관리자만 승인할 수 있습니다」 · 서버도 403)
 - 가져다 써도 되는 것: packages/ui · api(`.` · `./hooks`) · realtime(`./browser` · `./sim`) · core · kriedombu-ui(개발 의존: packages/config)
