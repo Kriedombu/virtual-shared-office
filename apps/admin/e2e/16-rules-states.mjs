@@ -4,6 +4,7 @@
 // AR-31 REST 403 → 「자동화 규칙은 관리자와 운영자만 바꿀 수 있습니다」 · 켜고 끔 · 만들기 없음 · 로컬로 넘어가지 않음(A-4 · A-5 모두)
 // AR-33 끊김: 공통 줄 · 「연결이 끊겨 마지막 실행이 멈췄습니다」 / 로컬: 켜고 끔 잠금 · 「로컬 시뮬레이션 중에는 규칙을 켜고 끌 수 없습니다」 /
 //       다시 뜬 뒤(세대 바뀜): 「서버가 재시작되어 규칙이 초기 데이터로 되돌아갔습니다」 · 바꾼 규칙이 시드 값으로
+// AR-24(E2E 몫) 다시 뜬 뒤 마지막 실행은 서버 실행 기록 없음 그대로 「아직 돌지 않았습니다」(멈춘 사이 지난 것을 돈 것처럼 말하지 않음)
 // AR-38 A-5 로컬: 저장 잠금 「로컬 시뮬레이션 중에는 규칙을 저장할 수 없습니다」 · 로컬에서 누른 저장이 서버로 가지 않음 · 고치던 값 그대로
 export const name = "AR-30 · AR-31 · AR-33 · AR-38 자동화 규칙 상태 갈래"
 
@@ -254,6 +255,19 @@ export async function run(ctx) {
         .first()
         .getByRole("switch")
         .isChecked()
+    )
+    // AR-24 다시 뜬 뒤 — 멈춘 사이 지난 것을 돈 것처럼 말하지 않음(서버 실행 기록 없음 = 「아직 돌지 않았습니다」)
+    await ctx.waitFor(
+      "AR-24 다시 뜬 뒤 마지막 실행이 「아직 돌지 않았습니다」",
+      async () => {
+        const { rules } = await rulesOf(ctx)
+        const rows = await ctx.adminRows(page, "rules-table")
+        return (
+          rules.every((r) => r.lastRun === null) &&
+          rows.length === rules.length &&
+          rows.every((r) => r.cells?.["마지막 실행"] === "아직 돌지 않았습니다")
+        )
+      }
     )
     await context.close()
   }
