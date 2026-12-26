@@ -120,7 +120,10 @@ export async function run(ctx) {
     } else await route.fallback()
   })
   await ctx.openFold(page, "fault-fold")
-  await page.locator('[data-part="fault-switch"]').click()
+  await ctx.pressReady(
+    ctx.faultSwitch(page),
+    "W2-37 11 장애 주입 켬(끊긴 요청)"
+  )
   await page.locator('[data-part="fault-failed"]').waitFor()
   ctx.check(
     (await page.locator('[data-part="fault-failed"]').innerText()).includes(
@@ -128,13 +131,21 @@ export async function run(ctx) {
     ),
     "W2-37 11 실패 글"
   )
-  await page.locator('[data-part="fault-switch"]').click()
+  await ctx.pressReady(ctx.faultSwitch(page), "W2-37 11 다시 켬")
   await ctx.waitFor("W2-37 11 다시 켜면 됨", async () =>
     (await page.locator('[data-part="device-detail"]').innerText()).includes(
       "장애 주입 켜짐"
     )
   )
-  await page.locator('[data-part="fault-switch"]').click()
+  // 끄고 꺼짐까지 — 앞 판은 끈 뒤 아무것도 보지 않아, 처리 중에 눌러 버려진 끄기도 초록이었고 장애가 다음 모듈로 남았다(D-108)
+  await ctx.pressReady(ctx.faultSwitch(page), "W2-37 11 끔")
+  await ctx.waitFor(
+    "W2-37 11 끄면 꺼짐",
+    async () =>
+      !(await page.locator('[data-part="device-detail"]').innerText()).includes(
+        "장애 주입 켜짐"
+      )
+  )
 
   // ── W2-28 로딩 ──
   const load = (await ctx.open()).page

@@ -1704,6 +1704,27 @@ export async function flipPower(page, target) {
   await powerSwitch(page).click()
 }
 
+/** 기기 카드 「장애 주입」 접힌 칸의 Switch(뿌리 — data-part를 받은 부품) */
+export const faultSwitch = (page) => page.locator('[data-part="fault-switch"]')
+
+/**
+ * 처리 중이 끝난 뒤 누름(결과는 기다리지 않음 — 부르는 쪽이 단언). kriedombu-ui Switch는 처리 중(뿌리 data-pending-field)이면 읽기 전용이 되어
+ * 누름을 오류 없이 버린다. 앱 명령 훅은 요청 뒤 조회 다시 받기가 끝날 때까지 처리 중이라, 주기 조회로 「켜짐」이 먼저 보이는 동안 다시 누르면
+ * 버려졌다(CI 2코어 웹킷 · 파이어폭스 65 ④ 「끄면 그 자리에서 꺼짐」 · 33 끈 뒤 장애가 남음 — D-108). 장애 스위치는 이것으로만 누른다(실행기 정적 검사)
+ */
+export async function pressReady(sw, what) {
+  await waitFor(`${what} — 처리 중 끝 · 누를 수 있음`, () =>
+    sw
+      .evaluate(
+        (el) =>
+          !el.hasAttribute("data-pending-field") &&
+          el.querySelector("input")?.disabled !== true
+      )
+      .catch(() => false)
+  )
+  await sw.click()
+}
+
 /**
  * 지금 보고의 반대 목표 — Switch를 누르면 낼 명령(보고가 켜짐이면 "off"). 앞 흐름에 따라 켜져 있을 수도 있는 기기에 쓴다
  * (옛 「켜기」 단추는 이미 켜진 기기에도 눌렸다 — Switch는 같은 목표를 낼 수 없음 · D-068)

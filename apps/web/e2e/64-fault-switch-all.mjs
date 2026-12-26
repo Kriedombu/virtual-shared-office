@@ -98,7 +98,7 @@ export async function run(ctx) {
     (await ctx.api.state(admin)).devices.find((d) => d.id === device).fault
   const press = async () => {
     await ctx.openFold(page, "fault-fold")
-    await page.locator('[data-part="fault-switch"]').click()
+    await ctx.pressReady(ctx.faultSwitch(page), "W2-10 장애 주입 스위치")
   }
   // 도면의 그 기기 표시에 장애 표시(data-fault · 덧표시 아이콘 — W2-10 · W2-53) — 상세 글 · 스위치만 보면 도면 표시만 빠지는 결함을 놓침(독립 평가 빈틈 1)
   const marked = (device) =>
@@ -166,7 +166,7 @@ export async function run(ctx) {
       page.locator('[data-part="fault-scenario"] button'),
       c.label
     )
-    await page.locator('[data-part="fault-switch"]').click()
+    await ctx.pressReady(ctx.faultSwitch(page), `W2-10 ${c.name} 켬`)
     await ctx.waitFor(`W2-10 ${c.name} 켜짐`, () => isOn(c))
     await endsSaid(c)
     await stillOn(c, "켠 뒤 목록 받기")

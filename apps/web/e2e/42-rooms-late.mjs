@@ -79,13 +79,15 @@ export async function run(ctx) {
   )
   await ctx.walkTo(ctx.api, resumedMax + TEN + 3000)
   now = await ctx.waitRecords(ctx.api, seed.id, 2)
+  // 끔 기록의 때는 서버가 1초마다 평가한 때(초 버림) — 걸음이 닿은 때가 아니라 기록을 본 때가 상한(D-108)
+  const seen26 = await ctx.serverNow(ctx.api)
   const off26 = empties(now)[0]
   const at26 = Date.parse(off26?.at ?? "")
   ctx.check(
     off26 !== undefined &&
       at26 >= Math.floor((resumedMin + TEN) / 1000) * 1000 &&
-      at26 <= resumedMax + TEN + 3000,
-    `W3-26 이어진 뒤 10분 기록 ${JSON.stringify(off26)} · 이어진 때 ${ctx.seoulIso(resumedMin)}-${back.lastOkAt}`
+      at26 <= seen26,
+    `W3-26 이어진 뒤 10분 기록 ${JSON.stringify(off26)} · 이어진 때 ${ctx.seoulIso(resumedMin)}-${back.lastOkAt} · 본 때 ${ctx.seoulIso(seen26)}`
   )
   await ctx.api.setPeople(ROOM, null)
 
@@ -139,12 +141,13 @@ export async function run(ctx) {
       `${e.message} · 재실 ${JSON.stringify(o)} · 지금 ${ctx.seoulIso(await ctx.serverNow(ctx.api))} · 기록 ${JSON.stringify(r.automation)} · 손 조작 ${r.manualOverride}`
     )
   })
+  const seen18 = await ctx.serverNow(ctx.api)
   const off18 = empties(now)[0]
   ctx.check(
     off18 !== undefined &&
       Date.parse(off18.at) >= arrivedAt + TEN &&
-      Date.parse(off18.at) <= countFrom + TEN + 3000,
-    `W3-18 늦은 0명 뒤 새 보고로 10분 기록 ${JSON.stringify(off18)} · 받은 때 ${arrived.lastOkAt} · 새 보고 ${fresh.lastOkAt}`
+      Date.parse(off18.at) <= seen18,
+    `W3-18 늦은 0명 뒤 새 보고로 10분 기록 ${JSON.stringify(off18)} · 받은 때 ${arrived.lastOkAt} · 새 보고 ${fresh.lastOkAt} · 본 때 ${ctx.seoulIso(seen18)}`
   )
   await ctx.api.setPeople(ROOM, null)
   ctx.note(

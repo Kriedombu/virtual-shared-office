@@ -4,7 +4,8 @@
 // 단언하는 것은 안내 글(apps/web/src/messages.ts tour live-drop · live-drop-see)이 약속한 것:
 //   켜자마자 스위치 켜짐 · 「장애 주입 켜짐 — 10초 끊겼다 돌아옴」 · 「다음」 → 대시보드에 그 조명 「끊김」 · 연결된 기기 줆 → 저절로 돌아옴 ·
 //   돌아오면 스위치 꺼짐 · 다시 켜서 끄면 그 자리에서 꺼짐(서버에 장애 없음)
-// 시계는 실제로 흐른다(안내 글이 말하는 10초가 사람이 겪는 시간) — 「끊김」은 보고가 5초 넘게 늦은 때라 5-10초 사이에 본다
+// 시계는 실제로 흐른다(안내 글이 말하는 10초가 사람이 겪는 시간) — 「끊김」은 보고가 5초 넘게 늦은 때라 5-10초 사이에 본다.
+// 그래서 한 순간을 한 번 읽어 단언하지 않고(그 순간이 느린 CI에서 창 밖으로 밀림) 창 안에서 기다린다 — D-108
 export const name = "W1-52 · W2-10 · W1-24 안내 「끊김」 단계를 해 봄"
 
 const LIGHT = "room-a-light-1"
@@ -68,6 +69,9 @@ export async function run(ctx) {
     !(await switchOn()) && !(await detail()).includes("장애 주입 켜짐")
   const serverFault = async () =>
     (await ctx.api.state(admin)).devices.find((d) => d.id === LIGHT).fault
+  const reportSeq = async () =>
+    (await ctx.api.state(admin)).devices.find((d) => d.id === LIGHT).state
+      ?.reportSeq ?? -1
   const row = async () =>
     (await ctx.deviceRows(page)).find((r) => r.name === LIGHT_NAME)
   // 밝힌 칸이 그 조명 줄에 있음 — 끊기기 전 · 끊긴 동안 · 돌아온 뒤 내내(D-099 ② — 앞 판은 끊긴 때만 그 줄을 짚고
@@ -97,7 +101,7 @@ export async function run(ctx) {
       page.locator('[data-part="fault-scenario"] button'),
       LABEL
     )
-    await page.locator('[data-part="fault-switch"]').click()
+    await ctx.pressReady(ctx.faultSwitch(page), "W2-10 장애 주입 켬")
   }
 
   await ctx.openDemoGuide(page)
@@ -124,28 +128,46 @@ export async function run(ctx) {
     `W1-52 「다음」이 live-drop-see가 아님 — ${await stepOf(page)}`
   )
   await page.waitForURL(/\/dashboard/)
-  await still(ctx, page, "live-drop-see 끊기기 전")
-  ctx.check(
-    (await row())?.link !== "stale" && (await holeOnRow()),
-    `W1-52 끊기기 전 밝힌 칸이 그 조명 줄이 아님(D-099) — 끊김 ${(await row())?.link}`
-  )
+  // 도착 — 밝힌 칸이 그 조명 줄(끊김 여부와 상관없이). 켠 뒤 5초가 지나면 끊기므로 느린 기계에서는 도착이 이미 끊긴 뒤다(맥 부하 동시 3에서
+  // 6번 중 3번 · CI 웹킷) — 「끊기기 전」 한 순간을 단언하지 않는다. 연결된 때의 자리는 「돌아온 뒤」가 본다(D-099 ② · D-108)
+  await still(ctx, page, "live-drop-see 도착")
+  await ctx.waitFor("W1-52 도착 — 밝힌 칸이 그 조명 줄(D-099)", holeOnRow, {
+    timeout: 5_000,
+  })
   await ctx.waitFor(
     "W1-24 안내 「다음」 대시보드에 그 조명 끊김",
     async () => (await row())?.link === "stale",
     { timeout: 8_000 }
   )
   // 안내 글 「끊김」과 「마지막 수신」 시각(live-drop-see check) — 독립 평가 빈틈 2
+  // 끊긴 동안(창은 약 5-10초) — 밝힌 칸 · 「마지막 수신」 · 연결된 기기 줆을 창 안에서 함께 기다림(한 번 읽기는 칸이 한 그림 늦게 옮겨 거짓 빨강)
   await still(ctx, page, "live-drop-see 끊긴 동안")
+  let dropped
+  let t
+  await ctx
+    .waitFor(
+      "W1-52 · W1-24 끊긴 동안 — 밝힌 칸이 그 조명 줄 · 「마지막 수신 hh:mm:ss」 · 연결된 기기 줆",
+      async () => {
+        dropped = await row()
+        t = await ctx.tiles(page)
+        return (
+          dropped?.link === "stale" &&
+          (await holeOnRow()) &&
+          /^마지막 수신 \d{2}:\d{2}:\d{2}$/.test(dropped?.last ?? "") &&
+          t.connected.value < t.connected.of
+        )
+      },
+      { timeout: 3_000 }
+    )
+    .catch(() => {})
   ctx.check(
     await holeOnRow(),
     "W1-52 끊긴 동안 밝힌 칸이 그 조명 줄이 아님(D-099)"
   )
-  const dropped = await row()
   ctx.check(
     /^마지막 수신 \d{2}:\d{2}:\d{2}$/.test(dropped?.last ?? ""),
     `W1-24 끊긴 줄에 「마지막 수신 hh:mm:ss」 없음 — ${dropped?.last}`
   )
-  const t = await ctx.tiles(page)
   ctx.check(
     t.connected.value < t.connected.of,
     `W1-24 끊긴 동안 연결된 기기가 줄지 않음 — ${t.connected.text}`
@@ -161,9 +183,10 @@ export async function run(ctx) {
     { timeout: 15_000 }
   )
   await still(ctx, page, "live-drop-see 돌아온 뒤")
-  ctx.check(
-    await holeOnRow(),
-    "W1-52 돌아온 뒤 밝힌 칸이 그 조명 줄이 아님(D-099)"
+  await ctx.waitFor(
+    "W1-52 돌아온 뒤(연결됨) 밝힌 칸이 그 조명 줄(D-099)",
+    holeOnRow,
+    { timeout: 5_000 }
   )
 
   // ③ 이전 → 도면 제어 — 돌아온 뒤 스위치 꺼짐
@@ -174,11 +197,21 @@ export async function run(ctx) {
   await ctx.waitFor("W2-10 돌아온 뒤 스위치 꺼짐", isOff, { timeout: 5_000 })
   // 꺼진 스위치 아래 「마지막으로 건 장애」 — 무엇을 언제 걸었고 저절로 꺼졌는지(D-099 ①). 화면을 옮겨 와 카드를 다시 열었으니 칸을 펼침
   await ctx.openFold(page, "fault-fold")
-  const last = await faultLine("fault-last")
+  // 장애 기록(조회 faults)은 화면을 옮겨 와 다시 받는다 — 한 번 읽으면 받기 전 빈 글(CI 웹킷 「」 · D-108)
+  const lastOk = (l) =>
+    l.includes(LABEL) &&
+    /\d{2}:\d{2}:\d{2}에 걸었습니다/.test(l) &&
+    l.includes("끝나면 스위치가 저절로 꺼짐")
+  let last = ""
+  await ctx
+    .waitFor(
+      "W2-10 돌아온 뒤 「마지막으로 건 장애」 줄",
+      async () => lastOk((last = await faultLine("fault-last"))),
+      { timeout: 5_000 }
+    )
+    .catch(() => {})
   ctx.check(
-    last.includes(LABEL) &&
-      /\d{2}:\d{2}:\d{2}에 걸었습니다/.test(last) &&
-      last.includes("끝나면 스위치가 저절로 꺼짐"),
+    lastOk(last),
     `W2-10 돌아온 뒤 「마지막으로 건 장애」 줄이 없거나 다름 — 「${last}」`
   )
   ctx.check(
@@ -187,13 +220,28 @@ export async function run(ctx) {
   )
 
   // ④ 다시 켜서 곧바로 끔 — 그 자리에서 꺼지고 서버에 장애 없음 · 조명이 명령에 답함(다시 붙음)
+  const onAt = Date.now()
   await turnOn()
   await ctx.waitFor("W2-10 다시 켜짐", isOn, { timeout: 3_000 })
   await ctx.openFold(page, "fault-fold")
-  await page.locator('[data-part="fault-switch"]').click()
+  // 처리 중(켜기 뒤 다시 받기)이 끝난 뒤 끔 — 그 전에 누르면 Switch가 누름을 버린다(D-108)
+  await ctx.pressReady(ctx.faultSwitch(page), "W2-10 끔")
+  const seqAtOff = await reportSeq()
   await ctx.waitFor("W2-10 끄면 그 자리에서 꺼짐", isOff, { timeout: 3_000 })
-  const offAt = Date.now()
   ctx.check((await serverFault()) === null, "W2-10 끈 뒤 서버에 장애가 남음")
+  // 끄면 그 자리에서 다시 붙음(독립 평가 빈틈 4) — 끊긴 동안 멈춘 보고 순번이 다시 오름. 끄기가 다시 붙이지 못하면 켠 때 + 10초(저절로 돌아옴)에야
+  // 오르므로 한도는 끈 때부터가 아니라 「켠 때 + 9초」(여유 1초)이고, 안내를 닫기 전에 잰다(안내가 열린 동안 전원 스위치는 막 밑이라 보고로 잼).
+  // 앞 판은 안내를 닫은 뒤 「끈 뒤 7초」 안에 전원 명령 반영을 재어 닫기가 느린 CI에서 잴 틈이 없었다(D-108)
+  const left = onAt + 9_000 - Date.now()
+  ctx.check(
+    left > 1_500,
+    `W2-10 켜고 끄는 데 ${Date.now() - onAt}ms — 저절로 돌아오기 전에 다시 붙음을 잴 틈이 없음`
+  )
+  await ctx.waitFor(
+    "W2-10 끄면 그 자리에서 다시 붙음(보고 순번이 다시 오름)",
+    async () => (await reportSeq()) > seqAtOff,
+    { timeout: Math.max(left, 1_500) }
+  )
   // 닫기 → 「다시 여는 곳」 짚기(pointer) 단계 → 확인 — 공용 closeDemoGuide는 낡은 자리 지정이라(④에서 안내 시험과 함께 고침) 여기서 직접
   await still(ctx, page, "닫기 전")
   await card(page).locator('[data-part="tour-close"]').click()
@@ -204,12 +252,4 @@ export async function run(ctx) {
   if ((await stepOf(page).catch(() => null)) === "pointer")
     await page.locator('[data-part="tour-pointer-ok"]').click()
   await page.locator('[data-part="tour"]').waitFor({ state: "detached" })
-  // 끄면 그 자리에서 다시 붙음 — 끈 뒤 7초 안에 반영 확인(독립 평가 빈틈 4). 끄기가 다시 붙이지 못하면 켠 때(끄기 약 1초 앞) + 10초에야
-  // 붙어 끈 뒤 약 9초 — 7초 한도를 넘어 빨강(앞 판은 15초 한도라 10초 복귀로도 초록일 수 있었다)
-  const left = 7_000 - (Date.now() - offAt)
-  ctx.check(
-    left > 2_000,
-    `W2-10 안내를 닫는 데 ${7_000 - left}ms — 다시 붙음을 잴 틈이 없음`
-  )
-  await ctx.powerFor(page, "on", "applied", left)
 }

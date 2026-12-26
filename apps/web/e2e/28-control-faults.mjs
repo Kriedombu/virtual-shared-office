@@ -41,7 +41,7 @@ export async function run(ctx) {
   )
   await ctx.openFold(page, "fault-fold")
   await pickScenario(page, "늦은 응답(3초)")
-  await page.locator('[data-part="fault-switch"]').click()
+  await ctx.pressReady(ctx.faultSwitch(page), "W2-10 장애 주입 켬")
   await ctx.waitFor("W2-10 상세에 장애 주입 켜짐", async () =>
     (await page.locator('[data-part="device-detail"]').innerText()).includes(
       "장애 주입 켜짐 — 늦은 응답(3초)"
@@ -88,7 +88,7 @@ export async function run(ctx) {
   )
   // 끔 → 사라짐(다른 화면에서도) — 폭을 바꾸면 카드가 다시 그려져 접힌 칸도 처음(접힘)으로 → 다시 펼침
   await ctx.openFold(page, "fault-fold")
-  await page.locator('[data-part="fault-switch"]').click()
+  await ctx.pressReady(ctx.faultSwitch(page), "W2-10 장애 주입 끔")
   await ctx.waitFor(
     "W2-10 끄면 상세에서 사라짐",
     async () =>

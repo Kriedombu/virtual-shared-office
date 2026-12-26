@@ -160,6 +160,36 @@ if (rawRewrites.length) {
   process.exit(2)
 }
 
+// 장애 주입 스위치는 ctx.pressReady(ctx.faultSwitch(page), 무엇)로만 누른다 — 처리 중(data-pending-field)인 Switch는 누름을 오류 없이 버려,
+// 「켜짐」이 보이자마자 다시 누른 65 ④ · 33이 느린 CI에서 빨강 또는 장애가 남은 채 초록이었다(D-108)
+const rawFaultPresses = moduleFiles()
+  .filter(([, path]) =>
+    /(fault-switch"\]['"]\)|faultSwitch\([^)]*\))\s*\.(click|dblclick|press|check|tap)\(/.test(
+      readFileSync(path, "utf8")
+    )
+  )
+  .map(([f]) => f)
+if (rawFaultPresses.length) {
+  console.error(
+    `장애 주입 스위치를 곧바로 누르는 모듈 — ctx.pressReady(ctx.faultSwitch(page), 무엇)로 바꿉니다: ${rawFaultPresses.join(" · ")}`
+  )
+  process.exit(2)
+}
+
+// 자동화 기록의 때(at)는 서버가 1초마다 평가한 때를 초 버림한 값이다 — 시계 걸음이 닿은 때(… + TEN + 몇 초)를 상한으로 두면
+// 평가 주기 · 느린 CI만큼 늦게 찍힌 기록이 빨강(42 W3-18 — 걸음 도착 + 0초 상한). 상한은 기록을 본 뒤 읽은 서버 시각으로 둔다(D-108)
+const walkBounds = moduleFiles()
+  .filter(([, path]) =>
+    /<=\s*[\w.]+\s*\+\s*TEN\b/.test(readFileSync(path, "utf8"))
+  )
+  .map(([f]) => f)
+if (walkBounds.length) {
+  console.error(
+    `자동화 기록의 때를 걸음 도착 시각으로 막는 모듈 — waitRecords 뒤 ctx.serverNow로 읽은 때를 상한으로 바꿉니다: ${walkBounds.join(" · ")}`
+  )
+  process.exit(2)
+}
+
 // 움직임이 끝나기를 기다리는 곳은 공용 술어 animationsDone(flow-helpers) 하나로만 — 끝없이 도는 스피너를 빼지 않은 기다림이 명령 진행 중인
 // 카드에서 명령 시간 초과(5초)까지 걸려 짧은 상태를 놓쳤다(판정 표 08 W2-32 · 26). 20-a11y-motion은 도는 움직임을 세는 시험이라 기다림이 아니다
 const MOTION_COUNT = new Set(["20-a11y-motion.mjs"])

@@ -70,14 +70,16 @@ export async function run(ctx) {
   )
   await ctx.walkTo(ctx.api, after + TEN + 1500)
   now = await ctx.waitRecords(ctx.api, seed.id, 2)
+  // 끔 기록의 때는 서버가 1초마다 평가한 때(초 버림) — 걸음이 닿은 때가 아니라 기록을 본 때가 상한(D-108)
+  const seen16 = await ctx.serverNow(ctx.api)
   const off = empties(now)[0]
   const offAt = Date.parse(off?.at ?? "")
   ctx.check(
     off !== undefined &&
       off.commands.length === 3 &&
       offAt >= Math.floor((before + TEN) / 1000) * 1000 &&
-      offAt <= after + TEN + 2000,
-    `W3-16 0명 10분 기록 ${JSON.stringify(off)} · 0명 시작 ${ctx.seoulIso(before)}-${ctx.seoulIso(after)}`
+      offAt <= seen16,
+    `W3-16 0명 10분 기록 ${JSON.stringify(off)} · 0명 시작 ${ctx.seoulIso(before)}-${ctx.seoulIso(after)} · 본 때 ${ctx.seoulIso(seen16)}`
   )
   for (const id of AUTO) await ctx.waitPower(ctx.api, id, "off")
   await ctx.waitFor("W3-16 화면 「재실 0명 10분이라 껐습니다」", async () => {
