@@ -8,6 +8,7 @@ import { performance } from "node:perf_hooks"
 import type { Aedes } from "aedes"
 import {
   disconnectOccupancy,
+  isTerminal,
   occupancyView,
   seoulDate,
   seoulInstant,
@@ -278,10 +279,11 @@ export async function startServer(
     if (arrivedAt !== undefined) perf?.reportAccepted(arrivedAt)
     // 이상 기록 — 받아들인 보고만(S-61 · 거절된 보고는 위에서 돌아감)
     w.anomalies.observe(device, s.values, now)
-    // 반영 확인 — 그 기기의 끝나지 않은 명령에 보고를 준다(core 안 2-b)
+    // 반영 확인 — 그 기기의 끝나지 않은 명령에 보고를 준다(core 안 2-b · core routeReport와 같은 거름)
+    // 끝난 명령은 건너뜀 — 주면 무시한 사건이 1초마다 쌓이고 그 배열을 통째로 복사해, 10분 기록 창의 명령 수에 따라 보고 처리가 늘었다(D-110)
     const applied: string[] = []
     for (const [id, rec] of w.store.commands) {
-      if (rec.deviceId !== s.deviceId) continue
+      if (rec.deviceId !== s.deviceId || isTerminal(rec.status)) continue
       const next = stepCommand(rec, {
         type: "report",
         at: now,

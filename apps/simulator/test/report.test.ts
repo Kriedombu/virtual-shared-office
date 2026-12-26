@@ -7,6 +7,7 @@ import {
   connect,
   generationOf,
   injectInternal,
+  keyFor,
   login,
   responses,
   start,
@@ -108,5 +109,45 @@ describe("보고", () => {
     expect(store.rejects.map((r) => [r.where, r.reason])).toEqual([
       ["report", "generation"],
     ])
+  })
+
+  test("D-110 끝난 명령은 뒤 보고를 거치지 않음 — 무시한 사건이 쌓이지 않음(공개 주소 반영 시간이 명령 수에 따라 늘던 원인)", async () => {
+    const { server, clock } = await start({ periodicReports: true })
+    const gen = generationOf(server)
+    const token = await login(server, "demo-admin")
+    const conn = await connect(server, token)
+    const ids = ["d110-a", "d110-b", "d110-c"]
+    for (const [i, id] of ids.entries()) {
+      await command(conn, DEMO_LIGHT, {
+        commandId: id,
+        target: { power: i % 2 === 0 ? "on" : "off" },
+        generation: gen,
+      })
+      await waitFor(
+        () => responses(conn, id).some((m) => m.type === "response"),
+        `응답 ${id}`
+      )
+      await server.idle()
+    }
+    await clock.advance(2000)
+    await server.idle()
+    const store = server.world().store
+    const before = ids.map((id) => store.commands.get(keyFor("demo-admin", id)))
+    expect(before.map((r) => r?.status)).toEqual([
+      "applied",
+      "applied",
+      "applied",
+    ])
+    const seq = store.deviceStates.get(DEMO_LIGHT)!.reportSeq
+    // 30초 — 같은 기기 보고 30번 이상
+    await clock.advance(30_000)
+    await server.idle()
+    expect(
+      store.deviceStates.get(DEMO_LIGHT)!.reportSeq
+    ).toBeGreaterThanOrEqual(seq + 30)
+    const after = ids.map((id) => store.commands.get(keyFor("demo-admin", id)))
+    // 같은 기록 그대로(복사해 고친 사본이 아님) · 무시한 사건 0
+    for (const [i, r] of after.entries()) expect(r).toBe(before[i])
+    expect(after.map((r) => r?.ignored.length)).toEqual([0, 0, 0])
   })
 })

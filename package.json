@@ -29,6 +29,7 @@
     "smoke:local": "node scripts/smoke.mjs --local",
     "smoke:public": "node scripts/smoke.mjs --public",
     "measure:render": "node scripts/measure-render.mjs",
+    "measure:public": "node scripts/measure-public.mjs",
     "perf": "pnpm --filter @vso/web build && node scripts/perf.mjs",
     "perf:pilot": "pnpm --filter @vso/web build && node scripts/perf.mjs --pilot",
     "check:restart": "node scripts/check-restart.mjs",

@@ -30,6 +30,8 @@ export default [
       "scripts/perf.mjs",
       // 판정 표 13 DR-54 — 웹 시연 녹화는 addInitScript로 커서 · 자막을 얹고 page.evaluate로 명령 진행을 적는다(D-064)
       "scripts/record-demo.mjs",
+      // 판정 표 13 DR-26 — 공개 주소 반영 시간은 addInitScript로 발행 기록 · 그림 표지를 읽는다(D-110)
+      "scripts/measure-public.mjs",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
