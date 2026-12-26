@@ -246,9 +246,11 @@ export async function run(ctx) {
   const cellAt = (at) =>
     page.locator(`[data-part="grid-cell"][data-room="room-a"][data-at="${at}"]`)
   await cellAt("15:30").focus()
-  await page.keyboard.press("ArrowRight")
-  await ctx.waitFor("점검 7 화살표 → 다음 칸(15:45)", () =>
-    cellAt("15:45").evaluate((el) => el === document.activeElement)
+  await ctx.pressToMove(
+    page,
+    "ArrowRight",
+    "점검 7 화살표 → 다음 칸(15:45)",
+    () => cellAt("15:45").evaluate((el) => el === document.activeElement)
   )
   await page.keyboard.press("Enter")
   await dialog.waitFor()
@@ -267,9 +269,13 @@ export async function run(ctx) {
     cellAt("15:45").evaluate((el) => el === document.activeElement)
   )
   // 막대 — 칸에서 오른쪽 화살표로 「키보드 예약」 막대(16:00)로 → Enter → 상세 → Esc → 막대로 초점
-  await page.keyboard.press("ArrowRight")
   const kbBar = page.locator('[data-part="rsv-bar"][data-room="room-a"]:focus')
-  await kbBar.waitFor()
+  await ctx.pressToMove(
+    page,
+    "ArrowRight",
+    "점검 7 화살표 → 「키보드 예약」 막대",
+    async () => (await kbBar.count()) === 1
+  )
   const kbId = await kbBar.getAttribute("data-id")
   await page.keyboard.press("Enter")
   await page.locator(`[data-part="rsv-detail"][data-id="${kbId}"]`).waitFor()

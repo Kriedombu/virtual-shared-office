@@ -1409,16 +1409,107 @@ async function listCursor(list) {
 }
 
 /** 키 자리(listCursor)가 설 때까지 — from을 주면 그 번호와 다른 자리가 설 때까지 · 돌려준 값은 번호 */
-async function waitCursor(list, what, from = -1) {
+async function waitCursor(list, what, from = -1, timeout = 5_000) {
   const r = await waitFor(
     what,
     async () => {
       const at = await listCursor(list)
       return at >= 0 && at !== from ? { at } : false
     },
-    { timeout: 5_000 }
+    { timeout }
   )
   return r.at
+}
+
+/**
+ * 페이지 키 기록(문맥마다 addInitScript — 실행기) — window 캡처 단계에서 keydown을 센다(받은 수 · 마지막 키 · 그 대상 · 시각),
+ * window 거품 단계에서 그 키를 누가 처리했는지(defaultPrevented — React Aria 목록은 처리한 화살표를 막는다).
+ * 「누른 키가 페이지에 닿지 않음(자동화가 잃음)」과 「닿았는데 목록이 처리하지 않음(앱 · 부품)」을 가른다(pressToMove ·
+ * CI 웹킷 d3c94dc 36 「시각 고르기 「23:00」 화살표 뒤 초점 옮김(86)」 — 초점 칸 · 활성 칸 모두 86 · 검증기록 09 §7-10)
+ */
+export const KEY_PROBE = () => {
+  const rec = { n: 0, key: "", target: "", at: 0, prevented: null }
+  globalThis.__vsoKeys = rec
+  globalThis.addEventListener(
+    "keydown",
+    (e) => {
+      const t = e.target
+      rec.n += 1
+      rec.key = e.key
+      rec.target = t?.getAttribute
+        ? [
+            t.tagName.toLowerCase(),
+            t.getAttribute("role"),
+            t.textContent?.trim().slice(0, 16),
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : String(t)
+      rec.at = Date.now()
+      rec.prevented = null
+    },
+    true
+  )
+  globalThis.addEventListener("keydown", (e) => {
+    rec.prevented = e.defaultPrevented
+  })
+}
+
+/** 페이지에 키 자리 잃음을 알리는 손잡이(실행기가 페이지마다 둠 — 모듈 알림으로 적음) */
+export const KEY_DROP = Symbol.for("vso.keyDrop")
+/** 자동화가 잃은 키로 볼 때까지 기다리는 시간 — 페이지 타이머 틈은 CI 웹킷에서도 1.1초 안팎(검증기록 09 §7-10) */
+export const LOST_KEY_MS = 2_000
+/** 잃은 키를 다시 누르는 횟수 한도 */
+const LOST_KEY_RETRIES = 2
+
+/** 페이지 키 기록(KEY_PROBE) 한 번 읽기 — 기록이 없거나 읽지 못하면 undefined */
+async function keysSeen(page) {
+  return page
+    .evaluate(() => {
+      const r = globalThis.__vsoKeys
+      return r ? { ...r, ago: Date.now() - r.at } : undefined
+    })
+    .catch(() => undefined)
+}
+
+/** 키 기록 한 줄(실패 글에 붙임) */
+const keysText = (k) =>
+  k === undefined
+    ? "키 기록 없음"
+    : `키 기록 ${k.n}번 · 마지막 ${k.key || "없음"} → ${k.target || "없음"} · ${(k.ago / 1000).toFixed(1)}초 전 · 처리(막음) ${k.prevented === null ? "거품 단계에 닿지 않음" : k.prevented ? "예" : "아니오"}`
+
+/**
+ * 옮기는 키(화살표 · Home · End · PageUp · PageDown — Shift 포함) 한 번 — 누른 뒤 moved()가 참 값을 돌려줄 때까지 기다려 그 값을 돌려준다.
+ * 목록 · 표 · 격자에서 옮기는 키는 모두 이것으로 누른다(실행기 정적 검사 — 모듈은 ctx.pressToMove).
+ * LOST_KEY_MS 안에 옮기지 않았는데 페이지 키 기록(KEY_PROBE)의 수가 그대로면 그 키는 페이지에 닿지 않은 것(자동화가 잃음 —
+ * 페이지 · 앱은 받은 적이 없음)이라 다시 누르고 모듈 알림으로 적는다(LOST_KEY_RETRIES번까지 — 페이지가 받지 않은 키라 다시 눌러도 두 번
+ * 누른 것이 아니다). 키가 닿았는데 옮기지 않으면 다시 누르지 않고 남은 시간(timeout까지)을 기다린 뒤 키 기록과 함께 실패한다 —
+ * 앱 · 부품이 받은 키를 처리하지 못한 것은 덮지 않는다
+ * (주입: 첫 ArrowDown을 보내지 않음 → 고치기 전 빨강 · 고친 뒤 초록 + 알림 / 페이지 캡처에서 막음 → 고친 뒤에도 빨강 + 「닿음」 기록 · 검증기록 09 §7-10)
+ */
+export async function pressToMove(page, key, what, moved, timeout = 15_000) {
+  for (let lost = 0; ; lost++) {
+    const before = await keysSeen(page)
+    await page.keyboard.press(key)
+    try {
+      return await waitFor(what, moved, { timeout: LOST_KEY_MS })
+    } catch {
+      const after = await keysSeen(page)
+      const notReached =
+        before !== undefined && after !== undefined && after.n === before.n
+      if (!notReached || lost >= LOST_KEY_RETRIES) {
+        try {
+          return await waitFor(what, moved, { timeout: timeout - LOST_KEY_MS })
+        } catch (e) {
+          e.message = `${e.message} · ${keysText(await keysSeen(page))}${notReached ? ` · 페이지에 닿지 않은 키를 ${lost}번 다시 누름` : ""}`
+          throw e
+        }
+      }
+      page[KEY_DROP]?.(
+        `${what} — ${key}가 ${LOST_KEY_MS}ms 안에 페이지에 닿지 않아(키 기록 ${after.n}번 그대로) 다시 누름(${lost + 1}번째 · 받음)`
+      )
+    }
+  }
 }
 
 /** 트리거에 초점 → Enter로 목록을 열고 실제 초점이 선택지에 올 때까지 — { list, options: [{ label, disabled }] } */
@@ -1449,8 +1540,17 @@ async function walkList(page, list, target, what) {
       await list.waitFor({ state: "detached" })
       return
     }
-    await page.keyboard.press(at < target ? "ArrowDown" : "ArrowUp")
-    at = await waitCursor(list, `${what} 화살표 뒤 초점 옮김(${at})`, at)
+    const from = at
+    ;({ at } = await pressToMove(
+      page,
+      at < target ? "ArrowDown" : "ArrowUp",
+      `${what} 화살표 뒤 초점 옮김(${from})`,
+      async () => {
+        const now = await listCursor(list)
+        return now >= 0 && now !== from ? { at: now } : false
+      },
+      5_000
+    ))
   }
   throw new Error(`${what}에서 ${target}번 칸까지 옮기지 못함`)
 }

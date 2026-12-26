@@ -315,14 +315,15 @@ export async function run(ctx) {
     // (React Aria 표는 줄 초점을 뒤 효과에서 옮김 · 검증기록 09 §7-5)
     for (let i = 0; i < 6 && (await rowNow()) !== "demo-user"; i++) {
       const from = await rowNow()
-      await page.keyboard.press("ArrowDown")
-      await ctx.waitFor(
+      await ctx.pressToMove(
+        page,
+        "ArrowDown",
         `AD-41 7 화살표 뒤 줄 초점 옮김(${from})`,
         async () => {
           const now = await rowNow()
           return now !== null && now !== from
         },
-        { timeout: 5_000 }
+        5_000
       )
     }
     ctx.check(

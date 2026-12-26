@@ -421,21 +421,25 @@ export async function run(ctx) {
     `W3-63 Enter로 연 처음 값 — ${JSON.stringify(v)}`
   )
   await closeForm(ctx, page, "W3-63 Enter", "room-c", "14:00")
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowRight")
-  let sel = await ctx
-    .waitFor("W3-63 Shift+→ 세 번", async () => {
-      const s = await selected(page, "room-c")
-      return s === "14:00,14:15,14:30,14:45" ? s : false
-    })
-    .catch(async () => selected(page, "room-c"))
+  // 키마다 고른 칸이 바뀐 것을 본 뒤 다음 키(ctx.pressToMove — 페이지에 닿지 않은 키는 다시 누름 · 검증기록 09 §7-10)
+  const shiftStep = async (key, what) => {
+    const from = await selected(page, "room-c")
+    const r = await ctx.pressToMove(
+      page,
+      key,
+      `${what}(${from || "고름 없음"})`,
+      async () => {
+        const s = await selected(page, "room-c")
+        return s !== from ? { s } : false
+      }
+    )
+    return r.s
+  }
+  let sel = ""
+  for (let i = 1; i <= 3; i++)
+    sel = await shiftStep("Shift+ArrowRight", `W3-63 Shift+→ ${i}번째`)
   ctx.check(sel === "14:00,14:15,14:30,14:45", `W3-63 Shift+→ 고른 칸 — ${sel}`)
-  await page.keyboard.press("Shift+ArrowLeft")
-  sel = await ctx
-    .waitFor("W3-63 Shift+← 한 번", async () => {
-      const s = await selected(page, "room-c")
-      return s === "14:00,14:15,14:30" ? s : false
-    })
-    .catch(async () => selected(page, "room-c"))
+  sel = await shiftStep("Shift+ArrowLeft", "W3-63 Shift+← 한 번")
   ctx.check(sel === "14:00,14:15,14:30", `W3-63 Shift+← 줄인 칸 — ${sel}`)
   await page.keyboard.press("Enter")
   v = await formValues(page)

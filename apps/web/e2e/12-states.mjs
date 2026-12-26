@@ -216,8 +216,9 @@ export async function run(ctx) {
     })
     for (let i = 0; i < 120 && at > 0 && at < 1001; i++) {
       const before = at
-      await wide.keyboard.press("PageDown")
-      at = await ctx.waitFor(
+      at = await ctx.pressToMove(
+        wide,
+        "PageDown",
         `PF-24 Page Down ${i + 1}번째 — 초점이 아래 행으로`,
         async () => {
           const now = await focusedRow()

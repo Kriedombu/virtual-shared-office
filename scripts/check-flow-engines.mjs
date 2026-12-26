@@ -378,13 +378,16 @@ if (lateHears.length) {
   process.exit(2)
 }
 
-// 목록 · 표 안에서 옮기는 키(화살표 · Home · End · PageUp · PageDown)는 실제 초점을 보고 누르고, 누른 뒤 옮겨 간 것을 기다린 다음 다음 키를 누른다.
-// React Aria는 고른 칸 표시(data-focused)를 먼저 그리고 실제 초점은 뒤 효과에서 옮긴다 — 목록이 뜬 직후에는 초점이 팝오버(role=dialog) 자체에
-// 있어, data-focused만 보고 누른 화살표가 버려졌다(CI 웹킷 c484b1d 48 「시각 고르기 「18:00」 화살표 뒤 초점 옮김(57)」 · 검증기록 09 §7-5).
-// ① data-focused를 읽는 곳은 도우미 listCursor 하나(실제 초점과 함께 봄) ② 옮기는 키 뒤에는 다음 키 전에 기다림(waitFor · waitCursor)
-// — 옮겨 가지 않아야 하는 키(막힌 칸 등)는 그 줄 끝에 「// 옮김 기다림 아님: 까닭」
+// 목록 · 표 · 격자에서 옮기는 키(화살표 · Home · End · PageUp · PageDown)는 도우미 pressToMove 한 곳에서만 누른다 — 누른 뒤 옮겨 간 것을
+// 기다리고(다음 키 전에), 그 키가 페이지에 닿지 않았으면(페이지 키 기록 KEY_PROBE 그대로 — 자동화가 잃음) 다시 누르고 알림으로 적는다.
+// 닿았는데 옮기지 않으면 키 기록과 함께 실패한다(앱 · 부품 결함은 덮지 않음).
+// 까닭: ① React Aria는 고른 칸 표시(data-focused)를 먼저 그리고 실제 초점은 뒤 효과에서 옮긴다 — data-focused만 보고 누른 화살표가 팝오버로 가
+// 버려졌다(CI 웹킷 c484b1d 48 · 검증기록 09 §7-5) ② 초점이 선택지에 있는 채 누른 화살표가 5초 동안 옮기지 않았다(CI 웹킷 a5dc64a · d3c94dc 36
+// 「시각 고르기 「23:00」 화살표 뒤 초점 옮김」 — 검증기록 09 §7-10).
+// 막는 것: ① data-focused를 읽는 곳은 도우미 listCursor 하나(실제 초점과 함께 봄) ② 옮기는 키 keyboard.press는 도우미 pressToMove 한 곳 —
+// 모듈 · 다른 도우미는 ctx.pressToMove(page, 키, 무엇, 옮겨졌나). 옮겨 가지 않아야 하는 키(막힌 칸 등)는 그 줄 끝에 「// 옮김 기다림 아님: 까닭」
 const NAV_KEY =
-  /keyboard\.press\([^)]*\b(Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown)\b/g
+  /keyboard\.press\(([^)]*\b(Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown)\b[^)]*|key)\)/g
 const FOCUS_MARK = /["'`[]data-focused/g
 const keyWalks = flowSources.flatMap(([f, path]) => {
   const src = readFileSync(path, "utf8")
@@ -394,24 +397,35 @@ const keyWalks = flowSources.flatMap(([f, path]) => {
     out.push(
       `${f}(data-focused 읽기 ${marks}곳 — 도우미 listCursor 하나여야 함)`
     )
+  let inHelper = 0
   for (const m of src.matchAll(NAV_KEY)) {
     const rest = src.slice(m.index + m[0].length)
     if (/^[^\n]*\/\/ 옮김 기다림 아님: \S/.test(rest)) continue
-    // 다음 키 · 맨 바깥 함수의 끝 가운데 먼저 오는 곳까지(뒤 함수의 기다림을 세지 않게)
-    const ends = [rest.search(/keyboard\./), rest.search(/\n\}\n/)].filter(
-      (i) => i >= 0
+    // 도우미 pressToMove 안의 변수 키 누름 하나만 받는다(그 함수 본문 안인지 — 앞의 가장 가까운 함수 머리)
+    const head = src
+      .slice(0, m.index)
+      .match(/\n(?:export )?async function (\w+)\(/g)
+      ?.at(-1)
+    if (
+      path === HELPERS &&
+      m[1] === "key" &&
+      /pressToMove\(/.test(head ?? "")
+    ) {
+      inHelper += 1
+      continue
+    }
+    if (m[1] === "key") continue
+    out.push(
+      `${f}:${src.slice(0, m.index).split("\n").length}(${m[2]} — ctx.pressToMove(page, 키, 무엇, 옮겨졌나)로)`
     )
-    const span = ends.length ? rest.slice(0, Math.min(...ends)) : rest
-    if (!/waitFor\(|waitCursor\(/.test(span))
-      out.push(
-        `${f}:${src.slice(0, m.index).split("\n").length}(${m[1]} 뒤 기다림 없이 다음 키)`
-      )
   }
+  if (path === HELPERS && inHelper !== 1)
+    out.push(`${f}(pressToMove 안 키 누름 ${inHelper}곳 — 하나여야 함)`)
   return out
 })
 if (keyWalks.length) {
   console.error(
-    `목록 · 표 키 이동 — 실제 초점을 보고 한 칸씩(고르기는 ctx.chooseOption · ctx.chooseTime · 다른 곳은 누른 뒤 ctx.waitFor로 옮겨 간 것을 봄): ${keyWalks.join(" · ")}`
+    `목록 · 표 키 이동 — 옮기는 키는 도우미 한 곳에서(고르기는 ctx.chooseOption · ctx.chooseTime · 다른 곳은 ctx.pressToMove): ${keyWalks.join(" · ")}`
   )
   process.exit(2)
 }
@@ -723,6 +737,12 @@ async function focusSnapshot(contexts) {
                 `타이머 최대 틈 ${(g.max / 1000).toFixed(1)}초${g.max > 3_000 ? `(${hms(g.at)} UTC 끝)` : ""} · 3초 넘음 ${g.over3}번 · 마지막 틱 ${((Date.now() - g.last) / 1000).toFixed(1)}초 전`
               )
             }
+            // 페이지 키 기록(flow-helpers KEY_PROBE) — 마지막 키가 페이지에 닿았는지 · 누가 처리했는지(검증기록 09 §7-10)
+            const k = globalThis.__vsoKeys
+            if (k)
+              parts.push(
+                `키 기록 ${k.n}번 · 마지막 ${k.key || "없음"} → ${k.target || "없음"} · ${((Date.now() - k.at) / 1000).toFixed(1)}초 전 · 처리(막음) ${k.prevented === null ? "거품 단계에 닿지 않음" : k.prevented ? "예" : "아니오"}`
+              )
             for (const l of document.querySelectorAll('[role="listbox"]')) {
               const opts = [...l.querySelectorAll('[role="option"]')]
               // 목록을 스크롤하는 것은 목록 자신이 아니라 감싼 상자일 수 있다 — 넘치는 가장 가까운 조상
@@ -916,7 +936,12 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
         })
       }, RESIZE_LOOP_MAX)
       await context.addInitScript(TIMER_PROBE)
+      // 페이지 키 기록(flow-helpers KEY_PROBE) — 누른 키가 페이지에 닿았는지 · 누가 처리했는지(옮기는 키 pressToMove · 그때 페이지 글)
+      await context.addInitScript(helpers.KEY_PROBE)
       const page = await context.newPage()
+      // 자동화가 잃은 키를 다시 누른 일은 모듈 알림으로(flow-helpers pressToMove — 통과해도 끝에 적음)
+      const keyDrop = (text) => notes.push(`${where} — ${text}`)
+      page[helpers.KEY_DROP] = keyDrop
       // 누르기 전 자리 잡기(flow-helpers installSteadyClick — 웹킷이 Playwright의 스크롤을 늦게 반영해 옮기기 전 좌표로 누름 · 47 W3-80)
       helpers.installSteadyClick(page)
       // 키 누르기 전 늦은 초점 옮김 돌리기(flow-helpers installSteadyKeys — 대화상자 · 목록이 뜬 뒤 · 빠진 뒤 rAF · setTimeout 0에 초점이 옮겨 감 · 48 · 47)
@@ -924,6 +949,7 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       // 마지막 route를 걷을 때의 경합(flow-helpers keepInterception — 모든 엔진) — 같은 문맥에서 모듈이 연 다른 페이지도
       await helpers.keepInterception(page)
       context.on("page", (p) => {
+        p[helpers.KEY_DROP] = keyDrop
         helpers.installSteadyKeys(p)
         void helpers.keepInterception(p).catch(() => {})
       })
