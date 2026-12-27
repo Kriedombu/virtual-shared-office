@@ -221,7 +221,7 @@ export async function bodyText(page) {
   return (await page.locator("body").innerText()).replace(/\s+/g, " ")
 }
 
-/** 「초기화」 단추(헤더 주요 액션) */
+/** 「초기화」 단추(헤더 보조 동작 — R-16) */
 export const resetButton = (page) =>
   page.locator('[data-part="reset-open"]').first()
 

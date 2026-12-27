@@ -1,5 +1,5 @@
 // 화면 A-1 서버 상태 — AdminFrame + OverviewPage(화면 정리 A-1 · 판정 표 10 AD-12-AD-31)
-// 영역: 헤더(제목 · 설명 · meta 「지금 세대 3f9a… · hh:mm:ss에 떴습니다」 · 주요 액션 「초기화」) → notice(공통 + 문구 둘 + 되돌림 결과)
+// 영역: 헤더(제목 · 설명 · meta 「지금 세대 3f9a… · hh:mm:ss에 떴습니다」 · 보조 동작 「초기화」(R-16)) → notice(공통 + 문구 둘 + 되돌림 결과)
 //   → 숫자 타일(지금 세대 · 뜬 시각 · 열린 연결 · 기기 · 시연용 기기) → 패널 「재시작되면 돌아가는 것」 · 「되돌리기」 → 장애 주입 기록
 // 값의 출처: 세대 · 뜬 시각 · 기기 수 = 실시간 스냅숏(= 같은 때 /api/state) · 열린 연결 = GET /api/admin/status(관리자만 — 운영자는 「—」) · 장애 = GET /api/faults
 // 운영자(판정 표 10 사람이 정할 것 4번): 화면은 보되 「초기화」는 잠김 + 「관리자만 …」(AD-17)
@@ -148,6 +148,10 @@ export function Status({
         : undefined
 
   const extra = [<ChangesNote key="changes" />]
+  if (lock !== undefined)
+    extra.push(
+      <Alert key="reset-lock" tone="info" title={lock} data-part="reset-lock" />
+    )
   if (done !== undefined) {
     extra.push(
       <Alert
@@ -181,13 +185,17 @@ export function Status({
         ? undefined
         : s.meta(data.generation, started),
   }
-  const primaryAction = {
-    label: s.reset,
-    onPress: () => setOpen(true),
-    isDisabled: lock !== undefined,
-    disabledReason: lock,
-    "data-part": "reset-open",
-  }
+  // 「초기화」는 보조 동작(outline · 위험 글) — 되돌릴 수 없는 일이 화면에서 가장 눈에 띄는 채운 단추였다(R-16 · 이름은 D-063 그대로).
+  // 패키지 보조 동작에는 잠금 이유 칸(disabledReason)이 없어 이유는 알림 칸에 한 줄로 둔다(kriedombu-ui 요청 — 아래 notice)
+  const secondaryActions = [
+    {
+      label: s.reset,
+      onPress: () => setOpen(true),
+      tone: "danger" as const,
+      isDisabled: lock !== undefined,
+      "data-part": "reset-open",
+    },
+  ]
 
   const dialog = (
     <ConfirmDialog
@@ -212,8 +220,7 @@ export function Status({
     return (
       <OverviewPage
         width="full"
-        {...demo(header)}
-        primaryAction={primaryAction}
+        {...demo(header, secondaryActions)}
         notice={notice}
         loading={{ label: s.loading, "data-part": "status-loading" }}
       >
@@ -279,8 +286,7 @@ export function Status({
     return (
       <OverviewPage
         width="full"
-        {...demo(header)}
-        primaryAction={primaryAction}
+        {...demo(header, secondaryActions)}
         notice={notice}
       >
         <EmptyState
@@ -299,8 +305,7 @@ export function Status({
   return (
     <OverviewPage
       width="full"
-      {...demo(header)}
-      primaryAction={primaryAction}
+      {...demo(header, secondaryActions)}
       notice={notice}
     >
       <StatTiles label={s.tiles.label} tiles={tiles} data-part="status-tiles" />

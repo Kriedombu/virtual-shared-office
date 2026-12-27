@@ -3,7 +3,7 @@
 //   다른 브라우저 문맥 web W-1이 「데모가 초기화되었습니다…」 · web W-2의 끝나지 않은 명령은 「알 수 없음」
 // AD-25 web 문맥 둘이 붙은 채 → 「붙어 있던 화면 n개가 다시 맞추고 있습니다」 · n = 누를 때 「활성 연결」 타일(AD-21과 같은 값)
 // AD-16 확인 단추 두 번 → 요청 하나 · 세대 한 번 / 응답만 끊김 → 다시 시도 → 앞 세대 토큰은 401 → 새 토큰 · 세대가 바뀐 것을 보고 성공(오류로 끝나지 않음 — 사람이 정할 것 7)
-// AD-17 운영자 — 단추는 보이되 잠김 + 「초기화는 관리자만 할 수 있습니다」
+// AD-17 운영자 — 단추는 보이되 잠김 + 「초기화는 관리자만 할 수 있습니다」 · R-16 단추는 보조 동작(outline · 위험 글 — D-123)
 // AD-24 POST /api/admin/reset 500 → 「초기화하지 못했습니다」 · 세대 그대로
 export const name = "AD-15 - AD-17 · AD-24 · AD-25 처음 상태로"
 
@@ -246,6 +246,12 @@ export async function run(ctx) {
     await ctx.adminSignIn(op, ctx.base, "operator")
     const b = ctx.resetButton(op)
     ctx.check(await b.isVisible(), "AD-17 운영자에게 단추가 보이지 않음")
+    // R-16 되돌릴 수 없는 「초기화」는 보조 동작(outline · 위험 글) — 화면에서 가장 눈에 띄는 채운 단추가 아니다
+    const look = [
+      await b.getAttribute("data-variant"),
+      await b.getAttribute("data-tone"),
+    ].join(" ")
+    ctx.check(look === "outline danger", `R-16 「초기화」 단추 꼴 ${look}`)
     ctx.check(await ctx.isLocked(b), "AD-17 운영자 단추가 열림")
     ctx.check(
       (await ctx.bodyText(op)).includes("초기화는 관리자만 할 수 있습니다"),
