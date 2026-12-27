@@ -69,4 +69,13 @@ export default [
     ...withSelectors(parts[0], appSelectors),
     files: ["src/notify-os.native.ts"],
   },
+  // 설정 플러그인 — Expo가 require로 부르는 CommonJS(D-121 · 앱 번들에 들지 않고 prebuild · 지문만 읽음)
+  {
+    files: ["plugins/**/*.js"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { require: "readonly", module: "writable" },
+    },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
 ]

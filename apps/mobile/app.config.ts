@@ -37,6 +37,8 @@ const config: ExpoConfig = {
   plugins: [
     "expo-font",
     ["expo-notifications", { enableRemoteNotifications: false }],
+    // Android 공용 OkHttpClient에 HTTP/2 ping — 망이 돌아온 뒤 죽은 연결을 다시 쓰지 않게(D-121 · 네이티브라 빌드 프로필 둘 다 다시 빌드)
+    "./plugins/okhttp-ping.js",
   ],
   // EAS(판정 표 16 MS-5 · MS-14) — 값은 scripts/deploy/targets.mjs EAS와 같아야 한다(eas.test.mjs가 견줌 · 앱은 scripts를 가져다 쓰지 않음)
   // runtimeVersion은 SDK 판 정책(exposdk:58.0.0) — 스토어 Expo Go가 여는 런타임과 같은 꼴(길 2 · MS-15 — 실제로 열리는지는 기기로 확인)
