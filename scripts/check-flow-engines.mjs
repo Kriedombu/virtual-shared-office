@@ -53,6 +53,8 @@ const ENGINES = (process.env.ENGINES ?? "chromium,firefox,webkit")
 const REPEAT = Number(process.env.REPEAT ?? 1)
 const WORKERS = Number(process.env.WORKERS ?? 1)
 const MODULE_TIMEOUT_MS = Number(process.env.MODULE_TIMEOUT_MS ?? 240_000)
+/** 늦춤 주입 — 페이지 주 스레드를 바쁘게 하는 ms(0이면 끔 · 게이트 · CI는 끔) */
+const BUSY_MS = Number(process.env.FLOW_BUSY_MS ?? 0)
 // 시간 초과 뒤 모듈이 정말 끝나기를 기다리는 시간 — 넘기면 그 쌍을 더 쓰지 않는다(flow-fence.mjs)
 const FENCE_GRACE_MS = Number(process.env.FENCE_GRACE_MS ?? 30_000)
 
@@ -384,7 +386,7 @@ if (lateHears.length) {
 // 까닭: ① React Aria는 고른 칸 표시(data-focused)를 먼저 그리고 실제 초점은 뒤 효과에서 옮긴다 — data-focused만 보고 누른 화살표가 팝오버로 가
 // 버려졌다(CI 웹킷 c484b1d 48 · 검증기록 09 §7-5) ② 초점이 선택지에 있는 채 누른 화살표가 5초 동안 옮기지 않았다(CI 웹킷 a5dc64a · d3c94dc 36
 // 「시각 고르기 「23:00」 화살표 뒤 초점 옮김」 — 검증기록 09 §7-10).
-// 막는 것: ① data-focused를 읽는 곳은 도우미 listCursor 하나(실제 초점과 함께 봄) ② 옮기는 키 keyboard.press는 도우미 pressToMove 한 곳 —
+// 막는 것: ① data-focused를 읽는 곳은 도우미 listCursor(실제 초점과 함께 봄 — 키를 정함)와 KEY_PROBE(키가 닿은 순간 기록만) 둘 ② 옮기는 키 keyboard.press는 도우미 pressToMove 한 곳 —
 // 모듈 · 다른 도우미는 ctx.pressToMove(page, 키, 무엇, 옮겨졌나). 옮겨 가지 않아야 하는 키(막힌 칸 등)는 그 줄 끝에 「// 옮김 기다림 아님: 까닭」
 const NAV_KEY =
   /keyboard\.press\(([^)]*\b(Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown)\b[^)]*|key)\)/g
@@ -393,9 +395,9 @@ const keyWalks = flowSources.flatMap(([f, path]) => {
   const src = readFileSync(path, "utf8")
   const out = []
   const marks = (src.match(FOCUS_MARK) ?? []).length
-  if (marks !== (path === HELPERS ? 1 : 0))
+  if (marks !== (path === HELPERS ? 2 : 0))
     out.push(
-      `${f}(data-focused 읽기 ${marks}곳 — 도우미 listCursor 하나여야 함)`
+      `${f}(data-focused 읽기 ${marks}곳 — 도우미 listCursor(키를 정함) · KEY_PROBE(기록만) 둘이어야 함)`
     )
   let inHelper = 0
   for (const m of src.matchAll(NAV_KEY)) {
@@ -841,10 +843,20 @@ const RESIZE_LOOP =
 const RESIZE_LOOP_MAX = 20
 
 const failures = []
-// 흐름 모듈이 기다리지 않은 약속(route 손잡이 등)의 실패는 실행기를 멈추지 않고 실패로 모은다
+// 흐름 모듈이 기다리지 않은 약속(route 손잡이 등)의 실패는 실행기를 멈추지 않고 실패로 모은다 — 끝에 가른다(아래 crashWindows)
+const unhandled = []
 process.on("unhandledRejection", (e) =>
-  failures.push(`기다리지 않은 실패: ${brief(e)}`)
+  unhandled.push({ at: Date.now(), text: `기다리지 않은 실패: ${brief(e)}` })
 )
+/**
+ * 브라우저 segfault로 버리고 다시 돈 첫 회의 시간 창 — 그 창 안에서 죽은 페이지가 남긴 「Page crashed」 류 기다리지 않은 실패는 첫 회 실패의
+ * 한 조각이라 실패로 세지 않고 그 모듈의 다시 돈 기록(retried) 줄에 붙인다(첫 회 실패 글과 같은 대우 · 검증기록 13 §11-14 · CI a03bacf kiosk 14 — 다시 돌아
+ * 통과했는데 첫 회 waitForResponse의 「Page crashed」가 실패 1건으로 셈). 그 밖의 기다리지 않은 실패는 그대로 실패
+ */
+const crashWindows = []
+const PAGE_CRASH = /Page crashed|Target crashed/
+/** 시간 창 끝 여유 — 죽은 페이지의 기다림이 버린 브라우저를 닫는 동안 늦게 실패한다 */
+const CRASH_GRACE_MS = 2_000
 const lines = []
 const notes = []
 /** 브라우저 segfault로 한 번 다시 돈 모듈(통과해도 끝에 적는다) */
@@ -938,6 +950,14 @@ async function runOne(pair, browser, engine, { file, mod }, round) {
       await context.addInitScript(TIMER_PROBE)
       // 페이지 키 기록(flow-helpers KEY_PROBE) — 누른 키가 페이지에 닿았는지 · 누가 처리했는지(옮기는 키 pressToMove · 그때 페이지 글)
       await context.addInitScript(helpers.KEY_PROBE)
+      // 늦춤 주입(FLOW_BUSY_MS — 페이지 주 스레드를 그 ms씩 바쁘게 · 15ms 쉼): CI 2코어 웹킷의 늦은 렌더를 맥에서 재현(검증기록 13 §11-18)
+      if (BUSY_MS > 0)
+        await context.addInitScript((busy) => {
+          setInterval(() => {
+            const t = performance.now()
+            while (performance.now() - t < busy);
+          }, busy + 15)
+        }, BUSY_MS)
       const page = await context.newPage()
       // 자동화가 잃은 키를 다시 누른 일은 모듈 알림으로(flow-helpers pressToMove — 통과해도 끝에 적음)
       const keyDrop = (text) => notes.push(`${where} — ${text}`)
@@ -1128,14 +1148,21 @@ try {
               const evidence = crashes
                 .map((c) => `${utc(c.at)} UTC ${c.text.slice(0, 110)}`)
                 .join(" · ")
-              retried.push(
-                `${first.where} — 브라우저 segfault(커널 기록: ${evidence}) — 첫 회 실패 글: ${first.failure}`
-              )
+              // 이 모듈의 기록 줄 번호 — 다른 쌍이 기다리는 동안 더할 수 있어 push한 자리에서 잡는다
+              const slot =
+                retried.push(
+                  `${first.where} — 브라우저 segfault(커널 기록: ${evidence}) — 첫 회 실패 글: ${first.failure}`
+                ) - 1
               if (process.env.GITHUB_ACTIONS)
                 console.log(
                   `::warning title=브라우저 segfault로 다시 돎::${first.where} — ${evidence}`
                 )
               await browsers[i].close().catch(() => {})
+              crashWindows.push({
+                from: first.from,
+                to: Date.now() + CRASH_GRACE_MS,
+                slot,
+              })
               browsers[i] = await playwright[engine].launch()
               r = await runOne(pair, browsers[i], engine, m, round)
               lines.push(
@@ -1170,6 +1197,15 @@ try {
   failures.push(`실행 오류: ${brief(e)}`)
 } finally {
   for (const p of pairs) await p.close().catch(() => {})
+}
+
+for (const u of unhandled) {
+  const win = PAGE_CRASH.test(u.text)
+    ? crashWindows.find((w) => u.at >= w.from && u.at <= w.to)
+    : undefined
+  // 다시 돈 기록 줄에 붙인다 — 새 줄로 더하면 머리 줄 「다시 돎 N」이 모듈 수와 어긋난다
+  if (win) retried[win.slot] += ` · 첫 회가 남긴 ${u.text}(세지 않음)`
+  else failures.push(u.text)
 }
 
 const secs = Math.round((Date.now() - started) / 1000)

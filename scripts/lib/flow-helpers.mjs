@@ -1382,13 +1382,44 @@ export async function closeCard(page) {
  * 눌린 채(data-pressed) 목록만 열려 30초 시간 초과). 키보드 입력은 화면 움직임 · 맞춤 확인을 거치지 않는다
  */
 export async function chooseOption(page, trigger, label) {
-  const { list, options } = await openList(page, trigger)
-  const target = options.findIndex((o) => o.label === label)
-  if (target < 0 || options[target].disabled)
-    throw new Error(
-      `고르기에 「${label}」 선택지가 없음(${target < 0 ? "목록에 없음" : "막힘"})`
-    )
-  await walkList(page, list, target, `고르기 「${label}」`)
+  await pickFromList(page, trigger, label, "고르기")
+}
+
+/**
+ * 목록을 열어 label 칸까지 걸어가 고르고, 고른 값이 트리거에 label로 보일 때까지(chooseOption · chooseTime).
+ * 고른 Enter가 다른 칸에서 받혔으면(아래 walkList — 우리 키가 아닌 초점 옮김) 그 고름은 다른 값이므로 목록을 다시 열어 한 번 더 고른다 —
+ * 받은 Enter를 다시 누르는 것이 아니라 다른 칸에서 받힌 고름을 바로잡는 것이고, 그래도 다르면 실패한다
+ */
+async function pickFromList(page, trigger, label, kind) {
+  for (let round = 0; ; round++) {
+    const { list, options } = await openList(page, trigger)
+    const target = options.findIndex((o) => o.label === label)
+    if (target < 0 || options[target].disabled)
+      throw new Error(
+        `${kind}에 「${label}」 선택지가 없음(${kind === "시각 고르기" ? "고를 수 없는 값 — " : ""}${target < 0 ? "목록에 없음" : "막힘"})`
+      )
+    const what = `${kind} 「${label}」`
+    const landed = await walkList(page, list, target, what, options)
+    const shown = async () =>
+      ((await trigger.textContent()) ?? "").replace(/\s+/g, " ").trim()
+    try {
+      await waitFor(
+        `${what} 고른 값이 트리거에`,
+        async () => (await shown()).includes(label),
+        { timeout: 3_000 }
+      )
+      return
+    } catch (e) {
+      if (landed !== label && round === 0) {
+        page[KEY_DROP]?.(
+          `${what} — 고른 Enter가 「${landed}」 칸에서 받혀(우리 키가 아닌 초점 옮김) 「${await shown()}」이 골라짐 · 목록을 다시 열어 고름`
+        )
+        continue
+      }
+      e.message = `${e.message} · 트리거 「${await shown()}」 · Enter를 받은 칸 「${landed}」 · ${keysText(await keysSeen(page))}`
+      throw e
+    }
+  }
 }
 
 /**
@@ -1428,7 +1459,15 @@ async function waitCursor(list, what, from = -1, timeout = 5_000) {
  * CI 웹킷 d3c94dc 36 「시각 고르기 「23:00」 화살표 뒤 초점 옮김(86)」 — 초점 칸 · 활성 칸 모두 86 · 검증기록 09 §7-10)
  */
 export const KEY_PROBE = () => {
-  const rec = { n: 0, key: "", target: "", at: 0, prevented: null }
+  const rec = {
+    n: 0,
+    key: "",
+    target: "",
+    at: 0,
+    prevented: null,
+    focused: "",
+    marked: "",
+  }
   globalThis.__vsoKeys = rec
   globalThis.addEventListener(
     "keydown",
@@ -1447,6 +1486,27 @@ export const KEY_PROBE = () => {
         : String(t)
       rec.at = Date.now()
       rec.prevented = null
+      rec.focused = ""
+      // 키가 닿은 순간 목록이 고른 칸으로 표시한 선택지(data-focused — 부품 상태) — 키 앞에 상태가 되돌아갔는지(walkList)
+      rec.marked =
+        document
+          .querySelector('[role="option"][data-focused="true"]')
+          ?.textContent?.trim()
+          .slice(0, 16) ?? ""
+    },
+    true
+  )
+  // 마지막 키 뒤 처음 초점을 받은 선택지(role=option)의 글 — 옮긴 뒤 곧 되돌아가도 「그 키가 옮겼다」를 남긴다(walkList)
+  globalThis.addEventListener(
+    "focusin",
+    (e) => {
+      const t = e.target
+      if (
+        rec.n > 0 &&
+        rec.focused === "" &&
+        t?.getAttribute?.("role") === "option"
+      )
+        rec.focused = t.textContent?.trim().slice(0, 16) ?? ""
     },
     true
   )
@@ -1528,29 +1588,67 @@ async function openList(page, trigger) {
   return { list, options }
 }
 
+/** 키 기록(KEY_PROBE)의 대상 글에서 선택지 이름 — 「div option 19:15」 → 「19:15」(선택지가 아니면 undefined) */
+const optionOf = (k) => k?.target.match(/^\S+ option (.+)$/)?.[1]
+
 /**
- * 펼친 목록에서 target번 선택지까지 화살표로 한 칸씩 옮긴 뒤 Enter로 고르고 목록이 닫힐 때까지.
- * 키마다 앞에서 실제 초점이 고른 칸에 온 것(listCursor)을 보고, 누른 뒤 그 자리가 옮겨 간 것을 본다 — 늦어도 결과가 같다
+ * 펼친 목록에서 target번 선택지까지 화살표로 한 칸씩 옮긴 뒤 Enter로 고르고 목록이 닫힐 때까지 — 돌려준 값은 Enter를 받은 칸의 이름.
+ * 키마다 앞에서 실제 초점이 선 칸(listCursor)을 다시 읽고 그 자리에서 방향을 정한다 — 늦어도 결과가 같다.
+ * 우리 키가 아닌 초점 옮김: 부하 아래 웹킷에서 화살표로 옮긴 뒤 0.1-0.2초 만에 초점이 앞 칸으로 되돌아가는 일이 있다(키 없이 focusin —
+ * 늦춤 주입 · 검증기록 13 §11-18). 되돌아간 뒤 누른 화살표는 그 앞 칸에서 받혀 「누르기 전에 읽은 칸」으로 다시 오므로 자리가 바뀌지 않는다 —
+ * 그래서 「누르기 전 칸에서 옮김」 또는 「키가 페이지에 닿았는데 누르기 전 칸이 아닌 칸에서 받힘(키 기록 대상)」을 옮긴 것으로 보고
+ * 다음 걸음에서 지금 자리를 다시 읽는다. 받은 키를 다시 누르지는 않는다 — 닿고 같은 칸에서 받혔는데 옮기지 않으면 pressToMove가 실패한다
  */
-async function walkList(page, list, target, what) {
-  let at = await waitCursor(list, `${what} 목록 초점`)
+async function walkList(page, list, target, what, options) {
   for (let step = 0; step <= 200; step++) {
+    const at = await waitCursor(list, `${what} 목록 초점`)
     if (at === target) {
+      const before = await keysSeen(page)
       await page.keyboard.press("Enter")
       await list.waitFor({ state: "detached" })
-      return
+      const after = await keysSeen(page)
+      return after !== undefined && after.n !== before?.n
+        ? (optionOf(after) ?? options[at].label)
+        : options[at].label
     }
     const from = at
-    ;({ at } = await pressToMove(
+    const before = await keysSeen(page)
+    const key = at < target ? "ArrowDown" : "ArrowUp"
+    await pressToMove(
       page,
-      at < target ? "ArrowDown" : "ArrowUp",
+      key,
       `${what} 화살표 뒤 초점 옮김(${from})`,
       async () => {
         const now = await listCursor(list)
-        return now >= 0 && now !== from ? { at: now } : false
+        if (now >= 0 && now !== from) return true
+        const k = await keysSeen(page)
+        const ours =
+          k !== undefined &&
+          before !== undefined &&
+          k.n > before.n &&
+          k.key === key
+        const elsewhere =
+          ours &&
+          optionOf(k) !== undefined &&
+          optionOf(k) !== options[from].label
+        // 그 키가 다른 칸으로 초점을 옮겼다가(focusin) 지금은 누르기 전 칸으로 되돌아가 있음 · 또는 키가 닿기 전에 목록의 고른 칸 상태가
+        // 앞 칸으로 되돌아가 있어(data-focused — focusin 없이) 그 키가 앞 칸에서 누르기 전 칸으로 옮김
+        const bounced =
+          ours &&
+          ((k.focused !== "" && k.focused !== options[from].label) ||
+            (k.marked !== "" && k.marked !== options[from].label))
+        if (now >= 0 && (elsewhere || bounced))
+          page[KEY_DROP]?.(
+            elsewhere
+              ? `${what} — ${key}가 누르기 전 칸 「${options[from].label}」이 아니라 「${optionOf(k)}」에서 받힘(우리 키가 아닌 초점 옮김) · 지금 자리에서 다시 걸음`
+              : k.focused !== "" && k.focused !== options[from].label
+                ? `${what} — ${key}가 「${options[from].label}」 → 「${k.focused}」로 옮긴 뒤 초점이 「${options[from].label}」로 되돌아감(우리 키가 아닌 초점 옮김) · 지금 자리에서 다시 걸음`
+                : `${what} — ${key}가 닿기 전 목록의 고른 칸이 「${options[from].label}」에서 「${k.marked}」로 되돌아가 있었음(우리 키가 아닌 상태 되돌림) · 지금 자리에서 다시 걸음`
+          )
+        return now >= 0 && (elsewhere || bounced)
       },
       5_000
-    ))
+    )
   }
   throw new Error(`${what}에서 ${target}번 칸까지 옮기지 못함`)
 }
@@ -2527,13 +2625,7 @@ export async function typeSegments(scope, label, digits) {
  * 화살표 한 번마다 실제 초점이 옮겨 간 것을 보고 다음 키를 누르므로 늦어도 결과가 같다
  */
 export async function chooseTime(page, trigger, label) {
-  const { list, options } = await openList(page, trigger)
-  const target = options.findIndex((o) => o.label === label)
-  if (target < 0 || options[target].disabled)
-    throw new Error(
-      `시각 고르기에 「${label}」 선택지가 없음(고를 수 없는 값 — ${target < 0 ? "목록에 없음" : "막힘"})`
-    )
-  await walkList(page, list, target, `시각 고르기 「${label}」`)
+  await pickFromList(page, trigger, label, "시각 고르기")
 }
 
 /** 고르기 목록을 열어 선택지를 읽고 Esc로 닫음 — [{ label, disabled }](W3-78 「고를 수 있는 값만」) */
