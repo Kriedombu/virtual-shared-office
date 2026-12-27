@@ -29,6 +29,7 @@ import { DeviceSim, type DeviceMessage } from "./devices.ts"
 import { Intake } from "./intake.ts"
 import { AnomalyLog } from "./anomalies.ts"
 import { Automation } from "./automation.ts"
+import { DemoFill } from "./demo-fill.ts"
 import { INTERNAL_PROBLEM } from "./problems.ts"
 import { corsHeaders, handleRest, publishReservationEvent } from "./rest.ts"
 import { CommandTrace } from "./trace.ts"
@@ -78,6 +79,8 @@ export type ServerOptions = {
   readonly log?: (event: string, fields?: Record<string, unknown>) => void
   /** 데모 모드 — 기본은 DEMO_MODE(src/demo.ts isDemo) */
   readonly demo?: boolean
+  /** 공개 데모 채움(진행 중 · 다가올 예약 · 기준 넘은 기기 — src/demo-fill.ts · D-122) — 기본은 데모 모드와 같음 */
+  readonly demoFill?: boolean
   /** 검토 모드(시험 약속 · 시험 시계 · 늦춤) — 기본은 REVIEW_MODE */
   readonly review?: boolean
   /** 검토 모드의 명령 응답 늦춤(밀리초) — 기본은 MOCK_SLOW_MS(없으면 600). 검토 모드가 아니면 쓰지 않는다 */
@@ -400,6 +403,16 @@ export async function startServer(
     )
     sim.start()
     automation.start()
+    // 공개 데모 채움 — 언제 들어와도 예약 · 재실 · 이상 목록이 비어 보이지 않게(R-4 · D-122)
+    if (options.demoFill ?? demo)
+      new DemoFill({
+        store,
+        sim,
+        automation,
+        clock,
+        timers,
+        notify: (r) => publishReservationEvent(bus, store.generation, r),
+      }).start()
     timers.every(PRUNE_INTERVAL_MS, () => store.prune(clock.now()))
     // 재실 표시가 바뀌면(유효 시간 30초가 지나 「알 수 없음」) 알린다.
     // 보고가 늦어 「알 수 없음」이 되면 끊김과 같게 다룬다(core disconnectOccupancy) — 이어지는 0명의 셈도 끊어
