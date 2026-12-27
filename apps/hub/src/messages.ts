@@ -55,6 +55,8 @@ export const messages = {
       qrCaption:
         "휴대폰 카메라로 찍으면 Expo Go에서 열립니다(Expo Go 앱이 필요합니다). iPhone · iPad는 이 길로 엽니다.",
       address: "QR이 안 되면 Expo Go에 아래 주소를 넣습니다.",
+      deadline:
+        "이 QR은 Expo Go SDK 58용입니다. 스토어 Expo Go는 2027년 1월 초 SDK 59로 넘어간다고 Expo 문서가 알립니다 — 그 뒤에는 이 QR이 열리지 않습니다.",
       addressLang: "Expo Go 주소",
       copy: "Expo Go 주소 복사",
       browser: "브라우저로 열기",

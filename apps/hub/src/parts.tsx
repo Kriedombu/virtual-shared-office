@@ -123,6 +123,7 @@ export function MobileWays() {
         <Stack gap="item">
           <Prose>
             <p>{m.qrCaption}</p>
+            <p>{m.deadline}</p>
             <p>{m.address}</p>
           </Prose>
           <CodeBlock lang={m.addressLang} copyLabel={m.copy}>
