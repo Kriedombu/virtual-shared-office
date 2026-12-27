@@ -291,10 +291,12 @@ export function Dashboard({
         <Tiles board={board} seen={seen} />
       </PanelBoundary>
       <Split layout="aside" asideWidth={320}>
-        <Panel title={t.chart.title} headingLevel={2} data-part="power-chart">
+        {/* 제목은 그림 틀(ChartFrame — 그림 이름이기도 함) 하나만 — 패널 제목과 같은 글이 두 번 읽혔다(R-17 · 시안 Web.tsx와 같은 꼴) */}
+        <Panel aria-label={t.chart.title} data-part="power-chart">
           <PanelBoundary>
             <ChartFrame
               title={t.chart.title}
+              headingLevel={2}
               summary={t.chart.summary(
                 points.length,
                 board.powerKw === null ? "—" : numberText(board.powerKw)

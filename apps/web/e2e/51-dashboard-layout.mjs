@@ -6,6 +6,7 @@
 //   768 · 360: 한 열(전력 추이 → 이상 목록 → 기준 → 방 카드 → 기기 표 — 위에서 아래)
 // W1-53 역할 셋 · 로딩 · 빈 · 전체 상태 오류에서 같은 설명 글
 // W1-55 기준은 접힘 · 펼치면 여섯 줄(임계값 넷 · 끊김 · 해소 대기)
+// R-17 전력 추이 칸의 제목은 그림 틀 h2 하나(패널 제목과 같은 글이 두 번 있던 꼴 — D-123)
 export const name = "W1-54 · W1-53 · W1-55 W-1 배치 · 설명 · 기준"
 
 const DESCRIPTION =
@@ -96,6 +97,10 @@ function regions(page) {
       period: /기간/.test(document.querySelector("main")?.textContent ?? ""),
       // 본문 안내 카드(앞 꼴) — 서랍이 닫힌 채 문서에 있으면 본문에 남은 것
       demoCards: document.querySelectorAll('[data-part="shared-demo"]').length,
+      // R-17 전력 추이 칸의 제목 글 — 패널 제목과 그림 틀 제목이 같은 글로 두 번 있던 꼴
+      chartHeadings: [
+        ...(els.chart?.querySelectorAll("h1, h2, h3, h4, h5, h6") ?? []),
+      ].map((h) => `${h.tagName}:${h.textContent?.trim()}`),
     }
   })
 }
@@ -130,6 +135,10 @@ async function layoutAt(ctx, page, width, where) {
   ctx.check(
     r.demoCards === 0,
     `W1-54 ${where} ${width} 본문에 데모 안내 카드가 있다(${r.demoCards}) — 머리 배지 · 단추로 옮김`
+  )
+  ctx.check(
+    r.chartHeadings.length === 1 && r.chartHeadings[0] === "H2:전력 추이",
+    `R-17 ${where} ${width} 전력 추이 칸 제목은 h2 하나 — ${r.chartHeadings.join(" · ")}`
   )
   ctx.check(
     r.devices.top >= r.rooms.bottom - 1,

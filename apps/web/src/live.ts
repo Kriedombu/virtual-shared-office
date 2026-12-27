@@ -105,7 +105,6 @@ export class Live {
   private client: RealtimeClient
   /** 받은 대로 고친 상태 */
   private state: LiveState
-  /** 화면이 읽는 상태 — 그림 때 한 번 state를 옮긴다 */
   /** 화면이 읽는 상태 — Zustand 저장소(D-119). 그림 차례에 한 번 setState로 state를 통째로 옮긴다 */
   readonly store: StoreApi<LiveState>
   /** 그림 차례에 한 번 · 몰리면 최소 간격에 한 번 알린다(realtime paint.ts — 검증기록 13 §11-4) */
