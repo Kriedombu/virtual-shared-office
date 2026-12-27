@@ -27,9 +27,9 @@ export const urls = {
   ),
   expoGo:
     "exps://virtual-shared-office-simulator.onrender.com/go/virtual-shared-office-mobile.vercel.app",
-  apk: "https://expo.dev/artifacts/eas/ZVfkDd6jtPFt55zbRFxf3YPHsoZmipxSgLavPTigiwY.apk",
+  apk: "https://expo.dev/artifacts/eas/0SgxB8Aicko4mtY8SrB3t-BQ1-wmTs1DTkepqGzAHVQ.apk",
   iosSim:
-    "https://expo.dev/artifacts/eas/LnSrHI7IUIgDwO-tkrMBqd729bRf_JYP_YcpoiF019k.tar.gz",
+    "https://expo.dev/artifacts/eas/_E1Doyq8WNfhz4WNEG0YzptApxUve16xM-8NMO90lUM.tar.gz",
   repo: "https://github.com/Kriedombu/virtual-shared-office",
 } as const
 
