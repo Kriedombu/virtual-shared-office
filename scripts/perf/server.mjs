@@ -2,6 +2,7 @@
 // - simulator를 검토 모드 · 성능 시드(시드 60대 + 합성 940대) · 성능 기록기로 띄운다. 장애 주입은 켜지 않는다(PF-4)
 // - 초마다 표본: 낸 · 닿은 · 받아들인 · 거절한 보고 · 다 쓴 상태 이벤트 · CPU · 메모리 · 사건 고리 늦음 · 연결 쓰기 버퍼(PF-9 - PF-11)
 // - 메시지: 부모 → begin · warm · end / 자식 → listening · result
+// - 위반 주입 PERF_SERVER_FAIL=exit:<초> | throw:<초> — begin 뒤 그 초에 코드 3으로 끝남 · 잡지 않은 예외(실행기가 실행 실패로 적는지 확인)
 import { monitorEventLoopDelay, performance } from "node:perf_hooks"
 
 import { PerfRecorder } from "../../apps/simulator/src/perf.ts"
@@ -76,6 +77,21 @@ function sample() {
   last = { mono: now, counts, cpu }
 }
 
+function injectFailure() {
+  const m = /^(exit|throw):(\d+(?:\.\d+)?)$/.exec(
+    process.env.PERF_SERVER_FAIL ?? ""
+  )
+  if (m === null) return
+  setTimeout(
+    () => {
+      if (m[1] === "throw") throw new Error("위반 주입: 서버 잡지 않은 예외")
+      console.error("위반 주입: 서버가 코드 3으로 끝남")
+      process.exit(3)
+    },
+    Number(m[2]) * 1000
+  )
+}
+
 process.on("message", (msg) => {
   if (msg?.type === "begin") {
     perf.clear()
@@ -89,6 +105,7 @@ process.on("message", (msg) => {
     eld.enable()
     eld.reset()
     timer = setInterval(sample, 1000)
+    injectFailure()
   } else if (msg?.type === "warm") {
     warm = {
       latencyIndex: perf.sampleCount(),

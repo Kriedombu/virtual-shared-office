@@ -9,6 +9,9 @@
 //   (before = 묶음 처리 전 꼴 · batch = 묶음 처리 · full = 묶음 + 표 가상화 — 앱 `perfHook().variant` · D-072). 판을 번갈아 돈다(1회차 셋 → 2회차 셋 — 맥 상태가 한 판에 몰리지 않게)
 // - 무효(PF-8): 벽시계와 단조 시계가 1초 넘게 벌어짐(맥이 잠듦) · 표본 간격이 3초를 넘음 — 무효 실행은 지우지 않고 「무효 — 까닭」으로 남긴다
 // - 위반 주입: PERF_END=accepted(전달 구간의 끝을 상태 저장소 반영 직후로 — PF-13) · PERF_RECORD=0(서버 기록 끔 — PF-16 처리량 견줌)
+//   · PERF_SERVER_FAIL=exit:<초> | throw:<초>(재기 시작 뒤 서버 프로세스가 끝남 · 잡지 않은 예외 — 실행 실패 기록 확인)
+// - 서버 프로세스가 도중에 끝나면 그 실행을 실패로 적고(종료 코드 · 신호 · 시각 · 출력 끝 — .perf-runs/<시각>-실행<n>-<판>-서버.log) 다음 실행으로 간다
+//   (20261228-004643 — 서버가 먼저 끝났는데 실행기가 닫힌 채널에 보내다 죽어 까닭을 잃은 일)
 // 출력: .perf-runs/<시각>.json(실행마다 모든 표본) · <시각>-요약.txt · 끝에 알림 도우미(notify-done.sh — gate-run과 같은 꼴)
 // 백그라운드 실행 없음 — 띄운 것은 모두 이 스크립트 안에서 닫는다(레포 CLAUDE.md 「금지 사항」)
 import { execSync, fork, spawnSync } from "node:child_process"
@@ -190,15 +193,49 @@ function pageProbe(variant) {
 
 // ── 서버 프로세스 ──────────────────────────────────────────────────
 
+// 서버 출력(표준 출력 · 오류)은 끝 OUTPUT_TAIL 바이트만 붙든다 — 재는 동안 메모리가 늘지 않게
+const OUTPUT_TAIL = 64 * 1024
+
 function startServerProcess() {
   const child = fork(join(ROOT, "scripts/perf/server.mjs"), [], {
     cwd: ROOT,
     env: { ...process.env, DEMO_MODE: "" },
-    stdio: ["ignore", "ignore", "pipe", "ipc"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   })
-  let err = ""
-  child.stderr.on("data", (b) => (err += b.toString()))
-  const exited = new Promise((done) => child.on("exit", done))
+  let output = ""
+  const keep = (b) => {
+    output = (output + b.toString()).slice(-OUTPUT_TAIL)
+  }
+  child.stdout.on("data", keep)
+  child.stderr.on("data", keep)
+  let exit
+  const exited = new Promise((done) =>
+    child.on("exit", (code, signal) => {
+      exit = { code, signal, at: new Date().toISOString() }
+      done(exit)
+    })
+  )
+  // 닫힌 채널에 보내면 자식이 'error'를 낸다 — 듣지 않으면 실행기가 통째로 죽고 까닭이 사라진다
+  child.on("error", () => {})
+  const failure = () => {
+    const why =
+      exit === undefined
+        ? "서버 프로세스와 연결이 끊김(종료 전)"
+        : `서버 프로세스가 끝남(코드 ${exit.code ?? "없음"} · 신호 ${exit.signal ?? "없음"} · ${exit.at})`
+    // 요약 줄에는 오류 줄(잡지 않은 예외의 「Error: …」)을 — 없으면 출력 끝 세 줄
+    const lines = output.split("\n").filter((l) => l.trim() !== "")
+    const tail =
+      lines.findLast((l) => /^\s*\w*Error\b/.test(l)) ??
+      lines.slice(-3).join(" / ")
+    const e = new Error(tail ? `${why}: ${tail.slice(-400)}` : why)
+    e.server = { exit: exit ?? null, output }
+    return e
+  }
+  // 끊김을 안 뒤 종료 까닭(코드 · 신호)이 닿을 때까지 잠깐 기다려 함께 적는다
+  const failSoon = async () => {
+    await Promise.race([exited, sleep(2000)])
+    return failure()
+  }
   const next = (type) =>
     new Promise((done, fail) => {
       const on = (m) => {
@@ -207,17 +244,24 @@ function startServerProcess() {
         done(m)
       }
       child.on("message", on)
-      void exited.then((code) =>
-        fail(new Error(`서버 프로세스가 끝남(${code}): ${err.slice(0, 400)}`))
-      )
+      void exited.then(() => fail(failure()))
     })
   return {
     child,
     next,
-    send: (type) => child.send({ type }),
+    send: (type) =>
+      new Promise((done, fail) => {
+        if (!child.connected) return void failSoon().then(fail)
+        child.send({ type }, (e) => (e ? void failSoon().then(fail) : done()))
+      }),
+    // 재는 동안 서버가 살아 있는지 — 끝났으면 그 자리에서 실행을 멈춘다(남은 시간을 헛되이 재지 않게)
+    alive() {
+      if (exit !== undefined || !child.connected) throw failure()
+    },
     async close() {
-      if (child.exitCode !== null) return
-      child.send({ type: "close" })
+      if (exit !== undefined) return
+      if (child.connected) child.send({ type: "close" })
+      else child.kill("SIGTERM")
       const t = setTimeout(() => child.kill("SIGTERM"), 10_000)
       await exited
       clearTimeout(t)
@@ -273,7 +317,7 @@ async function oneRun(n, variant, chromium) {
     }
     const heap = []
     const started = { wall: Date.now(), mono: performance.now() }
-    server.send("begin")
+    await server.send("begin")
     await page.evaluate(() => globalThis.__vsoPerf.begin())
     const m0 = await metrics()
     let mWarm
@@ -282,11 +326,13 @@ async function oneRun(n, variant, chromium) {
       const target = started.mono + s * 1000
       if (WARM > s - HEAP_EVERY_S && WARM <= s) {
         await sleep(Math.max(0, started.mono + WARM * 1000 - performance.now()))
-        server.send("warm")
+        server.alive()
+        await server.send("warm")
         await page.evaluate(() => globalThis.__vsoPerf.warm())
         mWarm = await metrics()
       }
       await sleep(Math.max(0, target - performance.now()))
+      server.alive()
       const m = await metrics()
       heap.push({
         t: s,
@@ -297,8 +343,10 @@ async function oneRun(n, variant, chromium) {
     }
     const page1 = await page.evaluate(() => globalThis.__vsoPerf.end())
     const m1 = await metrics()
-    server.send("end")
-    const srv = await server.next("result")
+    server.alive()
+    const result = server.next("result")
+    await server.send("end")
+    const srv = await result
     const ended = { wall: Date.now(), mono: performance.now() }
     return {
       run: n,
@@ -551,30 +599,42 @@ const conditions = {
 const chromium = await load("playwright", "chromium")
 const results = []
 let exitCode = 0
-try {
-  for (let n = 1; n <= RUNS; n += 1)
-    for (const variant of VARIANTS) {
+// 한 실행이 실패해도 까닭(서버 종료 코드 · 신호 · 출력 끝)을 적고 다음 실행으로 간다 — 남은 실행은 그대로 잰다
+for (let n = 1; n <= RUNS; n += 1)
+  for (const variant of VARIANTS) {
+    try {
       const r = await oneRun(n, variant, chromium)
       conditions.크롬 = r.chrome
       r.a = analyse(r)
       results.push(r)
-      writeFileSync(jsonFile, JSON.stringify({ conditions, results }, null, 0))
       say(
         `실행 ${n} · ${VARIANT_NAMES[variant]} 끝${r.a.invalid.length ? ` — 무효: ${r.a.invalid.join(" · ")}` : ""}`
       )
+    } catch (e) {
+      exitCode = 1
+      const failed = { run: n, variant, at: new Date().toISOString() }
+      failed.failed = String(e instanceof Error ? e.message : e)
+      failed.stack = e instanceof Error ? e.stack : undefined
+      if (e?.server !== undefined) {
+        failed.serverExit = e.server.exit
+        const log = `${id}-실행${n}-${variant}-서버.log`
+        writeFileSync(join(runDir, log), e.server.output)
+        failed.serverLog = `.perf-runs/${log}`
+      }
+      results.push(failed)
+      say(`실행 ${n} · ${VARIANT_NAMES[variant]} 실패: ${failed.failed}`)
+      if (failed.serverLog) say(`서버 출력: ${failed.serverLog}`)
     }
-} catch (e) {
-  exitCode = 1
-  say(`실패: ${e instanceof Error ? e.stack : String(e)}`)
-  results.push({
-    run: results.length + 1,
-    failed: String(e instanceof Error ? e.message : e),
-  })
-}
+    writeFileSync(jsonFile, JSON.stringify({ conditions, results }, null, 0))
+  }
 const ok = results.filter((r) => r.a !== undefined)
 const lines = summaryLines(conditions, ok)
-for (const r of results.filter((x) => x.failed))
-  lines.splice(3, 0, `실패한 실행 ${r.run}: ${r.failed}`)
+for (const r of results.filter((x) => x.failed).reverse())
+  lines.splice(
+    3,
+    0,
+    `실패한 실행 ${r.run} · ${VARIANT_NAMES[r.variant]}: ${r.failed}${r.serverLog ? ` · 서버 출력 ${r.serverLog}` : ""}`
+  )
 writeFileSync(summaryFile, `${lines.join("\n")}\n`)
 console.log(`\n${lines.join("\n")}\n요약: .perf-runs/${id}-요약.txt`)
 notify(summaryFile)
