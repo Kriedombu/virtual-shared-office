@@ -4,6 +4,7 @@
 // - 체험 단말은 갱신 자격이 없다 — 갱신 = /api/terminal/trial을 같은 꼴로 다시 부름(사람이 정할 것 4번 권고)
 // - 갱신은 한 번에 하나(실시간 연결 · REST 401 · 만료 2분 전이 함께 기다림)
 // - 거절: 갱신 401이면 시드 단말은 「다시 등록」 글 · 그 밖은 「단말 등록이 없습니다」(사람이 정할 것 3번) · 폐기(DISCONNECT 0x98)는 폐기 글 — 모두 갱신 자격을 지운다
+import { createStore, type StoreApi } from "zustand/vanilla"
 import { isApiError, type ApiClient, type Terminal } from "@vso/api"
 import { REFRESH_KEY } from "./config.ts"
 import { requestGuide } from "./guide-request.ts"
@@ -159,8 +160,15 @@ export class TerminalStore {
   private readonly api: ApiClient
   private readonly store: CredentialStore
   private readonly now: () => number
-  private state: TerminalState = { kind: "none" }
-  private readonly listeners = new Set<() => void>()
+  /** 단말 상태 — Zustand 저장소(D-119) */
+  readonly stateStore: StoreApi<TerminalState> = createStore<TerminalState>()(
+    () => ({
+      kind: "none",
+    })
+  )
+  private get state(): TerminalState {
+    return this.stateStore.getState()
+  }
   private renewal: Promise<Session> | undefined
   /** 하는 일의 차례 — 늦게 온 앞 응답(폐기 뒤 갱신 응답 등)을 버린다 */
   private epoch = 0
@@ -176,11 +184,10 @@ export class TerminalStore {
     this.now = opts.now ?? Date.now
   }
 
-  get = (): TerminalState => this.state
+  get = (): TerminalState => this.stateStore.getState()
 
   subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn)
-    return () => this.listeners.delete(fn)
+    return this.stateStore.subscribe(() => fn())
   }
 
   /** 지금 단말 토큰(없으면 undefined) — REST Bearer · MQTT password */
@@ -324,7 +331,6 @@ export class TerminalStore {
   }
 
   private set(next: TerminalState): void {
-    this.state = next
-    for (const l of [...this.listeners]) l()
+    this.stateStore.setState(next, true)
   }
 }

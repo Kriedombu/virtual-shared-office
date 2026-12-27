@@ -20,7 +20,8 @@ import {
   type Column,
   type StatTile,
 } from "kriedombu-ui"
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef } from "react"
+import { useSession } from "../stores.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
 import { seoulHm, seoulHms, usageRatio, usageTotals } from "../model.ts"
@@ -78,7 +79,7 @@ function UsageScreen({
   readonly api: ApiClient
   readonly view: LiveView
 }) {
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const session = useSession(sessions)
   const { settled, local, offline, data, state } = view
   const demo = useDemoHead()
   const usage = useTodayUsage(api)

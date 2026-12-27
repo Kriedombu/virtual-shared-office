@@ -4,6 +4,7 @@
 // - 화면 알림은 그림 차례에 한 번 · 몰리면 core PAINT_MIN_GAP_MS에 한 번(realtime paint.ts — 웹 live.ts와 같은 꼴)
 // - 이상 알림: 받은 데이터를 core AlertBook에 넣는다(D-029). 시계는 서버 시각(가장 늦은 기기 보고) — 해소 대기도 그 시계로 센다
 // - 운영체제 알림(M-4): 알림 줄 → NotifyPicker가 고른 것만 notify로 낸다(판정 표 20 · 앱이 내는 로컬 알림)
+import { createStore, type StoreApi } from "zustand/vanilla"
 import {
   AlertBook,
   PAINT_MIN_GAP_MS,
@@ -171,16 +172,15 @@ export class Live {
   private readonly opts: LiveOptions
   private client: RealtimeClient
   private state: LiveState
-  private published: LiveState
-  private readonly listeners = new Set<() => void>()
+  /** 화면이 읽는 상태 — Zustand 저장소(D-119). 그림 차례에 한 번 setState로 state를 통째로 옮긴다 */
+  readonly store: StoreApi<LiveState>
   private readonly feed = new AlertFeed()
   private readonly picker = new NotifyPicker()
   private unsubscribe: (() => void) | undefined
   private lastServerGeneration: string | undefined
   private readonly schedule = createPaintScheduler(
     () => {
-      this.published = this.state
-      for (const l of [...this.listeners]) l()
+      this.store.setState(this.state, true)
     },
     PAINT_MIN_GAP_MS,
     globalPaintEnv()
@@ -201,14 +201,13 @@ export class Live {
       serverNow: null,
       missed: 0,
     }
-    this.published = this.state
+    this.store = createStore<LiveState>()(() => this.state)
   }
 
-  getState = (): LiveState => this.published
+  getState = (): LiveState => this.store.getState()
 
   subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn)
-    return () => this.listeners.delete(fn)
+    return this.store.subscribe(() => fn())
   }
 
   start(): void {

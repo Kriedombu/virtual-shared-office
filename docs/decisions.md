@@ -1421,3 +1421,15 @@ D-002 보탬: packages/config에 `@types/react`가 없을 때도 pnpm이 모바�
 - R-11: `docs/judgement/21-면접용-1쪽.md` · `22-지원.md`를 비공개 면접 노트 레포로 옮김(D-029가 21의 사람이 정할 것 7번 「레포에 둔다」를 승인했으나, 지원 전략 · 마감 · 비용 사정 글이라 데모 검증과 관계없고 공개해서 얻는 것이 없음 — 사용자가 고름). 지난 커밋 기록에는 남는다. 협업 요청의 확인 기록은 옮기지 않음
 - 판정만 하고 바꾸지 않은 것: R-10(contributors API는 한 계정 — 화면 캐시는 GitHub 지원 요청 C-122) · R-14 · R-17의 두 번째 안내 창(D-092 · D-094 결정) · R-1 루트 안내 응답(계약 변경이 따라와 두지 않음 — 사용자가 고름)
 - 2차(C-120 — 사용자 「지원했다」 뒤): R-4 · R-12 · R-13 · R-16 · R-17 제목 · R-5 자동 재시도 · 배포는 평일 업무 시간을 피하고 공개 주소 · `?demo=` 주소는 바꾸지 않음
+
+## D-119 앱 저장소를 Zustand로 — 공고 스택을 그대로(플랜 원칙 1) · 그동안의 「쓰지 않음」은 승인 없이 빠진 것 (2026-12-27 · 사용자 「Zustand로 변경할껀데」)
+
+- 사용자 결정: 공고 스택의 Zustand를 쓴다. 근거는 플랜 원칙 1 「공고 스택을 그대로 쓴다」와 0-나-답변 225행 「실시간 스냅숏을 화면 상태 저장소(Zustand)에 set 한 번」
+- 사실대로: 공고 대조 · README가 적은 「Zustand 쓰지 않음 — 실시간 상태는 `packages/realtime`의 구독 저장소」는 사람이 정한 적이 없다. 승인된 판정 표 13 DR-35는 스택에 Zustand를 적었는데, 앱들은 처음부터 `useSyncExternalStore`로 realtime 클라이언트 · 세션에 바로 붙었고 검증기록 13 DR-35는 「레포에 없는 Zustand」를 대조표에 「쓰지 않음」으로만 적었다. 결정 기록 · 협업 요청 어디에도 빼자는 사람 승인이 없다 — 승인 없이 빠진 것을 되살린다
+- 설계: realtime 클라이언트는 그대로(React · Zustand를 모름 · 의존은 core만 — D-004). 앱마다 `Live`가 Zustand 저장소(`zustand/vanilla`의 `createStore` — React 없이 만들고 `getState` · `setState` · `subscribe`)를 하나 갖고, 그림 차례(`createPaintScheduler` — 검증기록 07 §1 묶음 그대로)에 `store.setState(state, true)`를 **한 번** 부른다. 화면은 `useStore(live.store)`(앱 `src/stores.ts` · 모바일 `src/context.tsx`)로 읽는다. 세션(web · admin · mobile)과 키오스크 단말 상태도 같은 꼴(저장소 하나 · 쓰기는 `setState` 한 번)
+- 성능: 그리는 횟수 · 시각은 전과 같다 — 전에도 그림 차례마다 통째 새 객체 하나를 알렸고, 지금은 같은 자리에서 저장소에 통째로 넣는다(Zustand는 바뀜을 `Object.is`로 견주고 리스너를 `setState` 안에서 바로 부름). 1,000대 성능(판정 표 17)은 `check:perf`로 견줌
+- 공식 문서 근거(Zustand README): vanilla 저장소는 `createStore`로 React 없이 만들고 React에서는 `useStore(store, selector)`로 읽는다 · `setState(next, true)`는 합치지 않고 바꾼다 · `getState` · `subscribe`는 React 밖에서 쓴다 · v5 훅은 `useSyncExternalStore` 위에 있어 선택자는 같은 입력에 같은 값을 돌려야 한다(선택자는 원시 값 · 저장소의 객체 그대로만 돌려줌 — 새 객체를 만드는 선택자 없음). React peer는 선택(`peerDependenciesMeta` optional)이라 웹(19.2.8) · 모바일(19.3.0)이 같은 판을 쓴다
+- 판: 5.1.0을 기본 `catalog:`에 — 최신 5.1.1은 2026-12-22 공개라 공개 뒤 일주일 넘은 5.1.0(2026-11-06)을 고름. 웹 앱 셋과 모바일이 함께 쓰므로 catalog `web`이 아니라 기본 catalog
+- 막음: 앱 코드가 `useSyncExternalStore`로 저장소를 바로 붙이면 린트가 막는다(`packages/config/eslint-parts.js` `storeHookSelectors` — 웹 앱 셋 · 모바일). 예외는 브라우저 주소 읽기 `src/router.ts` 한 곳(앱 상태가 아님). 판정 표 01 G-12(권고안으로 진행)
+- 확인(맥 · 2026-12-27-28): 위반 주입 web · admin · kiosk · mobile 넷 모두 린트 exit=1 → 되돌려 0 · `pnpm gate:fast` 0 · 화면 흐름 E2E 세 앱 × 세 엔진 모두 0(웹 67 · admin 25 · kiosk 21 모듈 — 한 호출 3분 아래로 `ONLY` 묶음으로 나눠 돎) · `check:mobile-web` 0(화면 41) · `check:perf` 5번 모두 0 — 받음 → 그려짐 p95 121.9-126.4ms(앞 10번 115.9-126.1ms) · 긴 작업 0-1개(가장 긴 것 50-58ms — PF-25 「후」 0-1개 · 57ms와 같은 자릿수) · 서버 쌓임 최대가 한 번 904(나머지 넷 0 — simulator 코드는 바꾸지 않아 이 변경 탓이 아닌 것으로 추정) · 감사 · 계약 · 잠금 · 머리글 · 번들 한 벌 · 진입점 경계 · 테마 · 값 파일 · 견본 · 비밀 검사 0. 바꾼 · 새 시험 0이라 부하 10번은 대상 없음. desktop 검사는 desktop을 바꾸지 않아 돌리지 않음(합친 뒤 `pnpm gate:run`)
+- 남은 것: README 「성능 기록」 숫자는 새 코드로 `pnpm perf`를 다시 돌린 뒤 고친다(사람 실행 — C-120 ⑦)

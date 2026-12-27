@@ -5,6 +5,7 @@
 // - 거절(AD-3): 저장소에 관리자 · 운영자가 아닌 토큰(다른 앱에서 받은 일반 사용자 세션 · 단말 세션 `terminal`)이 있으면 세션으로 받지 않고 「거절」로 둔다 —
 //   화면 A-1 - A-3 어느 것도 그리지 않는다. 역할은 저장된 계정 · 단말 칸에서 읽는다(토큰 안을 풀지 않음 — 토큰은 계약상 불투명한 값).
 //   저장 값의 역할을 고쳐 「관리자」로 보여도 서버가 REST · MQTT에서 따로 거절한다(AD-57 — 화면 막음은 권한이 아님)
+import { createStore, type StoreApi } from "zustand/vanilla"
 import type { Role } from "@vso/core"
 
 /** 관리자 웹을 쓸 수 있는 역할 */
@@ -37,7 +38,7 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">
 const ADMIN_ROLES: readonly string[] = ["admin", "operator"]
 const OTHER_ROLES: readonly string[] = ["user", "kiosk"]
 
-type Parsed =
+export type Parsed =
   | { readonly kind: "none" }
   | { readonly kind: "session"; readonly session: Session }
   | { readonly kind: "rejected" }
@@ -84,7 +85,12 @@ export type SessionInput = Omit<Session, "restarted" | "account"> & {
 
 const isAdminRole = (r: Role): r is AdminRole => ADMIN_ROLES.includes(r)
 
+/** 세션 저장소의 상태 — Zustand 저장소(D-119) */
+export type SessionState = { readonly parsed: Parsed }
+
 export type SessionStore = {
+  /** 화면이 훅으로 읽는 Zustand 저장소 */
+  readonly store: StoreApi<SessionState>
   get(): Session | undefined
   /** 저장소에 관리자 웹을 쓸 수 없는 역할의 토큰이 있다(AD-3) */
   rejected(): boolean
@@ -110,30 +116,30 @@ export function createSessionStore(
   storage: Store,
   channel?: ChannelLike
 ): SessionStore {
-  let parsed = parseStored(storage.getItem(SESSION_KEY))
-  const listeners = new Set<() => void>()
-  const emit = () => {
-    for (const l of [...listeners]) l()
-  }
+  const store = createStore<SessionState>()(() => ({
+    parsed: parseStored(storage.getItem(SESSION_KEY)),
+  }))
+  const parsed = () => store.getState().parsed
   const write = (s: Session | undefined) => {
-    parsed = s === undefined ? NONE : { kind: "session", session: s }
     try {
       if (s === undefined) storage.removeItem(SESSION_KEY)
       else storage.setItem(SESSION_KEY, JSON.stringify(s))
     } catch {
       // 저장이 막힘 — 메모리 값만
     }
-    emit()
+    store.setState(
+      { parsed: s === undefined ? NONE : { kind: "session", session: s } },
+      true
+    )
   }
   /** 관리자 웹을 쓸 수 없는 역할 — 그 값을 그대로 적어 두어 새로고침해도 거절로 읽힌다(parseStored) */
   const reject = (input: SessionInput) => {
-    parsed = { kind: "rejected" }
     try {
       storage.setItem(SESSION_KEY, JSON.stringify(input))
     } catch {
       // 저장이 막힘 — 메모리 값만
     }
-    emit()
+    store.setState({ parsed: { kind: "rejected" } }, true)
   }
   /** 서버가 준 역할이 관리자 · 운영자면 세션 꼴로 */
   const accept = (
@@ -146,15 +152,16 @@ export function createSessionStore(
   }
   if (channel)
     channel.onmessage = (e) => {
-      if (e.data === "signOut" && parsed.kind !== "none") write(undefined)
+      if (e.data === "signOut" && parsed().kind !== "none") write(undefined)
     }
   return {
-    get: () => (parsed.kind === "session" ? parsed.session : undefined),
-    rejected: () => parsed.kind === "rejected",
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+    store,
+    get: () => {
+      const p = parsed()
+      return p.kind === "session" ? p.session : undefined
     },
+    rejected: () => parsed().kind === "rejected",
+    subscribe: (listener) => store.subscribe(() => listener()),
     signIn(input) {
       const before = storage.getItem(GENERATION_KEY)
       const s = accept(input, before !== null && before !== input.generation)
@@ -167,8 +174,9 @@ export function createSessionStore(
       return s
     },
     renew(input) {
-      if (parsed.kind !== "session") return
-      const s = accept(input, parsed.session.restarted)
+      const p = parsed()
+      if (p.kind !== "session") return
+      const s = accept(input, p.session.restarted)
       if (s === undefined) reject(input)
       else write(s)
     },

@@ -7,7 +7,8 @@
 //   — 단추처럼 저장된 갱신 자격을 지우고 체험 단말로(그래서 이어 가기 restore는 부르지 않음) · 매개변수는 처음 그릴 때 주소에서 지운다
 import { createApiClient, type ApiClient } from "@vso/api"
 import { demoRoleOf, withoutDemo } from "@vso/core"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useTerminalState } from "./stores.ts"
 import { httpUrl, wsUrl } from "./config.ts"
 import { requestGuide, TOUR_PARAM } from "./guide-request.ts"
 import { Door } from "./door/Door.tsx"
@@ -43,7 +44,7 @@ export function App({ terminals }: { readonly terminals?: TerminalStore }) {
       terminals ??
       new TerminalStore({ api: createApiClient({ baseUrl: httpUrl }) })
   )
-  const state = useSyncExternalStore(store.subscribe, store.get)
+  const state = useTerminalState(store)
   // 단말 토큰을 싣는 REST — 401이면 갱신해 같은 키로 한 번 다시(KI-12 · KI-55)
   const api = useMemo(
     () =>

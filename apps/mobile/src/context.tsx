@@ -1,12 +1,7 @@
 // 로그인 뒤 화면이 함께 쓰는 것 — 세션 · REST 클라이언트 · 실시간 연결(세션 하나에 하나 — live.ts)
 import type { ApiClient } from "@vso/api"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { createContext, useContext, useEffect, useState } from "react"
+import { useStore } from "zustand"
 import type { Live, LiveState } from "./live.ts"
 import { serverNowOf } from "./model/rooms.ts"
 import type { Session, SessionStore } from "./session.ts"
@@ -28,20 +23,13 @@ export function useApp(): AppCtx {
 
 export function useLive(): LiveState {
   const { live } = useApp()
-  return useSyncExternalStore(live.subscribe, live.getState, live.getState)
+  return useStore(live.store)
 }
 
 /** 앞서 본 세대와 다른 세대로 다시 들어왔는가(MB-51) — 세션 저장소를 듣는다(실시간 연결을 새로 만들지 않게 문맥 값에 넣지 않음) */
 export function useRestarted(): boolean {
   const { sessions } = useApp()
-  return useSyncExternalStore(
-    sessions.subscribe,
-    () => {
-      const s = sessions.get()
-      return s.kind === "in" && s.restarted
-    },
-    () => false
-  )
+  return useStore(sessions.store, (s) => s.kind === "in" && s.restarted)
 }
 
 /** 화면 시계 한 칸(남은 초 · 「오늘」) — 값 자리라 라이브 영역에 두지 않는다(MB-29) */

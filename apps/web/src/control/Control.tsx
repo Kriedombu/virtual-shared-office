@@ -5,6 +5,7 @@
 // 원칙(판정 표 08): 기기 표시 · 방 칠은 보고한 상태만(W2-1) · 명령 진행은 따로(W2-2) · 끊김 · 다시 맞추는 중은 제어 잠금(W2-33 · W2-34 — 카드 안에도 W2-52) ·
 // 단추를 감추는 것은 권한이 아니다(서버 거절을 보임 — W2-24 · W2-55)
 // kriedombu-ui `Popover` `isNonModal`(v0.10.0부터) — 카드가 열린 채 다른 기기 · 방 · 메뉴를 한 번에 누른다(다른 기기를 누르면 그 기기 카드로 바뀜 · 카드는 하나)
+import { useLiveState, useSession } from "../stores.ts"
 import { useClearFaults, useFaults, useInjectFault } from "@vso/api/hooks"
 import type { ApiClient } from "@vso/api"
 import { SETPOINT_MAX, SETPOINT_MIN } from "@vso/core"
@@ -69,7 +70,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react"
 import { flushSync } from "react-dom"
@@ -212,8 +212,8 @@ export function Control({
   readonly sessions: SessionStore
   readonly api: ApiClient
 }) {
-  const state = useSyncExternalStore(live.subscribe, live.getState)
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const state = useLiveState(live)
+  const session = useSession(sessions)
   const search = useSearch()
   const { snap } = state
   const offline = isDisconnected(snap)

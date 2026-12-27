@@ -22,7 +22,8 @@ import {
   type Column,
   type StatTile,
 } from "kriedombu-ui"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useSession } from "../stores.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
 import {
@@ -98,7 +99,7 @@ export function Status({
   readonly raw: ApiClient
   readonly renew: () => Promise<unknown>
 }) {
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const session = useSession(sessions)
   const view = useLiveView(live)
   const demo = useDemoHead()
   const { snap, offline, local, settled, data } = view

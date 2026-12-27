@@ -6,6 +6,7 @@ import tseslint from "typescript-eslint"
 import { base } from "./eslint.js"
 import {
   roomNameSelectors,
+  storeHookSelectors,
   textSelectors,
   valueSelectors,
 } from "./eslint-parts.js"
@@ -94,6 +95,7 @@ export const pollHookSelectors = [
  * - [0] src(messages.ts · poll.ts · 시험 뺌): 값 + 문구 + 주기 꼴 + 주기 훅
  * - [1] src 시험: 값
  * - [2] src/poll.ts: 값 + 문구 + 주기 꼴(주기 훅 그 자체)
+ * - [3] src/router.ts: [0]에서 저장소 훅 막음만 뺌 — 브라우저 주소(location)는 앱 상태가 아니라 useSyncExternalStore로 읽는다(D-119)
  */
 export function appParts() {
   const srcRules = [
@@ -107,7 +109,12 @@ export function appParts() {
       files: ["src/**/*.{ts,tsx}"],
       ignores: ["src/messages.ts", "src/poll.ts", "src/**/*.test.{ts,tsx}"],
       rules: {
-        "no-restricted-syntax": ["error", ...srcRules, ...pollHookSelectors],
+        "no-restricted-syntax": [
+          "error",
+          ...srcRules,
+          ...pollHookSelectors,
+          ...storeHookSelectors,
+        ],
       },
     },
     {
@@ -119,7 +126,15 @@ export function appParts() {
     // 끝에 둔다 — apps/web eslint.config.js가 [1](시험 블록)을 번호로 꺼내 쓴다
     {
       files: ["src/poll.ts"],
-      rules: { "no-restricted-syntax": ["error", ...srcRules] },
+      rules: {
+        "no-restricted-syntax": ["error", ...srcRules, ...storeHookSelectors],
+      },
+    },
+    {
+      files: ["src/router.ts"],
+      rules: {
+        "no-restricted-syntax": ["error", ...srcRules, ...pollHookSelectors],
+      },
     },
   ]
 }

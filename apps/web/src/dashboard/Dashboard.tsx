@@ -4,6 +4,7 @@
 //   → Split aside(전력 추이 / 보조 칸: 이상 목록 ▾ · 기준 ▾ — 둘 다 접힘) → 방 카드 두 열(넷 — W1-61) → 기기 표(맨 아래 — D-034 1번)
 // 머리는 shell/DemoPage.tsx(OverviewPage + 배지 · 단추 · 서랍 — W-2 · W-3과 같은 부품) · W-1만 첫 방문에 서랍이 저절로 열림(first)
 // 상태(판정 표 07 W1-29-W1-47): 기본 · 로딩 · 빈 · 오류(전체 상태 · 패널 하나) · 성공 + 경고 · 끊김 · 다시 맞추는 중 · 로컬 · 세대 바뀜 · 인증 거절
+import { useLiveState, useSession } from "../stores.ts"
 import {
   ConnectionNotice,
   LiveStatTiles,
@@ -36,13 +37,7 @@ import {
   type Column,
   type DetailItem,
 } from "kriedombu-ui"
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react"
+import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { connectionView, useNow } from "../connection-view.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
@@ -100,8 +95,8 @@ export function Dashboard({
   /** 이상 기록 REST(401이면 새 토큰으로 한 번 다시 — @vso/api renewing) */
   readonly api: ApiClient
 }) {
-  const state = useSyncExternalStore(live.subscribe, live.getState)
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const state = useLiveState(live)
+  const session = useSession(sessions)
   const account: SessionAccount | undefined = session?.account
   const { snap } = state
   const offline = isDisconnected(snap)

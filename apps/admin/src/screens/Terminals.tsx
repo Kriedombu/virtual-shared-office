@@ -5,6 +5,7 @@
 // 등록 코드는 대화상자 안 상태에만 둔다 — 닫으면 버리고(mutation.reset) 다시 보이지 않는다 · 브라우저 저장소 · 콘솔에 남기지 않는다(AD-43 · 플랜 337행)
 // 잠금: 체험 단말은 데모 배포(dist-demo)일 때만 화면이 잠근다(D-021 — 검토 모드에서는 폐기 · 재발급이 됨 · 서버는 꼴과 관계없이 DEMO_LOCKED · AD-48)
 //   로컬 시뮬레이션 · 다시 맞추는 중 · 끊김은 코드 내주기 · 폐기 · 재발급 잠금(AD-50)
+import { useSession } from "../stores.ts"
 import { roomNameOf } from "@vso/realtime"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { queryKeys, type ApiClient, type TerminalInput } from "@vso/api"
@@ -49,7 +50,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type FormEvent,
   type ReactNode,
 } from "react"
@@ -103,7 +103,7 @@ export function Terminals({
   readonly sessions: SessionStore
   readonly api: ApiClient
 }) {
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const session = useSession(sessions)
   const view = useLiveView(live)
   const demo = useDemoHead()
   const gate = LiveGate({
@@ -143,7 +143,7 @@ function AdminTerminals({
   readonly api: ApiClient
   readonly view: LiveView
 }) {
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const session = useSession(sessions)
   const { settled, local, offline, data } = view
   const demo = useDemoHead()
   const client = useQueryClient()

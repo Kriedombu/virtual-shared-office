@@ -11,7 +11,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createApiClient } from "@vso/api"
 import { demoRoleOf, withoutDemo } from "@vso/core"
 import { keepTourAsk, withoutTour } from "./shell/tour-ask.ts"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useRejected, useSession } from "./stores.ts"
 import { httpUrl, wsUrl } from "./config.ts"
 import { Live, renewToken } from "./live.ts"
 import { Login } from "./login/Login.tsx"
@@ -79,8 +80,8 @@ function useLive(
 
 export function App({ sessions }: { readonly sessions?: SessionStore }) {
   const [store] = useState(() => sessions ?? browserSessionStore())
-  const session = useSyncExternalStore(store.subscribe, store.get)
-  const rejected = useSyncExternalStore(store.subscribe, store.rejected)
+  const session = useSession(store)
+  const rejected = useRejected(store)
   const pathname = usePathname()
   const search = useSearch()
   const live = useLive(store, session)

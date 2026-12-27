@@ -2,6 +2,7 @@
 // - 새로고침에도 W-1을 지킨다(점검 2) · 탭을 닫으면 사라진다
 // - 로그아웃은 같은 출처의 다른 탭에 BroadcastChannel로 알려 모든 탭이 S-1로 간다 [추가]
 // - 마지막으로 본 서버 세대를 따로 둔다 — 로그인 뒤 세대가 다르면 「서버가 방금 다시 떠…」(사람이 정할 것 9번)
+import { createStore, type StoreApi } from "zustand/vanilla"
 import type { Role } from "@vso/core"
 
 export type SessionAccount = {
@@ -51,7 +52,12 @@ function parse(raw: string | null): Session | undefined {
   }
 }
 
+/** 세션 저장소의 상태 — Zustand 저장소(D-119) */
+export type SessionState = { readonly session: Session | undefined }
+
 export type SessionStore = {
+  /** 화면이 훅으로 읽는 Zustand 저장소 */
+  readonly store: StoreApi<SessionState>
   get(): Session | undefined
   subscribe(listener: () => void): () => void
   /** 로그인 결과를 둔다 — 앞서 본 세대와 다르면 restarted */
@@ -75,31 +81,27 @@ export function createSessionStore(
   storage: Store,
   channel?: ChannelLike
 ): SessionStore {
-  let current = parse(storage.getItem(SESSION_KEY))
-  const listeners = new Set<() => void>()
-  const emit = () => {
-    for (const l of [...listeners]) l()
-  }
+  const store = createStore<SessionState>()(() => ({
+    session: parse(storage.getItem(SESSION_KEY)),
+  }))
+  const current = () => store.getState().session
   const write = (s: Session | undefined) => {
-    current = s
     try {
       if (s === undefined) storage.removeItem(SESSION_KEY)
       else storage.setItem(SESSION_KEY, JSON.stringify(s))
     } catch {
       // 저장이 막힘 — 메모리 값만
     }
-    emit()
+    store.setState({ session: s }, true)
   }
   if (channel)
     channel.onmessage = (e) => {
-      if (e.data === "signOut" && current !== undefined) write(undefined)
+      if (e.data === "signOut" && current() !== undefined) write(undefined)
     }
   return {
-    get: () => current,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    store,
+    get: current,
+    subscribe: (listener) => store.subscribe(() => listener()),
     signIn(input) {
       const before = storage.getItem(GENERATION_KEY)
       const s: Session = {
@@ -111,8 +113,9 @@ export function createSessionStore(
       return s
     },
     renew(input) {
-      if (current === undefined) return
-      write({ ...input, restarted: current.restarted })
+      const now = current()
+      if (now === undefined) return
+      write({ ...input, restarted: now.restarted })
     },
     rememberGeneration(generation) {
       try {

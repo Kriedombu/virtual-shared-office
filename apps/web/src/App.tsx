@@ -7,7 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createApiClient } from "@vso/api"
 import { demoRoleOf, withoutDemo } from "@vso/core"
 import { keepTourAsk, withoutTour } from "./shell/tour-ask.ts"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useSession } from "./stores.ts"
 import { httpUrl, wsUrl } from "./config.ts"
 import { Control } from "./control/Control.tsx"
 import { Dashboard } from "./dashboard/Dashboard.tsx"
@@ -61,7 +62,7 @@ function useLive(
 
 export function App({ sessions }: { readonly sessions?: SessionStore }) {
   const [store] = useState(() => sessions ?? browserSessionStore())
-  const session = useSyncExternalStore(store.subscribe, store.get)
+  const session = useSession(store)
   const pathname = usePathname()
   const live = useLive(store, session)
   // 주소의 역할(처음 그릴 때 한 번 읽음 — 지우는 것은 effect에서)

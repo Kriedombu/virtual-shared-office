@@ -14,7 +14,8 @@ import {
   Stack,
   StatusLine,
 } from "kriedombu-ui"
-import { useState, useSyncExternalStore, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
+import { useTerminalState } from "../stores.ts"
 import { messages } from "../messages.ts"
 import {
   storesInDesktop,
@@ -56,7 +57,7 @@ function rejectionNotice(r: Rejection): Notice {
 }
 
 export function Start({ terminals }: { readonly terminals: TerminalStore }) {
-  const state = useSyncExternalStore(terminals.subscribe, terminals.get)
+  const state = useTerminalState(terminals)
   const [code, setCode] = useState("")
   const [missing, setMissing] = useState(false)
   const busy = state.kind === "none" ? state.busy : undefined

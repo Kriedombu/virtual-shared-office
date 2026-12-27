@@ -12,7 +12,8 @@ import { useCheckInReservation, useReservations } from "@vso/api/hooks"
 import type { ApiClient } from "@vso/api"
 import { parseInstant } from "@vso/core"
 import { Button, notify } from "kriedombu-ui"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useLiveState, useSession } from "./stores.ts"
 import type { Live } from "./live.ts"
 import { messages } from "./messages.ts"
 import { commandFailure } from "./rooms/errors.ts"
@@ -82,8 +83,8 @@ export function ReleaseNotice({
   readonly sessions: SessionStore
   readonly api: ApiClient
 }) {
-  const state = useSyncExternalStore(live.subscribe, live.getState)
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const state = useLiveState(live)
+  const session = useSession(sessions)
   const data = state.snap.data
   const userId = session?.account.userId
   const server = state.snap.mode.kind === "server"

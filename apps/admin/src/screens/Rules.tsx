@@ -21,7 +21,8 @@ import {
   Switch,
   type Column,
 } from "kriedombu-ui"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useSession } from "../stores.ts"
 import { commandError, problemCode } from "../errors.ts"
 import type { Live } from "../live.ts"
 import { messages } from "../messages.ts"
@@ -86,7 +87,7 @@ function RuleListScreen({
   readonly api: ApiClient
   readonly view: LiveView
 }) {
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const session = useSession(sessions)
   const { settled, local, offline, data, state } = view
   const demo = useDemoHead()
   const client = useQueryClient()

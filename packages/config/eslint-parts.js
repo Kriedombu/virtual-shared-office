@@ -160,6 +160,24 @@ export const roomNameSelectors = [
 ]
 
 /**
+ * 앱 저장소(실시간 상태 · 세션 · 단말)는 Zustand 저장소이고 화면은 앱의 훅으로만 읽는다(D-119 · 플랜 원칙 1 「공고 스택을 그대로」).
+ * `useSyncExternalStore`로 저장소를 바로 붙이면 Zustand를 비켜 가 저장소가 둘이 된다 — 웹 앱 셋 · 모바일 src에 건다.
+ * 브라우저 주소(location) 읽기는 앱 상태가 아니라 웹 앱의 src/router.ts 한 곳만 받는다(appParts 끝 블록)
+ */
+export const STORE_HOOK_MESSAGE =
+  "앱 저장소(실시간 상태 · 세션 · 단말)는 Zustand 훅(src/stores.ts · 모바일 src/context.tsx)으로 읽는다 — useSyncExternalStore로 바로 붙이지 않는다(D-119). 브라우저 주소 읽기는 src/router.ts 한 곳"
+export const storeHookSelectors = [
+  {
+    selector: "ImportSpecifier[imported.name='useSyncExternalStore']",
+    message: STORE_HOOK_MESSAGE,
+  },
+  {
+    selector: "MemberExpression[property.name='useSyncExternalStore']",
+    message: STORE_HOOK_MESSAGE,
+  },
+]
+
+/**
  * 모바일 앱의 eslint.config.mjs 끝에 펼친다.
  * - [0] src · App.tsx · app.config.ts(messages.ts · 시험 뺌): 값 + 문구 + 주기 요청 금지 + Node 전용 API 금지 + 가져오기 금지
  * - [1] src 시험: 값 + Node 전용 API 금지 + 가져오기 금지
@@ -178,6 +196,7 @@ export function mobileParts() {
           ...mobileNodeSelectors,
           ...mobileA11ySelectors,
           ...roomNameSelectors,
+          ...storeHookSelectors,
         ],
         "no-restricted-globals": ["error", ...mobileNodeGlobals],
         "no-restricted-imports": ["error", { patterns: mobileImportPatterns }],

@@ -90,14 +90,14 @@ flowchart LR
 - **AI에 맡긴 것과 사람이 정한 것**: 코드 · 시험 · 문서 초안은 AI 코딩 도구(Claude Code)가 썼습니다. 처음 항목들은 만들기 전에 **판정 표**(무엇이 되면 통과인가)를 사람이 승인했고, 중간에 더한 기능은 권고안으로 먼저 만들고 나중에 승인했습니다. 표에 없던 선택은 「사람이 정할 것」으로 모아 결정 기록에 남겼고, 그 가운데 많은 것은 권고안을 묶어 승인했습니다. 서버 값과 화면이 맞는지는 시험(화면 흐름 E2E)이 견주고, 공개 주소 측정은 AI 세션이 돌렸습니다 — 사람이 직접 견준 독립 검증은 하지 않았습니다 — [검증 「AI 결과물 검증 사례」](docs/검증.md#ai-결과물-검증-사례)
 - **디자인 시스템**: 부품 · 색 · 글꼴 · 간격은 지원자가 따로 만든 디자인 시스템 패키지(kriedombu-ui)에서 가져오고, 앱은 테마 하나 · 밀도 하나 · 배치만 고릅니다
 
-| 갈래     | 쓴 것(판)                                                                                                         |
-| -------- | ----------------------------------------------------------------------------------------------------------------- |
-| 웹       | React 19.2.8 · TypeScript 6.0.3 · Vite 8.4.4 · TanStack Query 5.108.7 · Tailwind CSS 4.3.3 · kriedombu-ui v0.14.0 |
-| 실시간   | MQTT 5 over WebSocket — 화면 쪽 클라이언트는 직접 짰고(D-019) 브로커는 aedes 2.1.0 · ws 8.23.3(D-006)             |
-| 서버     | Node 26(타입 지우기로 `.ts`를 바로 실행) — REST와 MQTT를 한 포트에서                                              |
-| 앱       | Expo SDK 58 · React Native 0.88.2 · React 19.3.0([모바일](docs/모바일.md#모바일-앱appsmobile))                    |
-| 데스크톱 | Electron 45.8.2 · Electron Forge 8.1.2                                                                            |
-| 공통     | pnpm 11.29.1 모노레포 · Git · GitHub Actions · Vitest 5.1.2 · Playwright 1.63(chromium · firefox · webkit) · axe  |
+| 갈래     | 쓴 것(판)                                                                                                                         |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 웹       | React 19.2.8 · TypeScript 6.0.3 · Vite 8.4.4 · TanStack Query 5.108.7 · Zustand 5.1.0 · Tailwind CSS 4.3.3 · kriedombu-ui v0.14.0 |
+| 실시간   | MQTT 5 over WebSocket — 화면 쪽 클라이언트는 직접 짰고(D-019) 브로커는 aedes 2.1.0 · ws 8.23.3(D-006)                             |
+| 서버     | Node 26(타입 지우기로 `.ts`를 바로 실행) — REST와 MQTT를 한 포트에서                                                              |
+| 앱       | Expo SDK 58 · React Native 0.88.2 · React 19.3.0([모바일](docs/모바일.md#모바일-앱appsmobile))                                    |
+| 데스크톱 | Electron 45.8.2 · Electron Forge 8.1.2                                                                                            |
+| 공통     | pnpm 11.29.1 모노레포 · Git · GitHub Actions · Vitest 5.1.2 · Playwright 1.63(chromium · firefox · webkit) · axe                  |
 
 ## 더 보기
 

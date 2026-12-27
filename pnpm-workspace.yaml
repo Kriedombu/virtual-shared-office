@@ -14,6 +14,9 @@ catalogs:
 # 여러 workspace가 함께 쓰는 도구 판 — 한 곳에서 올린다
 catalog:
   "@tanstack/react-query": 5.108.7
+  # 앱 저장소(실시간 상태 · 세션 · 단말 — D-119 · 공고 스택). 5.1.1은 2026-12-22 공개라 일주일 넘은 5.1.0(2026-11-06)
+  # React는 선택 peer — 웹 앱 셋(19.2.8) · 모바일(19.3.0)이 같은 판을 쓴다
+  zustand: 5.1.0
   typescript: 6.0.3
   # 출처: B2B backend package.json(eslint · @eslint/js · prettier 판)
   eslint: 9.39.5

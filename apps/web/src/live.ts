@@ -7,8 +7,9 @@
 // - 그려진 때 재기(W1-48): 기기마다 반영 순번이 바뀐 스냅숏을 받은 때(단조 시계)를 함께 둔다
 // - 알림은 한 그림(animation frame)에 한 번 — realtime은 기기 보고 하나마다 스냅숏을 내므로(1초에 60번) 그대로 알리면
 //   화면 전체를 1초에 60번 다시 그려 주 스레드가 밀리고(갱신이 늦어짐 · Keep Alive를 놓쳐 끊김) — 받은 것은 모아 두고 그림 때 한 번 낸다
-//   (React 문서 useSyncExternalStore · 「버퍼에 모아 프레임마다 한 번」 업계 꼴). 보고가 1초 안에 흩어져 와 그림 차례마다 새 것이
+//   (「버퍼에 모아 프레임마다 한 번」 업계 꼴 — 그림 때 Zustand 저장소에 setState 한 번 · D-119). 보고가 1초 안에 흩어져 와 그림 차례마다 새 것이
 //   있었으므로 한 그림에 한 번으로는 모자랐다 → 몰리면 최소 간격(core PAINT_MIN_GAP_MS)에 한 번(realtime paint.ts · 검증기록 13 §11-4)
+import { createStore, type StoreApi } from "zustand/vanilla"
 import { createApiClient, isApiError } from "@vso/api"
 import { PAINT_MIN_GAP_MS, topics } from "@vso/core"
 import {
@@ -105,19 +106,18 @@ export class Live {
   /** 받은 대로 고친 상태 */
   private state: LiveState
   /** 화면이 읽는 상태 — 그림 때 한 번 state를 옮긴다 */
-  private published: LiveState
+  /** 화면이 읽는 상태 — Zustand 저장소(D-119). 그림 차례에 한 번 setState로 state를 통째로 옮긴다 */
+  readonly store: StoreApi<LiveState>
   /** 그림 차례에 한 번 · 몰리면 최소 간격에 한 번 알린다(realtime paint.ts — 검증기록 13 §11-4) */
   private readonly schedule = createPaintScheduler(
     () => {
-      this.published = this.state
-      perfHook()?.published(this.published)
-      for (const l of [...this.listeners]) l()
+      perfHook()?.published(this.state)
+      this.store.setState(this.state, true)
     },
     PAINT_MIN_GAP_MS,
     globalPaintEnv()
   )
   private readonly appliedAt = new Map<string, number>()
-  private readonly listeners = new Set<() => void>()
   private unsubscribe: (() => void) | undefined
   private firstToken = true
   private authRetries = 0
@@ -136,14 +136,13 @@ export class Live {
       generationChanged: false,
       appliedAt: new Map(),
     }
-    this.published = this.state
+    this.store = createStore<LiveState>()(() => this.state)
   }
 
-  getState = (): LiveState => this.published
+  getState = (): LiveState => this.store.getState()
 
   subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn)
-    return () => this.listeners.delete(fn)
+    return this.store.subscribe(() => fn())
   }
 
   start(): void {

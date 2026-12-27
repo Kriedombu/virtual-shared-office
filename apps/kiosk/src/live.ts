@@ -8,6 +8,7 @@
 // - 예약 목록(/api/reservations)을 2초마다 다시 받아 이 단말이 만든 것 · 체크인 · 상태를 얹는다(이벤트는 공용 칸뿐 — 판정 표 09 「사람이 정할 것」 18번).
 //   이벤트(시각 · 제목)는 다시 받기를 기다리지 않고 곧바로 그린다(KI-38). 받기 실패는 다시 붙기 간격(D-019)으로 다시
 // - 알림은 한 그림(animation frame)에 한 번 · 몰리면 최소 간격(core PAINT_MIN_GAP_MS)에 한 번(admin · web live.ts와 같은 까닭 · realtime paint.ts)
+import { createStore, type StoreApi } from "zustand/vanilla"
 import { isApiError, type ApiClient, type KioskReservation } from "@vso/api"
 import { PAINT_MIN_GAP_MS, RECONNECT_STEPS_MS, topics } from "@vso/core"
 import {
@@ -115,17 +116,16 @@ export class Live {
   private readonly opts: LiveOptions
   private readonly client: RealtimeClient
   private state: LiveState
-  private published: LiveState
+  /** 화면이 읽는 상태 — Zustand 저장소(D-119). 그림 차례에 한 번 setState로 state를 통째로 옮긴다 */
+  readonly store: StoreApi<LiveState>
   /** 그림 차례에 한 번 · 몰리면 최소 간격에 한 번 알린다(realtime paint.ts — 검증기록 13 §11-4) */
   private readonly schedule = createPaintScheduler(
     () => {
-      this.published = this.state
-      for (const l of [...this.listeners]) l()
+      this.store.setState(this.state, true)
     },
     PAINT_MIN_GAP_MS,
     globalPaintEnv()
   )
-  private readonly listeners = new Set<() => void>()
   private unsubscribe: (() => void) | undefined
   private unsubscribeTerminal: (() => void) | undefined
   private tick: ReturnType<typeof setInterval> | undefined
@@ -152,14 +152,13 @@ export class Live {
       receivedAt: undefined,
       poll: EMPTY_POLL,
     }
-    this.published = this.state
+    this.store = createStore<LiveState>()(() => this.state)
   }
 
-  getState = (): LiveState => this.published
+  getState = (): LiveState => this.store.getState()
 
   subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn)
-    return () => this.listeners.delete(fn)
+    return this.store.subscribe(() => fn())
   }
 
   start(): void {
@@ -206,8 +205,7 @@ export class Live {
     this.state = { ...this.state, poll: { ...this.state.poll, byId } }
     // 그림 차례를 기다리지 않고 곧바로 알린다 — 같은 손길의 대화상자 닫힘(React 상태)과 한 번에 그려
     // 「닫혔는데 단추가 아직 없음」 틈을 없앤다(사람 손길 한 번에 한 번뿐 — 실시간 몰림과 무관)
-    this.published = this.state
-    for (const l of [...this.listeners]) l()
+    this.store.setState(this.state, true)
     this.refreshReservations()
   }
 
@@ -302,7 +300,7 @@ export class Live {
       this.needRenew = true
       this.renewLink()
     }
-    // 시계 · 끊김 · 받기 실패의 남은 초를 줄이려고 1초마다 한 번 알림 — 새 상태 객체여야 useSyncExternalStore가 다시 그린다
+    // 시계 · 끊김 · 받기 실패의 남은 초를 줄이려고 1초마다 한 번 알림 — 새 상태 객체여야 Zustand 저장소(Object.is로 견줌)가 다시 그린다
     this.set({})
   }
 

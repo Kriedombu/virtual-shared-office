@@ -7,6 +7,7 @@
 // - 알림은 한 그림(animation frame)에 한 번 — realtime은 기기 보고 하나마다 스냅숏을 내므로 모아 두고 그림 때 한 번 낸다(web live.ts와 같은 까닭)
 //   몰리면 최소 간격(core PAINT_MIN_GAP_MS)에 한 번(realtime paint.ts · 검증기록 13 §11-4)
 // 관리자 웹은 명령을 보내지 않는다(제어는 web W-2) — sendCommand를 두지 않는다
+import { createStore, type StoreApi } from "zustand/vanilla"
 import { createApiClient, isApiError } from "@vso/api"
 import { PAINT_MIN_GAP_MS, topics } from "@vso/core"
 import {
@@ -103,17 +104,16 @@ export class Live {
   private readonly opts: LiveOptions
   private client: RealtimeClient
   private state: LiveState
-  private published: LiveState
+  /** 화면이 읽는 상태 — Zustand 저장소(D-119). 그림 차례에 한 번 setState로 state를 통째로 옮긴다 */
+  readonly store: StoreApi<LiveState>
   /** 그림 차례에 한 번 · 몰리면 최소 간격에 한 번 알린다(realtime paint.ts — 검증기록 13 §11-4) */
   private readonly schedule = createPaintScheduler(
     () => {
-      this.published = this.state
-      for (const l of [...this.listeners]) l()
+      this.store.setState(this.state, true)
     },
     PAINT_MIN_GAP_MS,
     globalPaintEnv()
   )
-  private readonly listeners = new Set<() => void>()
   private unsubscribe: (() => void) | undefined
   private firstToken = true
   private authRetries = 0
@@ -132,14 +132,13 @@ export class Live {
       permissionChanged: false,
       generationChanged: false,
     }
-    this.published = this.state
+    this.store = createStore<LiveState>()(() => this.state)
   }
 
-  getState = (): LiveState => this.published
+  getState = (): LiveState => this.store.getState()
 
   subscribe = (fn: () => void): (() => void) => {
-    this.listeners.add(fn)
-    return () => this.listeners.delete(fn)
+    return this.store.subscribe(() => fn())
   }
 
   start(): void {

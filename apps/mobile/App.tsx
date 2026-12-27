@@ -19,7 +19,8 @@ import pretendardMedium from "pretendard/dist/public/static/Pretendard-Medium.ot
 import pretendardRegular from "pretendard/dist/public/static/Pretendard-Regular.otf"
 import pretendardSemiBold from "pretendard/dist/public/static/Pretendard-SemiBold.otf"
 import { StatusBar } from "expo-status-bar"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useStore } from "zustand"
 import { Platform, StyleSheet, View } from "react-native"
 import {
   SafeAreaProvider,
@@ -255,11 +256,7 @@ export default function App() {
   const [sessions] = useState(() =>
     createSessionStore({ beforeSignOut: () => queryClient.clear() })
   )
-  const state = useSyncExternalStore(
-    sessions.subscribe,
-    sessions.get,
-    sessions.get
-  )
+  const state = useStore(sessions.store)
   const anon = useMemo(
     () => (httpUrl === null ? null : anonymousApi(httpUrl)),
     []

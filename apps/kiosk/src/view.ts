@@ -1,6 +1,6 @@
 // K-2 · K-4가 함께 쓰는 실시간 상태 읽기 — 연결 모드 · 잠금 까닭 · 맞추는 동안 앞 값(반쯤 바뀐 값을 보이지 않음 — KI-42 · ui U-6)
+import { useLiveState } from "./stores.ts"
 import { useHeldWhileSyncing, type ConnectionView } from "@vso/ui"
-import { useSyncExternalStore } from "react"
 import {
   connectionView,
   isDisconnected,
@@ -24,7 +24,7 @@ export type LiveView = {
 }
 
 export function useLiveView(live: Live): LiveView {
-  const state = useSyncExternalStore(live.subscribe, live.getState)
+  const state = useLiveState(live)
   const syncing = isSyncing(state)
   const offline = isDisconnected(state.snap, state.renewing)
   const data = useHeldWhileSyncing(

@@ -15,7 +15,8 @@ import {
   OverviewPage,
   Stack,
 } from "kriedombu-ui"
-import { useSyncExternalStore, type ReactNode } from "react"
+import { type ReactNode } from "react"
+import { useLiveState } from "../stores.ts"
 import {
   connectionView,
   isDisconnected,
@@ -48,7 +49,7 @@ export type LiveView = {
 }
 
 export function useLiveView(live: Live): LiveView {
-  const state = useSyncExternalStore(live.subscribe, live.getState)
+  const state = useLiveState(live)
   const snap = state.snap
   const offline = isDisconnected(snap)
   const now = useNow(offline)

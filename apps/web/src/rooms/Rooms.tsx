@@ -4,6 +4,7 @@
 // 예약 상세 · 방 상세는 대화상자(W3-64 · W3-65) · 방 상세는 주소 `?room=` · 고른 날짜 · 탭 · 구역도 주소(`?date=&view=&zone=` — W3-51 점검 2)
 // 데이터: 재실 · 기기는 실시간 스냅숏, 예약(실행 기록 · 손 조작 칸 · 상태)은 REST — 실행 기록 · 체크인은 실시간으로 오지 않아 2초마다 다시 받고,
 //   실시간 예약 이벤트(수정 순번이 바뀜) · 세대가 바뀌면 곧바로 다시 받는다. REST의 세대가 스냅숏 세대와 같을 때만 쓴다(앞 세대 기록을 되살리지 않음 — W3-36)
+import { useLiveState, useSession } from "../stores.ts"
 import { roomNameOf } from "@vso/realtime"
 import { useReservations } from "@vso/api/hooks"
 import type { ApiClient } from "@vso/api"
@@ -34,13 +35,7 @@ import {
   ToggleButton,
 } from "kriedombu-ui"
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { connectionView, useNow } from "../connection-view.ts"
 import { isDisconnected } from "../dashboard/connection.ts"
 import type { Live } from "../live.ts"
@@ -147,8 +142,8 @@ export function Rooms({
   readonly sessions: SessionStore
   readonly api: ApiClient
 }) {
-  const state = useSyncExternalStore(live.subscribe, live.getState)
-  const session = useSyncExternalStore(sessions.subscribe, sessions.get)
+  const state = useLiveState(live)
+  const session = useSession(sessions)
   const search = useSearch()
   const { snap } = state
   const offline = isDisconnected(snap)
