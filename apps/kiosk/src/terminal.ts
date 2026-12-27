@@ -5,7 +5,13 @@
 // - 갱신은 한 번에 하나(실시간 연결 · REST 401 · 만료 2분 전이 함께 기다림)
 // - 거절: 갱신 401이면 시드 단말은 「다시 등록」 글 · 그 밖은 「단말 등록이 없습니다」(사람이 정할 것 3번) · 폐기(DISCONNECT 0x98)는 폐기 글 — 모두 갱신 자격을 지운다
 import { createStore, type StoreApi } from "zustand/vanilla"
-import { isApiError, type ApiClient, type Terminal } from "@vso/api"
+import {
+  isApiError,
+  wakeDelay,
+  wakeRetry,
+  type ApiClient,
+  type Terminal,
+} from "@vso/api"
 import { REFRESH_KEY } from "./config.ts"
 import { requestGuide } from "./guide-request.ts"
 import { TOKEN_TTL_MS } from "./values.ts"
@@ -38,6 +44,8 @@ export type TerminalState =
       readonly rejection?: Rejection
       /** 무엇을 하는 중인가 — 단추 안 처리 중(KI-33) */
       readonly busy?: "door" | "floor" | "code" | "restore"
+      /** 체험 시작이 연결 안 됨 · 시간 초과로 실패해 무료 서버가 깨어나기를 기다려 다시 묻는 중(R-5 · D-123) */
+      readonly waking?: boolean
     }
   | {
       readonly kind: "ready"
@@ -160,6 +168,8 @@ export class TerminalStore {
   private readonly api: ApiClient
   private readonly store: CredentialStore
   private readonly now: () => number
+  /** 다음 시도까지 기다림(체험 시작의 깨우는 동안 다시 — 시험이 바꿈) */
+  private readonly sleep: (ms: number) => Promise<void>
   /** 단말 상태 — Zustand 저장소(D-119) */
   readonly stateStore: StoreApi<TerminalState> = createStore<TerminalState>()(
     () => ({
@@ -178,10 +188,13 @@ export class TerminalStore {
     /** 갱신 자격을 둘 곳 — 없으면 credentialStore()가 고른다 */
     readonly store?: CredentialStore
     readonly now?: () => number
+    readonly sleep?: (ms: number) => Promise<void>
   }) {
     this.api = opts.api
     this.store = opts.store ?? credentialStore()
     this.now = opts.now ?? Date.now
+    this.sleep =
+      opts.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)))
   }
 
   get = (): TerminalState => this.stateStore.getState()
@@ -241,25 +254,39 @@ export class TerminalStore {
     }
   }
 
-  /** 체험 단말 — 비밀 없이 그 꼴의 시드 체험 단말 15분 토큰만(KI-28) · 두 번 눌러도 요청 하나(KI-36 6) */
+  /**
+   * 체험 단말 — 비밀 없이 그 꼴의 시드 체험 단말 15분 토큰만(KI-28) · 두 번 눌러도 요청 하나(KI-36 6).
+   * 연결 안 됨 · 시간 초과면 무료 서버가 깨어나기를 기다려 저절로 다시(@vso/api wake.ts — 약 1분까지 · R-5 · D-123). 그동안 단추는 처리 중 그대로 · 「서버를 깨우는 중」
+   */
   async startTrial(kind: TerminalKind): Promise<void> {
     if (this.busy()) return
     const epoch = ++this.epoch
     this.set({ kind: "none", busy: kind })
-    try {
-      const r = await this.api.startTrialTerminal(kind)
+    for (let failures = 0; ; failures += 1) {
+      let r: Issued
+      try {
+        r = await this.api.startTrialTerminal(kind)
+      } catch (e) {
+        if (epoch !== this.epoch) return
+        if (wakeRetry(failures, e)) {
+          this.set({ kind: "none", busy: kind, waking: true })
+          await this.sleep(wakeDelay(failures, e))
+          if (epoch !== this.epoch) return
+          continue
+        }
+        this.set({
+          kind: "none",
+          rejection: isUnreachable(e) ? "unreachable" : "failed",
+        })
+        return
+      }
       if (epoch !== this.epoch) return
       await this.store.remove()
       if (epoch !== this.epoch) return
       // 체험 단말로 들어간 첫 화면 — 데모 안내를 한 번 저절로(D-093)
       requestGuide()
       this.ready(r, true)
-    } catch (e) {
-      if (epoch !== this.epoch) return
-      this.set({
-        kind: "none",
-        rejection: isUnreachable(e) ? "unreachable" : "failed",
-      })
+      return
     }
   }
 

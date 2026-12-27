@@ -1,10 +1,29 @@
 // 판정 표 07 W1-4 · W1-10(로그인 덧) — S-1 오류 · 로그아웃(엔진 셋 +3폭)
-// W1-4 서버에 닿지 않음 — route.abort("connectionreset") · simulator를 멈춘 채 다시 시도 → notice Alert(danger) + 다시 시도 · 로컬로 들어가는 길 없음 · 띄운 뒤 다시 시도로 들어감
+// R-5 목록 요청이 끊기면 「서버를 깨우는 중입니다」(스켈레톤 그대로) · 10초 뒤 저절로 다시 → 붙으면 역할 단추(D-123 · page.clock으로 간격을 건넘)
+// W1-4 서버에 닿지 않음 — route.abort("connectionreset")가 이어지면 다시 묻기 6번을 다 쓴 뒤 · simulator를 멈춘 채 다시 시도(5xx — 다시 묻지 않음) → notice Alert(danger) + 다시 시도 · 로컬로 들어가는 길 없음 · 띄운 뒤 다시 시도로 들어감
 // W1-10 로그아웃 뒤 뒤로 가기로 W-1이 보이지 않음 · 다른 탭에서 로그아웃하면 이 탭도 S-1(BroadcastChannel — 사람이 정할 것 7번)
-export const name = "W1-4 · W1-10 S-1 오류 · 로그아웃"
+export const name = "R-5 · W1-4 · W1-10 S-1 깨우는 중 · 오류 · 로그아웃"
 
 const UNREACHABLE =
   "서버에 연결할 수 없습니다. 무료 서버가 깨어나는 데 1분쯤 걸릴 수 있습니다"
+
+const WAKING = "서버를 깨우는 중입니다"
+
+/**
+ * 깨우는 동안 다시 묻는 간격(끊김 뒤 10초)을 페이지 시계로 건넌다 — 실제로 1분을 기다리지 않음(page.clock · kiosk 15-idle 꼴).
+ * 요청이 `target`번 나갈 때까지 한 간격씩: 옮긴 뒤 다음 요청이 실제로 나갈 때까지 실제 시간으로 기다린다.
+ * 한 번에 몰아 옮기면 나가 있는 요청이 클라이언트 한도(10초)를 넘은 것으로 끝나 성공할 요청까지 실패로 바뀐다
+ */
+async function passWake(ctx, page, calls, target, what) {
+  while (calls() < target) {
+    const before = calls()
+    await page.clock.runFor(10_000)
+    await ctx.waitFor(
+      `${what} 다음 요청(${before + 1}번째)`,
+      async () => calls() > before
+    )
+  }
+}
 
 async function alertShown(ctx, page, what) {
   const alert = page.locator('[data-part="login-unreachable"]')
@@ -19,12 +38,43 @@ async function alertShown(ctx, page, what) {
 
 export async function run(ctx) {
   const { page, context } = await ctx.open()
-  // ── 요청 하나 끊기 ──
+  // ── R-5 끊기면 「서버를 깨우는 중」 → 저절로 다시 묻다가 붙으면 역할 단추(D-123) ──
+  await page.clock.install()
+  let calls = 0
   await page.route("**/api/demo-accounts", (route) =>
-    route.abort("connectionreset")
+    ++calls <= 2 ? route.abort("connectionreset") : route.continue()
   )
   await page.goto(`${ctx.base}/`)
+  const waking = page.locator('[data-part="login-waking"]')
+  await waking.waitFor()
+  const wakingText = await waking.innerText()
+  ctx.check(wakingText.includes(WAKING), `R-5 깨우는 중 글 — ${wakingText}`)
+  ctx.check(
+    (await page.locator('[data-part="login-loading"]').count()) === 1,
+    "R-5 깨우는 동안 스켈레톤이 없다"
+  )
+  await ctx.wide(ctx, page, "R-5 깨우는 중")
+  const enter = page.getByRole("button", { name: "관리자로 들어가기" })
+  await passWake(ctx, page, () => calls, 3, "R-5")
+  await enter.waitFor()
+  ctx.check(calls === 3, `R-5 목록 요청 ${calls}번(기대 3 — 끊김 둘 뒤 성공)`)
+  ctx.check((await waking.count()) === 0, "R-5 붙은 뒤에도 깨우는 중 글")
+  await page.unroute("**/api/demo-accounts")
+
+  // ── W1-4 끊김이 이어지면 다시 묻기를 다 쓴 뒤 오류 + 다시 시도 ──
+  calls = 0
+  await page.route("**/api/demo-accounts", (route) => {
+    calls += 1
+    return route.abort("connectionreset")
+  })
+  await page.reload()
+  await waking.waitFor()
+  await passWake(ctx, page, () => calls, 7, "W1-4")
   await alertShown(ctx, page, "W1-4 끊긴 응답")
+  ctx.check(
+    calls === 7,
+    `W1-4 끊김 — 목록 요청 ${calls}번(기대 7 — 처음 하나 + 다시 6 · WAKE.retries)`
+  )
   await ctx.wide(ctx, page, "W1-4 오류")
   await page.unroute("**/api/demo-accounts")
 

@@ -14,6 +14,8 @@ import {
   describeApi,
   newIdempotencyKey,
   queryKeys,
+  wakeDelay,
+  wakeRetry,
   type ApiClient,
   type ApiError,
 } from "./index.ts"
@@ -41,10 +43,13 @@ export function useApiInfo() {
 
 // ── 조회 ──────────────────────────────────────────────────────────
 
+/** 데모 계정(로그인 화면) — 무료 서버가 깨어나는 동안 연결 안 됨 · 시간 초과만 저절로 다시(wake.ts — R-5 · D-123). 앱의 기본 retry(false)보다 앞선다 */
 export const useDemoAccounts = (api: ApiClient) =>
   useQuery({
     queryKey: queryKeys.demoAccounts(),
     queryFn: ({ signal }) => api.listDemoAccounts({ signal }),
+    retry: (n, e) => wakeRetry(n, e),
+    retryDelay: wakeDelay,
   })
 
 /** 전체 상태 — 캐시 없이 요청(클라이언트가 cache: no-store · A-6) */

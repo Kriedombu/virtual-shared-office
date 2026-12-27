@@ -4,10 +4,11 @@
 import { createElement, type ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import * as hooks from "./hooks.ts"
 import {
   createApiClient,
+  WAKE,
   type ApiClient,
   type FetchLike,
   type ResponseLike,
@@ -429,5 +430,59 @@ describe("A-18 훅의 Idempotency-Key", () => {
     )
     await expect(result.current.retry()).rejects.toThrow()
     expect(server.sent).toHaveLength(0)
+  })
+})
+
+// R-5 · D-123 — 로그인 화면의 데모 계정은 앱 기본 retry(false)와 달리 연결 안 됨 · 시간 초과만 깨우는 동안 다시 묻는다
+describe("R-5 데모 계정 — 깨우는 동안 다시 묻기", () => {
+  const accountsApi = (fail: (n: number) => "network" | "502" | "ok") => {
+    let calls = 0
+    const fetch: FetchLike = () => {
+      calls += 1
+      const r = fail(calls)
+      if (r === "network")
+        return Promise.reject(new TypeError("Failed to fetch"))
+      if (r === "502")
+        return Promise.resolve(
+          json(502, {
+            type: "/problems/internal",
+            title: "x",
+            status: 502,
+            code: "INTERNAL",
+            detail: "x",
+          })
+        )
+      return Promise.resolve(json(200, { accounts: [] }))
+    }
+    const api = createApiClient({ baseUrl: "http://sim.test", fetch })
+    return { api, calls: () => calls }
+  }
+
+  test("연결 안 됨 두 번 → 10초 간격으로 다시 → 성공 · 그동안 「깨우는 중」", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { api, calls } = accountsApi((n) => (n <= 2 ? "network" : "ok"))
+      const { result } = renderHook(() => hooks.useDemoAccounts(api), {
+        wrapper: wrapper(),
+      })
+      await waitFor(() => expect(calls()).toBe(1))
+      await act(() => vi.advanceTimersByTimeAsync(WAKE.afterNetworkMs))
+      await waitFor(() => expect(calls()).toBe(2))
+      expect(result.current.failureCount).toBeGreaterThan(0)
+      await act(() => vi.advanceTimersByTimeAsync(WAKE.afterNetworkMs))
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(calls()).toBe(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("서버가 답한 오류(502)는 다시 묻지 않음 — 곧바로 오류(W1-4)", async () => {
+    const { api, calls } = accountsApi(() => "502")
+    const { result } = renderHook(() => hooks.useDemoAccounts(api), {
+      wrapper: wrapper(),
+    })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(calls()).toBe(1)
   })
 })

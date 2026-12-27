@@ -1,11 +1,11 @@
 // S-1 데모 로그인 단추 화면 — PlainFrame + FocusPage(center)(화면 정리 S-1 · 패키지 예제 focus-page.tsx)
 // 영역: top(앱 이름 · 지원자 개인 데모) → notice(실패 얼럿) → 패널(제목 h1 · 설명 · 역할 단추) → 패널 끝 함께 쓰는 데모 한 줄
 //   FocusPage에는 패널 아래 슬롯이 없어 그 한 줄을 패널 안 맨 끝에 둔다
-// 상태(판정 표 07 W1-1-W1-10): 기본 · 로딩(스켈레톤 · 누른 단추 처리 중) · 빈 · 오류(Alert danger + 다시 시도) · 성공(W-1로)
+// 상태(판정 표 07 W1-1-W1-10): 기본 · 로딩(스켈레톤 · 누른 단추 처리 중) · 깨우는 중(Alert info — 목록 요청이 연결 안 됨 · 시간 초과면 약 1분까지 저절로 다시 · R-5) · 빈 · 오류(Alert danger + 다시 시도) · 성공(W-1로)
 //   역할 단추마다 처음부터(비밀번호 칸 없음 — 데모 계정은 /api/demo-accounts가 내줌) · 로컬로 들어가는 길 없음(플랜 412행)
 // 주소 `?demo=<역할>`(App이 읽어 demoRole로 넘김 — 업계 대조 H2)이면 목록을 받은 뒤 그 역할 단추를 누른 것과 같은 길로 한 번 들어간다
 //   그 역할 계정이 목록에 없으면 onDemoDone(평소 S-1) · 실패는 단추를 누른 때와 같은 얼럿
-import type { ApiClient } from "@vso/api"
+import { wakingNow, type ApiClient } from "@vso/api"
 import { useDemoAccounts } from "@vso/api/hooks"
 import {
   Alert,
@@ -83,6 +83,8 @@ export function Login({
       ORDER.indexOf(b.role as (typeof ORDER)[number])
   )
   const unreachable = failed || accounts.isError
+  // 무료 서버가 깨어나는 동안 저절로 다시 묻는 중(R-5 · D-123) — 스켈레톤은 그대로 · 위에 안내 한 줄
+  const waking = !unreachable && wakingNow(accounts)
 
   // 주소 역할 — 목록이 오면 한 번만(StrictMode 두 번 effect · 다시 그림에도 요청 하나)
   const demoTried = useRef(false)
@@ -121,6 +123,14 @@ export function Login({
                 </Button>
               </AlertActions>
             </Alert>
+          ) : waking ? (
+            <Alert
+              tone="info"
+              title={t.wakingTitle}
+              description={t.waking}
+              live="status"
+              data-part="login-waking"
+            />
           ) : undefined
         }
       >

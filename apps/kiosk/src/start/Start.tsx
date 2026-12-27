@@ -1,7 +1,7 @@
 // 화면 K-1 키오스크 시작 · 단말 등록(판정 표 11 KI-10 · KI-11 · KI-14 · KI-17 · KI-18 · KI-25 · KI-28 · KI-33 · KI-36 · 화면 정리 K-1 · 시안 D3)
 // PlainFrame + FocusPage(가운데 패널) — 제목 「키오스크 시작」 + 설명 한 줄(협업 요청 C-10 권고안) · 체험 단말 단추 둘(C-11) · 등록 코드 칸 + 「등록」
 // 패널 아래 안내 글 둘 — FocusPage bottom(패널 밖 아래 · v0.13.0 · 장부 K-14 · KI-30 · KI-33)
-// 거절 · 실패는 패널 밖 위 얼럿(notice) — 갱신 자격이 지워진 뒤라 다시 등록해야 한다
+// 거절 · 실패는 패널 밖 위 얼럿(notice) — 갱신 자격이 지워진 뒤라 다시 등록해야 한다 · 체험 시작이 무료 서버를 깨우는 동안은 같은 자리에 「서버를 깨우는 중」(R-5)
 import {
   Alert,
   Button,
@@ -62,6 +62,8 @@ export function Start({ terminals }: { readonly terminals: TerminalStore }) {
   const [missing, setMissing] = useState(false)
   const busy = state.kind === "none" ? state.busy : undefined
   const rejection = state.kind === "none" ? state.rejection : undefined
+  // 체험 시작이 무료 서버가 깨어나기를 기다려 다시 묻는 중(R-5 · D-123)
+  const waking = state.kind === "none" && state.waking === true
   const notice =
     rejection === undefined ? undefined : rejectionNotice(rejection)
 
@@ -88,7 +90,7 @@ export function Start({ terminals }: { readonly terminals: TerminalStore }) {
         }
         header={{ title: t.title, description: t.description }}
         notice={
-          notice === undefined ? undefined : (
+          notice !== undefined ? (
             <Alert
               tone={notice.tone}
               title={notice.title}
@@ -97,7 +99,15 @@ export function Start({ terminals }: { readonly terminals: TerminalStore }) {
               data-part="start-rejection"
               data-rejection={rejection}
             />
-          )
+          ) : waking ? (
+            <Alert
+              tone="info"
+              title={t.wakingTitle}
+              description={t.waking}
+              live="status"
+              data-part="start-waking"
+            />
+          ) : undefined
         }
       >
         <Stack gap="card">
