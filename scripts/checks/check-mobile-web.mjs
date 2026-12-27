@@ -447,10 +447,17 @@ async function main() {
     const errors = []
     const posts = []
     p.on("pageerror", (e) => errors.push(e.message))
-    // CSP 위반은 페이지 오류가 아니라 콘솔 오류로만 온다(판정 표 16 MS-9 — 배포 CSP 아래에서 화면이 모두 도는지)
+    // 콘솔 오류는 모두 실패로 모은다 — CSP 위반(판정 표 16 MS-9)도 RN 웹이 내는 「지원하지 않음」 오류(BackHandler — R-12)도 콘솔로만 온다.
+    // 브라우저가 스스로 찍는 자원 받기 실패(「Failed to load resource」 — 상태 화면 시험이 일부러 내는 401 · 끊긴 서버)만 뺀다: 앱이 부른 console.error가 아니다
     p.on("console", (m) => {
-      if (m.type() === "error" && /Content Security Policy/.test(m.text()))
-        errors.push(`CSP 위반 — ${m.text().slice(0, 200)}`)
+      if (m.type() !== "error" || /^Failed to load resource/.test(m.text()))
+        return
+      const text = m.text().slice(0, 200)
+      errors.push(
+        /Content Security Policy/.test(text)
+          ? `CSP 위반 — ${text}`
+          : `콘솔 오류 — ${text}`
+      )
     })
     p.on("request", (r) => {
       if (r.method() === "POST") posts.push(new URL(r.url()).pathname)

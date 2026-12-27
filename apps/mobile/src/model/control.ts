@@ -36,9 +36,17 @@ export function roomChoices(data: OfficeData): RoomChoice[] {
   }
   const rooms = [...data.rooms.values()]
     .filter((r) => withDevices.has(r.id))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .sort(byName)
     .map((r) => ({ key: r.id, name: r.name }))
   return shared ? [...rooms, { key: SHARED, name: messages.lounge }] : rooms
+}
+
+/** 화면에 보이는 이름 순서 — 숫자는 값으로(「조명 2」 앞에 「조명 10」이 오지 않게 · R-12) */
+export function byName(
+  a: { readonly name: string },
+  b: { readonly name: string }
+): number {
+  return a.name.localeCompare(b.name, "ko", { numeric: true })
 }
 
 export type Reported = {
@@ -104,7 +112,7 @@ export function tilesFor(data: OfficeData, room: string): Tile[] {
       reported: reportedOf(d),
       fault: d.fault !== null && d.fault !== undefined,
     }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .sort(byName)
 }
 
 // ── 명령 진행 ─────────────────────────────────────────────────────

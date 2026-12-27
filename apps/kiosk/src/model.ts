@@ -370,7 +370,8 @@ export function floorRooms(data: OfficeData): RoomEntry[] {
   }
   return [...data.rooms.values()].sort(
     (a, b) =>
-      order(a.zoneId) - order(b.zoneId) || a.name.localeCompare(b.name, "ko-KR")
+      order(a.zoneId) - order(b.zoneId) ||
+      a.name.localeCompare(b.name, "ko-KR", { numeric: true })
   )
 }
 

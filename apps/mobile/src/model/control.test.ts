@@ -14,6 +14,7 @@ import { T0, office } from "../testing/office.ts"
 import {
   SHARED,
   batchSummary,
+  byName,
   commandView,
   sameTarget,
   summaryLine,
@@ -73,6 +74,16 @@ describe("MB-22 방 고르기 · 타일", () => {
       "lounge-light-1",
       "lounge-outlet-1",
     ])
+  })
+
+  test("R-12 이름 차례는 숫자를 값으로 — 「조명 2」가 「조명 10」 앞", () => {
+    const names = ["조명 10", "조명 2", "조명 1", "냉난방"]
+    expect(
+      names
+        .map((name) => ({ name }))
+        .sort(byName)
+        .map((x) => x.name)
+    ).toEqual(["냉난방", "조명 1", "조명 2", "조명 10"])
   })
 
   test("MB-27 제어 기기가 없으면 방 칩이 없다(빈 상태 문구는 화면)", () => {

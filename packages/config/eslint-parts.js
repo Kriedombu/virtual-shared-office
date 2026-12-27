@@ -160,6 +160,25 @@ export const roomNameSelectors = [
 ]
 
 /**
+ * 화면 이름 차례는 숫자를 값으로 견준다(R-12 — 글자 비교면 「조명 10」이 「조명 2」 앞).
+ * `a.name < b.name` 비교와 옵션 없는 `name.localeCompare(…)`를 막는다 — `localeCompare(b.name, "ko", { numeric: true })`. 웹 앱 셋 · 모바일 src에 건다
+ */
+const NAME_SORT_MESSAGE =
+  '이름 차례는 localeCompare(b.name, "ko", { numeric: true })로 — 글자 비교는 「조명 10」을 「조명 2」 앞에 둔다(R-12)'
+export const nameSortSelectors = [
+  {
+    selector:
+      "BinaryExpression[operator=/^[<>]=?$/][left.property.name='name'][right.property.name='name']",
+    message: NAME_SORT_MESSAGE,
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='localeCompare'][callee.object.property.name='name'][arguments.length<3]",
+    message: NAME_SORT_MESSAGE,
+  },
+]
+
+/**
  * 앱 저장소(실시간 상태 · 세션 · 단말)는 Zustand 저장소이고 화면은 앱의 훅으로만 읽는다(D-119 · 플랜 원칙 1 「공고 스택을 그대로」).
  * `useSyncExternalStore`로 저장소를 바로 붙이면 Zustand를 비켜 가 저장소가 둘이 된다 — 웹 앱 셋 · 모바일 src에 건다.
  * 브라우저 주소(location) 읽기는 앱 상태가 아니라 웹 앱의 src/router.ts 한 곳만 받는다(appParts 끝 블록)
@@ -197,6 +216,7 @@ export function mobileParts() {
           ...mobileA11ySelectors,
           ...roomNameSelectors,
           ...storeHookSelectors,
+          ...nameSortSelectors,
         ],
         "no-restricted-globals": ["error", ...mobileNodeGlobals],
         "no-restricted-imports": ["error", { patterns: mobileImportPatterns }],

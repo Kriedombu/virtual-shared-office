@@ -11,6 +11,7 @@ import { ScrollView, StyleSheet, View } from "react-native"
 import QRCode from "react-native-qrcode-svg"
 import { useApp, useLive, useServerNow } from "../context.tsx"
 import { messages } from "../messages.ts"
+import { byName } from "../model/control.ts"
 import { msHourMinute } from "../model/format.ts"
 import {
   EXTEND_MIN,
@@ -307,7 +308,7 @@ export function RoomsScreen() {
           now={now}
           rooms={[...data.rooms.values()]
             .map((r) => ({ id: r.id, name: r.name }))
-            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))}
+            .sort(byName)}
           busy={create.isPending}
           error={sheetError}
           onClose={() => setBooking(false)}

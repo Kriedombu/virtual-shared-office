@@ -552,12 +552,15 @@ function TourLayer({
     if (settled && cardHeight > 0) focusOn(title)
   }, [settled, cardHeight])
 
-  // Android 뒤로 · 웹 Esc로 닫음
+  // Android 뒤로 · 웹 Esc로 닫음 — 웹에는 하드웨어 뒤로가 없어 BackHandler를 등록하지 않는다(RN 웹은 등록만 해도 콘솔 오류 · R-12)
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      onClose()
-      return true
-    })
+    const sub =
+      Platform.OS === "web"
+        ? undefined
+        : BackHandler.addEventListener("hardwareBackPress", () => {
+            onClose()
+            return true
+          })
     const doc = (
       globalThis as {
         document?: {
@@ -578,7 +581,7 @@ function TourLayer({
     }
     if (Platform.OS === "web") doc?.addEventListener("keydown", onKey)
     return () => {
-      sub.remove()
+      sub?.remove()
       if (Platform.OS === "web") doc?.removeEventListener("keydown", onKey)
     }
   }, [onClose])

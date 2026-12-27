@@ -7,6 +7,7 @@ import { base } from "./eslint.js"
 import {
   roomNameSelectors,
   storeHookSelectors,
+  nameSortSelectors,
   textSelectors,
   valueSelectors,
 } from "./eslint-parts.js"
@@ -103,6 +104,7 @@ export function appParts() {
     ...textSelectors(APP_TEXT_MESSAGE),
     ...pollSelectors,
     ...roomNameSelectors,
+    ...nameSortSelectors,
   ]
   return [
     {
