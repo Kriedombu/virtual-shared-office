@@ -32,6 +32,7 @@
     "measure:public": "node scripts/measure-public.mjs",
     "perf": "pnpm --filter @vso/web build && node scripts/perf.mjs",
     "perf:pilot": "pnpm --filter @vso/web build && node scripts/perf.mjs --pilot",
+    "perf:redo": "pnpm --filter @vso/web build && node scripts/lib/with-env.mjs PERF_RUNS=1 PERF_VARIANTS=before,full -- node scripts/perf.mjs",
     "check:perf": "node scripts/perf.mjs --gate",
     "check:restart": "node scripts/check-restart.mjs",
     "public:headers": "node scripts/checks/check-headers.mjs --public",
